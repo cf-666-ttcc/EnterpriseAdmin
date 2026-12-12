@@ -1,0 +1,155 @@
+using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Auth.Dtos;
+using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace EnterpriseAdmin.Api.Modules.Auth.Controllers;
+
+[ApiController]
+[Route("api/v1/auth")]
+public sealed class AuthController : ControllerBase
+{
+    private readonly UserManager<ApplicationUser> _userManager;
+    private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly IAuthorizationScopeService _authScope;
+    private readonly IAuditWriter _auditWriter;
+    private readonly AppDbContext _dbContext;
+    private readonly IAntiforgery _antiforgery;
+
+    public AuthController(
+        UserManager<ApplicationUser> userManager,
+        SignInManager<ApplicationUser> signInManager,
+        IAuthorizationScopeService authScope,
+        IAuditWriter auditWriter,
+        AppDbContext dbContext,
+        IAntiforgery antiforgery)
+    {
+        _userManager = userManager;
+        _signInManager = signInManager;
+        _authScope = authScope;
+        _auditWriter = auditWriter;
+        _dbContext = dbContext;
+        _antiforgery = antiforgery;
+    }
+
+    [HttpGet("csrf")]
+    [AllowAnonymous]
+    public ActionResult<CsrfTokenResponse> GetCsrfToken()
+    {
+        var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
+        return Ok(new CsrfTokenResponse(tokens.RequestToken ?? string.Empty, "X-CSRF-TOKEN"));
+    }
+
+    [HttpPost("login")]
+    [AllowAnonymous]
+    [EnableRateLimiting("login")]
+    public async Task<ActionResult<CurrentUserDto>> Login([FromBody] LoginRequest request, CancellationToken ct)
+    {
+        var user = await _userManager.FindByNameAsync(request.UserName.Trim());
+        if (user is null || !user.IsActive)
+        {
+            _auditWriter.Stage(null, request.UserName.Trim(), "auth.login", "Session", null, "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" });
+            await _dbContext.SaveChangesAsync(ct);
+            throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
+        }
+
+        var result = await _signInManager.PasswordSignInAsync(user, request.Password, isPersistent: false, lockoutOnFailure: true);
+        if (result.IsLockedOut)
+        {
+            _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "ACCOUNT_LOCKED" });
+            await _dbContext.SaveChangesAsync(ct);
+            throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
+        }
+
+        if (!result.Succeeded)
+        {
+            _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" });
+            await _dbContext.SaveChangesAsync(ct);
+            throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
+        }
+
+        _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Success", HttpContext.TraceIdentifier);
+        await _dbContext.SaveChangesAsync(ct);
+
+        var ctx = await _authScope.GetCurrentUserContextAsync(user.Id, ct);
+        return Ok(new CurrentUserDto(
+            ctx.UserId,
+            ctx.UserName,
+            ctx.DisplayName,
+            user.Email,
+            ctx.DepartmentId,
+            ctx.DepartmentName,
+            ctx.Roles,
+            ctx.PermissionCodes));
+    }
+
+    [HttpPost("logout")]
+    [Authorize]
+    public async Task<IActionResult> Logout(CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        var userName = User.Identity?.Name ?? string.Empty;
+
+        await _signInManager.SignOutAsync();
+        _auditWriter.Stage(userId, userName, "auth.logout", "Session", userId.ToString(), "Success", HttpContext.TraceIdentifier);
+        await _dbContext.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        var user = await _userManager.FindByIdAsync(userId.ToString())
+            ?? throw ApiException.Unauthorized();
+
+        var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            var errors = new Dictionary<string, string[]>
+            {
+                ["password"] = result.Errors.Select(e => e.Description).ToArray()
+            };
+            throw ApiException.BadRequest("PASSWORD_CHANGE_FAILED", "修改密码失败", errors);
+        }
+
+        await _userManager.UpdateSecurityStampAsync(user);
+        await _signInManager.RefreshSignInAsync(user);
+
+        _auditWriter.Stage(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Success", HttpContext.TraceIdentifier);
+        await _dbContext.SaveChangesAsync(ct);
+        return NoContent();
+    }
+
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<ActionResult<CurrentUserDto>> Me(CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        var user = await _userManager.FindByIdAsync(userId.ToString())
+            ?? throw ApiException.Unauthorized();
+        var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
+
+        return Ok(new CurrentUserDto(
+            ctx.UserId,
+            ctx.UserName,
+            ctx.DisplayName,
+            user.Email,
+            ctx.DepartmentId,
+            ctx.DepartmentName,
+            ctx.Roles,
+            ctx.PermissionCodes));
+    }
+}

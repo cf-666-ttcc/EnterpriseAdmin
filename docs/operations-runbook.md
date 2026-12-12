@@ -1,0 +1,128 @@
+# 生产部署、可观测性、安全门禁与恢复手册（Operations Runbook）
+
+本文档覆盖企业级后台管理框架的生产部署规范、独立迁移与回退边界、多实例密钥共享与轮换、可观测性与告警排障、安全发布门禁、备份恢复演练（RPO/RTO）以及性能容量基线模板。
+
+---
+
+## 1. 生产部署架构与安全边界
+
+1. **同源容器部署**：
+   - 使用 `deploy/Dockerfile` 构建单一不可变镜像（多阶段构建：Node 24 编译前端静态产物至 `wwwroot`，ASP.NET Core 同源托管 Web 与 `/api/v1`），**同一构建产物**依次晋级 `Staging → Production`，严禁在生产重新编译。
+   - 容器以非 root 账户（`$APP_UID`）运行；默认关闭 CORS（同源）与公开 OpenAPI（`OpenApi__Enabled=false`）。
+2. **TLS、反向代理与可信转发头**：
+   - 外部流量经由 Nginx / Ingress / ALB 终止 TLS 1.2+，启用 `HSTS` 与 `Auth__RequireHttpsMetadata=true`、`Auth__CookieSecurePolicy=Always`。
+   - 仅当配置 `ReverseProxy__Enabled=true` 且显式指定 `ReverseProxy__KnownProxies` / `ReverseProxy__KnownNetworks` 时才解析 `X-Forwarded-For` 与 `X-Forwarded-Proto`，防止客户端伪造来源 IP 绕过限流或审计。
+3. **环境与权限隔离**：
+   - `Development`、`Staging`、`Production` 严格隔离数据库、私有文件存储目录/桶、凭据与 Data Protection 密钥。
+   - **最小权限账户分离**：应用运行时数据库账户（`ea_app`）仅授予 DML（`SELECT/INSERT/UPDATE/DELETE`），**不授予** DDL 权限；数据库迁移使用独立受控账户（`ea_migrator`）。
+   - **启动即校验（Fail-Fast）**：`StartupConfigValidator` 在启动阶段校验必需配置；生产环境若检测到缺失连接串、样例占位密码（如 `CHANGE_ME_LOCAL_DEV_ONLY` / `dev_password_change_me`）或未配置持久化 Data Protection 密钥路径，立即拒绝启动，不降级放宽安全策略。
+4. **持久化位置与私有访问**：
+   - PostgreSQL 数据卷、私有文件目录（`/app/data/private-files` 或私有对象存储）及 Data Protection 密钥目录（`/app/data/dataprotection-keys`）均须挂载独立持久化存储，**严禁暴露公网直链**。
+
+---
+
+## 2. 数据库迁移、发布与回退策略
+
+### 2.1 独立迁移发布步骤
+生产环境**严禁**在应用启动时自动调用 `Database.Migrate()`。标准发布流程：
+1. 发布审批人确认变更单与测试环境升级验证结果（含旧/新版本短时共存验证）。
+2. 执行发布前数据库快照备份。
+3. 使用独立迁移步骤与 `ea_migrator` 凭据执行迁移（或经审核的幂等 SQL 迁移脚本）：
+   ```bash
+   dotnet ef database update --connection "$MIGRATION_CONNECTION_STRING"
+   ```
+4. 滚动更新应用实例，观察 `/health/ready` 就绪后切流。
+
+### 2.2 破坏性变更：扩展 → 回填 → 清理（Expand-Backfill-Contract）
+对重命名列、修改类型或删除列等破坏性数据库变更，严禁单次发布完成，必须拆分：
+1. **扩展（Expand）**：新增兼容列/表，新旧代码均可正常运行。
+2. **回填与验证（Backfill & Verify）**：双写并异步回填历史数据，校验一致性。
+3. **清理（Contract）**：确认旧版本全部下线且不再需要代码回滚后，再在后续发布中移除旧列/表。
+
+### 2.3 回退边界与发布后冒烟检查
+- **回退边界**：**回滚应用代码不等于回滚数据**。若发布仅含向后兼容（Expand）迁移，可直接将镜像回滚至上一版本；若已执行不可逆数据清理，须按恢复流程从发布前备份恢复并评估数据窗口损失。
+- **发布后冒烟检查清单**：
+  1. `GET /health/live` 返回 `200`，`GET /health/ready`（数据库 + 私有存储可写性）返回 `200`。
+  2. 未登录访问 `GET /api/v1/auth/me` 返回 `401 application/problem+json`（非 HTML 重定向）。
+  3. 未知路径 `GET /api/v1/does-not-exist` 返回 `404 application/problem+json`（非 SPA HTML）。
+  4. 测试验收账号完成一次完整登录 → 列表查询 → 退出，确认 Cookie 含 `HttpOnly; Secure; SameSite=Lax`。
+  5. 检查结构化 JSON 日志无 `5xx` 激增、无敏感头/Cookie 泄露。
+
+---
+
+## 3. 多实例会话密钥、轮换与 Worker 并发
+
+1. **Data Protection 密钥共享**：多副本部署必须将 `DataProtection__KeysPath`（或 `DATA_PROTECTION_KEYS_DIR`）指向共享持久化加密卷（或 KMS/KeyVault 保护的集中存储），确保 Cookie 认证票据与 CSRF 反伪造令牌在任意副本间互通。
+2. **密钥轮换与验证**：默认 90 天自动轮换新密钥并保留旧密钥用于解密历史有效 Cookie；每次手动/应急轮换前须在非生产环境验证存量有效会话是否平滑过渡及过期会话是否正确失效。
+3. **多副本限流与后台 Worker**：
+   - 单实例内存限流仅按副本独立计数；多副本部署须评估切换分布式限流（如 Redis）或按副本数折算单实例阈值。
+   - `JobWorkerService` 通过 PostgreSQL 租约字段（`LeaseUntilUtc`）实现原子领取与超时恢复，同时须配置每实例最大并发 Worker 数，避免争抢数据库连接池。
+
+---
+
+## 4. 可观测性、告警阈值与排障手册
+
+后端通过 `System.Diagnostics.Metrics.Meter("EnterpriseAdmin.Api")` 输出低基数指标，**严禁在指标标签中使用 `userId`、`expenseId`、`traceId` 等高基数字段**。
+
+| 指标 / 探针 | 采集维度（低基数标签） | 建议告警阈值（上线前确认） | 告警接收人 | 排障步骤 |
+| :--- | :--- | :--- | :--- | :--- |
+| HTTP 请求延迟直方图 | `http.request.method`, `http.route`, `status_class` | P95 > 500ms 持续 5 分钟（待使用方确认） | 值班 SRE / 后端负责人 | 1) 按 `http.route` 定位慢接口；2) 结合结构化日志 `traceId` 检查慢 SQL 与索引；3) 检查 DB 连接池与锁等待 |
+| HTTP 5xx 错误率 | `http.request.method`, `http.route`, `status_class=5xx` | 5xx 比例 > 1% 持续 3 分钟 | 值班 SRE / 后端负责人 | 1) 通过 `traceId` 检索服务端结构化日志堆栈；2) 排查是否近期发布引入，必要时触发回滚 |
+| `/health/live` 存活探针 | 实例维度 | 连续 3 次失败 | 容器编排自动重启 + SRE | 检查容器 OOM、死锁或启动配置 Fail-Fast 日志 |
+| `/health/ready` 就绪探针 | 实例维度（含 PostgreSQL + 私有存储检查） | 持续 > 1 分钟非 200 | 值班 SRE / DBA | 1) 摘除不健康实例流量；2) 分别排查 PostgreSQL 连通性与私有存储挂载/磁盘余量 |
+| 后台任务失败计数 | `job.type` | 15 分钟内失败数 >= 5 或失败率 > 10% | 后端负责人 / SRE | 查询 `jobs` 表 `error_message` 与对应 `traceId`，确认权限变更、存储空间或 CSV 格式问题 |
+| 后台任务队列积压量 | `job.type` | 待处理任务 > 100 或最老任务等待 > 10 分钟 | 值班 SRE | 检查 `JobWorkerService` 租约是否卡死、DB 压力与导出行数配额 |
+
+---
+
+## 5. 备份与恢复演练模板（RPO / RTO）
+
+必须对以下三类资产执行受控加密备份（与生产环境权限隔离，禁止暴露公网）：
+1. **PostgreSQL 数据库**（逻辑全量 + WAL 归档 / PITR）
+2. **私有文件存储**（`/app/data/private-files` 或私有对象存储版本化副本）
+3. **Data Protection 密钥**（`/app/data/dataprotection-keys` 或 KMS 密钥备份，用于恢复后会话与反伪造令牌连续性）
+
+### 非生产恢复演练记录表
+| 演练项 | 目标 RPO（允许丢失时长） | 目标 RTO（允许中断时长） | 实测结果 | 实测差距 | 改进项与责任人 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| PostgreSQL 恢复 + 费用单据完整性校验 | 待使用方确认（建议 <= 15 分钟） | 待使用方确认（建议 <= 60 分钟） | **未演练（本地未安装 Docker/PostgreSQL）** | 待非生产演练填充 | 待演练后登记 |
+| 私有文件存储恢复 + 授权下载校验 | 待使用方确认（建议 <= 1 小时） | 待使用方确认（建议 <= 60 分钟） | **未演练（本地未安装 Docker/PostgreSQL）** | 待非生产演练填充 | 待演练后登记 |
+| Data Protection 密钥恢复 + 历史 Cookie 校验 | 与密钥轮换同步（每次轮换即备份） | <= 15 分钟 | **未演练（本地未安装 Docker/PostgreSQL）** | 待非生产演练填充 | 待演练后登记 |
+
+---
+
+## 6. 安全发布门禁与例外审批政策
+
+1. **CI 自动阻断门禁**（已配置于 `.github/workflows/ci.yml`）：
+   - 依赖锁定与漏洞扫描：`dotnet list EnterpriseAdmin.sln package --vulnerable --include-transitive`（发现高危/严重漏洞阻断）、`npm audit --audit-level=high`。
+   - 机密扫描：阻断私钥、硬编码数据库密码、真实令牌提交入库。
+   - 容器镜像扫描（发布流水线）：Trivy / Grype 扫描 `CRITICAL`/`HIGH` 漏洞。
+2. **例外审批规则**：
+   - 如因上游尚无修复版本需临时豁免扫描阻断，必须由**安全负责人 + 技术负责人**书面批准，记录：**受影响组件/CVE、风险缓解措施、批准人、批准理由、明确到期时间（最长 30 天）**，到期自动重新阻断。
+
+---
+
+## 7. 性能与容量基线模板
+
+> 以下目标指标在与业务使用方正式签字确认前均标为 **`待使用方确认`**；进入压测环境后使用合成数据测量基线并填入实测值。
+
+| 容量 / 性能维度 | 目标值（SLA） | 合成数据实测基线 | 配置配额 / 索引保障 |
+| :--- | :--- | :--- | :--- |
+| 峰值并发用户数 | 待使用方确认 | 未测（待压测环境） | `RateLimiting__ApiPermitLimit` 可配 |
+| 费用单据典型数据量 | 待使用方确认 | 未测（待压测环境） | 复合索引 `(status, department_id_snapshot, created_at_utc)`、`(applicant_id, created_at_utc)` |
+| 常规查询 API P95 延迟 | 待使用方确认 | 未测（待压测环境） | 分页最大 100 行，白名单排序 + 稳定次级排序 |
+| 单次 CSV 导出行数上限 | 默认 50,000 行（可配） | 未测（待压测环境） | `Exports__MaxRows` 配额控制，异步后台执行 |
+| 单次导入与文件上传上限 | 文件默认 10 MB（可配） | 未测（待压测环境） | `Limits__MaxUploadFileBytes` + 批次/行级去重 |
+| 异步队列最大等待时长 | 待使用方确认 | 未测（待压测环境） | `IX(status, lease_until_utc)` 索引 + 队列积压告警 |
+
+---
+
+## 8. 发布与应急责任人登记表（上线前必须具名填写）
+
+| 职责领域 | 负责人（上线前具名） | 备份负责人 | 备注 |
+| :--- | :--- | :--- | :--- |
+| 数据迁移审批与执行 | 待指定 | 待指定 | 使用独立 `ea_migrator` 凭据 |
+| 备份策略与非生产恢复演练 | 待指定 | 待指定 | 每季度至少演练一次 |
+| 生产告警值班与排障 | 待指定 | 待指定 | 覆盖 5xx、就绪失败、队列积压 |
+| 漏洞扫描处置与例外审批 | 待指定 | 待指定 | 遵循 30 天例外到期机制 |
+| 应急回退决策与签字 | 待指定 | 待指定 | 测试环境通过不等于生产部署完成 |

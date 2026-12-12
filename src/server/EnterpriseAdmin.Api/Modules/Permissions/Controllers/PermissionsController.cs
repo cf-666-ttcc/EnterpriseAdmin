@@ -1,0 +1,245 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Organization.Dtos;
+using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace EnterpriseAdmin.Api.Modules.Permissions.Controllers;
+
+public sealed record CreateRoleRequest(
+    [Required(ErrorMessage = "角色名称不能为空")] [MaxLength(64)] string Name,
+    [MaxLength(300)] string? Description);
+
+public sealed record UpdateRoleRequest(
+    [MaxLength(300)] string? Description,
+    [Required] string RowVersion);
+
+public sealed record RoleGrantInput(
+    [Required] string PermissionCode,
+    [Required] string ScopeType,
+    bool IncludeSubDepartments = false,
+    IReadOnlyCollection<Guid>? SpecificDepartmentIds = null);
+
+public sealed record UpdateRoleGrantsRequest(
+    [Required] string RowVersion,
+    [Required] IReadOnlyList<RoleGrantInput> Grants);
+
+[ApiController]
+[Route("api/v1")]
+[Authorize]
+public sealed class PermissionsController : ControllerBase
+{
+    private readonly AppDbContext _dbContext;
+    private readonly RoleManager<ApplicationRole> _roleManager;
+    private readonly IAuthorizationScopeService _authScope;
+    private readonly IAuditWriter _auditWriter;
+
+    public PermissionsController(
+        AppDbContext dbContext,
+        RoleManager<ApplicationRole> roleManager,
+        IAuthorizationScopeService authScope,
+        IAuditWriter auditWriter)
+    {
+        _dbContext = dbContext;
+        _roleManager = roleManager;
+        _authScope = authScope;
+        _auditWriter = auditWriter;
+    }
+
+    [HttpGet("permissions/catalog")]
+    public async Task<ActionResult<IReadOnlyList<PermissionDefinition>>> GetCatalog(CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesRead, ct);
+        return Ok(PermissionCatalog.All);
+    }
+
+    [HttpGet("roles")]
+    public async Task<ActionResult<IReadOnlyList<RoleSummaryDto>>> ListRoles(CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesRead, ct);
+
+        var roles = await _dbContext.Roles
+            .AsNoTracking()
+            .Include(r => r.PermissionGrants)
+            .OrderBy(r => r.Name)
+            .ToListAsync(ct);
+
+        return Ok(roles.Select(MapRole).ToList());
+    }
+
+    [HttpGet("roles/{id:guid}")]
+    public async Task<ActionResult<RoleSummaryDto>> GetRole(Guid id, CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesRead, ct);
+
+        var role = await _dbContext.Roles
+            .AsNoTracking()
+            .Include(r => r.PermissionGrants)
+            .FirstOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
+
+        return Ok(MapRole(role));
+    }
+
+    [HttpPost("roles")]
+    public async Task<ActionResult<RoleSummaryDto>> CreateRole([FromBody] CreateRoleRequest request, CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesManage, ct);
+        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+
+        var name = request.Name.Trim();
+        if (await _roleManager.FindByNameAsync(name) is not null)
+        {
+            throw ApiException.Conflict("ROLE_ALREADY_EXISTS", "角色名称已存在");
+        }
+
+        var utcNow = DateTime.UtcNow;
+        var role = new ApplicationRole
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            Description = request.Description?.Trim() ?? string.Empty,
+            IsSystemProtected = false,
+            RowVersion = Guid.NewGuid(),
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow
+        };
+
+        var result = await _roleManager.CreateAsync(role);
+        if (!result.Succeeded)
+        {
+            throw ApiException.BadRequest("ROLE_CREATE_FAILED", "创建角色失败");
+        }
+
+        _auditWriter.Stage(userId, actor.DisplayName, "roles.create", "Role", role.Id.ToString(), "Success", HttpContext.TraceIdentifier,
+            new Dictionary<string, object?> { ["roleName"] = role.Name });
+        await _dbContext.SaveChangesAsync(ct);
+
+        return Created($"/api/v1/roles/{role.Id}", MapRole(role));
+    }
+
+    [HttpPatch("roles/{id:guid}")]
+    public async Task<ActionResult<RoleSummaryDto>> UpdateRole(Guid id, [FromBody] UpdateRoleRequest request, CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesManage, ct);
+        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+
+        var role = await _dbContext.Roles.Include(r => r.PermissionGrants).FirstOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
+
+        if (!Guid.TryParse(request.RowVersion, out var expectedVersion) || expectedVersion != role.RowVersion)
+        {
+            throw ApiException.Conflict("ROLE_VERSION_CONFLICT", "角色信息已变更，请刷新后重试");
+        }
+
+        if (request.Description is not null)
+        {
+            role.Description = request.Description.Trim();
+        }
+
+        role.UpdatedAtUtc = DateTime.UtcNow;
+        role.RowVersion = Guid.NewGuid();
+        _auditWriter.Stage(userId, actor.DisplayName, "roles.update", "Role", role.Id.ToString(), "Success", HttpContext.TraceIdentifier,
+            new Dictionary<string, object?> { ["roleName"] = role.Name });
+        await _dbContext.SaveChangesAsync(ct);
+
+        return Ok(MapRole(role));
+    }
+
+    [HttpPut("roles/{id:guid}/grants")]
+    public async Task<ActionResult<RoleSummaryDto>> UpdateRoleGrants(
+        Guid id,
+        [FromBody] UpdateRoleGrantsRequest request,
+        CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesManage, ct);
+        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+
+        var role = await _dbContext.Roles.Include(r => r.PermissionGrants).FirstOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
+
+        if (role.IsSystemProtected)
+        {
+            throw ApiException.Forbidden("SYSTEM_ROLE_PROTECTED", "受保护的系统角色不可修改权限配置");
+        }
+
+        if (!Guid.TryParse(request.RowVersion, out var expectedVersion) || expectedVersion != role.RowVersion)
+        {
+            throw ApiException.Conflict("ROLE_VERSION_CONFLICT", "角色权限已变更，请刷新后重试");
+        }
+
+        ValidateGrantInputs(request.Grants);
+
+        _dbContext.RolePermissionGrants.RemoveRange(role.PermissionGrants);
+        role.PermissionGrants.Clear();
+
+        foreach (var grant in request.Grants)
+        {
+            var scopeType = Enum.Parse<DataScopeType>(grant.ScopeType, ignoreCase: true);
+            role.PermissionGrants.Add(new RolePermissionGrant
+            {
+                Id = Guid.NewGuid(),
+                RoleId = role.Id,
+                PermissionCode = grant.PermissionCode,
+                ScopeType = scopeType,
+                IncludeSubDepartments = grant.IncludeSubDepartments,
+                SpecificDepartmentIdsJson = grant.SpecificDepartmentIds is { Count: > 0 }
+                    ? JsonSerializer.Serialize(grant.SpecificDepartmentIds)
+                    : null
+            });
+        }
+
+        role.UpdatedAtUtc = DateTime.UtcNow;
+        role.RowVersion = Guid.NewGuid();
+        _auditWriter.Stage(userId, actor.DisplayName, "roles.update_grants", "Role", role.Id.ToString(), "Success", HttpContext.TraceIdentifier,
+            new Dictionary<string, object?> { ["roleName"] = role.Name });
+        await _dbContext.SaveChangesAsync(ct);
+
+        return Ok(MapRole(role));
+    }
+
+    public static void ValidateGrantInputs(IReadOnlyList<RoleGrantInput> grants)
+    {
+        foreach (var grant in grants)
+        {
+            if (!PermissionCatalog.AllCodes.Contains(grant.PermissionCode))
+            {
+                throw ApiException.BadRequest("INVALID_PERMISSION_CODE", $"未注册的权限码：{grant.PermissionCode}");
+            }
+
+            if (!Enum.TryParse<DataScopeType>(grant.ScopeType, ignoreCase: true, out _))
+            {
+                throw ApiException.BadRequest("INVALID_DATA_SCOPE", $"无效的数据范围类型：{grant.ScopeType}");
+            }
+        }
+    }
+
+    private static RoleSummaryDto MapRole(ApplicationRole r) => new(
+        r.Id,
+        r.Name ?? string.Empty,
+        r.Description,
+        r.IsSystemProtected,
+        r.RowVersion.ToString(),
+        r.PermissionGrants
+            .OrderBy(g => g.PermissionCode)
+            .Select(g => new RoleGrantDto(
+                g.PermissionCode,
+                g.ScopeType.ToString(),
+                g.IncludeSubDepartments,
+                ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson)))
+            .ToList());
+}
