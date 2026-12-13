@@ -7,6 +7,7 @@ import type {
   CreateDepartmentInput,
   CreateDictionaryTypeInput,
   CreateExpenseInput,
+  CreateMenuInput,
   CreateRoleInput,
   CreateUserInput,
   CurrentUser,
@@ -22,6 +23,7 @@ import type {
   ExpenseRequestDto,
   JobEnqueuedResponse,
   LoginInput,
+  MenuTreeNodeDto,
   NotificationDto,
   PagedResult,
   PermissionCatalogItem,
@@ -30,6 +32,7 @@ import type {
   UnreadCountResponse,
   UpdateDepartmentInput,
   UpdateExpenseInput,
+  UpdateMenuInput,
   UpdateRoleGrantsInput,
   UpdateRoleInput,
   UpdateSystemSettingsInput,
@@ -238,6 +241,28 @@ export const permissionsApi = {
     apiRequest<RoleDto>(`/api/v1/roles/${encodeURIComponent(id)}/grants`, {
       method: 'PUT',
       body: input,
+    }),
+};
+
+export const menusApi = {
+  getTree: (signal?: AbortSignal) =>
+    apiRequest<MenuTreeNodeDto[]>('/api/v1/menus/tree', { signal }),
+
+  create: (input: CreateMenuInput) =>
+    apiRequest<MenuTreeNodeDto>('/api/v1/menus', {
+      method: 'POST',
+      body: input,
+    }),
+
+  update: (id: string, input: UpdateMenuInput) =>
+    apiRequest<MenuTreeNodeDto>(`/api/v1/menus/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: input,
+    }),
+
+  delete: (id: string) =>
+    apiRequest<void>(`/api/v1/menus/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
     }),
 };
 

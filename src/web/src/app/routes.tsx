@@ -1,12 +1,11 @@
 import React, { Suspense, lazy } from 'react';
-import { Spin, Typography } from 'antd';
+import { Card, Descriptions, Spin, Tag, Typography } from 'antd';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
-import { ForbiddenPage } from './ForbiddenPage';
 import { NotFoundPage } from './NotFoundPage';
 import { LoginPage } from '@/features/auth/LoginPage';
-import { PermissionGuard } from '@/shared/PermissionGuard';
-import { ROUTE_PERMISSIONS } from '@/shared/navigation';
+import { MenuRouteGuard } from '@/shared/MenuRouteGuard';
+import { findAccessibleRoute } from '@/shared/navigation';
 
 // Lazy-load AdminLayout so unauthenticated /login visitors never download dashboard/sidebar chunks
 const AdminLayout = lazy(() =>
@@ -32,6 +31,9 @@ const UsersPage = lazy(() =>
 );
 const RolesPage = lazy(() =>
   import('@/features/permissions/RolesPage').then((m) => ({ default: m.RolesPage })),
+);
+const MenusPage = lazy(() =>
+  import('@/features/permissions/MenusPage').then((m) => ({ default: m.MenusPage })),
 );
 const AuditLogPage = lazy(() =>
   import('@/features/audit/AuditLogPage').then((m) => ({ default: m.AuditLogPage })),
@@ -84,6 +86,37 @@ const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };
 
+/**
+ * Renders a safe informational placeholder when an administrator configures a new custom
+ * menu route in the database before a dedicated frontend view component is registered.
+ */
+const DynamicMenuFallback: React.FC = () => {
+  const { accessibleRoutes } = useAuth();
+  const location = useLocation();
+  const matched = findAccessibleRoute(accessibleRoutes, location.pathname);
+
+  if (!matched) {
+    return <NotFoundPage />;
+  }
+
+  return (
+    <Card title={matched.title}>
+      <Descriptions bordered size="small" column={1}>
+        <Descriptions.Item label="菜单编码">
+          <Tag color="blue">{matched.code}</Tag>
+        </Descriptions.Item>
+        <Descriptions.Item label="路由路径">{matched.path}</Descriptions.Item>
+        <Descriptions.Item label="绑定视图标识">
+          {matched.componentKey || <Typography.Text type="secondary">未绑定前端组件</Typography.Text>}
+        </Descriptions.Item>
+      </Descriptions>
+      <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>
+        该路由已通过数据库菜单配置并完成角色授权，当前尚未绑定内置业务视图组件。
+      </Typography.Paragraph>
+    </Card>
+  );
+};
+
 export const AppRoutes: React.FC = () => {
   const { status } = useAuth();
 
@@ -111,86 +144,115 @@ export const AppRoutes: React.FC = () => {
             </RequireAuth>
           }
         >
-          <Route index element={<DashboardPage />} />
+          <Route
+            index
+            element={
+              <MenuRouteGuard path="/">
+                <DashboardPage />
+              </MenuRouteGuard>
+            }
+          />
 
           <Route
             path="expenses"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.expenses]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/expenses" fallbackPermissions={['expenses.read']}>
                 <ExpenseListPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
             }
           />
           <Route
             path="expenses/pending"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.expensesPending]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/expenses/pending" fallbackPermissions={['expenses.approve']}>
                 <PendingApprovalPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
             }
           />
           <Route
             path="expenses/:id"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.expenses]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/expenses/:id" fallbackPermissions={['expenses.read']}>
                 <ExpenseDetailPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
             }
           />
 
-          <Route path="jobs" element={<JobsPage />} />
-          <Route path="notifications" element={<NotificationsPage />} />
+          <Route
+            path="jobs"
+            element={
+              <MenuRouteGuard path="/jobs">
+                <JobsPage />
+              </MenuRouteGuard>
+            }
+          />
+          <Route
+            path="notifications"
+            element={
+              <MenuRouteGuard path="/notifications">
+                <NotificationsPage />
+              </MenuRouteGuard>
+            }
+          />
 
           <Route
             path="organization/departments"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.departments]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/organization/departments" fallbackPermissions={['departments.read']}>
                 <DepartmentsPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
             }
           />
           <Route
             path="organization/users"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.users]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/organization/users" fallbackPermissions={['users.read']}>
                 <UsersPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
             }
           />
           <Route
             path="permissions/roles"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.roles]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/permissions/roles" fallbackPermissions={['roles.read']}>
                 <RolesPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
+            }
+          />
+          <Route
+            path="permissions/menus"
+            element={
+              <MenuRouteGuard path="/permissions/menus" fallbackPermissions={['menus.read']}>
+                <MenusPage />
+              </MenuRouteGuard>
             }
           />
           <Route
             path="audit"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.audit]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/audit" fallbackPermissions={['audit.read']}>
                 <AuditLogPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
             }
           />
           <Route
             path="system/dictionaries"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.dictionaries]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/system/dictionaries" fallbackPermissions={['dictionaries.manage']}>
                 <DictionariesPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
             }
           />
           <Route
             path="system/settings"
             element={
-              <PermissionGuard permission={[...ROUTE_PERMISSIONS.settings]} fallback={<ForbiddenPage />}>
+              <MenuRouteGuard path="/system/settings" fallbackPermissions={['settings.manage']}>
                 <SettingsPage />
-              </PermissionGuard>
+              </MenuRouteGuard>
             }
           />
 
-          <Route path="*" element={<NotFoundPage />} />
+          <Route path="*" element={<DynamicMenuFallback />} />
         </Route>
       </Routes>
     </Suspense>

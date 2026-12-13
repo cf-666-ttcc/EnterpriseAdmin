@@ -14,11 +14,15 @@ import {
 import { ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemApi } from '@/api/endpoints';
+import { useAuth } from '@/app/AuthContext';
+import { BUTTON_CODES } from '@/shared/buttonCodes';
 import { formatDateTime } from '@/shared/format';
 import { queryKeys } from '@/shared/queryKeys';
 
 export const SettingsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { hasPermission, hasButton } = useAuth();
+  const canSave = hasPermission('settings.manage') && hasButton(BUTTON_CODES.SETTINGS_SAVE);
   const qc = useQueryClient();
   const [form] = Form.useForm<Record<string, string | number>>();
 
@@ -95,23 +99,25 @@ export const SettingsPage: React.FC = () => {
                 rules={[{ required: true, message: `请输入 ${setting.key}` }]}
               >
                 {setting.valueType === 'integer' ? (
-                  <InputNumber style={{ width: '100%' }} precision={0} min={1} max={30} />
+                  <InputNumber disabled={!canSave} style={{ width: '100%' }} precision={0} min={1} max={30} />
                 ) : (
-                  <Input />
+                  <Input disabled={!canSave} />
                 )}
               </Form.Item>
             ))}
 
-            <Form.Item>
-              <Button
-                type="primary"
-                htmlType="submit"
-                icon={<SaveOutlined />}
-                loading={saveMutation.isPending}
-              >
-                保存参数
-              </Button>
-            </Form.Item>
+            {canSave && (
+              <Form.Item>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  icon={<SaveOutlined />}
+                  loading={saveMutation.isPending}
+                >
+                  保存参数
+                </Button>
+              </Form.Item>
+            )}
           </Form>
         )}
       </Card>

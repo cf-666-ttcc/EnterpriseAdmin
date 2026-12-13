@@ -9,6 +9,7 @@
  */
 import type { components } from './openapi.generated';
 import type {
+  AccessibleRouteDto,
   AuditEventDto,
   BackgroundJobDto,
   ChangePasswordInput,
@@ -24,6 +25,7 @@ import type {
   ExpenseRequestDto,
   JobEnqueuedResponse,
   LoginInput,
+  MenuTreeNodeDto,
   NotificationDto,
   PagedResult,
   PermissionCatalogItem,
@@ -33,6 +35,7 @@ import type {
   UnreadCountResponse,
   UpdateExpenseInput,
   UpsertDictionaryItemInput,
+  UserMenuNodeDto,
   UserSummaryDto,
 } from './types';
 
@@ -61,8 +64,29 @@ type Widen<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
 
 /* ==================== Response DTO Contract Checks ==================== */
 
+export type _CheckAccessibleRoute = Expect<
+  IsResponseContract<AccessibleRouteDto, Schemas['AccessibleRouteDto']>
+>;
+
+export type _CheckUserMenuNode = Expect<
+  IsResponseContract<
+    Widen<Omit<UserMenuNodeDto, 'children'>, 'type'>,
+    Omit<Schemas['UserMenuNodeDto'], 'children'>
+  >
+>;
+
+export type _CheckMenuTreeNode = Expect<
+  IsResponseContract<
+    Widen<Omit<MenuTreeNodeDto, 'children'>, 'type'>,
+    Omit<Schemas['MenuTreeNodeDto'], 'children'>
+  >
+>;
+
 export type _CheckCurrentUser = Expect<
-  IsResponseContract<CurrentUser, Schemas['CurrentUserDto']>
+  IsResponseContract<
+    Omit<CurrentUser, 'menus'> & { menus: Schemas['UserMenuNodeDto'][] },
+    Schemas['CurrentUserDto']
+  >
 >;
 
 export type _CheckCsrfToken = Expect<

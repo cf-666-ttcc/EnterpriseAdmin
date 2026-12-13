@@ -16,7 +16,8 @@ public sealed record UserAuthContext(
     IReadOnlyList<string> Roles,
     IReadOnlyList<GrantRule> Grants,
     IReadOnlyList<DepartmentLink> AllDepartments,
-    string? Email = null)
+    string? Email = null,
+    IReadOnlyList<Guid>? RoleIds = null)
 {
     public IReadOnlyList<string> PermissionCodes =>
         Grants.Select(g => g.PermissionCode).Distinct(StringComparer.Ordinal).OrderBy(x => x).ToList();
@@ -27,6 +28,7 @@ public interface IAuthorizationScopeService
     Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct);
     Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct);
     Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(Guid userId, string permissionCode, CancellationToken ct);
+    Task<UserAuthContext> RequireAnyPermissionWithContextAsync(Guid userId, IReadOnlyCollection<string> permissionCodes, CancellationToken ct);
     Task<(UserAuthContext Context, EffectiveDataScope Scope)> EvaluateExpenseExportScopeAsync(Guid userId, CancellationToken ct);
     IQueryable<ExpenseRequest> ApplyExpenseScope(IQueryable<ExpenseRequest> query, Guid currentUserId, EffectiveDataScope scope);
     IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope);
@@ -110,7 +112,8 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
             roleNames,
             grantRules,
             allDepartments,
-            user.Email);
+            user.Email,
+            roleIds);
     }
 
     private async Task<IReadOnlyList<DepartmentLink>> GetAllDepartmentsAsync(CancellationToken ct)
@@ -158,6 +161,21 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
         }
 
         return (context, scope);
+    }
+
+    public async Task<UserAuthContext> RequireAnyPermissionWithContextAsync(
+        Guid userId,
+        IReadOnlyCollection<string> permissionCodes,
+        CancellationToken ct)
+    {
+        var context = await GetCurrentUserContextAsync(userId, ct);
+        var held = new HashSet<string>(context.PermissionCodes, StringComparer.Ordinal);
+        if (!permissionCodes.Any(held.Contains))
+        {
+            throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{string.Join(" 或 ", permissionCodes)}");
+        }
+
+        return context;
     }
 
     public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> EvaluateExpenseExportScopeAsync(

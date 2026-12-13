@@ -27,6 +27,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { organizationApi, permissionsApi } from '@/api/endpoints';
 import type { UserSummaryDto } from '@/api/types';
 import { useAuth } from '@/app/AuthContext';
+import { BUTTON_CODES } from '@/shared/buttonCodes';
 import { flattenDepartments } from '@/shared/departmentUtils';
 import { formatDateTime, validatePasswordComplexity } from '@/shared/format';
 import { queryKeys } from '@/shared/queryKeys';
@@ -41,9 +42,14 @@ interface UserFormValues {
 
 export const UsersPage: React.FC = () => {
   const { message } = AntdApp.useApp();
-  const { user: currentUser, hasPermission, refreshUser } = useAuth();
+  const { user: currentUser, hasPermission, hasButton, refreshUser } = useAuth();
   const canManage = hasPermission('users.manage');
+  const canCreate = canManage && hasButton(BUTTON_CODES.USERS_CREATE);
+  const canEdit = canManage && hasButton(BUTTON_CODES.USERS_EDIT);
+  const canAssignRoles = canManage && hasButton(BUTTON_CODES.USERS_ASSIGN_ROLES);
+  const canToggle = canManage && hasButton(BUTTON_CODES.USERS_TOGGLE);
   const canReadRoles = hasPermission('roles.read');
+  const hasRowActions = canEdit || canAssignRoles || canToggle;
   const qc = useQueryClient();
 
   const [page, setPage] = useState(1);
@@ -223,7 +229,7 @@ export const UsersPage: React.FC = () => {
         width: 170,
         render: (v: string) => formatDateTime(v),
       },
-      ...(canManage
+      ...(hasRowActions
         ? [
             {
               title: '操作',
@@ -232,45 +238,51 @@ export const UsersPage: React.FC = () => {
               fixed: 'right' as const,
               render: (_: unknown, record: UserSummaryDto) => (
                 <Space size="small">
-                  <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
-                    编辑
-                  </Button>
-                  <Button
-                    type="link"
-                    size="small"
-                    icon={<SafetyOutlined />}
-                    disabled={!canReadRoles || record.id === currentUser?.id}
-                    onClick={() => openRolesModal(record)}
-                  >
-                    角色
-                  </Button>
-                  <Popconfirm
-                    title={record.isActive ? `确认禁用账号「${record.userName}」？` : `确认启用账号「${record.userName}」？`}
-                    description={
-                      record.isActive
-                        ? '禁用后将立即撤销该用户所有活动会话，历史单据保留不变。最后一名有效系统管理员不可禁用。'
-                        : '启用后该用户可重新登录系统。'
-                    }
-                    onConfirm={() => toggleStatusMutation.mutate(record)}
-                    okText="确认"
-                    cancelText="取消"
-                  >
+                  {canEdit && (
+                    <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
+                      编辑
+                    </Button>
+                  )}
+                  {canAssignRoles && (
                     <Button
                       type="link"
                       size="small"
-                      danger={record.isActive}
-                      icon={record.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
+                      icon={<SafetyOutlined />}
+                      disabled={!canReadRoles || record.id === currentUser?.id}
+                      onClick={() => openRolesModal(record)}
                     >
-                      {record.isActive ? '禁用' : '启用'}
+                      角色
                     </Button>
-                  </Popconfirm>
+                  )}
+                  {canToggle && (
+                    <Popconfirm
+                      title={record.isActive ? `确认禁用账号「${record.userName}」？` : `确认启用账号「${record.userName}」？`}
+                      description={
+                        record.isActive
+                          ? '禁用后将立即撤销该用户所有活动会话，历史单据保留不变。最后一名有效系统管理员不可禁用。'
+                          : '启用后该用户可重新登录系统。'
+                      }
+                      onConfirm={() => toggleStatusMutation.mutate(record)}
+                      okText="确认"
+                      cancelText="取消"
+                    >
+                      <Button
+                        type="link"
+                        size="small"
+                        danger={record.isActive}
+                        icon={record.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
+                      >
+                        {record.isActive ? '禁用' : '启用'}
+                      </Button>
+                    </Popconfirm>
+                  )}
                 </Space>
               ),
             },
           ]
         : []),
     ],
-    [canManage, canReadRoles, currentUser?.id, openEdit, openRolesModal, toggleStatusMutation],
+    [canAssignRoles, canEdit, canReadRoles, canToggle, currentUser?.id, hasRowActions, openEdit, openRolesModal, toggleStatusMutation],
   );
 
   return (
@@ -295,7 +307,7 @@ export const UsersPage: React.FC = () => {
           >
             刷新
           </Button>
-          {canManage && (
+          {canCreate && (
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
               新建用户
             </Button>

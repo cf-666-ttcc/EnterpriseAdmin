@@ -4,6 +4,7 @@ import {
   App as AntdApp,
   Button,
   Checkbox,
+  Divider,
   Drawer,
   Empty,
   Form,
@@ -16,17 +17,32 @@ import {
   Typography,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { EditOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
+import {
+  EditOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SafetyCertificateOutlined,
+} from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { organizationApi, permissionsApi } from '@/api/endpoints';
+import { menusApi, organizationApi, permissionsApi } from '@/api/endpoints';
 import { useAuth } from '@/app/AuthContext';
 import type {
   DataScopeType,
+  MenuNodeType,
+  MenuTreeNodeDto,
   PermissionCatalogItem,
   RoleDto,
   RolePermissionGrantDto,
 } from '@/api/types';
+import { BUTTON_CODES } from '@/shared/buttonCodes';
 import { flattenDepartments } from '@/shared/departmentUtils';
+import { renderMenuIcon } from '@/shared/iconRegistry';
+import {
+  collectAllMenuIds,
+  collectAncestorIds,
+  collectSubtreeIds,
+  indexMenuTree,
+} from '@/shared/menuTreeUtils';
 import { queryKeys } from '@/shared/queryKeys';
 
 const SCOPE_OPTIONS: { label: string; value: DataScopeType }[] = [
@@ -36,10 +52,19 @@ const SCOPE_OPTIONS: { label: string; value: DataScopeType }[] = [
   { label: '全公司 (Company)', value: 'Company' },
 ];
 
+const MENU_TYPE_TAG: Record<MenuNodeType, { label: string; color: string }> = {
+  Directory: { label: '目录', color: 'blue' },
+  Menu: { label: '菜单', color: 'green' },
+  Button: { label: '按钮', color: 'orange' },
+};
+
 export const RolesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
-  const { user: currentUser, hasPermission } = useAuth();
+  const { user: currentUser, hasPermission, hasButton } = useAuth();
   const canManage = hasPermission('roles.manage');
+  const canCreateRole = canManage && hasButton(BUTTON_CODES.ROLES_CREATE);
+  const canEditRole = canManage && hasButton(BUTTON_CODES.ROLES_EDIT);
+  const canGrantRole = canManage && hasButton(BUTTON_CODES.ROLES_GRANT);
   const qc = useQueryClient();
 
   const [roleModalOpen, setRoleModalOpen] = useState(false);
@@ -48,18 +73,25 @@ export const RolesPage: React.FC = () => {
 
   const [grantRole, setGrantRole] = useState<RoleDto | null>(null);
   const [draftGrants, setDraftGrants] = useState<Record<string, RolePermissionGrantDto>>({});
+  const [draftMenuIds, setDraftMenuIds] = useState<Set<string>>(() => new Set());
+  const [expandedMenuKeys, setExpandedMenuKeys] = useState<React.Key[] | null>(null);
 
   const rolesQuery = useQuery({
     queryKey: queryKeys.roles.all,
     queryFn: ({ signal }) => permissionsApi.listRoles(signal),
   });
 
-  // Load static permission catalog and department tree on-demand when grant drawer opens
   const catalogQuery = useQuery({
     queryKey: queryKeys.roles.catalog,
     queryFn: ({ signal }) => permissionsApi.getCatalog(signal),
     enabled: Boolean(grantRole),
     staleTime: Infinity,
+  });
+
+  const menuTreeQuery = useQuery({
+    queryKey: queryKeys.menus.tree,
+    queryFn: ({ signal }) => menusApi.getTree(signal),
+    enabled: Boolean(grantRole),
   });
 
   const deptQuery = useQuery({
@@ -80,6 +112,27 @@ export const RolesPage: React.FC = () => {
     }
   }, [roleModalOpen, editingRole, roleForm]);
 
+  const menuTree = useMemo(() => menuTreeQuery.data ?? [], [menuTreeQuery.data]);
+  const allMenuIds = useMemo(() => collectAllMenuIds(menuTree), [menuTree]);
+  const menuById = useMemo(() => indexMenuTree(menuTree), [menuTree]);
+  const subtreeIdsById = useMemo(() => {
+    const map = new Map<string, string[]>();
+    const walk = (nodes: readonly MenuTreeNodeDto[]) => {
+      for (const n of nodes) {
+        map.set(n.id, collectSubtreeIds(n));
+        if (n.children.length > 0) walk(n.children);
+      }
+    };
+    walk(menuTree);
+    return map;
+  }, [menuTree]);
+  const catalogByCode = useMemo(
+    () => new Map((catalogQuery.data ?? []).map((item) => [item.code, item])),
+    [catalogQuery.data],
+  );
+
+  const effectiveExpandedMenuKeys = expandedMenuKeys ?? allMenuIds;
+
   const deptOptions = useMemo(
     () => flattenDepartments(deptQuery.data ?? []).map((opt) => ({ label: opt.label, value: opt.value })),
     [deptQuery.data],
@@ -89,7 +142,19 @@ export const RolesPage: React.FC = () => {
     () => Boolean(grantRole && currentUser?.roles.some((r) => r.toLowerCase() === grantRole.name.toLowerCase())),
     [currentUser?.roles, grantRole],
   );
-  const isGrantReadOnly = !canManage || Boolean(grantRole?.isSystemProtected) || isEditingOwnRole;
+  const isGrantReadOnly = !canGrantRole || Boolean(grantRole?.isSystemProtected) || isEditingOwnRole;
+
+  /** Tracks which API permission codes are referenced by currently checked menu/button nodes. */
+  const menuLinkedPermissionCodes = useMemo(() => {
+    const linked = new Set<string>();
+    for (const id of draftMenuIds) {
+      const node = menuById.get(id);
+      if (node?.permissionCode) {
+        linked.add(node.permissionCode);
+      }
+    }
+    return linked;
+  }, [draftMenuIds, menuById]);
 
   const saveRoleMutation = useMutation({
     mutationFn: ({
@@ -119,13 +184,15 @@ export const RolesPage: React.FC = () => {
       roleId,
       rowVersion,
       grants,
+      menuIds,
     }: {
       roleId: string;
       rowVersion: string;
       grants: RolePermissionGrantDto[];
-    }) => permissionsApi.updateRoleGrants(roleId, { rowVersion, grants }),
+      menuIds: string[];
+    }) => permissionsApi.updateRoleGrants(roleId, { rowVersion, grants, menuIds }),
     onSuccess: async () => {
-      message.success('权限与数据范围配置已保存');
+      message.success('菜单按钮与权限范围配置已保存');
       setGrantRole(null);
       await qc.invalidateQueries({ queryKey: queryKeys.roles.all });
     },
@@ -133,36 +200,165 @@ export const RolesPage: React.FC = () => {
 
   const openGrantDrawer = useCallback((role: RoleDto) => {
     setGrantRole(role);
-    const map: Record<string, RolePermissionGrantDto> = {};
+    const grantMap: Record<string, RolePermissionGrantDto> = {};
     for (const g of role.grants ?? []) {
-      map[g.permissionCode] = { ...g };
+      grantMap[g.permissionCode] = { ...g };
     }
-    setDraftGrants(map);
+    setDraftGrants(grantMap);
+    setDraftMenuIds(new Set(role.menuIds ?? []));
+    setExpandedMenuKeys(null);
   }, []);
+
+  /**
+   * Toggles a menu/button subtree and automatically synchronizes linked API permission grants.
+   */
+  const toggleMenuNode = useCallback(
+    (node: MenuTreeNodeDto, checked: boolean) => {
+      const subtreeIds = subtreeIdsById.get(node.id) ?? [node.id];
+      const ancestors = collectAncestorIds(node.id, menuById);
+      const nextMenuIds = new Set(draftMenuIds);
+
+      if (checked) {
+        for (const id of subtreeIds) {
+          if (!menuById.get(id)?.isPublic) {
+            nextMenuIds.add(id);
+          }
+        }
+        for (const ancestorId of ancestors) {
+          if (!menuById.get(ancestorId)?.isPublic) {
+            nextMenuIds.add(ancestorId);
+          }
+        }
+      } else {
+        for (const id of subtreeIds) {
+          nextMenuIds.delete(id);
+        }
+        // Auto-prune ancestor Directories that no longer have any checked descendant
+        for (const ancestorId of ancestors) {
+          const anc = menuById.get(ancestorId);
+          if (anc?.type === 'Directory') {
+            const descIds = (subtreeIdsById.get(ancestorId) ?? []).filter((id) => id !== ancestorId);
+            if (!descIds.some((id) => nextMenuIds.has(id))) {
+              nextMenuIds.delete(ancestorId);
+            }
+          }
+        }
+      }
+
+      setDraftMenuIds(nextMenuIds);
+
+      // Synchronize API grants for permission codes affected by this toggle
+      const affectedCodes = new Set<string>();
+      for (const id of subtreeIds) {
+        const n = menuById.get(id);
+        if (n?.permissionCode) affectedCodes.add(n.permissionCode);
+      }
+      for (const ancestorId of ancestors) {
+        const anc = menuById.get(ancestorId);
+        if (anc?.permissionCode) affectedCodes.add(anc.permissionCode);
+      }
+
+      if (affectedCodes.size === 0) return;
+
+      const remainingLinkedCodes = new Set<string>();
+      for (const id of nextMenuIds) {
+        const n = menuById.get(id);
+        if (n?.permissionCode) remainingLinkedCodes.add(n.permissionCode);
+      }
+
+      setDraftGrants((prev) => {
+        const next = { ...prev };
+        for (const code of affectedCodes) {
+          if (remainingLinkedCodes.has(code)) {
+            if (!next[code]) {
+              const def = catalogByCode.get(code);
+              next[code] = {
+                permissionCode: code,
+                scopeType: def?.supportsDataScope ? 'Self' : 'Company',
+                includeSubDepartments: false,
+                specificDepartmentIds: [],
+              };
+            }
+          } else {
+            delete next[code];
+          }
+        }
+        return next;
+      });
+    },
+    [catalogByCode, draftMenuIds, menuById, subtreeIdsById],
+  );
+
+  const handleSelectAllMenus = useCallback(
+    (selectAll: boolean) => {
+      if (!selectAll) {
+        setDraftMenuIds(new Set());
+        setDraftGrants({});
+        return;
+      }
+
+      const assignableIds = allMenuIds.filter((id) => !menuById.get(id)?.isPublic);
+      const nextMenus = new Set(assignableIds);
+      setDraftMenuIds(nextMenus);
+      setDraftGrants((prev) => {
+        const next = { ...prev };
+        for (const id of nextMenus) {
+          const permCode = menuById.get(id)?.permissionCode;
+          if (permCode && !next[permCode]) {
+            const def = catalogByCode.get(permCode);
+            next[permCode] = {
+              permissionCode: permCode,
+              scopeType: def?.supportsDataScope ? 'Self' : 'Company',
+              includeSubDepartments: false,
+              specificDepartmentIds: [],
+            };
+          }
+        }
+        return next;
+      });
+    },
+    [allMenuIds, catalogByCode, menuById],
+  );
 
   const diffSummary = useMemo(() => {
     if (!grantRole) return [];
-    const origMap = new Map((grantRole.grants ?? []).map((g) => [g.permissionCode, g]));
     const diffs: string[] = [];
+
+    const origMenus = new Set(grantRole.menuIds ?? []);
+    for (const id of draftMenuIds) {
+      if (!origMenus.has(id)) {
+        const n = menuById.get(id);
+        diffs.push(`+ 菜单/按钮：${n ? `${n.title} (${n.code})` : id}`);
+      }
+    }
+    for (const id of origMenus) {
+      if (!draftMenuIds.has(id)) {
+        const n = menuById.get(id);
+        diffs.push(`- 菜单/按钮：${n ? `${n.title} (${n.code})` : id}`);
+      }
+    }
+
+    const origGrantMap = new Map((grantRole.grants ?? []).map((g) => [g.permissionCode, g]));
     for (const [code, next] of Object.entries(draftGrants)) {
-      const prev = origMap.get(code);
+      const prev = origGrantMap.get(code);
       if (!prev) {
-        diffs.push(`+ 新增权限 ${code} (${next.scopeType})`);
+        diffs.push(`+ 新增 API 权限 ${code} (${next.scopeType})`);
       } else if (
         prev.scopeType !== next.scopeType ||
         prev.includeSubDepartments !== next.includeSubDepartments ||
         prev.specificDepartmentIds.join(',') !== next.specificDepartmentIds.join(',')
       ) {
-        diffs.push(`~ 变更范围 ${code}: ${prev.scopeType} → ${next.scopeType}`);
+        diffs.push(`~ 变更数据范围 ${code}: ${prev.scopeType} → ${next.scopeType}`);
       }
     }
     for (const prev of grantRole.grants ?? []) {
       if (!draftGrants[prev.permissionCode]) {
-        diffs.push(`- 移除权限 ${prev.permissionCode}`);
+        diffs.push(`- 移除 API 权限 ${prev.permissionCode}`);
       }
     }
+
     return diffs;
-  }, [grantRole, draftGrants]);
+  }, [grantRole, draftGrants, draftMenuIds, menuById]);
 
   const handleSaveRole = async () => {
     try {
@@ -187,6 +383,7 @@ export const RolesPage: React.FC = () => {
       roleId: grantRole.id,
       rowVersion: grantRole.rowVersion,
       grants: grantsList,
+      menuIds: Array.from(draftMenuIds),
     });
   };
 
@@ -204,18 +401,24 @@ export const RolesPage: React.FC = () => {
         ),
       },
       {
-        title: '已授权限数',
+        title: '已授菜单/按钮',
+        key: 'menuCount',
+        width: 130,
+        render: (_, r) => `${r.menuIds?.length ?? 0} 项`,
+      },
+      {
+        title: '已授 API 权限',
         key: 'grantCount',
-        width: 120,
+        width: 130,
         render: (_, r) => `${r.grants?.length ?? 0} 项`,
       },
       {
         title: '操作',
         key: 'actions',
-        width: 220,
+        width: 230,
         render: (_, record) => (
           <Space size="small">
-            {canManage && (
+            {canEditRole && (
               <Button
                 type="link"
                 size="small"
@@ -235,13 +438,78 @@ export const RolesPage: React.FC = () => {
               icon={<SafetyCertificateOutlined />}
               onClick={() => openGrantDrawer(record)}
             >
-              {canManage ? '配置权限与范围' : '查看权限与范围'}
+              {canGrantRole ? '配置菜单与权限' : '查看菜单与权限'}
             </Button>
           </Space>
         ),
       },
     ],
-    [canManage, openGrantDrawer],
+    [canEditRole, canGrantRole, openGrantDrawer],
+  );
+
+  const menuTreeColumns = useMemo<ColumnsType<MenuTreeNodeDto>>(
+    () => [
+      {
+        title: '菜单 / 按钮节点',
+        dataIndex: 'title',
+        key: 'title',
+        render: (title: string, node) => {
+          const subtreeIds = subtreeIdsById.get(node.id) ?? [node.id];
+          const assignableDescIds = subtreeIds.filter(
+            (id) => id !== node.id && !menuById.get(id)?.isPublic,
+          );
+          const checkedDescCount = assignableDescIds.filter((id) => draftMenuIds.has(id)).length;
+          const isDirectory = node.type === 'Directory';
+          const isChecked = isDirectory
+            ? assignableDescIds.length > 0
+              ? checkedDescCount === assignableDescIds.length
+              : draftMenuIds.has(node.id)
+            : draftMenuIds.has(node.id);
+          const isIndeterminate = isDirectory
+            ? checkedDescCount > 0 && checkedDescCount < assignableDescIds.length
+            : !isChecked && checkedDescCount > 0;
+          return (
+            <Space size={8}>
+              <Checkbox
+                checked={node.isPublic || isChecked}
+                indeterminate={!node.isPublic && isIndeterminate}
+                disabled={isGrantReadOnly || node.isPublic}
+                onChange={(e) => toggleMenuNode(node, e.target.checked)}
+              />
+              {renderMenuIcon(node.icon)}
+              <span>{title}</span>
+              <Tag color={MENU_TYPE_TAG[node.type].color}>{MENU_TYPE_TAG[node.type].label}</Tag>
+              {node.isPublic && <Tag color="cyan">公共默认</Tag>}
+              {!node.isVisible && node.type === 'Menu' && <Tag>隐藏路由</Tag>}
+              {!node.isActive && <Tag color="error">已停用</Tag>}
+            </Space>
+          );
+        },
+      },
+      {
+        title: '资源编码',
+        dataIndex: 'code',
+        key: 'code',
+        width: 190,
+        render: (code: string) => <Typography.Text code>{code}</Typography.Text>,
+      },
+      {
+        title: '关联 API 权限',
+        dataIndex: 'permissionCode',
+        key: 'permissionCode',
+        width: 190,
+        render: (perm: string | null | undefined, node) =>
+          perm ? (
+            <Space size={4}>
+              <Tag>{perm}</Tag>
+              {node.supportsDataScope && <Tag color="geekblue">数据范围</Tag>}
+            </Space>
+          ) : (
+            <Typography.Text type="secondary">仅 UI 资源</Typography.Text>
+          ),
+      },
+    ],
+    [draftMenuIds, isGrantReadOnly, menuById, subtreeIdsById, toggleMenuNode],
   );
 
   const catalogColumns = useMemo<ColumnsType<PermissionCatalogItem>>(
@@ -260,7 +528,6 @@ export const RolesPage: React.FC = () => {
                 if (e.target.checked) {
                   next[item.code] = {
                     permissionCode: item.code,
-                    // Non-scoped permissions (e.g. audit.read, roles.manage) only support Company scope
                     scopeType: item.supportsDataScope ? 'Self' : 'Company',
                     includeSubDepartments: false,
                     specificDepartmentIds: [],
@@ -274,7 +541,18 @@ export const RolesPage: React.FC = () => {
           />
         ),
       },
-      { title: '权限码', dataIndex: 'code', key: 'code', width: 180 },
+      {
+        title: '后端权限码',
+        dataIndex: 'code',
+        key: 'code',
+        width: 210,
+        render: (code: string) => (
+          <Space size={4}>
+            <Typography.Text code>{code}</Typography.Text>
+            {menuLinkedPermissionCodes.has(code) && <Tag color="green">已联动</Tag>}
+          </Space>
+        ),
+      },
       { title: '名称', dataIndex: 'displayName', key: 'displayName', width: 150 },
       {
         title: '数据范围',
@@ -344,7 +622,7 @@ export const RolesPage: React.FC = () => {
         },
       },
     ],
-    [deptOptions, draftGrants, isGrantReadOnly],
+    [deptOptions, draftGrants, isGrantReadOnly, menuLinkedPermissionCodes],
   );
 
   return (
@@ -357,7 +635,7 @@ export const RolesPage: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => void rolesQuery.refetch()} loading={rolesQuery.isFetching}>
             刷新
           </Button>
-          {canManage && (
+          {canCreateRole && (
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -414,14 +692,14 @@ export const RolesPage: React.FC = () => {
       </Modal>
 
       <Drawer
-        title={`权限与数据范围配置：${grantRole?.name ?? ''}`}
-        width={900}
+        title={`菜单按钮与权限范围配置：${grantRole?.name ?? ''}`}
+        width={980}
         open={Boolean(grantRole)}
         onClose={() => setGrantRole(null)}
         extra={
           <Space>
             <Button onClick={() => setGrantRole(null)}>取消</Button>
-            {canManage && (
+            {canGrantRole && (
               <Button
                 type="primary"
                 disabled={isGrantReadOnly || diffSummary.length === 0}
@@ -459,7 +737,7 @@ export const RolesPage: React.FC = () => {
             style={{ marginBottom: 16 }}
             message={`待提交变更差异预览（共 ${diffSummary.length} 项）`}
             description={
-              <ul style={{ margin: 0, paddingLeft: 18 }}>
+              <ul style={{ margin: 0, paddingLeft: 18, maxHeight: 160, overflowY: 'auto' }}>
                 {diffSummary.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
@@ -467,6 +745,52 @@ export const RolesPage: React.FC = () => {
             }
           />
         )}
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <Typography.Title level={5} style={{ margin: 0 }}>
+            1. 菜单与按钮资源树（勾选自动联动下方 API 权限）
+          </Typography.Title>
+          <Space size="small">
+            <Button
+              size="small"
+              onClick={() =>
+                setExpandedMenuKeys(effectiveExpandedMenuKeys.length > 0 ? [] : allMenuIds)
+              }
+            >
+              {effectiveExpandedMenuKeys.length > 0 ? '全部折叠' : '全部展开'}
+            </Button>
+            {!isGrantReadOnly && (
+              <>
+                <Button size="small" onClick={() => handleSelectAllMenus(true)}>
+                  全选
+                </Button>
+                <Button size="small" onClick={() => handleSelectAllMenus(false)}>
+                  清空
+                </Button>
+              </>
+            )}
+          </Space>
+        </div>
+
+        <Table<MenuTreeNodeDto>
+          rowKey="id"
+          columns={menuTreeColumns}
+          dataSource={menuTree}
+          loading={menuTreeQuery.isLoading}
+          pagination={false}
+          size="small"
+          expandable={{
+            expandedRowKeys: effectiveExpandedMenuKeys,
+            onExpandedRowsChange: (keys) => setExpandedMenuKeys([...keys]),
+          }}
+          locale={{ emptyText: <Empty description="暂无菜单配置" /> }}
+        />
+
+        <Divider />
+
+        <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
+          2. 后端 API 权限与行级数据范围配置
+        </Typography.Title>
 
         <Table<PermissionCatalogItem>
           rowKey="code"

@@ -12,57 +12,53 @@ import {
 } from 'antd';
 import type { MenuProps } from 'antd';
 import {
-  ApartmentOutlined,
-  AuditOutlined,
-  BookOutlined,
-  CloudSyncOutlined,
-  DashboardOutlined,
-  FileSearchOutlined,
-  FileTextOutlined,
   KeyOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
-  SafetyCertificateOutlined,
-  SettingOutlined,
-  TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { systemApi } from '@/api/endpoints';
+import type { UserMenuNodeDto } from '@/api/types';
 import { ChangePasswordModal } from '@/features/auth/ChangePasswordModal';
 import { NotificationsPopover } from '@/features/notifications/NotificationsPopover';
-import { BREADCRUMB_LABELS, NON_LINKABLE_SEGMENTS, ROUTE_PERMISSIONS } from '@/shared/navigation';
+import { renderMenuIcon } from '@/shared/iconRegistry';
+import {
+  buildBreadcrumbTrail,
+  isSafeInternalPath,
+  resolveMenuSelection,
+} from '@/shared/navigation';
 import { queryKeys } from '@/shared/queryKeys';
 
 const { Header, Sider, Content } = Layout;
 
-interface NavItemConfig {
-  key: string;
-  label: string;
-  icon: React.ReactNode;
-  requiredPermissions?: readonly string[];
+function toAntdMenuItems(nodes: readonly UserMenuNodeDto[]): NonNullable<MenuProps['items']> {
+  return nodes.map((node) => {
+    const key = node.path ? (node.path === '/' ? '/' : node.path.replace(/\/$/, '')) : node.code;
+    const icon = renderMenuIcon(node.icon);
+    if (node.children.length > 0) {
+      return {
+        key,
+        icon,
+        label: node.title,
+        children: toAntdMenuItems(node.children),
+      };
+    }
+    return {
+      key,
+      icon,
+      label: node.title,
+    };
+  });
 }
-
-const NAV_ITEMS: NavItemConfig[] = [
-  { key: '/', label: '工作台', icon: <DashboardOutlined /> },
-  { key: '/expenses', label: '费用申请', icon: <FileTextOutlined />, requiredPermissions: ROUTE_PERMISSIONS.expenses },
-  { key: '/expenses/pending', label: '待我审批', icon: <AuditOutlined />, requiredPermissions: ROUTE_PERMISSIONS.expensesPending },
-  { key: '/jobs', label: '任务中心', icon: <CloudSyncOutlined /> },
-  { key: '/organization/departments', label: '部门管理', icon: <ApartmentOutlined />, requiredPermissions: ROUTE_PERMISSIONS.departments },
-  { key: '/organization/users', label: '用户管理', icon: <TeamOutlined />, requiredPermissions: ROUTE_PERMISSIONS.users },
-  { key: '/permissions/roles', label: '角色与权限', icon: <SafetyCertificateOutlined />, requiredPermissions: ROUTE_PERMISSIONS.roles },
-  { key: '/audit', label: '审计日志', icon: <FileSearchOutlined />, requiredPermissions: ROUTE_PERMISSIONS.audit },
-  { key: '/system/dictionaries', label: '数据字典', icon: <BookOutlined />, requiredPermissions: ROUTE_PERMISSIONS.dictionaries },
-  { key: '/system/settings', label: '系统参数', icon: <SettingOutlined />, requiredPermissions: ROUTE_PERMISSIONS.settings },
-];
 
 export const AdminLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [changePwdOpen, setChangePwdOpen] = useState(false);
-  const { user, hasAnyPermission, logout } = useAuth();
+  const { user, menus, accessibleRoutes, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -84,41 +80,37 @@ export const AdminLayout: React.FC = () => {
     document.title = siteName;
   }, [siteName]);
 
-  const visibleMenuItems = useMemo<MenuProps['items']>(
-    () =>
-      NAV_ITEMS.filter(
-        (item) => !item.requiredPermissions || hasAnyPermission([...item.requiredPermissions]),
-      ).map((item) => ({
-        key: item.key,
-        icon: item.icon,
-        label: item.label,
-      })),
-    [hasAnyPermission],
+  const antdMenuItems = useMemo<MenuProps['items']>(() => toAntdMenuItems(menus), [menus]);
+
+  const { selectedKeys, openKeys: routeOpenKeys } = useMemo(
+    () => resolveMenuSelection(menus, location.pathname),
+    [menus, location.pathname],
   );
 
-  const selectedKeys = useMemo(() => {
-    const exactMatch = NAV_ITEMS.find((item) => item.key === location.pathname);
-    if (exactMatch) return [exactMatch.key];
-    if (location.pathname.startsWith('/expenses')) return ['/expenses'];
-    return [];
-  }, [location.pathname]);
+  const routeOpenKeySig = `${location.pathname}::${routeOpenKeys.join('|')}`;
+  const [manualOpenKeys, setManualOpenKeys] = useState<string[]>(() => routeOpenKeys);
+  const [prevOpenSig, setPrevOpenSig] = useState(routeOpenKeySig);
+  if (prevOpenSig !== routeOpenKeySig) {
+    setPrevOpenSig(routeOpenKeySig);
+    if (routeOpenKeys.length > 0) {
+      const merged = Array.from(new Set([...manualOpenKeys, ...routeOpenKeys]));
+      if (merged.length !== manualOpenKeys.length) {
+        setManualOpenKeys(merged);
+      }
+    }
+  }
+
+  const effectiveOpenKeys = collapsed ? [] : manualOpenKeys;
 
   const breadcrumbItems = useMemo(() => {
-    const segments = location.pathname.split('/').filter(Boolean);
-    const items: { title: React.ReactNode }[] = [{ title: <Link to="/">工作台</Link> }];
-    let currentPath = '';
-    segments.forEach((seg, idx) => {
-      currentPath += `/${seg}`;
-      const isLast = idx === segments.length - 1;
-      const isNonLinkable = NON_LINKABLE_SEGMENTS.has(seg);
-      const label =
-        BREADCRUMB_LABELS[seg] ?? (segments[0] === 'expenses' && idx === 1 ? '申请详情' : seg);
-      items.push({
-        title: isLast || isNonLinkable ? label : <Link to={currentPath}>{label}</Link>,
-      });
+    const trail = buildBreadcrumbTrail(accessibleRoutes, location.pathname);
+    return trail.map((item, idx) => {
+      const isLast = idx === trail.length - 1;
+      return {
+        title: !isLast && item.path ? <Link to={item.path}>{item.title}</Link> : item.title,
+      };
     });
-    return items;
-  }, [location.pathname]);
+  }, [accessibleRoutes, location.pathname]);
 
   const userMenuItems = useMemo<MenuProps['items']>(
     () => [
@@ -196,8 +188,14 @@ export const AdminLayout: React.FC = () => {
           theme="dark"
           mode="inline"
           selectedKeys={selectedKeys}
-          items={visibleMenuItems}
-          onClick={({ key }) => navigate(key)}
+          openKeys={effectiveOpenKeys}
+          onOpenChange={(keys) => setManualOpenKeys(keys)}
+          items={antdMenuItems}
+          onClick={({ key }) => {
+            if (isSafeInternalPath(key)) {
+              navigate(key);
+            }
+          }}
         />
       </Sider>
 

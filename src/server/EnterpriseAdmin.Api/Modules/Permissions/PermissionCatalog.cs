@@ -29,6 +29,9 @@ public static class PermissionCatalog
     public const string RolesRead = "roles.read";
     public const string RolesManage = "roles.manage";
 
+    public const string MenusRead = "menus.read";
+    public const string MenusManage = "menus.manage";
+
     public const string DictionariesManage = "dictionaries.manage";
     public const string SettingsManage = "settings.manage";
 
@@ -45,6 +48,8 @@ public static class PermissionCatalog
         new(UsersManage, "users", "manage", "管理用户账号", true),
         new(RolesRead, "roles", "read", "查看角色权限", false),
         new(RolesManage, "roles", "manage", "管理角色权限", false),
+        new(MenusRead, "menus", "read", "查看菜单与按钮配置", false),
+        new(MenusManage, "menus", "manage", "管理菜单与按钮配置", false),
         new(DictionariesManage, "dictionaries", "manage", "管理数据字典", false),
         new(SettingsManage, "settings", "manage", "管理系统参数", false),
     ];

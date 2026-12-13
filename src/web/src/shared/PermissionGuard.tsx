@@ -2,27 +2,41 @@ import React from 'react';
 import { useAuth } from '@/app/AuthContext';
 
 export interface PermissionGuardProps {
-  /** Required permission code(s). */
-  permission: string | string[];
-  /** When multiple permissions are given, require all (default) or any. */
+  /** Required backend API permission code(s). */
+  permission?: string | string[];
+  /** Required database-configured UI button code(s). */
+  button?: string | string[];
+  /** When multiple codes are given within permission or button, require all (default) or any. */
   mode?: 'all' | 'any';
   fallback?: React.ReactNode;
   children: React.ReactNode;
 }
 
 /**
- * UI-level permission guard. Server-side authorization remains the source of truth.
+ * UI-level permission and DB button guard. Server-side authorization remains the source of truth.
  */
 export const PermissionGuard: React.FC<PermissionGuardProps> = ({
   permission,
+  button,
   mode = 'all',
   fallback = null,
   children,
 }) => {
-  const { hasPermission, hasAnyPermission } = useAuth();
-  const codes = Array.isArray(permission) ? permission : [permission];
-  const allowed =
-    mode === 'any' ? hasAnyPermission(codes) : codes.every((code) => hasPermission(code));
+  const { hasPermission, hasAnyPermission, hasButton, hasAnyButton } = useAuth();
 
-  return allowed ? <>{children}</> : <>{fallback}</>;
+  let permAllowed = true;
+  if (permission !== undefined) {
+    const codes = Array.isArray(permission) ? permission : [permission];
+    permAllowed =
+      mode === 'any' ? hasAnyPermission(codes) : codes.every((code) => hasPermission(code));
+  }
+
+  let buttonAllowed = true;
+  if (button !== undefined) {
+    const codes = Array.isArray(button) ? button : [button];
+    buttonAllowed =
+      mode === 'any' ? hasAnyButton(codes) : codes.every((code) => hasButton(code));
+  }
+
+  return permAllowed && buttonAllowed ? <>{children}</> : <>{fallback}</>;
 };

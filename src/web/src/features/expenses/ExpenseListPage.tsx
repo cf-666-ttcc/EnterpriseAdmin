@@ -32,6 +32,7 @@ import {
   formatDateTime,
   isValidDecimalAmount,
 } from '@/shared/format';
+import { BUTTON_CODES } from '@/shared/buttonCodes';
 import { queryKeys } from '@/shared/queryKeys';
 import { StatusTag } from '@/shared/StatusTag';
 import { PermissionGuard } from '@/shared/PermissionGuard';
@@ -43,12 +44,12 @@ const DEFAULT_IMPORT_SAMPLE = 'CNY,120.00,差旅交通费\nCNY,350.50,客户接�
 
 export const ExpenseListPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, hasButton } = useAuth();
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const canCreate = hasPermission('expenses.create');
+  const canEditDraft = hasPermission('expenses.create') && hasButton(BUTTON_CODES.EXPENSES_EDIT);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRequestDto | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -198,7 +199,7 @@ export const ExpenseListPage: React.FC = () => {
         width: 150,
         fixed: 'right',
         render: (_, record) => {
-          const canEdit = canCreate && record.status === 'Draft' && record.applicantId === user?.id;
+          const canEdit = canEditDraft && record.status === 'Draft' && record.applicantId === user?.id;
           return (
             <Space size="small">
               <Link to={`/expenses/${record.id}`}>
@@ -224,7 +225,7 @@ export const ExpenseListPage: React.FC = () => {
         },
       },
     ],
-    [canCreate, user?.id],
+    [canEditDraft, user?.id],
   );
 
   return (
@@ -245,7 +246,7 @@ export const ExpenseListPage: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isFetching}>
             刷新
           </Button>
-          <PermissionGuard permission="expenses.export">
+          <PermissionGuard permission="expenses.export" button={BUTTON_CODES.EXPENSES_EXPORT}>
             <Button
               icon={<DownloadOutlined />}
               loading={exportMutation.isPending}
@@ -254,7 +255,7 @@ export const ExpenseListPage: React.FC = () => {
               导出 CSV
             </Button>
           </PermissionGuard>
-          <PermissionGuard permission="expenses.create">
+          <PermissionGuard permission="expenses.create" button={BUTTON_CODES.EXPENSES_CREATE}>
             <Button icon={<UploadOutlined />} onClick={openImportModal}>
               导入草稿
             </Button>

@@ -88,6 +88,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IFileStorage, LocalFileStorage>();
         services.AddHostedService<JobWorkerService>();
         services.AddScoped<IAuthorizationScopeService, AuthorizationScopeService>();
+        services.AddScoped<IMenuAuthorizationService, MenuAuthorizationService>();
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IExpenseService, ExpenseService>();
         services.AddScoped<ExpenseService>();

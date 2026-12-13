@@ -471,6 +471,105 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.ToTable("roles", (string)null);
                 });
 
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.MenuItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ComponentKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Icon")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSystemProtected")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsVisible")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Path")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("PermissionCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("PermissionCode");
+
+                    b.HasIndex("ParentId", "SortOrder");
+
+                    b.ToTable("menus", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.RoleMenu", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MenuItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MenuItemId");
+
+                    b.HasIndex("RoleId", "MenuItemId")
+                        .IsUnique();
+
+                    b.ToTable("role_menus", (string)null);
+                });
+
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.RolePermissionGrant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -801,6 +900,35 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.Navigation("Parent");
                 });
 
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.MenuItem", b =>
+                {
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Permissions.Entities.MenuItem", "Parent")
+                        .WithMany("Children")
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.RoleMenu", b =>
+                {
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Permissions.Entities.MenuItem", "MenuItem")
+                        .WithMany("RoleMenus")
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Permissions.Entities.ApplicationRole", "Role")
+                        .WithMany("RoleMenus")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MenuItem");
+
+                    b.Navigation("Role");
+                });
+
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.RolePermissionGrant", b =>
                 {
                     b.HasOne("EnterpriseAdmin.Api.Modules.Permissions.Entities.ApplicationRole", "Role")
@@ -887,6 +1015,15 @@ namespace EnterpriseAdmin.Api.Data.Migrations
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.ApplicationRole", b =>
                 {
                     b.Navigation("PermissionGrants");
+
+                    b.Navigation("RoleMenus");
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.MenuItem", b =>
+                {
+                    b.Navigation("Children");
+
+                    b.Navigation("RoleMenus");
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.System.Entities.DictionaryType", b =>

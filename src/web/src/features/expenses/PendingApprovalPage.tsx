@@ -16,6 +16,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { expenseApi } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import type { ExpenseRequestDto, ExpenseStatus } from '@/api/types';
+import { useAuth } from '@/app/AuthContext';
+import { BUTTON_CODES } from '@/shared/buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
 import { queryKeys } from '@/shared/queryKeys';
 import { RejectExpenseModal } from '@/shared/RejectExpenseModal';
@@ -23,8 +25,12 @@ import { StatusTag } from '@/shared/StatusTag';
 
 export const PendingApprovalPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { hasPermission, hasButton } = useAuth();
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
+
+  const canApprove = hasPermission('expenses.approve') && hasButton(BUTTON_CODES.EXPENSES_APPROVE);
+  const canReject = hasPermission('expenses.approve') && hasButton(BUTTON_CODES.EXPENSES_REJECT);
 
   const [rejectTarget, setRejectTarget] = useState<ExpenseRequestDto | null>(null);
 
@@ -149,36 +155,40 @@ export const PendingApprovalPage: React.FC = () => {
                 查看
               </Button>
             </Link>
-            <Popconfirm
-              title="确认审批通过？"
-              description={`金额：${formatCurrency(record.amount, record.currency)}`}
-              onConfirm={() => approveMutation.mutate(record)}
-              okText="通过"
-              cancelText="取消"
-            >
+            {canApprove && (
+              <Popconfirm
+                title="确认审批通过？"
+                description={`金额：${formatCurrency(record.amount, record.currency)}`}
+                onConfirm={() => approveMutation.mutate(record)}
+                okText="通过"
+                cancelText="取消"
+              >
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<CheckOutlined />}
+                  loading={approveMutation.isPending && approveMutation.variables?.id === record.id}
+                >
+                  通过
+                </Button>
+              </Popconfirm>
+            )}
+            {canReject && (
               <Button
                 type="link"
+                danger
                 size="small"
-                icon={<CheckOutlined />}
-                loading={approveMutation.isPending && approveMutation.variables?.id === record.id}
+                icon={<CloseOutlined />}
+                onClick={() => setRejectTarget(record)}
               >
-                通过
+                驳回
               </Button>
-            </Popconfirm>
-            <Button
-              type="link"
-              danger
-              size="small"
-              icon={<CloseOutlined />}
-              onClick={() => setRejectTarget(record)}
-            >
-              驳回
-            </Button>
+            )}
           </Space>
         ),
       },
     ],
-    [approveMutation],
+    [approveMutation, canApprove, canReject],
   );
 
   return (

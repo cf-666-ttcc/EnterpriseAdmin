@@ -4,7 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '@/api/endpoints';
 import { clearCsrfToken, configureApiClient } from '@/api/client';
-import type { CurrentUser, LoginInput } from '@/api/types';
+import type { AccessibleRouteDto, CurrentUser, LoginInput, UserMenuNodeDto } from '@/api/types';
+import { findAccessibleRoute } from '@/shared/navigation';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -12,8 +13,14 @@ interface AuthContextValue {
   status: AuthStatus;
   user: CurrentUser | null;
   permissions: Set<string>;
+  buttonCodes: Set<string>;
+  menus: UserMenuNodeDto[];
+  accessibleRoutes: AccessibleRouteDto[];
   hasPermission: (code: string) => boolean;
   hasAnyPermission: (codes: string[]) => boolean;
+  hasButton: (code: string) => boolean;
+  hasAnyButton: (codes: string[]) => boolean;
+  hasMenuPath: (pathname: string) => boolean;
   login: (input: LoginInput) => Promise<CurrentUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<CurrentUser | null>;
@@ -152,6 +159,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [clearSessionState, navigate]);
 
   const permissions = useMemo(() => new Set(user?.permissions ?? []), [user]);
+  const buttonCodes = useMemo(() => new Set(user?.buttonCodes ?? []), [user]);
+  const menus = useMemo(() => user?.menus ?? [], [user]);
+  const accessibleRoutes = useMemo(() => user?.accessibleRoutes ?? [], [user]);
 
   const hasPermission = useCallback(
     (code: string) => permissions.has(code),
@@ -163,18 +173,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [permissions],
   );
 
+  const hasButton = useCallback(
+    (code: string) => buttonCodes.has(code),
+    [buttonCodes],
+  );
+
+  const hasAnyButton = useCallback(
+    (codes: string[]) => codes.some((code) => buttonCodes.has(code)),
+    [buttonCodes],
+  );
+
+  const hasMenuPath = useCallback(
+    (pathname: string) => Boolean(findAccessibleRoute(accessibleRoutes, pathname)),
+    [accessibleRoutes],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
       user,
       permissions,
+      buttonCodes,
+      menus,
+      accessibleRoutes,
       hasPermission,
       hasAnyPermission,
+      hasButton,
+      hasAnyButton,
+      hasMenuPath,
       login,
       logout,
       refreshUser,
     }),
-    [status, user, permissions, hasPermission, hasAnyPermission, login, logout, refreshUser],
+    [
+      status,
+      user,
+      permissions,
+      buttonCodes,
+      menus,
+      accessibleRoutes,
+      hasPermission,
+      hasAnyPermission,
+      hasButton,
+      hasAnyButton,
+      hasMenuPath,
+      login,
+      logout,
+      refreshUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

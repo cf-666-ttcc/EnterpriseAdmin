@@ -29,6 +29,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { organizationApi } from '@/api/endpoints';
 import type { DepartmentNode } from '@/api/types';
 import { useAuth } from '@/app/AuthContext';
+import { BUTTON_CODES } from '@/shared/buttonCodes';
 import { collectSubtreeIds, flattenDepartments } from '@/shared/departmentUtils';
 import { queryKeys } from '@/shared/queryKeys';
 
@@ -41,8 +42,11 @@ interface DepartmentFormValues {
 
 export const DepartmentsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasButton } = useAuth();
   const canManage = hasPermission('departments.manage');
+  const canCreate = canManage && hasButton(BUTTON_CODES.DEPARTMENTS_CREATE);
+  const canEdit = canManage && hasButton(BUTTON_CODES.DEPARTMENTS_EDIT);
+  const canToggle = canManage && hasButton(BUTTON_CODES.DEPARTMENTS_TOGGLE);
   const qc = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DepartmentNode | null>(null);
@@ -151,52 +155,58 @@ export const DepartmentsPage: React.FC = () => {
             <Tag color={node.isActive ? 'success' : 'default'}>
               {node.isActive ? '启用' : '已停用'}
             </Tag>
-            {canManage && (
+            {(canCreate || canEdit || canToggle) && (
               <Space size="small">
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<PlusOutlined />}
-                  disabled={!node.isActive}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openCreate(node.id);
-                  }}
-                >
-                  加子部门
-                </Button>
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<EditOutlined />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openEdit(node);
-                  }}
-                >
-                  编辑
-                </Button>
-                <Popconfirm
-                  title={node.isActive ? '确认停用该部门？' : '确认启用该部门？'}
-                  description={
-                    node.isActive
-                      ? '存在活跃下属部门或启用用户的部门将被拒绝停用，请先转移人员与下属。'
-                      : '启用后可重新分配用户到该部门。'
-                  }
-                  onConfirm={() => toggleActiveMutation.mutate(node)}
-                  okText="确认"
-                  cancelText="取消"
-                >
+                {canCreate && (
                   <Button
                     type="link"
                     size="small"
-                    danger={node.isActive}
-                    icon={node.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
-                    onClick={(e) => e.stopPropagation()}
+                    icon={<PlusOutlined />}
+                    disabled={!node.isActive}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openCreate(node.id);
+                    }}
                   >
-                    {node.isActive ? '停用' : '启用'}
+                    加子部门
                   </Button>
-                </Popconfirm>
+                )}
+                {canEdit && (
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<EditOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEdit(node);
+                    }}
+                  >
+                    编辑
+                  </Button>
+                )}
+                {canToggle && (
+                  <Popconfirm
+                    title={node.isActive ? '确认停用该部门？' : '确认启用该部门？'}
+                    description={
+                      node.isActive
+                        ? '存在活跃下属部门或启用用户的部门将被拒绝停用，请先转移人员与下属。'
+                        : '启用后可重新分配用户到该部门。'
+                    }
+                    onConfirm={() => toggleActiveMutation.mutate(node)}
+                    okText="确认"
+                    cancelText="取消"
+                  >
+                    <Button
+                      type="link"
+                      size="small"
+                      danger={node.isActive}
+                      icon={node.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {node.isActive ? '停用' : '启用'}
+                    </Button>
+                  </Popconfirm>
+                )}
               </Space>
             )}
           </Space>
@@ -205,7 +215,7 @@ export const DepartmentsPage: React.FC = () => {
       }));
 
     return toTreeData(tree);
-  }, [canManage, openCreate, openEdit, toggleActiveMutation, tree]);
+  }, [canCreate, canEdit, canToggle, openCreate, openEdit, toggleActiveMutation, tree]);
 
   const handleOk = async () => {
     try {
@@ -234,7 +244,7 @@ export const DepartmentsPage: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
             刷新
           </Button>
-          {canManage && (
+          {canCreate && (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()}>
               新建根部门
             </Button>

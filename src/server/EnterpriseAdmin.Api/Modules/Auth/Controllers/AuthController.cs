@@ -20,6 +20,7 @@ public sealed class AuthController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IAuthorizationScopeService _authScope;
+    private readonly IMenuAuthorizationService _menuAuth;
     private readonly IAuditWriter _auditWriter;
     private readonly AppDbContext _dbContext;
     private readonly IAntiforgery _antiforgery;
@@ -28,6 +29,7 @@ public sealed class AuthController : ControllerBase
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager,
         IAuthorizationScopeService authScope,
+        IMenuAuthorizationService menuAuth,
         IAuditWriter auditWriter,
         AppDbContext dbContext,
         IAntiforgery antiforgery)
@@ -35,6 +37,7 @@ public sealed class AuthController : ControllerBase
         _userManager = userManager;
         _signInManager = signInManager;
         _authScope = authScope;
+        _menuAuth = menuAuth;
         _auditWriter = auditWriter;
         _dbContext = dbContext;
         _antiforgery = antiforgery;
@@ -83,6 +86,7 @@ public sealed class AuthController : ControllerBase
         await _dbContext.SaveChangesAsync(ct);
 
         var ctx = await _authScope.GetCurrentUserContextAsync(user.Id, ct);
+        var nav = await _menuAuth.GetUserNavigationAsync(ctx.RoleIds ?? [], ctx.PermissionCodes, ct);
         return Ok(new CurrentUserDto(
             ctx.UserId,
             ctx.UserName,
@@ -91,7 +95,10 @@ public sealed class AuthController : ControllerBase
             ctx.DepartmentId,
             ctx.DepartmentName,
             ctx.Roles,
-            ctx.PermissionCodes));
+            ctx.PermissionCodes,
+            nav.Menus,
+            nav.ButtonCodes,
+            nav.AccessibleRoutes));
     }
 
     [HttpPost("logout")]
@@ -151,6 +158,7 @@ public sealed class AuthController : ControllerBase
     {
         var userId = User.GetRequiredUserId();
         var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
+        var nav = await _menuAuth.GetUserNavigationAsync(ctx.RoleIds ?? [], ctx.PermissionCodes, ct);
 
         return Ok(new CurrentUserDto(
             ctx.UserId,
@@ -160,6 +168,9 @@ public sealed class AuthController : ControllerBase
             ctx.DepartmentId,
             ctx.DepartmentName,
             ctx.Roles,
-            ctx.PermissionCodes));
+            ctx.PermissionCodes,
+            nav.Menus,
+            nav.ButtonCodes,
+            nav.AccessibleRoutes));
     }
 }

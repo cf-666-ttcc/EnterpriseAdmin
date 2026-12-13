@@ -468,6 +468,174 @@
         }
       }
     },
+    "/api/v1/menus/tree": {
+      "get": {
+        "tags": [
+          "Menus"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MenuTreeNodeDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MenuTreeNodeDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MenuTreeNodeDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus": {
+      "post": {
+        "tags": [
+          "Menus"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMenuRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMenuRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMenuRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/menus/{id}": {
+      "patch": {
+        "tags": [
+          "Menus"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMenuRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMenuRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMenuRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Menus"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/permissions/catalog": {
       "get": {
         "tags": [
@@ -2353,6 +2521,46 @@
   },
   "components": {
     "schemas": {
+      "AccessibleRouteDto": {
+        "required": [
+          "menuId",
+          "code",
+          "path",
+          "title",
+          "componentKey",
+          "parentTitles",
+          "isVisible"
+        ],
+        "type": "object",
+        "properties": {
+          "menuId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "componentKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "parentTitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "isVisible": {
+            "type": "boolean"
+          }
+        }
+      },
       "AssignUserRolesRequest": {
         "type": "object",
         "properties": {
@@ -2588,6 +2796,68 @@
           }
         }
       },
+      "CreateMenuRequest": {
+        "required": [
+          "parentId",
+          "type",
+          "code",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "type": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "default": null,
+            "nullable": true
+          },
+          "componentKey": {
+            "type": "string",
+            "default": null,
+            "nullable": true
+          },
+          "icon": {
+            "type": "string",
+            "default": null,
+            "nullable": true
+          },
+          "permissionCode": {
+            "type": "string",
+            "default": null,
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "isVisible": {
+            "type": "boolean",
+            "default": true
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          },
+          "isPublic": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
       "CreateRoleRequest": {
         "required": [
           "name",
@@ -2674,7 +2944,10 @@
           "departmentId",
           "departmentName",
           "roles",
-          "permissions"
+          "permissions",
+          "menus",
+          "buttonCodes",
+          "accessibleRoutes"
         ],
         "type": "object",
         "properties": {
@@ -2711,6 +2984,24 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "menus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserMenuNodeDto"
+            }
+          },
+          "buttonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "accessibleRoutes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessibleRouteDto"
             }
           }
         }
@@ -3115,6 +3406,176 @@
           }
         }
       },
+      "MenuTreeNodeDto": {
+        "required": [
+          "id",
+          "parentId",
+          "type",
+          "code",
+          "title",
+          "path",
+          "componentKey",
+          "icon",
+          "permissionCode",
+          "supportsDataScope",
+          "sortOrder",
+          "isVisible",
+          "isActive",
+          "isPublic",
+          "isSystemProtected",
+          "rowVersion",
+          "children"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "type": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "nullable": true
+          },
+          "componentKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "icon": {
+            "type": "string",
+            "nullable": true
+          },
+          "permissionCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "supportsDataScope": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isVisible": {
+            "type": "boolean"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "isSystemProtected": {
+            "type": "boolean"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": { }
+          }
+        }
+      },
+      "MenuTreeNodeDto2": {
+        "required": [
+          "id",
+          "parentId",
+          "type",
+          "code",
+          "title",
+          "path",
+          "componentKey",
+          "icon",
+          "permissionCode",
+          "supportsDataScope",
+          "sortOrder",
+          "isVisible",
+          "isActive",
+          "isPublic",
+          "isSystemProtected",
+          "rowVersion",
+          "children"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "parentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "type": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "nullable": true
+          },
+          "componentKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "icon": {
+            "type": "string",
+            "nullable": true
+          },
+          "permissionCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "supportsDataScope": {
+            "type": "boolean"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isVisible": {
+            "type": "boolean"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "isSystemProtected": {
+            "type": "boolean"
+          },
+          "rowVersion": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MenuTreeNodeDto"
+            }
+          }
+        }
+      },
       "NotificationDto": {
         "required": [
           "id",
@@ -3152,6 +3613,7 @@
         }
       },
       "OptionalOfNullableOfGuid": { },
+      "OptionalOfstring": { },
       "PagedResultOfAuditEventDto": {
         "required": [
           "items",
@@ -3386,7 +3848,8 @@
           "description",
           "isSystemProtected",
           "rowVersion",
-          "grants"
+          "grants",
+          "menuIds"
         ],
         "type": "object",
         "properties": {
@@ -3410,6 +3873,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RoleGrantDto"
+            }
+          },
+          "menuIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }
@@ -3558,6 +4028,73 @@
           }
         }
       },
+      "UpdateMenuRequest": {
+        "required": [
+          "parentId",
+          "type",
+          "code",
+          "title",
+          "path",
+          "componentKey",
+          "icon",
+          "permissionCode",
+          "sortOrder",
+          "isVisible",
+          "isActive",
+          "isPublic",
+          "rowVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "parentId": {
+            "$ref": "#/components/schemas/OptionalOfNullableOfGuid"
+          },
+          "type": {
+            "type": "string",
+            "nullable": true
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "path": {
+            "$ref": "#/components/schemas/OptionalOfstring"
+          },
+          "componentKey": {
+            "$ref": "#/components/schemas/OptionalOfstring"
+          },
+          "icon": {
+            "$ref": "#/components/schemas/OptionalOfstring"
+          },
+          "permissionCode": {
+            "$ref": "#/components/schemas/OptionalOfstring"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "isVisible": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "isPublic": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        }
+      },
       "UpdateRoleGrantsRequest": {
         "required": [
           "rowVersion",
@@ -3573,6 +4110,15 @@
             "items": {
               "$ref": "#/components/schemas/RoleGrantInput"
             }
+          },
+          "menuIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "default": null,
+            "nullable": true
           }
         }
       },
@@ -3626,6 +4172,55 @@
           },
           "departmentId": {
             "$ref": "#/components/schemas/OptionalOfNullableOfGuid"
+          }
+        }
+      },
+      "UserMenuNodeDto": {
+        "required": [
+          "id",
+          "code",
+          "type",
+          "title",
+          "path",
+          "componentKey",
+          "icon",
+          "sortOrder",
+          "children"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "nullable": true
+          },
+          "componentKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "icon": {
+            "type": "string",
+            "nullable": true
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "children": {
+            "type": "array",
+            "items": { }
           }
         }
       },
@@ -3692,6 +4287,9 @@
     },
     {
       "name": "Settings"
+    },
+    {
+      "name": "Menus"
     },
     {
       "name": "Permissions"

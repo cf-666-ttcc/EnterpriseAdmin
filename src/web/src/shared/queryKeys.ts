@@ -24,6 +24,10 @@ export const queryKeys = {
     all: ['roles'] as const,
     catalog: ['permissions', 'catalog'] as const,
   },
+  menus: {
+    all: ['menus'] as const,
+    tree: ['menus', 'tree'] as const,
+  },
   audit: {
     all: ['audit-events'] as const,
     list: (params: AuditEventListParams) => ['audit-events', params] as const,

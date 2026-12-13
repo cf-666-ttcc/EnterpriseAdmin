@@ -27,6 +27,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { expenseApi } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
+import { BUTTON_CODES } from '@/shared/buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
 import { queryKeys } from '@/shared/queryKeys';
 import { RejectExpenseModal } from '@/shared/RejectExpenseModal';
@@ -54,7 +55,7 @@ const ACTION_COLORS: Record<string, string> = {
 export const ExpenseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, hasButton } = useAuth();
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
 
@@ -185,15 +186,36 @@ export const ExpenseDetailPage: React.FC = () => {
     expense.status === 'Rejected' ||
     expense.status === 'Withdrawn';
 
-  const canEdit = expense.status === 'Draft' && isApplicant && hasPermission('expenses.create');
-  const canSubmit = expense.status === 'Draft' && isApplicant && hasPermission('expenses.create');
+  const canEdit =
+    expense.status === 'Draft' &&
+    isApplicant &&
+    hasPermission('expenses.create') &&
+    hasButton(BUTTON_CODES.EXPENSES_EDIT);
+  const canSubmit =
+    expense.status === 'Draft' &&
+    isApplicant &&
+    hasPermission('expenses.create') &&
+    hasButton(BUTTON_CODES.EXPENSES_SUBMIT);
   const canWithdraw =
-    expense.status === 'PendingApproval' && isApplicant && hasPermission('expenses.create');
-  const canApproveOrReject =
+    expense.status === 'PendingApproval' &&
+    isApplicant &&
+    hasPermission('expenses.create') &&
+    hasButton(BUTTON_CODES.EXPENSES_WITHDRAW);
+  const canApprove =
     expense.status === 'PendingApproval' &&
     !isApplicant &&
-    hasPermission('expenses.approve');
-  const canCopyAsDraft = isTerminal && isApplicant && hasPermission('expenses.create');
+    hasPermission('expenses.approve') &&
+    hasButton(BUTTON_CODES.EXPENSES_APPROVE);
+  const canReject =
+    expense.status === 'PendingApproval' &&
+    !isApplicant &&
+    hasPermission('expenses.approve') &&
+    hasButton(BUTTON_CODES.EXPENSES_REJECT);
+  const canCopyAsDraft =
+    isTerminal &&
+    isApplicant &&
+    hasPermission('expenses.create') &&
+    hasButton(BUTTON_CODES.EXPENSES_COPY);
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -267,31 +289,32 @@ export const ExpenseDetailPage: React.FC = () => {
             </Popconfirm>
           )}
 
-          {canApproveOrReject && (
-            <>
-              <Popconfirm
-                title="确认审批通过？"
-                description={`金额：${formatCurrency(expense.amount, expense.currency)}`}
-                onConfirm={() => approveMutation.mutate(expense.rowVersion)}
-                okText="同意通过"
-                cancelText="取消"
-              >
-                <Button
-                  type="primary"
-                  icon={<CheckOutlined />}
-                  loading={approveMutation.isPending}
-                >
-                  审批通过
-                </Button>
-              </Popconfirm>
+          {canApprove && (
+            <Popconfirm
+              title="确认审批通过？"
+              description={`金额：${formatCurrency(expense.amount, expense.currency)}`}
+              onConfirm={() => approveMutation.mutate(expense.rowVersion)}
+              okText="同意通过"
+              cancelText="取消"
+            >
               <Button
-                danger
-                icon={<CloseOutlined />}
-                onClick={() => setRejectModalOpen(true)}
+                type="primary"
+                icon={<CheckOutlined />}
+                loading={approveMutation.isPending}
               >
-                驳回
+                审批通过
               </Button>
-            </>
+            </Popconfirm>
+          )}
+
+          {canReject && (
+            <Button
+              danger
+              icon={<CloseOutlined />}
+              onClick={() => setRejectModalOpen(true)}
+            >
+              驳回
+            </Button>
           )}
 
           {canCopyAsDraft && (

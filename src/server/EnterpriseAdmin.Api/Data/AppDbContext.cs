@@ -18,6 +18,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
 
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<RolePermissionGrant> RolePermissionGrants => Set<RolePermissionGrant>();
+    public DbSet<MenuItem> MenuItems => Set<MenuItem>();
+    public DbSet<RoleMenu> RoleMenus => Set<RoleMenu>();
     public DbSet<ExpenseRequest> ExpenseRequests => Set<ExpenseRequest>();
     public DbSet<ExpenseAction> ExpenseActions => Set<ExpenseAction>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
@@ -83,6 +85,43 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
             entity.HasOne(g => g.Role)
                 .WithMany(r => r.PermissionGrants)
                 .HasForeignKey(g => g.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<MenuItem>(entity =>
+        {
+            entity.ToTable("menus");
+            entity.HasKey(m => m.Id);
+            entity.Property(m => m.Code).HasMaxLength(100).IsRequired();
+            entity.Property(m => m.Title).HasMaxLength(100).IsRequired();
+            entity.Property(m => m.Path).HasMaxLength(200);
+            entity.Property(m => m.ComponentKey).HasMaxLength(100);
+            entity.Property(m => m.Icon).HasMaxLength(64);
+            entity.Property(m => m.PermissionCode).HasMaxLength(100);
+            entity.Property(m => m.RowVersion).IsConcurrencyToken();
+            entity.HasIndex(m => m.Code).IsUnique();
+            entity.HasIndex(m => new { m.ParentId, m.SortOrder });
+            entity.HasIndex(m => m.PermissionCode);
+            entity.HasIndex(m => m.IsActive);
+            entity.HasOne(m => m.Parent)
+                .WithMany(m => m.Children)
+                .HasForeignKey(m => m.ParentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<RoleMenu>(entity =>
+        {
+            entity.ToTable("role_menus");
+            entity.HasKey(rm => rm.Id);
+            entity.HasIndex(rm => new { rm.RoleId, rm.MenuItemId }).IsUnique();
+            entity.HasIndex(rm => rm.MenuItemId);
+            entity.HasOne(rm => rm.Role)
+                .WithMany(r => r.RoleMenus)
+                .HasForeignKey(rm => rm.RoleId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(rm => rm.MenuItem)
+                .WithMany(m => m.RoleMenus)
+                .HasForeignKey(rm => rm.MenuItemId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 

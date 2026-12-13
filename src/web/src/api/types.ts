@@ -21,8 +21,32 @@ export interface PagedResult<T> {
   total: number;
 }
 
+export type MenuNodeType = 'Directory' | 'Menu' | 'Button';
+
+export interface UserMenuNodeDto {
+  id: string;
+  code: string;
+  type: MenuNodeType;
+  title: string;
+  path?: string | null;
+  componentKey?: string | null;
+  icon?: string | null;
+  sortOrder: number;
+  children: UserMenuNodeDto[];
+}
+
+export interface AccessibleRouteDto {
+  menuId: string;
+  code: string;
+  path: string;
+  title: string;
+  componentKey?: string | null;
+  parentTitles: string[];
+  isVisible: boolean;
+}
+
 /**
- * Current authenticated user and UI permission codes from GET /api/v1/auth/me.
+ * Current authenticated user, dynamic DB menus, button codes, and UI permission codes from GET /api/v1/auth/me.
  */
 export interface CurrentUser {
   id: string;
@@ -33,6 +57,9 @@ export interface CurrentUser {
   departmentName?: string | null;
   roles: string[];
   permissions: string[];
+  menus: UserMenuNodeDto[];
+  buttonCodes: string[];
+  accessibleRoutes: AccessibleRouteDto[];
 }
 
 export interface CsrfTokenResponse {
@@ -215,6 +242,7 @@ export interface RoleDto {
   isSystemProtected: boolean;
   rowVersion: string;
   grants: RolePermissionGrantDto[];
+  menuIds: string[];
 }
 
 export interface CreateRoleInput {
@@ -230,6 +258,58 @@ export interface UpdateRoleInput {
 export interface UpdateRoleGrantsInput {
   rowVersion: string;
   grants: RolePermissionGrantDto[];
+  menuIds?: string[];
+}
+
+export interface MenuTreeNodeDto {
+  id: string;
+  parentId?: string | null;
+  type: MenuNodeType;
+  code: string;
+  title: string;
+  path?: string | null;
+  componentKey?: string | null;
+  icon?: string | null;
+  permissionCode?: string | null;
+  supportsDataScope: boolean;
+  sortOrder: number;
+  isVisible: boolean;
+  isActive: boolean;
+  isPublic: boolean;
+  isSystemProtected: boolean;
+  rowVersion: string;
+  children: MenuTreeNodeDto[];
+}
+
+export interface CreateMenuInput {
+  parentId?: string | null;
+  type: MenuNodeType;
+  code: string;
+  title: string;
+  path?: string | null;
+  componentKey?: string | null;
+  icon?: string | null;
+  permissionCode?: string | null;
+  sortOrder?: number;
+  isVisible?: boolean;
+  isActive?: boolean;
+  isPublic?: boolean;
+}
+
+export interface UpdateMenuInput {
+  parentId?: string | null;
+  type?: MenuNodeType;
+  code?: string;
+  title?: string;
+  path?: string | null;
+  componentKey?: string | null;
+  icon?: string | null;
+  permissionCode?: string | null;
+  sortOrder?: number;
+  isVisible?: boolean;
+  isActive?: boolean;
+  isPublic?: boolean;
+  rowVersion: string;
 }
 
 /* ==================== Audit Events (Task 06) ==================== */

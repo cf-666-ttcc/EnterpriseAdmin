@@ -30,7 +30,8 @@ public sealed record RoleGrantInput(
 
 public sealed record UpdateRoleGrantsRequest(
     [Required] string RowVersion,
-    [Required] IReadOnlyList<RoleGrantInput> Grants);
+    [Required] IReadOnlyList<RoleGrantInput> Grants,
+    IReadOnlyCollection<Guid>? MenuIds = null);
 
 [ApiController]
 [Route("api/v1")]
@@ -58,7 +59,10 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<PermissionDefinition>>> GetCatalog(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesRead, ct);
+        await _authScope.RequireAnyPermissionWithContextAsync(
+            userId,
+            [PermissionCatalog.RolesRead, PermissionCatalog.MenusRead],
+            ct);
         return Ok(PermissionCatalog.All);
     }
 
@@ -70,7 +74,9 @@ public sealed class PermissionsController : ControllerBase
 
         var roles = await _dbContext.Roles
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(r => r.PermissionGrants)
+            .Include(r => r.RoleMenus)
             .OrderBy(r => r.Name)
             .ToListAsync(ct);
 
@@ -85,7 +91,9 @@ public sealed class PermissionsController : ControllerBase
 
         var role = await _dbContext.Roles
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(r => r.PermissionGrants)
+            .Include(r => r.RoleMenus)
             .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
 
@@ -135,7 +143,11 @@ public sealed class PermissionsController : ControllerBase
         var userId = User.GetRequiredUserId();
         var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.RolesManage, ct);
 
-        var role = await _dbContext.Roles.Include(r => r.PermissionGrants).FirstOrDefaultAsync(r => r.Id == id, ct)
+        var role = await _dbContext.Roles
+            .AsSplitQuery()
+            .Include(r => r.PermissionGrants)
+            .Include(r => r.RoleMenus)
+            .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
 
         if (role.IsSystemProtected)
@@ -171,7 +183,11 @@ public sealed class PermissionsController : ControllerBase
         var userId = User.GetRequiredUserId();
         var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.RolesManage, ct);
 
-        var role = await _dbContext.Roles.Include(r => r.PermissionGrants).FirstOrDefaultAsync(r => r.Id == id, ct)
+        var role = await _dbContext.Roles
+            .AsSplitQuery()
+            .Include(r => r.PermissionGrants)
+            .Include(r => r.RoleMenus)
+            .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
 
         if (role.IsSystemProtected)
@@ -209,29 +225,96 @@ public sealed class PermissionsController : ControllerBase
             }
         }
 
-        _dbContext.RolePermissionGrants.RemoveRange(role.PermissionGrants);
-        role.PermissionGrants.Clear();
+        List<Guid>? distinctMenuIds = null;
+        if (request.MenuIds is not null)
+        {
+            distinctMenuIds = request.MenuIds.Distinct().ToList();
+            if (distinctMenuIds.Count > 0)
+            {
+                var existingMenuCount = await _dbContext.MenuItems
+                    .AsNoTracking()
+                    .CountAsync(m => distinctMenuIds.Contains(m.Id), ct);
+                if (existingMenuCount != distinctMenuIds.Count)
+                {
+                    throw ApiException.BadRequest("MENU_NOT_FOUND", "授权配置中包含不存在的菜单或按钮节点");
+                }
+            }
+        }
+
+        // Set-diff RolePermissionGrants (avoids unique-index ordering issues and EF Core non-default Guid key tracking bugs)
+        var existingGrantsByCode = role.PermissionGrants.ToDictionary(g => g.PermissionCode, StringComparer.Ordinal);
+        var incomingGrantCodes = request.Grants.Select(g => g.PermissionCode).ToHashSet(StringComparer.Ordinal);
+
+        var grantsToRemove = role.PermissionGrants
+            .Where(g => !incomingGrantCodes.Contains(g.PermissionCode))
+            .ToList();
+        if (grantsToRemove.Count > 0)
+        {
+            _dbContext.RolePermissionGrants.RemoveRange(grantsToRemove);
+        }
 
         foreach (var grant in request.Grants)
         {
             var scopeType = Enum.Parse<DataScopeType>(grant.ScopeType, ignoreCase: true);
-            role.PermissionGrants.Add(new RolePermissionGrant
+            var specificJson = grant.SpecificDepartmentIds is { Count: > 0 }
+                ? JsonSerializer.Serialize(grant.SpecificDepartmentIds)
+                : null;
+
+            if (existingGrantsByCode.TryGetValue(grant.PermissionCode, out var existing))
             {
-                Id = Guid.NewGuid(),
-                RoleId = role.Id,
-                PermissionCode = grant.PermissionCode,
-                ScopeType = scopeType,
-                IncludeSubDepartments = grant.IncludeSubDepartments,
-                SpecificDepartmentIdsJson = grant.SpecificDepartmentIds is { Count: > 0 }
-                    ? JsonSerializer.Serialize(grant.SpecificDepartmentIds)
-                    : null
-            });
+                existing.ScopeType = scopeType;
+                existing.IncludeSubDepartments = grant.IncludeSubDepartments;
+                existing.SpecificDepartmentIdsJson = specificJson;
+            }
+            else
+            {
+                _dbContext.RolePermissionGrants.Add(new RolePermissionGrant
+                {
+                    Id = Guid.NewGuid(),
+                    RoleId = role.Id,
+                    PermissionCode = grant.PermissionCode,
+                    ScopeType = scopeType,
+                    IncludeSubDepartments = grant.IncludeSubDepartments,
+                    SpecificDepartmentIdsJson = specificJson
+                });
+            }
+        }
+
+        if (distinctMenuIds is not null)
+        {
+            var incomingMenuIdSet = distinctMenuIds.ToHashSet();
+            var menusToRemove = role.RoleMenus
+                .Where(rm => !incomingMenuIdSet.Contains(rm.MenuItemId))
+                .ToList();
+            if (menusToRemove.Count > 0)
+            {
+                _dbContext.RoleMenus.RemoveRange(menusToRemove);
+            }
+
+            var existingMenuIdSet = role.RoleMenus.Select(rm => rm.MenuItemId).ToHashSet();
+            foreach (var menuId in distinctMenuIds)
+            {
+                if (!existingMenuIdSet.Contains(menuId))
+                {
+                    _dbContext.RoleMenus.Add(new RoleMenu
+                    {
+                        Id = Guid.NewGuid(),
+                        RoleId = role.Id,
+                        MenuItemId = menuId
+                    });
+                }
+            }
         }
 
         role.UpdatedAtUtc = DateTime.UtcNow;
         role.RowVersion = Guid.NewGuid();
         _auditWriter.Stage(userId, actor.DisplayName, "roles.update_grants", "Role", role.Id.ToString(), "Success", HttpContext.TraceIdentifier,
-            new Dictionary<string, object?> { ["roleName"] = role.Name });
+            new Dictionary<string, object?>
+            {
+                ["roleName"] = role.Name,
+                ["grantCount"] = request.Grants.Count,
+                ["menuCount"] = distinctMenuIds?.Count ?? role.RoleMenus.Count
+            });
         await _dbContext.SaveChangesAsync(ct);
 
         return Ok(MapRole(role));
@@ -284,5 +367,10 @@ public sealed class PermissionsController : ControllerBase
                 g.ScopeType.ToString(),
                 g.IncludeSubDepartments,
                 ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson)))
+            .ToList(),
+        r.RoleMenus
+            .Select(rm => rm.MenuItemId)
+            .Distinct()
+            .OrderBy(id => id)
             .ToList());
 }

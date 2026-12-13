@@ -1,0 +1,71 @@
+import React from 'react';
+import {
+  AccountBookOutlined,
+  ApartmentOutlined,
+  AppstoreOutlined,
+  AuditOutlined,
+  BarChartOutlined,
+  BellOutlined,
+  BookOutlined,
+  CloudSyncOutlined,
+  ClusterOutlined,
+  ControlOutlined,
+  DashboardOutlined,
+  DatabaseOutlined,
+  FileOutlined,
+  FileSearchOutlined,
+  FileTextOutlined,
+  FolderOutlined,
+  FormOutlined,
+  LockOutlined,
+  MenuOutlined,
+  PieChartOutlined,
+  SafetyCertificateOutlined,
+  SettingOutlined,
+  ShopOutlined,
+  TagsOutlined,
+  TeamOutlined,
+  ToolOutlined,
+  UnorderedListOutlined,
+} from '@ant-design/icons';
+
+const ICON_COMPONENTS: Record<string, React.ComponentType> = {
+  AccountBookOutlined,
+  ApartmentOutlined,
+  AppstoreOutlined,
+  AuditOutlined,
+  BarChartOutlined,
+  BellOutlined,
+  BookOutlined,
+  CloudSyncOutlined,
+  ClusterOutlined,
+  ControlOutlined,
+  DashboardOutlined,
+  DatabaseOutlined,
+  FileOutlined,
+  FileSearchOutlined,
+  FileTextOutlined,
+  FolderOutlined,
+  FormOutlined,
+  LockOutlined,
+  MenuOutlined,
+  PieChartOutlined,
+  SafetyCertificateOutlined,
+  SettingOutlined,
+  ShopOutlined,
+  TagsOutlined,
+  TeamOutlined,
+  ToolOutlined,
+  UnorderedListOutlined,
+};
+
+export const MENU_ICON_NAMES = Object.keys(ICON_COMPONENTS).sort();
+
+/**
+ * Renders an Ant Design icon from a database-stored icon name safely.
+ */
+export function renderMenuIcon(iconName?: string | null): React.ReactNode {
+  if (!iconName) return null;
+  const IconComp = ICON_COMPONENTS[iconName];
+  return IconComp ? <IconComp /> : null;
+}

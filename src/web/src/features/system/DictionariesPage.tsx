@@ -23,6 +23,8 @@ import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemApi } from '@/api/endpoints';
 import type { DictionaryItemDto, DictionaryTypeDto } from '@/api/types';
+import { useAuth } from '@/app/AuthContext';
+import { BUTTON_CODES } from '@/shared/buttonCodes';
 import { queryKeys } from '@/shared/queryKeys';
 
 interface ItemFormValues {
@@ -34,6 +36,8 @@ interface ItemFormValues {
 
 export const DictionariesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { hasPermission, hasButton } = useAuth();
+  const canManage = hasPermission('dictionaries.manage') && hasButton(BUTTON_CODES.DICTIONARIES_MANAGE);
   const qc = useQueryClient();
 
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
@@ -147,26 +151,30 @@ export const DictionariesPage: React.FC = () => {
           <Tag color={active ? 'success' : 'default'}>{active ? '启用' : '已停用'}</Tag>
         ),
       },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 100,
-        render: (_, record) => (
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => {
-              setEditingItem(record);
-              setItemModalOpen(true);
-            }}
-          >
-            编辑
-          </Button>
-        ),
-      },
+      ...(canManage
+        ? [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 100,
+              render: (_: unknown, record: DictionaryItemDto) => (
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<EditOutlined />}
+                  onClick={() => {
+                    setEditingItem(record);
+                    setItemModalOpen(true);
+                  }}
+                >
+                  编辑
+                </Button>
+              ),
+            },
+          ]
+        : []),
     ],
-    [],
+    [canManage],
   );
 
   return (
@@ -184,9 +192,11 @@ export const DictionariesPage: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => void query.refetch()} loading={query.isFetching}>
             刷新
           </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setTypeModalOpen(true)}>
-            新建字典类型
-          </Button>
+          {canManage && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setTypeModalOpen(true)}>
+              新建字典类型
+            </Button>
+          )}
         </Space>
       </div>
 
@@ -237,7 +247,7 @@ export const DictionariesPage: React.FC = () => {
             title={activeType ? `字典项：${activeType.name} (${activeType.code})` : '字典项'}
             size="small"
             extra={
-              activeType && (
+              activeType && canManage && (
                 <Button
                   type="primary"
                   size="small"

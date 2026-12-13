@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 
 namespace EnterpriseAdmin.Api.Modules.Auth.Dtos;
 
@@ -20,4 +21,7 @@ public sealed record CurrentUserDto(
     Guid? DepartmentId,
     string? DepartmentName,
     IReadOnlyList<string> Roles,
-    IReadOnlyList<string> Permissions);
+    IReadOnlyList<string> Permissions,
+    IReadOnlyList<UserMenuNodeDto> Menus,
+    IReadOnlyList<string> ButtonCodes,
+    IReadOnlyList<AccessibleRouteDto> AccessibleRoutes);

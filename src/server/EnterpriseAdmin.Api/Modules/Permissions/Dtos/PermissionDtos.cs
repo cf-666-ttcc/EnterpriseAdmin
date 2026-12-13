@@ -12,4 +12,5 @@ public sealed record RoleSummaryDto(
     string Description,
     bool IsSystemProtected,
     string RowVersion,
-    IReadOnlyList<RoleGrantDto> Grants);
+    IReadOnlyList<RoleGrantDto> Grants,
+    IReadOnlyList<Guid> MenuIds);
