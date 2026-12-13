@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Button,
@@ -19,6 +19,7 @@ import type { Dayjs } from 'dayjs';
 import { auditApi } from '@/api/endpoints';
 import type { AuditEventDto } from '@/api/types';
 import { formatDateTime } from '@/shared/format';
+import { queryKeys } from '@/shared/queryKeys';
 
 const { RangePicker } = DatePicker;
 
@@ -30,82 +31,76 @@ export const AuditLogPage: React.FC = () => {
   const [dateRange, setDateRange] = useState<[Dayjs | null, Dayjs | null] | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<AuditEventDto | null>(null);
 
+  const auditParams = useMemo(
+    () => ({
+      page,
+      pageSize,
+      action: action || undefined,
+      traceId: traceId || undefined,
+      fromUtc: dateRange?.[0]?.toISOString(),
+      toUtc: dateRange?.[1]?.toISOString(),
+    }),
+    [page, pageSize, action, traceId, dateRange],
+  );
+
   const query = useQuery({
-    queryKey: [
-      'audit-events',
-      {
-        page,
-        pageSize,
-        action,
-        traceId,
-        fromUtc: dateRange?.[0]?.toISOString(),
-        toUtc: dateRange?.[1]?.toISOString(),
-      },
-    ],
-    queryFn: ({ signal }) =>
-      auditApi.list(
-        {
-          page,
-          pageSize,
-          action: action || undefined,
-          traceId: traceId || undefined,
-          fromUtc: dateRange?.[0]?.toISOString(),
-          toUtc: dateRange?.[1]?.toISOString(),
-        },
-        signal,
-      ),
+    queryKey: queryKeys.audit.list(auditParams),
+    queryFn: ({ signal }) => auditApi.list(auditParams, signal),
   });
 
-  const columns: ColumnsType<AuditEventDto> = [
-    {
-      title: '发生时间',
-      dataIndex: 'createdAtUtc',
-      key: 'createdAtUtc',
-      width: 180,
-      render: (v: string) => formatDateTime(v),
-    },
-    {
-      title: '操作者',
-      dataIndex: 'actorName',
-      key: 'actorName',
-      width: 130,
-      render: (v) => v || '系统/匿名',
-    },
-    { title: '动作', dataIndex: 'action', key: 'action', width: 180 },
-    {
-      title: '对象',
-      key: 'resource',
-      width: 180,
-      render: (_, r) => `${r.resourceType}${r.resourceId ? ` #${r.resourceId.slice(0, 8)}` : ''}`,
-    },
-    {
-      title: '结果',
-      dataIndex: 'outcome',
-      key: 'outcome',
-      width: 100,
-      render: (res: string) => (
-        <Tag color={res === 'Success' || res === 'Succeeded' ? 'success' : 'error'}>{res}</Tag>
-      ),
-    },
-    {
-      title: 'TraceId',
-      dataIndex: 'traceId',
-      key: 'traceId',
-      ellipsis: true,
-      render: (v) => v || '-',
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 90,
-      fixed: 'right',
-      render: (_, record) => (
-        <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setSelectedEvent(record)}>
-          详情
-        </Button>
-      ),
-    },
-  ];
+  const columns = useMemo<ColumnsType<AuditEventDto>>(
+    () => [
+      {
+        title: '发生时间',
+        dataIndex: 'createdAtUtc',
+        key: 'createdAtUtc',
+        width: 180,
+        render: (v: string) => formatDateTime(v),
+      },
+      {
+        title: '操作者',
+        dataIndex: 'actorName',
+        key: 'actorName',
+        width: 130,
+        render: (v) => v || '系统/匿名',
+      },
+      { title: '动作', dataIndex: 'action', key: 'action', width: 180 },
+      {
+        title: '对象',
+        key: 'resource',
+        width: 180,
+        render: (_, r) => `${r.resourceType}${r.resourceId ? ` #${r.resourceId.slice(0, 8)}` : ''}`,
+      },
+      {
+        title: '结果',
+        dataIndex: 'outcome',
+        key: 'outcome',
+        width: 100,
+        render: (res: string) => (
+          <Tag color={res === 'Success' || res === 'Succeeded' ? 'success' : 'error'}>{res}</Tag>
+        ),
+      },
+      {
+        title: 'TraceId',
+        dataIndex: 'traceId',
+        key: 'traceId',
+        ellipsis: true,
+        render: (v) => v || '-',
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 90,
+        fixed: 'right',
+        render: (_, record) => (
+          <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setSelectedEvent(record)}>
+            详情
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -126,7 +121,7 @@ export const AuditLogPage: React.FC = () => {
       <Space wrap>
         <Input.Search
           allowClear
-          placeholder="按动作过滤（如 Expense.Approved）"
+          placeholder="按动作过滤（如 expenses.approve）"
           style={{ width: 240 }}
           onSearch={(val) => {
             setAction(val.trim());

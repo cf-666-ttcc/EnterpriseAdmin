@@ -4,7 +4,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Organization.Dtos;
+using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -96,8 +96,7 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<RoleSummaryDto>> CreateRole([FromBody] CreateRoleRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesManage, ct);
-        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.RolesManage, ct);
 
         var name = request.Name.Trim();
         if (await _roleManager.FindByNameAsync(name) is not null)
@@ -134,11 +133,15 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<RoleSummaryDto>> UpdateRole(Guid id, [FromBody] UpdateRoleRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesManage, ct);
-        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.RolesManage, ct);
 
         var role = await _dbContext.Roles.Include(r => r.PermissionGrants).FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
+
+        if (role.IsSystemProtected)
+        {
+            throw ApiException.Forbidden("SYSTEM_ROLE_PROTECTED", "受保护的系统角色不可修改");
+        }
 
         if (!Guid.TryParse(request.RowVersion, out var expectedVersion) || expectedVersion != role.RowVersion)
         {
@@ -166,8 +169,7 @@ public sealed class PermissionsController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesManage, ct);
-        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.RolesManage, ct);
 
         var role = await _dbContext.Roles.Include(r => r.PermissionGrants).FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
@@ -177,12 +179,35 @@ public sealed class PermissionsController : ControllerBase
             throw ApiException.Forbidden("SYSTEM_ROLE_PROTECTED", "受保护的系统角色不可修改权限配置");
         }
 
+        if (!string.IsNullOrWhiteSpace(role.Name)
+            && actor.Roles.Contains(role.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            throw ApiException.Forbidden("SELF_ROLE_MODIFICATION_FORBIDDEN", "禁止修改当前登录账号所持有角色的权限配置");
+        }
+
         if (!Guid.TryParse(request.RowVersion, out var expectedVersion) || expectedVersion != role.RowVersion)
         {
             throw ApiException.Conflict("ROLE_VERSION_CONFLICT", "角色权限已变更，请刷新后重试");
         }
 
         ValidateGrantInputs(request.Grants);
+
+        var specificDeptIds = request.Grants
+            .Where(g => g.SpecificDepartmentIds is { Count: > 0 })
+            .SelectMany(g => g.SpecificDepartmentIds!)
+            .Distinct()
+            .ToList();
+
+        if (specificDeptIds.Count > 0)
+        {
+            var existingCount = await _dbContext.Departments
+                .AsNoTracking()
+                .CountAsync(d => specificDeptIds.Contains(d.Id), ct);
+            if (existingCount != specificDeptIds.Count)
+            {
+                throw ApiException.BadRequest("DEPARTMENT_NOT_FOUND", "指定的部门范围内包含不存在的部门");
+            }
+        }
 
         _dbContext.RolePermissionGrants.RemoveRange(role.PermissionGrants);
         role.PermissionGrants.Clear();
@@ -214,16 +239,34 @@ public sealed class PermissionsController : ControllerBase
 
     public static void ValidateGrantInputs(IReadOnlyList<RoleGrantInput> grants)
     {
+        var seenCodes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var grant in grants)
         {
-            if (!PermissionCatalog.AllCodes.Contains(grant.PermissionCode))
+            if (!PermissionCatalog.ByCode.TryGetValue(grant.PermissionCode, out var definition))
             {
                 throw ApiException.BadRequest("INVALID_PERMISSION_CODE", $"未注册的权限码：{grant.PermissionCode}");
             }
 
-            if (!Enum.TryParse<DataScopeType>(grant.ScopeType, ignoreCase: true, out _))
+            if (!seenCodes.Add(grant.PermissionCode))
+            {
+                throw ApiException.BadRequest("DUPLICATE_PERMISSION_CODE", $"权限码重复：{grant.PermissionCode}");
+            }
+
+            if (!Enum.TryParse<DataScopeType>(grant.ScopeType, ignoreCase: true, out var scopeType)
+                || !Enum.IsDefined(scopeType))
             {
                 throw ApiException.BadRequest("INVALID_DATA_SCOPE", $"无效的数据范围类型：{grant.ScopeType}");
+            }
+
+            if (!definition.SupportsDataScope && scopeType != DataScopeType.Company)
+            {
+                throw ApiException.BadRequest("INVALID_DATA_SCOPE", $"权限 {grant.PermissionCode} 不支持细粒度数据范围，仅允许 Company");
+            }
+
+            if (scopeType == DataScopeType.SpecificDepartments
+                && (grant.SpecificDepartmentIds is null || grant.SpecificDepartmentIds.Count == 0))
+            {
+                throw ApiException.BadRequest("SPECIFIC_DEPARTMENTS_REQUIRED", $"权限 {grant.PermissionCode} 选择指定部门范围时必须至少指定一个部门");
             }
         }
     }

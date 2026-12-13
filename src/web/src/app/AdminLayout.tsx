@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Avatar,
   Breadcrumb,
@@ -28,10 +28,14 @@ import {
   TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons';
+import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import { systemApi } from '@/api/endpoints';
 import { ChangePasswordModal } from '@/features/auth/ChangePasswordModal';
 import { NotificationsPopover } from '@/features/notifications/NotificationsPopover';
+import { BREADCRUMB_LABELS, NON_LINKABLE_SEGMENTS, ROUTE_PERMISSIONS } from '@/shared/navigation';
+import { queryKeys } from '@/shared/queryKeys';
 
 const { Header, Sider, Content } = Layout;
 
@@ -39,66 +43,64 @@ interface NavItemConfig {
   key: string;
   label: string;
   icon: React.ReactNode;
-  requiredPermission?: string;
+  requiredPermissions?: readonly string[];
 }
 
 const NAV_ITEMS: NavItemConfig[] = [
   { key: '/', label: '工作台', icon: <DashboardOutlined /> },
-  { key: '/expenses', label: '费用申请', icon: <FileTextOutlined />, requiredPermission: 'expenses.read' },
-  { key: '/expenses/pending', label: '待我审批', icon: <AuditOutlined />, requiredPermission: 'expenses.approve' },
+  { key: '/expenses', label: '费用申请', icon: <FileTextOutlined />, requiredPermissions: ROUTE_PERMISSIONS.expenses },
+  { key: '/expenses/pending', label: '待我审批', icon: <AuditOutlined />, requiredPermissions: ROUTE_PERMISSIONS.expensesPending },
   { key: '/jobs', label: '任务中心', icon: <CloudSyncOutlined /> },
-  { key: '/organization/departments', label: '部门管理', icon: <ApartmentOutlined />, requiredPermission: 'departments.manage' },
-  { key: '/organization/users', label: '用户管理', icon: <TeamOutlined />, requiredPermission: 'users.manage' },
-  { key: '/permissions/roles', label: '角色与权限', icon: <SafetyCertificateOutlined />, requiredPermission: 'roles.manage' },
-  { key: '/audit', label: '审计日志', icon: <FileSearchOutlined />, requiredPermission: 'audit.read' },
-  { key: '/system/dictionaries', label: '数据字典', icon: <BookOutlined />, requiredPermission: 'dictionaries.manage' },
-  { key: '/system/settings', label: '系统参数', icon: <SettingOutlined />, requiredPermission: 'settings.manage' },
+  { key: '/organization/departments', label: '部门管理', icon: <ApartmentOutlined />, requiredPermissions: ROUTE_PERMISSIONS.departments },
+  { key: '/organization/users', label: '用户管理', icon: <TeamOutlined />, requiredPermissions: ROUTE_PERMISSIONS.users },
+  { key: '/permissions/roles', label: '角色与权限', icon: <SafetyCertificateOutlined />, requiredPermissions: ROUTE_PERMISSIONS.roles },
+  { key: '/audit', label: '审计日志', icon: <FileSearchOutlined />, requiredPermissions: ROUTE_PERMISSIONS.audit },
+  { key: '/system/dictionaries', label: '数据字典', icon: <BookOutlined />, requiredPermissions: ROUTE_PERMISSIONS.dictionaries },
+  { key: '/system/settings', label: '系统参数', icon: <SettingOutlined />, requiredPermissions: ROUTE_PERMISSIONS.settings },
 ];
-
-const BREADCRUMB_LABELS: Record<string, string> = {
-  expenses: '费用申请',
-  pending: '待我审批',
-  jobs: '任务中心',
-  organization: '组织架构',
-  departments: '部门管理',
-  users: '用户管理',
-  permissions: '权限中心',
-  roles: '角色与权限',
-  audit: '审计日志',
-  system: '系统管理',
-  dictionaries: '数据字典',
-  settings: '系统参数',
-  notifications: '站内通知',
-  forbidden: '无权访问',
-};
 
 export const AdminLayout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [changePwdOpen, setChangePwdOpen] = useState(false);
-  const { user, hasPermission, logout } = useAuth();
+  const { user, hasAnyPermission, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const {
     token: { colorBgContainer, borderRadiusLG },
   } = theme.useToken();
 
+  const settingsQuery = useQuery({
+    queryKey: queryKeys.settings.all,
+    queryFn: ({ signal }) => systemApi.getSettings(signal),
+    staleTime: 5 * 60_000,
+  });
+
+  const siteName = useMemo(
+    () => settingsQuery.data?.find((s) => s.key === 'SiteName')?.value || '企业后台管理',
+    [settingsQuery.data],
+  );
+
+  useEffect(() => {
+    document.title = siteName;
+  }, [siteName]);
+
   const visibleMenuItems = useMemo<MenuProps['items']>(
     () =>
       NAV_ITEMS.filter(
-        (item) => !item.requiredPermission || hasPermission(item.requiredPermission),
+        (item) => !item.requiredPermissions || hasAnyPermission([...item.requiredPermissions]),
       ).map((item) => ({
         key: item.key,
         icon: item.icon,
         label: item.label,
       })),
-    [hasPermission],
+    [hasAnyPermission],
   );
 
-  const selectedKey = useMemo(() => {
+  const selectedKeys = useMemo(() => {
     const exactMatch = NAV_ITEMS.find((item) => item.key === location.pathname);
-    if (exactMatch) return exactMatch.key;
-    if (location.pathname.startsWith('/expenses')) return '/expenses';
-    return '/';
+    if (exactMatch) return [exactMatch.key];
+    if (location.pathname.startsWith('/expenses')) return ['/expenses'];
+    return [];
   }, [location.pathname]);
 
   const breadcrumbItems = useMemo(() => {
@@ -108,46 +110,50 @@ export const AdminLayout: React.FC = () => {
     segments.forEach((seg, idx) => {
       currentPath += `/${seg}`;
       const isLast = idx === segments.length - 1;
+      const isNonLinkable = NON_LINKABLE_SEGMENTS.has(seg);
       const label =
         BREADCRUMB_LABELS[seg] ?? (segments[0] === 'expenses' && idx === 1 ? '申请详情' : seg);
       items.push({
-        title: isLast ? label : <Link to={currentPath}>{label}</Link>,
+        title: isLast || isNonLinkable ? label : <Link to={currentPath}>{label}</Link>,
       });
     });
     return items;
   }, [location.pathname]);
 
-  const userMenuItems: MenuProps['items'] = [
-    {
-      key: 'profile',
-      disabled: true,
-      label: (
-        <div style={{ padding: '4px 0' }}>
-          <div style={{ fontWeight: 600 }}>{user?.displayName || user?.userName}</div>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {user?.departmentName ? `${user.departmentName} · ` : ''}
-            {user?.roles.join(', ') || '普通用户'}
-          </Typography.Text>
-        </div>
-      ),
-    },
-    { type: 'divider' },
-    {
-      key: 'change-password',
-      icon: <KeyOutlined />,
-      label: '修改密码',
-      onClick: () => setChangePwdOpen(true),
-    },
-    {
-      key: 'logout',
-      icon: <LogoutOutlined />,
-      label: '退出登录',
-      danger: true,
-      onClick: () => {
-        void logout();
+  const userMenuItems = useMemo<MenuProps['items']>(
+    () => [
+      {
+        key: 'profile',
+        disabled: true,
+        label: (
+          <div style={{ padding: '4px 0' }}>
+            <div style={{ fontWeight: 600 }}>{user?.displayName || user?.userName}</div>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {user?.departmentName ? `${user.departmentName} · ` : ''}
+              {user?.roles.join(', ') || '普通用户'}
+            </Typography.Text>
+          </div>
+        ),
       },
-    },
-  ];
+      { type: 'divider' },
+      {
+        key: 'change-password',
+        icon: <KeyOutlined />,
+        label: '修改密码',
+        onClick: () => setChangePwdOpen(true),
+      },
+      {
+        key: 'logout',
+        icon: <LogoutOutlined />,
+        label: '退出登录',
+        danger: true,
+        onClick: () => {
+          void logout();
+        },
+      },
+    ],
+    [logout, user?.departmentName, user?.displayName, user?.roles, user?.userName],
+  );
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -168,6 +174,7 @@ export const AdminLayout: React.FC = () => {
         }}
       >
         <div
+          title={siteName}
           style={{
             height: 56,
             display: 'flex',
@@ -179,15 +186,16 @@ export const AdminLayout: React.FC = () => {
             fontSize: 16,
             whiteSpace: 'nowrap',
             overflow: 'hidden',
+            textOverflow: 'ellipsis',
             borderBottom: '1px solid rgba(255,255,255,0.1)',
           }}
         >
-          {collapsed ? 'EA' : '企业后台管理'}
+          {collapsed ? 'EA' : siteName}
         </div>
         <Menu
           theme="dark"
           mode="inline"
-          selectedKeys={[selectedKey]}
+          selectedKeys={selectedKeys}
           items={visibleMenuItems}
           onClick={({ key }) => navigate(key)}
         />
@@ -244,10 +252,7 @@ export const AdminLayout: React.FC = () => {
         </Content>
       </Layout>
 
-      <ChangePasswordModal
-        open={changePwdOpen}
-        onClose={() => setChangePwdOpen(false)}
-      />
+      <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
     </Layout>
   );
 };

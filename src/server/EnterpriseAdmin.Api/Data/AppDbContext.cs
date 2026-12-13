@@ -41,6 +41,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
                 .HasForeignKey(u => u.DepartmentId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(u => u.DepartmentId);
+            entity.HasIndex(u => new { u.DepartmentId, u.IsActive });
+            entity.HasIndex(u => u.IsActive);
         });
 
         builder.Entity<ApplicationRole>(entity =>
@@ -77,6 +79,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
             entity.Property(g => g.PermissionCode).HasMaxLength(100).IsRequired();
             entity.Property(g => g.SpecificDepartmentIdsJson).HasMaxLength(4000);
             entity.HasIndex(g => new { g.RoleId, g.PermissionCode }).IsUnique();
+            entity.HasIndex(g => g.PermissionCode);
             entity.HasOne(g => g.Role)
                 .WithMany(r => r.PermissionGrants)
                 .HasForeignKey(g => g.RoleId)
@@ -101,6 +104,8 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(e => new { e.Status, e.DepartmentIdSnapshot, e.CreatedAtUtc });
             entity.HasIndex(e => new { e.ApplicantId, e.CreatedAtUtc });
+            entity.HasIndex(e => new { e.CreatedAtUtc, e.Id });
+            entity.HasIndex(e => new { e.Currency, e.Status });
         });
 
         builder.Entity<ExpenseAction>(entity =>
@@ -128,8 +133,11 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
             entity.Property(a => a.Outcome).HasMaxLength(32).IsRequired();
             entity.Property(a => a.TraceId).HasMaxLength(128).IsRequired();
             entity.Property(a => a.MetadataJson).HasMaxLength(4000);
-            entity.HasIndex(a => a.CreatedAtUtc);
+            entity.HasIndex(a => new { a.CreatedAtUtc, a.Id });
             entity.HasIndex(a => a.TraceId);
+            entity.HasIndex(a => a.Action);
+            entity.HasIndex(a => a.ActorId);
+            entity.HasIndex(a => new { a.ResourceType, a.ResourceId });
         });
 
         builder.Entity<StoredFile>(entity =>
@@ -142,6 +150,7 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
             entity.Property(f => f.Status).HasMaxLength(32).IsRequired();
             entity.HasIndex(f => f.StorageKey).IsUnique();
             entity.HasIndex(f => f.OwnerId);
+            entity.HasIndex(f => new { f.Status, f.ExpiresAtUtc });
         });
 
         builder.Entity<BackgroundJob>(entity =>
@@ -151,9 +160,12 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
             entity.Property(j => j.JobType).HasMaxLength(64).IsRequired();
             entity.Property(j => j.DeduplicationKey).HasMaxLength(128);
             entity.Property(j => j.ErrorMessage).HasMaxLength(1000);
-            entity.HasIndex(j => new { j.Status, j.LeaseUntilUtc });
-            entity.HasIndex(j => j.OwnerId);
-            entity.HasIndex(j => j.DeduplicationKey);
+            entity.Property(j => j.RowVersion).IsConcurrencyToken();
+            entity.HasIndex(j => new { j.Status, j.LeaseUntilUtc, j.CreatedAtUtc });
+            entity.HasIndex(j => new { j.OwnerId, j.CreatedAtUtc });
+            entity.HasIndex(j => new { j.OwnerId, j.JobType, j.DeduplicationKey })
+                .IsUnique()
+                .HasFilter("\"DeduplicationKey\" IS NOT NULL AND \"Status\" <> 3");
         });
 
         builder.Entity<DictionaryType>(entity =>

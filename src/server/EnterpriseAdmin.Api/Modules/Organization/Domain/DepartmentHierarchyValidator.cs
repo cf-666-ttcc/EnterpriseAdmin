@@ -1,5 +1,4 @@
 using EnterpriseAdmin.Api.Common.Errors;
-using EnterpriseAdmin.Api.Modules.Organization.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Organization.Domain;
 

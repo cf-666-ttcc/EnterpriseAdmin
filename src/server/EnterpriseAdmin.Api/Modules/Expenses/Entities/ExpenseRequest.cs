@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Entities;
@@ -11,7 +12,7 @@ public enum ExpenseStatus
     Withdrawn = 4
 }
 
-public sealed class ExpenseRequest
+public sealed class ExpenseRequest : IConcurrencyConflictEntity
 {
     public Guid Id { get; set; }
     public Guid ApplicantId { get; set; }
@@ -27,6 +28,10 @@ public sealed class ExpenseRequest
     public DateTime UpdatedAtUtc { get; set; }
     public DateTime? SubmittedAtUtc { get; set; }
     public ICollection<ExpenseAction> Actions { get; set; } = [];
+
+    public string ConcurrencyErrorCode => "EXPENSE_VERSION_CONFLICT";
+    public string ConcurrencyErrorTitle => "申请状态已变更";
+    public string ConcurrencyErrorDetail => "数据已被其他操作修改，请刷新后重试。";
 }
 
 public sealed class ExpenseAction

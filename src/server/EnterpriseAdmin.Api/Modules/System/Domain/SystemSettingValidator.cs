@@ -2,6 +2,8 @@ using EnterpriseAdmin.Api.Common.Errors;
 
 namespace EnterpriseAdmin.Api.Modules.System.Domain;
 
+public sealed record SettingDefinition(string DefaultValue, string ValueType, string Description);
+
 /// <summary>
 /// Whitelist and type/range validation for non-sensitive system settings.
 /// Credentials and secrets are never allowed in system_settings.
@@ -12,12 +14,12 @@ public static class SystemSettingValidator
     public const string ExportRetentionDays = "ExportRetentionDays";
     public const string DefaultTimezone = "DefaultTimezone";
 
-    public static readonly IReadOnlyDictionary<string, (string DefaultValue, string Description)> Definitions =
-        new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<string, SettingDefinition> Definitions =
+        new Dictionary<string, SettingDefinition>(StringComparer.Ordinal)
         {
-            [SiteName] = ("企业后台管理框架", "系统显示名称"),
-            [ExportRetentionDays] = ("7", "导出文件保留天数（1-30天）"),
-            [DefaultTimezone] = ("Asia/Shanghai", "默认显示时区")
+            [SiteName] = new("企业后台管理框架", "string", "系统显示名称"),
+            [ExportRetentionDays] = new("7", "integer", "导出文件保留天数（1-30天）"),
+            [DefaultTimezone] = new("Asia/Shanghai", "string", "默认显示时区")
         };
 
     public static string Validate(string key, string value)
@@ -45,9 +47,9 @@ public static class SystemSettingValidator
                 return days.ToString();
 
             case DefaultTimezone:
-                if (trimmed.Length is < 2 or > 64)
+                if (trimmed.Length is < 2 or > 64 || !TimeZoneInfo.TryFindSystemTimeZoneById(trimmed, out _))
                 {
-                    throw ApiException.BadRequest("VALIDATION_ERROR", "时区格式无效");
+                    throw ApiException.BadRequest("VALIDATION_ERROR", $"无效的时区标识：{trimmed}");
                 }
                 return trimmed;
 

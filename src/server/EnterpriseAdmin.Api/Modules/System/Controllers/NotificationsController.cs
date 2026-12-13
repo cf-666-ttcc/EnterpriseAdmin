@@ -49,6 +49,7 @@ public sealed class NotificationsController : ControllerBase
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(n => n.CreatedAtUtc)
+            .ThenByDescending(n => n.Id)
             .Skip((p - 1) * ps)
             .Take(ps)
             .Select(n => new NotificationDto(n.Id, n.Title, n.LinkUrl, n.IsRead, n.CreatedAtUtc, n.ReadAtUtc))

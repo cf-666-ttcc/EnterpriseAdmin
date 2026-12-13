@@ -70,12 +70,14 @@ export const authApi = {
     }
   },
 
-  changePassword: (input: ChangePasswordInput) =>
-    apiRequest<void>('/api/v1/auth/change-password', {
+  changePassword: async (input: ChangePasswordInput) => {
+    await apiRequest<void>('/api/v1/auth/change-password', {
       method: 'POST',
       body: input,
       suppressGlobalError: true,
-    }),
+    });
+    clearCsrfToken();
+  },
 };
 
 export const dashboardApi = {
@@ -220,9 +222,6 @@ export const permissionsApi = {
   listRoles: (signal?: AbortSignal) =>
     apiRequest<RoleDto[]>('/api/v1/roles', { signal }),
 
-  getRole: (id: string, signal?: AbortSignal) =>
-    apiRequest<RoleDto>(`/api/v1/roles/${encodeURIComponent(id)}`, { signal }),
-
   createRole: (input: CreateRoleInput) =>
     apiRequest<RoleDto>('/api/v1/roles', {
       method: 'POST',
@@ -255,9 +254,6 @@ export const auditApi = {
       },
       signal,
     }),
-
-  getById: (id: string, signal?: AbortSignal) =>
-    apiRequest<AuditEventDto>(`/api/v1/audit-events/${encodeURIComponent(id)}`, { signal }),
 };
 
 export const jobsApi = {
@@ -266,9 +262,6 @@ export const jobsApi = {
       query: { page, pageSize },
       signal,
     }),
-
-  getById: (id: string, signal?: AbortSignal) =>
-    apiRequest<BackgroundJobDto>(`/api/v1/jobs/${encodeURIComponent(id)}`, { signal }),
 
   retry: (id: string) =>
     apiRequest<BackgroundJobDto>(`/api/v1/jobs/${encodeURIComponent(id)}/retry`, {
@@ -282,9 +275,6 @@ export const jobsApi = {
 export const systemApi = {
   listDictionaries: (signal?: AbortSignal) =>
     apiRequest<DictionaryTypeDto[]>('/api/v1/dictionaries', { signal }),
-
-  getDictionary: (code: string, signal?: AbortSignal) =>
-    apiRequest<DictionaryTypeDto>(`/api/v1/dictionaries/${encodeURIComponent(code)}`, { signal }),
 
   createDictionary: (input: CreateDictionaryTypeInput) =>
     apiRequest<DictionaryTypeDto>('/api/v1/dictionaries', {
@@ -301,9 +291,9 @@ export const systemApi = {
       },
     ),
 
-  updateDictionaryItem: (typeCode: string, input: UpsertDictionaryItemInput) =>
+  updateDictionaryItem: (typeCode: string, itemId: string, input: Partial<UpsertDictionaryItemInput>) =>
     apiRequest<DictionaryItemDto>(
-      `/api/v1/dictionaries/${encodeURIComponent(typeCode)}/items`,
+      `/api/v1/dictionaries/${encodeURIComponent(typeCode)}/items/${encodeURIComponent(itemId)}`,
       {
         method: 'PATCH',
         body: input,

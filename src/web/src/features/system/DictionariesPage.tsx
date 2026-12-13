@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -23,6 +23,14 @@ import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemApi } from '@/api/endpoints';
 import type { DictionaryItemDto, DictionaryTypeDto } from '@/api/types';
+import { queryKeys } from '@/shared/queryKeys';
+
+interface ItemFormValues {
+  value: string;
+  label: string;
+  sortOrder: number;
+  isActive: boolean;
+}
 
 export const DictionariesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
@@ -34,16 +42,35 @@ export const DictionariesPage: React.FC = () => {
   const [editingItem, setEditingItem] = useState<DictionaryItemDto | null>(null);
 
   const [typeForm] = Form.useForm<{ code: string; name: string; description?: string }>();
-  const [itemForm] = Form.useForm<{ value: string; label: string; sortOrder: number; isActive: boolean }>();
+  const [itemForm] = Form.useForm<ItemFormValues>();
 
   const query = useQuery({
-    queryKey: ['dictionaries'],
+    queryKey: queryKeys.dictionaries.all,
     queryFn: ({ signal }) => systemApi.listDictionaries(signal),
   });
 
   const types = query.data ?? [];
   const activeType: DictionaryTypeDto | undefined =
     types.find((t) => t.code === selectedCode) ?? types[0];
+
+  useEffect(() => {
+    if (!itemModalOpen) return;
+    if (editingItem) {
+      itemForm.setFieldsValue({
+        value: editingItem.value,
+        label: editingItem.label,
+        sortOrder: editingItem.sortOrder,
+        isActive: editingItem.isActive,
+      });
+    } else {
+      itemForm.setFieldsValue({
+        value: '',
+        label: '',
+        sortOrder: 0,
+        isActive: true,
+      });
+    }
+  }, [itemModalOpen, editingItem, itemForm]);
 
   const createTypeMutation = useMutation({
     mutationFn: (vals: { code: string; name: string; description?: string }) =>
@@ -53,64 +80,94 @@ export const DictionariesPage: React.FC = () => {
       setSelectedCode(created.code);
       setTypeModalOpen(false);
       typeForm.resetFields();
-      await qc.invalidateQueries({ queryKey: ['dictionaries'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.dictionaries.all });
     },
   });
 
   const saveItemMutation = useMutation({
-    mutationFn: (vals: { value: string; label: string; sortOrder: number; isActive: boolean }) => {
-      if (!activeType) throw new Error('未选择字典类型');
-      return editingItem
-        ? systemApi.updateDictionaryItem(activeType.code, vals)
-        : systemApi.createDictionaryItem(activeType.code, vals);
-    },
-    onSuccess: async () => {
-      message.success(editingItem ? '字典项已更新' : '字典项已新增');
+    mutationFn: ({
+      typeCode,
+      editingItemId,
+      vals,
+    }: {
+      typeCode: string;
+      editingItemId?: string;
+      vals: ItemFormValues;
+    }) =>
+      editingItemId
+        ? systemApi.updateDictionaryItem(typeCode, editingItemId, {
+            label: vals.label,
+            sortOrder: vals.sortOrder,
+            isActive: vals.isActive,
+          })
+        : systemApi.createDictionaryItem(typeCode, vals),
+    onSuccess: async (_, variables) => {
+      message.success(variables.editingItemId ? '字典项已更新' : '字典项已新增');
       setItemModalOpen(false);
       setEditingItem(null);
       itemForm.resetFields();
-      await qc.invalidateQueries({ queryKey: ['dictionaries'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.dictionaries.all });
     },
   });
 
-  const itemColumns: ColumnsType<DictionaryItemDto> = [
-    { title: '编码', dataIndex: 'value', key: 'value', width: 150 },
-    { title: '显示名称', dataIndex: 'label', key: 'label' },
-    { title: '排序', dataIndex: 'sortOrder', key: 'sortOrder', width: 90 },
-    {
-      title: '状态',
-      dataIndex: 'isActive',
-      key: 'isActive',
-      width: 100,
-      render: (active: boolean) => (
-        <Tag color={active ? 'success' : 'default'}>{active ? '启用' : '已停用'}</Tag>
-      ),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 100,
-      render: (_, record) => (
-        <Button
-          type="link"
-          size="small"
-          icon={<EditOutlined />}
-          onClick={() => {
-            setEditingItem(record);
-            itemForm.setFieldsValue({
-              value: record.value,
-              label: record.label,
-              sortOrder: record.sortOrder,
-              isActive: record.isActive,
-            });
-            setItemModalOpen(true);
-          }}
-        >
-          编辑
-        </Button>
-      ),
-    },
-  ];
+  const handleCreateType = async () => {
+    try {
+      const vals = await typeForm.validateFields();
+      createTypeMutation.mutate(vals);
+    } catch {
+      // Validation errors rendered inline by Form
+    }
+  };
+
+  const handleSaveItem = async () => {
+    if (!activeType) return;
+    try {
+      const vals = await itemForm.validateFields();
+      saveItemMutation.mutate({
+        typeCode: activeType.code,
+        editingItemId: editingItem?.id,
+        vals,
+      });
+    } catch {
+      // Validation errors rendered inline by Form
+    }
+  };
+
+  const itemColumns = useMemo<ColumnsType<DictionaryItemDto>>(
+    () => [
+      { title: '编码', dataIndex: 'value', key: 'value', width: 150 },
+      { title: '显示名称', dataIndex: 'label', key: 'label' },
+      { title: '排序', dataIndex: 'sortOrder', key: 'sortOrder', width: 90 },
+      {
+        title: '状态',
+        dataIndex: 'isActive',
+        key: 'isActive',
+        width: 100,
+        render: (active: boolean) => (
+          <Tag color={active ? 'success' : 'default'}>{active ? '启用' : '已停用'}</Tag>
+        ),
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 100,
+        render: (_, record) => (
+          <Button
+            type="link"
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => {
+              setEditingItem(record);
+              setItemModalOpen(true);
+            }}
+          >
+            编辑
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -134,7 +191,12 @@ export const DictionariesPage: React.FC = () => {
       </div>
 
       {query.isError && (
-        <Alert type="error" showIcon message="字典加载失败" description={query.error instanceof Error ? query.error.message : '请稍后重试'} />
+        <Alert
+          type="error"
+          showIcon
+          message="字典加载失败"
+          description={query.error instanceof Error ? query.error.message : '请稍后重试'}
+        />
       )}
 
       <Row gutter={16}>
@@ -182,7 +244,6 @@ export const DictionariesPage: React.FC = () => {
                   icon={<PlusOutlined />}
                   onClick={() => {
                     setEditingItem(null);
-                    itemForm.setFieldsValue({ value: '', label: '', sortOrder: 0, isActive: true });
                     setItemModalOpen(true);
                   }}
                 >
@@ -206,11 +267,11 @@ export const DictionariesPage: React.FC = () => {
       <Modal
         title="新建字典类型"
         open={typeModalOpen}
-        onOk={async () => {
-          const vals = await typeForm.validateFields();
-          createTypeMutation.mutate(vals);
+        onOk={() => void handleCreateType()}
+        onCancel={() => {
+          setTypeModalOpen(false);
+          typeForm.resetFields();
         }}
-        onCancel={() => setTypeModalOpen(false)}
         confirmLoading={createTypeMutation.isPending}
         okText="创建"
         cancelText="取消"
@@ -232,10 +293,7 @@ export const DictionariesPage: React.FC = () => {
       <Modal
         title={editingItem ? '编辑字典项' : '新增字典项'}
         open={itemModalOpen}
-        onOk={async () => {
-          const vals = await itemForm.validateFields();
-          saveItemMutation.mutate(vals);
-        }}
+        onOk={() => void handleSaveItem()}
         onCancel={() => {
           setItemModalOpen(false);
           setEditingItem(null);

@@ -39,8 +39,8 @@ public static class PermissionCatalog
         new(ExpensesApprove, "expenses", "approve", "审批费用申请", true),
         new(ExpensesExport, "expenses", "export", "导出费用申请", true),
         new(AuditRead, "audit", "read", "查看审计日志", false),
-        new(DepartmentsRead, "departments", "read", "查看部门组织", false),
-        new(DepartmentsManage, "departments", "manage", "管理部门组织", false),
+        new(DepartmentsRead, "departments", "read", "查看部门组织", true),
+        new(DepartmentsManage, "departments", "manage", "管理部门组织", true),
         new(UsersRead, "users", "read", "查看用户列表", true),
         new(UsersManage, "users", "manage", "管理用户账号", true),
         new(RolesRead, "roles", "read", "查看角色权限", false),
@@ -48,6 +48,9 @@ public static class PermissionCatalog
         new(DictionariesManage, "dictionaries", "manage", "管理数据字典", false),
         new(SettingsManage, "settings", "manage", "管理系统参数", false),
     ];
+
+    public static readonly IReadOnlyDictionary<string, PermissionDefinition> ByCode =
+        All.ToDictionary(p => p.Code, StringComparer.Ordinal);
 
     public static readonly IReadOnlySet<string> AllCodes =
         new HashSet<string>(All.Select(p => p.Code), StringComparer.Ordinal);

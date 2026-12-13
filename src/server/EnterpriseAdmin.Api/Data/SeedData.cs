@@ -22,7 +22,6 @@ public static class SeedData
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
 
         var seedPassword = configuration["SEED_DEFAULT_PASSWORD"]
-            ?? Environment.GetEnvironmentVariable("SEED_DEFAULT_PASSWORD")
             ?? "DevSeed!2026";
 
         var utcNow = DateTime.UtcNow;
@@ -73,6 +72,7 @@ public static class SeedData
         await EnsureUserAsync(userManager, "mgr.b", "B部门主管", "mgr.b@example.local", deptB.Id, seedPassword, ["DeptManager"], utcNow);
         await EnsureUserAsync(userManager, "finance", "财务专员", "finance@example.local", hq.Id, seedPassword, ["Finance"], utcNow);
         await EnsureUserAsync(userManager, "auditor", "审计专员", "auditor@example.local", hq.Id, seedPassword, ["Auditor"], utcNow);
+        await EnsureUserAsync(userManager, "disabled_user", "已停用测试账号", "disabled@example.local", deptA.Id, seedPassword, ["Employee"], utcNow, isActive: false);
 
         // 4. Sample submitted expenses A1 & B1 (idempotent by reason prefix)
         await EnsureSampleExpenseAsync(db, empA, deptA.Id, 1280.50m, "CNY", "[A1] 研发部云主机测试费用报销", utcNow);
@@ -99,18 +99,13 @@ public static class SeedData
             );
         }
 
-        if (!await db.SystemSettings.AnyAsync(s => s.Key == "SiteName"))
-        {
-            db.SystemSettings.AddRange(
-                new SystemSetting { Key = "SiteName", Value = "企业级后台管理系统", Description = "系统显示名称", UpdatedAtUtc = utcNow },
-                new SystemSetting { Key = "ExportRetentionDays", Value = "7", Description = "导出文件保留天数（1-90）", UpdatedAtUtc = utcNow },
-                new SystemSetting { Key = "DefaultTimezone", Value = "Asia/Shanghai", Description = "默认显示时区", UpdatedAtUtc = utcNow }
-            );
-        }
+        await EnsureSettingAsync(db, "SiteName", "企业级后台管理系统", "系统显示名称", utcNow);
+        await EnsureSettingAsync(db, "ExportRetentionDays", "7", "导出文件保留天数（1-30）", utcNow);
+        await EnsureSettingAsync(db, "DefaultTimezone", "Asia/Shanghai", "默认显示时区", utcNow);
 
         await db.SaveChangesAsync();
 
-        logger.LogInformation("Development seed completed idempotently (Dept A, Dept B, 6 acceptance accounts, A1/B1 expenses).");
+        logger.LogInformation("Development seed completed idempotently (Dept A, Dept B, 7 active + 1 disabled acceptance accounts, A1/B1 expenses).");
     }
 
     private static async Task<Department> EnsureDepartmentAsync(
@@ -189,7 +184,8 @@ public static class SeedData
         Guid departmentId,
         string password,
         IEnumerable<string> roles,
-        DateTime utcNow)
+        DateTime utcNow,
+        bool isActive = true)
     {
         var user = await userManager.FindByNameAsync(userName);
         if (user is null)
@@ -202,7 +198,7 @@ public static class SeedData
                 Email = email,
                 EmailConfirmed = true,
                 DepartmentId = departmentId,
-                IsActive = true,
+                IsActive = isActive,
                 CreatedAtUtc = utcNow,
                 UpdatedAtUtc = utcNow
             };
@@ -217,11 +213,29 @@ public static class SeedData
         {
             if (!await userManager.IsInRoleAsync(user, role))
             {
-                await userManager.AddToRoleAsync(user, role);
+                var roleResult = await userManager.AddToRoleAsync(user, role);
+                if (!roleResult.Succeeded)
+                {
+                    throw new InvalidOperationException($"Failed to add role {role} to {userName}: {string.Join(", ", roleResult.Errors.Select(e => e.Description))}");
+                }
             }
         }
 
         return user;
+    }
+
+    private static async Task EnsureSettingAsync(AppDbContext db, string key, string value, string description, DateTime utcNow)
+    {
+        if (!await db.SystemSettings.AnyAsync(s => s.Key == key))
+        {
+            db.SystemSettings.Add(new SystemSetting
+            {
+                Key = key,
+                Value = value,
+                Description = description,
+                UpdatedAtUtc = utcNow
+            });
+        }
     }
 
     private static async Task EnsureSampleExpenseAsync(

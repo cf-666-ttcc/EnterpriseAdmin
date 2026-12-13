@@ -42,4 +42,23 @@ public sealed class StartupConfigValidatorTests
             isProduction: true,
             dataProtectionKeysDir: "/var/keys");
     }
+
+    [Fact]
+    public void Validate_InProduction_RejectsEnvExampleChangeMePlaceholder()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            StartupConfigValidator.Validate(
+                "Host=db;Database=app;Username=ea_dev_user;Password=CHANGE_ME_LOCAL_DEV_ONLY",
+                isProduction: true,
+                dataProtectionKeysDir: "/var/keys"));
+        Assert.Contains("placeholder", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void EnsureSeedAllowed_BlocksNonDevelopmentAndAllowsDevelopment()
+    {
+        StartupConfigValidator.EnsureSeedAllowed(isDevelopment: true);
+        Assert.Throws<InvalidOperationException>(() =>
+            StartupConfigValidator.EnsureSeedAllowed(isDevelopment: false));
+    }
 }

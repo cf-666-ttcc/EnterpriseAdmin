@@ -11,9 +11,20 @@ public static class StartupConfigValidator
     [
         "dev_only_change_me",
         "dev_password_change_me",
+        "change_me",
         "changeme",
-        "DevSeed!2026"
+        "DevSeed!2026",
+        "REPLACE_VIA_SECRET_MANAGER"
     ];
+
+    public static void EnsureSeedAllowed(bool isDevelopment)
+    {
+        if (!isDevelopment)
+        {
+            throw new InvalidOperationException(
+                "Startup Fail-Fast: The '--seed' command is strictly restricted to Development environments.");
+        }
+    }
 
     public static void Validate(
         string? connectionString,

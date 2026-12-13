@@ -45,7 +45,9 @@ WORKDIR /app
 
 ENV ASPNETCORE_ENVIRONMENT=Production \
     ASPNETCORE_URLS=http://+:8080 \
-    DOTNET_EnableDiagnostics=0
+    DOTNET_EnableDiagnostics=0 \
+    Storage__LocalPath=/app/data/private-files \
+    DataProtection__KeysDirectory=/app/data/dataprotection-keys
 
 # 复制后端发布产物与前端同源静态文件
 COPY --from=api-build /app/publish ./

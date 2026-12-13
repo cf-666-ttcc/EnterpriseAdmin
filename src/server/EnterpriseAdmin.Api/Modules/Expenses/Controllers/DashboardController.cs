@@ -11,9 +11,9 @@ namespace EnterpriseAdmin.Api.Modules.Expenses.Controllers;
 [Authorize]
 public sealed class DashboardController : ControllerBase
 {
-    private readonly ExpenseService _expenseService;
+    private readonly IExpenseService _expenseService;
 
-    public DashboardController(ExpenseService expenseService)
+    public DashboardController(IExpenseService expenseService)
     {
         _expenseService = expenseService;
     }

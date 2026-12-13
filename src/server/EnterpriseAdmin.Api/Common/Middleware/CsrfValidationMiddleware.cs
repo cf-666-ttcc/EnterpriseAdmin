@@ -27,7 +27,7 @@ public sealed class CsrfValidationMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (context.Request.Path.StartsWithSegments("/api/v1", StringComparison.OrdinalIgnoreCase)
+        if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
             && !SafeMethods.Contains(context.Request.Method))
         {
             try
@@ -43,8 +43,7 @@ public sealed class CsrfValidationMiddleware
                     context.TraceIdentifier);
 
                 context.Response.StatusCode = StatusCodes.Status400BadRequest;
-                context.Response.ContentType = "application/problem+json; charset=utf-8";
-                await context.Response.WriteAsJsonAsync(problem, context.RequestAborted);
+                await context.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json; charset=utf-8", cancellationToken: context.RequestAborted);
                 return;
             }
         }

@@ -6,9 +6,6 @@ import {
   Card,
   Descriptions,
   Empty,
-  Form,
-  Input,
-  Modal,
   Popconfirm,
   Skeleton,
   Space,
@@ -31,6 +28,8 @@ import { expenseApi } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
 import { formatCurrency, formatDateTime } from '@/shared/format';
+import { queryKeys } from '@/shared/queryKeys';
+import { RejectExpenseModal } from '@/shared/RejectExpenseModal';
 import { StatusTag } from '@/shared/StatusTag';
 import { ExpenseFormModal } from './ExpenseFormModal';
 
@@ -59,35 +58,36 @@ export const ExpenseDetailPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
 
-  const [editModalOpen, setEditModalOpen] = useState(false);
-  const [copyModalOpen, setCopyModalOpen] = useState(false);
+  // Single modal controller eliminates dual mounted ExpenseFormModal instances
+  const [formMode, setFormMode] = useState<'edit' | 'copy' | null>(null);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
-  const [rejectForm] = Form.useForm<{ reason: string }>();
 
   const detailQuery = useQuery({
-    queryKey: ['expense', id],
+    queryKey: queryKeys.expenses.detail(id ?? ''),
     queryFn: ({ signal }) => expenseApi.getById(id!, signal),
     enabled: Boolean(id),
   });
 
+  // Fetch timeline in parallel with detail (eliminates sequential waterfall)
   const timelineQuery = useQuery({
-    queryKey: ['expense', id, 'timeline'],
+    queryKey: queryKeys.expenses.timeline(id ?? ''),
     queryFn: ({ signal }) => expenseApi.getTimeline(id!, signal),
-    enabled: Boolean(id) && detailQuery.isSuccess,
+    enabled: Boolean(id),
   });
+
+  const refreshDetailOnly = async () => {
+    await Promise.all([detailQuery.refetch(), timelineQuery.refetch()]);
+  };
 
   const invalidateAll = async () => {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: ['expense', id] }),
-      qc.invalidateQueries({ queryKey: ['expense', id, 'timeline'] }),
-      qc.invalidateQueries({ queryKey: ['expenses'] }),
-      qc.invalidateQueries({ queryKey: ['dashboard'] }),
+      qc.invalidateQueries({ queryKey: queryKeys.expenses.all }),
+      qc.invalidateQueries({ queryKey: queryKeys.dashboard }),
     ]);
   };
 
   const submitMutation = useMutation({
-    mutationFn: () =>
-      expenseApi.submit(id!, { rowVersion: detailQuery.data!.rowVersion }),
+    mutationFn: (rowVersion: string) => expenseApi.submit(id!, { rowVersion }),
     onSuccess: async () => {
       message.success('费用申请已提交审批');
       await invalidateAll();
@@ -100,8 +100,7 @@ export const ExpenseDetailPage: React.FC = () => {
   });
 
   const withdrawMutation = useMutation({
-    mutationFn: () =>
-      expenseApi.withdraw(id!, { rowVersion: detailQuery.data!.rowVersion }),
+    mutationFn: (rowVersion: string) => expenseApi.withdraw(id!, { rowVersion }),
     onSuccess: async () => {
       message.success('费用申请已撤回');
       await invalidateAll();
@@ -114,8 +113,7 @@ export const ExpenseDetailPage: React.FC = () => {
   });
 
   const approveMutation = useMutation({
-    mutationFn: () =>
-      expenseApi.approve(id!, { rowVersion: detailQuery.data!.rowVersion }),
+    mutationFn: (rowVersion: string) => expenseApi.approve(id!, { rowVersion }),
     onSuccess: async () => {
       message.success('已审批通过');
       await invalidateAll();
@@ -128,15 +126,11 @@ export const ExpenseDetailPage: React.FC = () => {
   });
 
   const rejectMutation = useMutation({
-    mutationFn: (reason: string) =>
-      expenseApi.reject(id!, {
-        rowVersion: detailQuery.data!.rowVersion,
-        reason,
-      }),
+    mutationFn: ({ rowVersion, reason }: { rowVersion: string; reason: string }) =>
+      expenseApi.reject(id!, { rowVersion, reason }),
     onSuccess: async () => {
       message.success('已驳回该费用申请');
       setRejectModalOpen(false);
-      rejectForm.resetFields();
       await invalidateAll();
     },
     onError: (err) => {
@@ -195,17 +189,11 @@ export const ExpenseDetailPage: React.FC = () => {
   const canSubmit = expense.status === 'Draft' && isApplicant && hasPermission('expenses.create');
   const canWithdraw =
     expense.status === 'PendingApproval' && isApplicant && hasPermission('expenses.create');
-  // Prohibition on self-approval even if applicant is also a manager
   const canApproveOrReject =
     expense.status === 'PendingApproval' &&
     !isApplicant &&
     hasPermission('expenses.approve');
   const canCopyAsDraft = isTerminal && isApplicant && hasPermission('expenses.create');
-
-  const handleRejectConfirm = async () => {
-    const values = await rejectForm.validateFields();
-    rejectMutation.mutate(values.reason.trim());
-  };
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -231,14 +219,14 @@ export const ExpenseDetailPage: React.FC = () => {
         <Space wrap>
           <Button
             icon={<ReloadOutlined />}
-            onClick={() => void invalidateAll()}
-            loading={detailQuery.isFetching}
+            onClick={() => void refreshDetailOnly()}
+            loading={detailQuery.isFetching || timelineQuery.isFetching}
           >
             刷新状态
           </Button>
 
           {canEdit && (
-            <Button icon={<EditOutlined />} onClick={() => setEditModalOpen(true)}>
+            <Button icon={<EditOutlined />} onClick={() => setFormMode('edit')}>
               编辑草稿
             </Button>
           )}
@@ -247,7 +235,7 @@ export const ExpenseDetailPage: React.FC = () => {
             <Popconfirm
               title="确认提交审批？"
               description="提交后将固化当前所属部门快照，并流转至主管审批。"
-              onConfirm={() => submitMutation.mutate()}
+              onConfirm={() => submitMutation.mutate(expense.rowVersion)}
               okText="确认提交"
               cancelText="取消"
             >
@@ -265,7 +253,7 @@ export const ExpenseDetailPage: React.FC = () => {
             <Popconfirm
               title="确认撤回该申请？"
               description="撤回后申请将变为终态，如需重新发起可复制为新草稿。"
-              onConfirm={() => withdrawMutation.mutate()}
+              onConfirm={() => withdrawMutation.mutate(expense.rowVersion)}
               okText="确认撤回"
               cancelText="取消"
             >
@@ -284,7 +272,7 @@ export const ExpenseDetailPage: React.FC = () => {
               <Popconfirm
                 title="确认审批通过？"
                 description={`金额：${formatCurrency(expense.amount, expense.currency)}`}
-                onConfirm={() => approveMutation.mutate()}
+                onConfirm={() => approveMutation.mutate(expense.rowVersion)}
                 okText="同意通过"
                 cancelText="取消"
               >
@@ -307,7 +295,7 @@ export const ExpenseDetailPage: React.FC = () => {
           )}
 
           {canCopyAsDraft && (
-            <Button icon={<CopyOutlined />} onClick={() => setCopyModalOpen(true)}>
+            <Button icon={<CopyOutlined />} onClick={() => setFormMode('copy')}>
               复制为新草稿
             </Button>
           )}
@@ -387,51 +375,19 @@ export const ExpenseDetailPage: React.FC = () => {
       </Card>
 
       <ExpenseFormModal
-        open={editModalOpen}
-        editingExpense={expense}
-        onClose={() => setEditModalOpen(false)}
+        open={formMode !== null}
+        editingExpense={formMode === 'edit' ? expense : null}
+        initialCopyFrom={formMode === 'copy' ? expense : null}
+        onClose={() => setFormMode(null)}
+        onSuccess={formMode === 'copy' ? (created) => navigate(`/expenses/${created.id}`) : undefined}
       />
 
-      <ExpenseFormModal
-        open={copyModalOpen}
-        initialCopyFrom={expense}
-        onClose={() => setCopyModalOpen(false)}
-        onSuccess={(created) => navigate(`/expenses/${created.id}`)}
-      />
-
-      <Modal
-        title="驳回费用申请"
+      <RejectExpenseModal
         open={rejectModalOpen}
-        onOk={handleRejectConfirm}
-        onCancel={() => {
-          setRejectModalOpen(false);
-          rejectForm.resetFields();
-        }}
         confirmLoading={rejectMutation.isPending}
-        okText="确认驳回"
-        okButtonProps={{ danger: true }}
-        cancelText="取消"
-        destroyOnClose
-      >
-        <Form<{ reason: string }> form={rejectForm} layout="vertical">
-          <Form.Item
-            label="驳回原因"
-            name="reason"
-            rules={[
-              { required: true, message: '驳回申请必须填写原因' },
-              { min: 2, message: '驳回原因至少 2 个字符' },
-              { max: 500, message: '驳回原因不能超过 500 个字符' },
-            ]}
-          >
-            <Input.TextArea
-              rows={4}
-              showCount
-              maxLength={500}
-              placeholder="请填写清晰的驳回原因，便于申请人修改后重新发起"
-            />
-          </Form.Item>
-        </Form>
-      </Modal>
+        onCancel={() => setRejectModalOpen(false)}
+        onConfirm={(reason) => rejectMutation.mutate({ rowVersion: expense.rowVersion, reason })}
+      />
     </Space>
   );
 };

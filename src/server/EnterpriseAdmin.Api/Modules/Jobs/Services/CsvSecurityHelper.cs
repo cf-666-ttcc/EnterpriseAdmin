@@ -3,11 +3,12 @@ using System.Text;
 namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
 
 /// <summary>
-/// Provides CSV escaping with spreadsheet formula-injection neutralization (=, +, -, @, \t, \r).
+/// Provides CSV escaping with spreadsheet formula-injection neutralization (=, +, -, @, \t, \r, \n,
+/// including cells with leading whitespace before formula trigger characters).
 /// </summary>
 public static class CsvSecurityHelper
 {
-    private static readonly char[] FormulaPrefixes = ['=', '+', '-', '@', '\t', '\r'];
+    private static readonly char[] FormulaPrefixes = ['=', '+', '-', '@', '\t', '\r', '\n'];
 
     public static string EscapeCell(string? value)
     {
@@ -17,7 +18,9 @@ public static class CsvSecurityHelper
         }
 
         var sanitized = value;
-        if (FormulaPrefixes.Contains(sanitized[0]))
+        var trimmedStart = sanitized.TrimStart(' ');
+        if (FormulaPrefixes.Contains(sanitized[0])
+            || (trimmedStart.Length > 0 && FormulaPrefixes.Contains(trimmedStart[0])))
         {
             sanitized = "'" + sanitized;
         }
@@ -35,17 +38,20 @@ public static class CsvSecurityHelper
 
     public static byte[] BuildUtf8Csv(IEnumerable<string> lines)
     {
-        var sb = new StringBuilder();
+        using var ms = new MemoryStream();
+        WriteUtf8Csv(ms, lines);
+        return ms.ToArray();
+    }
+
+    public static void WriteUtf8Csv(Stream destination, IEnumerable<string> lines)
+    {
+        var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        using var writer = new StreamWriter(destination, encoding, bufferSize: 16384, leaveOpen: true);
+        writer.NewLine = "\r\n";
         foreach (var line in lines)
         {
-            sb.AppendLine(line);
+            writer.WriteLine(line);
         }
-        // UTF-8 BOM for Excel compatibility
-        var bom = Encoding.UTF8.GetPreamble();
-        var body = Encoding.UTF8.GetBytes(sb.ToString());
-        var result = new byte[bom.Length + body.Length];
-        Buffer.BlockCopy(bom, 0, result, 0, bom.Length);
-        Buffer.BlockCopy(body, 0, result, bom.Length, body.Length);
-        return result;
+        writer.Flush();
     }
 }

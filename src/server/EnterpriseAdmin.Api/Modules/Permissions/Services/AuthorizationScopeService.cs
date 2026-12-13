@@ -3,6 +3,7 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
 
@@ -14,7 +15,8 @@ public sealed record UserAuthContext(
     string? DepartmentName,
     IReadOnlyList<string> Roles,
     IReadOnlyList<GrantRule> Grants,
-    IReadOnlyList<DepartmentLink> AllDepartments)
+    IReadOnlyList<DepartmentLink> AllDepartments,
+    string? Email = null)
 {
     public IReadOnlyList<string> PermissionCodes =>
         Grants.Select(g => g.PermissionCode).Distinct(StringComparer.Ordinal).OrderBy(x => x).ToList();
@@ -24,24 +26,48 @@ public interface IAuthorizationScopeService
 {
     Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct);
     Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct);
+    Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(Guid userId, string permissionCode, CancellationToken ct);
+    Task<(UserAuthContext Context, EffectiveDataScope Scope)> EvaluateExpenseExportScopeAsync(Guid userId, CancellationToken ct);
     IQueryable<ExpenseRequest> ApplyExpenseScope(IQueryable<ExpenseRequest> query, Guid currentUserId, EffectiveDataScope scope);
+    IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope);
+    void InvalidateDepartmentCache();
 }
 
 public sealed class AuthorizationScopeService : IAuthorizationScopeService
 {
-    private readonly AppDbContext _dbContext;
+    private const string DepartmentTreeCacheKey = "auth:department-links:v1";
+    private static readonly TimeSpan DepartmentCacheTtl = TimeSpan.FromMinutes(5);
 
-    public AuthorizationScopeService(AppDbContext dbContext)
+    private readonly AppDbContext _dbContext;
+    private readonly IMemoryCache? _memoryCache;
+
+    public AuthorizationScopeService(AppDbContext dbContext, IMemoryCache? memoryCache = null)
     {
         _dbContext = dbContext;
+        _memoryCache = memoryCache;
+    }
+
+    public void InvalidateDepartmentCache()
+    {
+        _memoryCache?.Remove(DepartmentTreeCacheKey);
     }
 
     public async Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct)
     {
         var user = await _dbContext.Users
             .AsNoTracking()
-            .Include(u => u.Department)
-            .FirstOrDefaultAsync(u => u.Id == userId, ct);
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.Id,
+                u.UserName,
+                u.DisplayName,
+                u.Email,
+                u.DepartmentId,
+                DepartmentName = u.Department != null ? u.Department.Name : null,
+                u.IsActive
+            })
+            .FirstOrDefaultAsync(ct);
 
         if (user is null || !user.IsActive)
         {
@@ -73,23 +99,48 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
                 ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson)))
             .ToList();
 
-        var allDepartments = await _dbContext.Departments
-            .AsNoTracking()
-            .Select(d => new DepartmentLink(d.Id, d.ParentId))
-            .ToListAsync(ct);
+        var allDepartments = await GetAllDepartmentsAsync(ct);
 
         return new UserAuthContext(
             user.Id,
             user.UserName ?? string.Empty,
             user.DisplayName,
             user.DepartmentId,
-            user.Department?.Name,
+            user.DepartmentName,
             roleNames,
             grantRules,
-            allDepartments);
+            allDepartments,
+            user.Email);
+    }
+
+    private async Task<IReadOnlyList<DepartmentLink>> GetAllDepartmentsAsync(CancellationToken ct)
+    {
+        if (_memoryCache is not null
+            && _memoryCache.TryGetValue<IReadOnlyList<DepartmentLink>>(DepartmentTreeCacheKey, out var cached)
+            && cached is not null)
+        {
+            return cached;
+        }
+
+        var allDepartments = await _dbContext.Departments
+            .AsNoTracking()
+            .Select(d => new DepartmentLink(d.Id, d.ParentId))
+            .ToListAsync(ct);
+
+        _memoryCache?.Set(DepartmentTreeCacheKey, (IReadOnlyList<DepartmentLink>)allDepartments, DepartmentCacheTtl);
+        return allDepartments;
     }
 
     public async Task<EffectiveDataScope> RequirePermissionAndScopeAsync(
+        Guid userId,
+        string permissionCode,
+        CancellationToken ct)
+    {
+        var (_, scope) = await RequirePermissionWithContextAsync(userId, permissionCode, ct);
+        return scope;
+    }
+
+    public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(
         Guid userId,
         string permissionCode,
         CancellationToken ct)
@@ -106,7 +157,30 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
             throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{permissionCode}");
         }
 
-        return scope;
+        return (context, scope);
+    }
+
+    public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> EvaluateExpenseExportScopeAsync(
+        Guid userId,
+        CancellationToken ct)
+    {
+        var context = await GetCurrentUserContextAsync(userId, ct);
+        var childrenLookup = ScopeEvaluator.BuildChildrenLookup(context.AllDepartments);
+        var readScope = ScopeEvaluator.EvaluateForOperation(
+            PermissionCatalog.ExpensesRead,
+            context.DepartmentId,
+            context.Grants,
+            context.AllDepartments,
+            childrenLookup);
+        var exportScope = ScopeEvaluator.EvaluateForOperation(
+            PermissionCatalog.ExpensesExport,
+            context.DepartmentId,
+            context.Grants,
+            context.AllDepartments,
+            childrenLookup);
+
+        var effective = ScopeEvaluator.Intersect(readScope, exportScope, context.DepartmentId);
+        return (context, effective);
     }
 
     public IQueryable<ExpenseRequest> ApplyExpenseScope(
@@ -125,8 +199,17 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
         }
 
         var deptIds = scope.AllowedDepartmentIds.ToList();
+        var selfRestrictedDeptIds = scope.SelfRestrictedDepartmentIds?.ToList();
+
         if (deptIds.Count > 0 && scope.IncludeSelf)
         {
+            if (selfRestrictedDeptIds is { Count: > 0 })
+            {
+                return query.Where(e =>
+                    deptIds.Contains(e.DepartmentIdSnapshot)
+                    || (e.ApplicantId == currentUserId && selfRestrictedDeptIds.Contains(e.DepartmentIdSnapshot)));
+            }
+
             return query.Where(e => deptIds.Contains(e.DepartmentIdSnapshot) || e.ApplicantId == currentUserId);
         }
 
@@ -137,7 +220,46 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
 
         if (scope.IncludeSelf)
         {
+            if (selfRestrictedDeptIds is { Count: > 0 })
+            {
+                return query.Where(e => e.ApplicantId == currentUserId && selfRestrictedDeptIds.Contains(e.DepartmentIdSnapshot));
+            }
+
             return query.Where(e => e.ApplicantId == currentUserId);
+        }
+
+        return query.Where(_ => false);
+    }
+
+    public IQueryable<ApplicationUser> ApplyUserScope(
+        IQueryable<ApplicationUser> query,
+        Guid currentUserId,
+        EffectiveDataScope scope)
+    {
+        if (!scope.HasPermission)
+        {
+            return query.Where(_ => false);
+        }
+
+        if (scope.IsCompanyWide)
+        {
+            return query;
+        }
+
+        var deptIds = scope.AllowedDepartmentIds.ToList();
+        if (deptIds.Count > 0 && scope.IncludeSelf)
+        {
+            return query.Where(u => (u.DepartmentId.HasValue && deptIds.Contains(u.DepartmentId.Value)) || u.Id == currentUserId);
+        }
+
+        if (deptIds.Count > 0)
+        {
+            return query.Where(u => u.DepartmentId.HasValue && deptIds.Contains(u.DepartmentId.Value));
+        }
+
+        if (scope.IncludeSelf)
+        {
+            return query.Where(u => u.Id == currentUserId);
         }
 
         return query.Where(_ => false);

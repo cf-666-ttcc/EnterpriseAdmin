@@ -5,6 +5,7 @@ import { expenseApi } from '@/api/endpoints';
 import { ApiError } from '@/api/client';
 import type { CurrencyCode, ExpenseRequestDto } from '@/api/types';
 import { CURRENCY_OPTIONS, isValidDecimalAmount } from '@/shared/format';
+import { queryKeys } from '@/shared/queryKeys';
 
 interface ExpenseFormValues {
   amount: string;
@@ -19,6 +20,8 @@ export interface ExpenseFormModalProps {
   onClose: () => void;
   onSuccess?: (expense: ExpenseRequestDto) => void;
 }
+
+const VALID_FIELD_NAMES = new Set<keyof ExpenseFormValues>(['amount', 'currency', 'reason']);
 
 export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   open,
@@ -55,15 +58,21 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   }, [open, editingExpense, initialCopyFrom, form]);
 
   const mutation = useMutation({
-    mutationFn: async (values: ExpenseFormValues) => {
+    mutationFn: async ({
+      values,
+      targetEdit,
+    }: {
+      values: ExpenseFormValues;
+      targetEdit: ExpenseRequestDto | null | undefined;
+    }) => {
       const normalizedAmount = values.amount.trim();
       const normalizedReason = values.reason.trim();
-      if (editingExpense) {
-        return expenseApi.update(editingExpense.id, {
+      if (targetEdit) {
+        return expenseApi.update(targetEdit.id, {
           amount: normalizedAmount,
           currency: values.currency,
           reason: normalizedReason,
-          rowVersion: editingExpense.rowVersion,
+          rowVersion: targetEdit.rowVersion,
         });
       }
       return expenseApi.create({
@@ -72,12 +81,12 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
         reason: normalizedReason,
       });
     },
-    onSuccess: async (saved) => {
-      message.success(isEdit ? '草稿已更新' : '费用申请草稿已创建');
+    onSuccess: async (saved, variables) => {
+      message.success(variables.targetEdit ? '草稿已更新' : '费用申请草稿已创建');
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ['expenses'] }),
-        qc.invalidateQueries({ queryKey: ['dashboard'] }),
-        qc.invalidateQueries({ queryKey: ['expense', saved.id] }),
+        qc.invalidateQueries({ queryKey: queryKeys.expenses.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.dashboard }),
+        qc.invalidateQueries({ queryKey: queryKeys.expenses.detail(saved.id) }),
       ]);
       onSuccess?.(saved);
       onClose();
@@ -85,12 +94,15 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     onError: (err) => {
       if (err instanceof ApiError) {
         if (err.fieldErrors) {
-          form.setFields(
-            Object.entries(err.fieldErrors).map(([field, messages]) => ({
+          const mapped = Object.entries(err.fieldErrors)
+            .map(([field, messages]) => ({
               name: (field.charAt(0).toLowerCase() + field.slice(1)) as keyof ExpenseFormValues,
               errors: messages,
-            })),
-          );
+            }))
+            .filter((item) => VALID_FIELD_NAMES.has(item.name));
+          if (mapped.length > 0) {
+            form.setFields(mapped);
+          }
         }
         setErrorMessage(err.problem?.detail || err.problem?.title || err.message);
       } else {
@@ -100,21 +112,25 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   });
 
   const handleOk = async () => {
-    const values = await form.validateFields();
-    setErrorMessage(null);
-    mutation.mutate(values);
+    try {
+      const values = await form.validateFields();
+      setErrorMessage(null);
+      mutation.mutate({ values, targetEdit: editingExpense });
+    } catch {
+      // Validation errors rendered inline by Form
+    }
   };
 
   return (
     <Modal
       title={isEdit ? '编辑费用申请草稿' : initialCopyFrom ? '复制为新草稿' : '新建费用申请'}
       open={open}
-      onOk={handleOk}
+      onOk={() => void handleOk()}
       onCancel={onClose}
       confirmLoading={mutation.isPending}
       okText="保存草稿"
       cancelText="取消"
-      destroyOnClose
+      destroyOnHidden
     >
       {errorMessage && (
         <Alert type="error" showIcon message={errorMessage} style={{ marginBottom: 16 }} />
@@ -149,7 +165,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
                   return Promise.resolve();
                 }
                 return Promise.reject(
-                  new Error('金额必须大于 0，最多 2 位小数且不超过 999,999,999.99'),
+                  new Error('金额必须大于 0，最多 2 位小数且不超过 100,000,000.00'),
                 );
               },
             },
@@ -164,13 +180,13 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
           rules={[
             { required: true, message: '请输入申请事由' },
             { min: 2, message: '申请事由至少 2 个字符' },
-            { max: 500, message: '申请事由不能超过 500 个字符' },
+            { max: 1000, message: '申请事由不能超过 1000 个字符' },
           ]}
         >
           <Input.TextArea
             rows={4}
             showCount
-            maxLength={500}
+            maxLength={1000}
             placeholder="请详细说明费用用途、发生时间与关联项目"
           />
         </Form.Item>

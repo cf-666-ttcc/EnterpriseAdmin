@@ -43,13 +43,9 @@ const EXPENSE_STATUS_META: Record<ExpenseStatus, StatusMeta> = {
   },
 };
 
-export const EXPENSE_STATUS_OPTIONS: { label: string; value: ExpenseStatus }[] = [
-  { label: '草稿', value: 'Draft' },
-  { label: '待审批', value: 'PendingApproval' },
-  { label: '已通过', value: 'Approved' },
-  { label: '已驳回', value: 'Rejected' },
-  { label: '已撤回', value: 'Withdrawn' },
-];
+export const EXPENSE_STATUS_OPTIONS: { label: string; value: ExpenseStatus }[] = (
+  Object.entries(EXPENSE_STATUS_META) as [ExpenseStatus, StatusMeta][]
+).map(([value, meta]) => ({ label: meta.label, value }));
 
 export interface StatusTagProps {
   status: ExpenseStatus;

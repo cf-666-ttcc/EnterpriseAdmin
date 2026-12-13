@@ -69,9 +69,15 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CreatedAtUtc");
+                    b.HasIndex("Action");
+
+                    b.HasIndex("ActorId");
 
                     b.HasIndex("TraceId");
+
+                    b.HasIndex("CreatedAtUtc", "Id");
+
+                    b.HasIndex("ResourceType", "ResourceId");
 
                     b.ToTable("audit_events", (string)null);
                 });
@@ -160,6 +166,10 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.HasIndex("ApplicantId", "CreatedAtUtc");
 
+                    b.HasIndex("CreatedAtUtc", "Id");
+
+                    b.HasIndex("Currency", "Status");
+
                     b.HasIndex("Status", "DepartmentIdSnapshot", "CreatedAtUtc");
 
                     b.ToTable("expense_requests", (string)null);
@@ -208,6 +218,10 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.Property<Guid?>("ResultFileId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -216,11 +230,13 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DeduplicationKey");
+                    b.HasIndex("OwnerId", "CreatedAtUtc");
 
-                    b.HasIndex("OwnerId");
+                    b.HasIndex("OwnerId", "JobType", "DeduplicationKey")
+                        .IsUnique()
+                        .HasFilter("\"DeduplicationKey\" IS NOT NULL AND \"Status\" <> 3");
 
-                    b.HasIndex("Status", "LeaseUntilUtc");
+                    b.HasIndex("Status", "LeaseUntilUtc", "CreatedAtUtc");
 
                     b.ToTable("jobs", (string)null);
                 });
@@ -275,6 +291,8 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.HasIndex("StorageKey")
                         .IsUnique();
+
+                    b.HasIndex("Status", "ExpiresAtUtc");
 
                     b.ToTable("files", (string)null);
                 });
@@ -353,12 +371,16 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.HasIndex("DepartmentId");
 
+                    b.HasIndex("IsActive");
+
                     b.HasIndex("NormalizedEmail")
                         .HasDatabaseName("EmailIndex");
 
                     b.HasIndex("NormalizedUserName")
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
+
+                    b.HasIndex("DepartmentId", "IsActive");
 
                     b.ToTable("users", (string)null);
                 });
@@ -474,6 +496,8 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                         .HasColumnType("character varying(4000)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PermissionCode");
 
                     b.HasIndex("RoleId", "PermissionCode")
                         .IsUnique();

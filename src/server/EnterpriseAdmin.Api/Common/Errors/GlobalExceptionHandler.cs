@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace EnterpriseAdmin.Api.Common.Errors;
 
@@ -36,7 +37,9 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             return true;
         }
 
-        var traceId = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+        var traceId = !string.IsNullOrWhiteSpace(httpContext.TraceIdentifier)
+            ? httpContext.TraceIdentifier
+            : Activity.Current?.Id ?? Guid.NewGuid().ToString("N");
         var problem = MapException(exception, traceId);
 
         if (problem.Status >= 500)
@@ -50,8 +53,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         }
 
         httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
-        httpContext.Response.ContentType = "application/problem+json; charset=utf-8";
-        await httpContext.Response.WriteAsJsonAsync(problem, cancellationToken);
+        await httpContext.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json; charset=utf-8", cancellationToken: cancellationToken);
         return true;
     }
 
@@ -67,12 +69,14 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 apiEx.Message != apiEx.Title ? apiEx.Message : null,
                 apiEx.Errors),
 
-            DbUpdateConcurrencyException => CreateProblem(
+            DbUpdateConcurrencyException concurrencyEx => MapConcurrencyException(concurrencyEx, traceId),
+
+            DbUpdateException dbUpdateEx when IsUniqueConstraintViolation(dbUpdateEx) => CreateProblem(
                 StatusCodes.Status409Conflict,
-                "EXPENSE_VERSION_CONFLICT",
-                "申请状态已变更",
+                "RESOURCE_CONFLICT",
+                "资源冲突或已存在",
                 traceId,
-                "数据已被其他操作修改，请刷新后重试。"),
+                "目标资源已存在或与现有唯一约束冲突，请刷新后重试。"),
 
             BadHttpRequestException badHttpEx => CreateProblem(
                 badHttpEx.StatusCode,
@@ -86,6 +90,34 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 "服务器内部错误",
                 traceId)
         };
+    }
+
+    private static bool IsUniqueConstraintViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException pgEx && pgEx.SqlState == PostgresErrorCodes.UniqueViolation;
+
+    private static ProblemDetails MapConcurrencyException(DbUpdateConcurrencyException exception, string traceId)
+    {
+        var conflictEntity = exception.Entries
+            .Select(e => e.Entity)
+            .OfType<IConcurrencyConflictEntity>()
+            .FirstOrDefault();
+
+        if (conflictEntity is not null)
+        {
+            return CreateProblem(
+                StatusCodes.Status409Conflict,
+                conflictEntity.ConcurrencyErrorCode,
+                conflictEntity.ConcurrencyErrorTitle,
+                traceId,
+                conflictEntity.ConcurrencyErrorDetail);
+        }
+
+        return CreateProblem(
+            StatusCodes.Status409Conflict,
+            "CONCURRENCY_CONFLICT",
+            "数据版本冲突",
+            traceId,
+            "数据已被其他操作修改，请刷新后重试。");
     }
 
     public static ProblemDetails CreateProblem(

@@ -23,7 +23,8 @@ public sealed record CreateDictionaryRequest(
 public sealed record CreateDictionaryItemRequest(
     [Required] [MaxLength(64)] string Value,
     [Required] [MaxLength(100)] string Label,
-    int SortOrder = 0);
+    int SortOrder = 0,
+    bool IsActive = true);
 
 public sealed record UpdateDictionaryItemRequest(
     [MaxLength(100)] string? Label,
@@ -54,6 +55,7 @@ public sealed class DictionariesController : ControllerBase
     {
         var types = await _dbContext.DictionaryTypes
             .AsNoTracking()
+            .AsSplitQuery()
             .Include(t => t.Items)
             .OrderBy(t => t.Code)
             .ToListAsync(ct);
@@ -64,28 +66,32 @@ public sealed class DictionariesController : ControllerBase
     [HttpGet("{code}")]
     public async Task<ActionResult<DictionaryTypeDto>> GetByCode(string code, [FromQuery] bool includeInactive = false, CancellationToken ct = default)
     {
-        var type = await _dbContext.DictionaryTypes
+        var dto = await _dbContext.DictionaryTypes
             .AsNoTracking()
-            .Include(t => t.Items)
-            .FirstOrDefaultAsync(t => t.Code == code, ct)
+            .Where(t => t.Code == code && (includeInactive || t.IsActive))
+            .Select(t => new DictionaryTypeDto(
+                t.Id,
+                t.Code,
+                t.Name,
+                t.Description,
+                t.IsActive,
+                t.Items
+                    .Where(i => includeInactive || i.IsActive)
+                    .OrderBy(i => i.SortOrder)
+                    .ThenBy(i => i.Value)
+                    .Select(i => new DictionaryItemDto(i.Id, i.Value, i.Label, i.SortOrder, i.IsActive))
+                    .ToList()))
+            .FirstOrDefaultAsync(ct)
             ?? throw ApiException.NotFound("DICTIONARY_NOT_FOUND", "字典不存在");
 
-        var items = type.Items
-            .Where(i => includeInactive || i.IsActive)
-            .OrderBy(i => i.SortOrder)
-            .ThenBy(i => i.Value)
-            .Select(i => new DictionaryItemDto(i.Id, i.Value, i.Label, i.SortOrder, i.IsActive))
-            .ToList();
-
-        return Ok(new DictionaryTypeDto(type.Id, type.Code, type.Name, type.Description, type.IsActive, items));
+        return Ok(dto);
     }
 
     [HttpPost]
     public async Task<ActionResult<DictionaryTypeDto>> Create([FromBody] CreateDictionaryRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.DictionariesManage, ct);
-        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DictionariesManage, ct);
 
         var code = request.Code.Trim();
         if (await _dbContext.DictionaryTypes.AnyAsync(t => t.Code == code, ct))
@@ -115,7 +121,7 @@ public sealed class DictionariesController : ControllerBase
     public async Task<ActionResult<DictionaryItemDto>> AddItem(string code, [FromBody] CreateDictionaryItemRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.DictionariesManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DictionariesManage, ct);
 
         var type = await _dbContext.DictionaryTypes.FirstOrDefaultAsync(t => t.Code == code, ct)
             ?? throw ApiException.NotFound("DICTIONARY_NOT_FOUND", "字典不存在");
@@ -134,11 +140,12 @@ public sealed class DictionariesController : ControllerBase
             Value = val,
             Label = request.Label.Trim(),
             SortOrder = request.SortOrder,
-            IsActive = true,
+            IsActive = request.IsActive,
             CreatedAtUtc = utcNow,
             UpdatedAtUtc = utcNow
         };
         _dbContext.DictionaryItems.Add(item);
+        _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.add_item", "DictionaryItem", $"{code}:{item.Value}", "Success", HttpContext.TraceIdentifier);
         await _dbContext.SaveChangesAsync(ct);
 
         return Created($"/api/v1/dictionaries/{code}/items/{item.Id}",
@@ -150,7 +157,7 @@ public sealed class DictionariesController : ControllerBase
         string code, Guid itemId, [FromBody] UpdateDictionaryItemRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.DictionariesManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DictionariesManage, ct);
 
         var item = await _dbContext.DictionaryItems
             .Include(i => i.DictionaryType)
@@ -170,6 +177,7 @@ public sealed class DictionariesController : ControllerBase
             item.IsActive = request.IsActive.Value;
         }
         item.UpdatedAtUtc = DateTime.UtcNow;
+        _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.update_item", "DictionaryItem", $"{code}:{item.Value}", "Success", HttpContext.TraceIdentifier);
         await _dbContext.SaveChangesAsync(ct);
 
         return Ok(new DictionaryItemDto(item.Id, item.Value, item.Label, item.SortOrder, item.IsActive));

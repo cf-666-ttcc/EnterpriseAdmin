@@ -1,0 +1,32 @@
+# Version control & IDE
+.git
+.gitignore
+.github
+.vs
+.vscode
+.idea
+*.suo
+*.user
+
+# Local secrets & runtime data
+.env
+.env.*
+!.env.example
+data/
+App_Data/
+*.log
+
+# Build outputs & dependencies (prevents Windows host node_modules/bin/obj from polluting Linux container builds)
+**/node_modules
+**/dist
+**/bin
+**/obj
+**/TestResults
+**/playwright-report
+**/test-results
+
+# Docs & test suites not needed in production runtime build
+docs/
+tests/
+*.md
+提示词.txt

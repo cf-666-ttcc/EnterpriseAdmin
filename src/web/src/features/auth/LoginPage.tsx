@@ -16,10 +16,13 @@ export const LoginPage: React.FC = () => {
     null,
   );
 
+  const rawFrom = (location.state as { from?: unknown } | null)?.from;
   const from =
-    (location.state as { from?: string } | null)?.from &&
-    (location.state as { from?: string }).from !== '/login'
-      ? (location.state as { from: string }).from
+    typeof rawFrom === 'string' &&
+    rawFrom.startsWith('/') &&
+    !rawFrom.startsWith('//') &&
+    rawFrom !== '/login'
+      ? rawFrom
       : '/';
 
   const handleFinish = async (values: LoginInput) => {

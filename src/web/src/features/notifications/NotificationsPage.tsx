@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom';
 import { notificationsApi } from '@/api/endpoints';
 import type { NotificationDto } from '@/api/types';
 import { formatDateTime } from '@/shared/format';
+import { isSafeInternalPath } from '@/shared/navigation';
+import { queryKeys } from '@/shared/queryKeys';
 
 export const NotificationsPage: React.FC = () => {
   const [page, setPage] = useState(1);
@@ -14,14 +16,14 @@ export const NotificationsPage: React.FC = () => {
   const qc = useQueryClient();
 
   const query = useQuery({
-    queryKey: ['notifications', { page, pageSize }],
+    queryKey: queryKeys.notifications.list(page, pageSize),
     queryFn: ({ signal }) => notificationsApi.list(page, pageSize, signal),
   });
 
   const markReadMutation = useMutation({
     mutationFn: (id: string) => notificationsApi.markRead(id),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['notifications'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
     },
   });
 
@@ -63,14 +65,16 @@ export const NotificationsPage: React.FC = () => {
           <List.Item
             style={{ background: item.isRead ? undefined : '#f6faff' }}
             actions={[
-              item.linkUrl ? (
+              isSafeInternalPath(item.linkUrl) ? (
                 <Button
                   key="open"
                   type="link"
                   size="small"
                   onClick={() => {
                     if (!item.isRead) markReadMutation.mutate(item.id);
-                    navigate(item.linkUrl!);
+                    if (isSafeInternalPath(item.linkUrl)) {
+                      navigate(item.linkUrl);
+                    }
                   }}
                 >
                   查看详情
@@ -102,12 +106,9 @@ export const NotificationsPage: React.FC = () => {
                 </Space>
               }
               description={
-                <Space direction="vertical" size={2}>
-                  <span>{item.content}</span>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {formatDateTime(item.createdAtUtc)}
-                  </Typography.Text>
-                </Space>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {formatDateTime(item.createdAtUtc)}
+                </Typography.Text>
               }
             />
           </List.Item>

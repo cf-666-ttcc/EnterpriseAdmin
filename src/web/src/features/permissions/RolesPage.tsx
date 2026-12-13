@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -19,13 +19,15 @@ import type { ColumnsType } from 'antd/es/table';
 import { EditOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { organizationApi, permissionsApi } from '@/api/endpoints';
+import { useAuth } from '@/app/AuthContext';
 import type {
   DataScopeType,
-  DepartmentNode,
   PermissionCatalogItem,
   RoleDto,
   RolePermissionGrantDto,
 } from '@/api/types';
+import { flattenDepartments } from '@/shared/departmentUtils';
+import { queryKeys } from '@/shared/queryKeys';
 
 const SCOPE_OPTIONS: { label: string; value: DataScopeType }[] = [
   { label: '仅本人 (Self)', value: 'Self' },
@@ -34,19 +36,10 @@ const SCOPE_OPTIONS: { label: string; value: DataScopeType }[] = [
   { label: '全公司 (Company)', value: 'Company' },
 ];
 
-function flattenDepts(nodes: DepartmentNode[], prefix = ''): { label: string; value: string }[] {
-  const out: { label: string; value: string }[] = [];
-  for (const n of nodes) {
-    out.push({ label: `${prefix}${n.name}`, value: n.id });
-    if (n.children?.length) {
-      out.push(...flattenDepts(n.children, `${prefix}　`));
-    }
-  }
-  return out;
-}
-
 export const RolesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { user: currentUser, hasPermission } = useAuth();
+  const canManage = hasPermission('roles.manage');
   const qc = useQueryClient();
 
   const [roleModalOpen, setRoleModalOpen] = useState(false);
@@ -57,54 +50,95 @@ export const RolesPage: React.FC = () => {
   const [draftGrants, setDraftGrants] = useState<Record<string, RolePermissionGrantDto>>({});
 
   const rolesQuery = useQuery({
-    queryKey: ['roles'],
+    queryKey: queryKeys.roles.all,
     queryFn: ({ signal }) => permissionsApi.listRoles(signal),
   });
 
+  // Load static permission catalog and department tree on-demand when grant drawer opens
   const catalogQuery = useQuery({
-    queryKey: ['permissions', 'catalog'],
+    queryKey: queryKeys.roles.catalog,
     queryFn: ({ signal }) => permissionsApi.getCatalog(signal),
+    enabled: Boolean(grantRole),
+    staleTime: Infinity,
   });
 
   const deptQuery = useQuery({
-    queryKey: ['departments', 'tree'],
+    queryKey: queryKeys.departments.tree,
     queryFn: ({ signal }) => organizationApi.getDepartmentTree(signal),
+    enabled: Boolean(grantRole) && hasPermission('departments.read'),
   });
 
-  const deptOptions = useMemo(() => flattenDepts(deptQuery.data ?? []), [deptQuery.data]);
+  useEffect(() => {
+    if (!roleModalOpen) return;
+    if (editingRole) {
+      roleForm.setFieldsValue({
+        name: editingRole.name,
+        description: editingRole.description ?? '',
+      });
+    } else {
+      roleForm.resetFields();
+    }
+  }, [roleModalOpen, editingRole, roleForm]);
+
+  const deptOptions = useMemo(
+    () => flattenDepartments(deptQuery.data ?? []).map((opt) => ({ label: opt.label, value: opt.value })),
+    [deptQuery.data],
+  );
+
+  const isEditingOwnRole = useMemo(
+    () => Boolean(grantRole && currentUser?.roles.some((r) => r.toLowerCase() === grantRole.name.toLowerCase())),
+    [currentUser?.roles, grantRole],
+  );
+  const isGrantReadOnly = !canManage || Boolean(grantRole?.isSystemProtected) || isEditingOwnRole;
 
   const saveRoleMutation = useMutation({
-    mutationFn: (values: { name: string; description?: string }) =>
-      editingRole
-        ? permissionsApi.updateRole(editingRole.id, values)
+    mutationFn: ({
+      values,
+      targetRole,
+    }: {
+      values: { name: string; description?: string };
+      targetRole: RoleDto | null;
+    }) =>
+      targetRole
+        ? permissionsApi.updateRole(targetRole.id, {
+            description: values.description,
+            rowVersion: targetRole.rowVersion,
+          })
         : permissionsApi.createRole(values),
-    onSuccess: async () => {
-      message.success(editingRole ? '角色已更新' : '角色已创建');
+    onSuccess: async (_, variables) => {
+      message.success(variables.targetRole ? '角色已更新' : '角色已创建');
       setRoleModalOpen(false);
       setEditingRole(null);
       roleForm.resetFields();
-      await qc.invalidateQueries({ queryKey: ['roles'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.roles.all });
     },
   });
 
   const saveGrantsMutation = useMutation({
-    mutationFn: ({ roleId, rowVersion, grants }: { roleId: string; rowVersion: string; grants: RolePermissionGrantDto[] }) =>
-      permissionsApi.updateRoleGrants(roleId, { rowVersion, grants }),
+    mutationFn: ({
+      roleId,
+      rowVersion,
+      grants,
+    }: {
+      roleId: string;
+      rowVersion: string;
+      grants: RolePermissionGrantDto[];
+    }) => permissionsApi.updateRoleGrants(roleId, { rowVersion, grants }),
     onSuccess: async () => {
       message.success('权限与数据范围配置已保存');
       setGrantRole(null);
-      await qc.invalidateQueries({ queryKey: ['roles'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.roles.all });
     },
   });
 
-  const openGrantDrawer = (role: RoleDto) => {
+  const openGrantDrawer = useCallback((role: RoleDto) => {
     setGrantRole(role);
     const map: Record<string, RolePermissionGrantDto> = {};
     for (const g of role.grants ?? []) {
       map[g.permissionCode] = { ...g };
     }
     setDraftGrants(map);
-  };
+  }, []);
 
   const diffSummary = useMemo(() => {
     if (!grantRole) return [];
@@ -130,154 +164,188 @@ export const RolesPage: React.FC = () => {
     return diffs;
   }, [grantRole, draftGrants]);
 
-  const roleColumns: ColumnsType<RoleDto> = [
-    { title: '角色名称', dataIndex: 'name', key: 'name', width: 180 },
-    { title: '描述', dataIndex: 'description', key: 'description', render: (v) => v || '-' },
-    {
-      title: '类型',
-      dataIndex: 'isSystem',
-      key: 'isSystem',
-      width: 110,
-      render: (isSys: boolean) => (
-        <Tag color={isSys ? 'purple' : 'default'}>{isSys ? '系统角色' : '自定义'}</Tag>
-      ),
-    },
-    {
-      title: '已授权限数',
-      key: 'grantCount',
-      width: 120,
-      render: (_, r) => `${r.grants?.length ?? 0} 项`,
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 220,
-      render: (_, record) => (
-        <Space size="small">
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined />}
-            disabled={record.isSystem}
-            onClick={() => {
-              setEditingRole(record);
-              roleForm.setFieldsValue({ name: record.name, description: record.description ?? '' });
-              setRoleModalOpen(true);
-            }}
-          >
-            编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<SafetyCertificateOutlined />}
-            onClick={() => openGrantDrawer(record)}
-          >
-            配置权限与范围
-          </Button>
-        </Space>
-      ),
-    },
-  ];
+  const handleSaveRole = async () => {
+    try {
+      const vals = await roleForm.validateFields();
+      saveRoleMutation.mutate({ values: vals, targetRole: editingRole });
+    } catch {
+      // Validation errors rendered inline by Form
+    }
+  };
 
-  const catalogColumns: ColumnsType<PermissionCatalogItem> = [
-    {
-      title: '启用',
-      key: 'enabled',
-      width: 70,
-      render: (_, item) => (
-        <Checkbox
-          checked={Boolean(draftGrants[item.code])}
-          disabled={grantRole?.isSystem}
-          onChange={(e) => {
-            setDraftGrants((prev) => {
-              const next = { ...prev };
-              if (e.target.checked) {
-                next[item.code] = {
-                  permissionCode: item.code,
-                  scopeType: 'Self',
-                  includeSubDepartments: false,
-                  specificDepartmentIds: [],
-                };
-              } else {
-                delete next[item.code];
-              }
-              return next;
-            });
-          }}
-        />
-      ),
-    },
-    { title: '权限码', dataIndex: 'code', key: 'code', width: 180 },
-    { title: '名称', dataIndex: 'displayName', key: 'displayName', width: 150 },
-    {
-      title: '数据范围',
-      key: 'scope',
-      width: 200,
-      render: (_, item) => {
-        const g = draftGrants[item.code];
-        if (!g || !item.supportsDataScope) return <Typography.Text type="secondary">-</Typography.Text>;
-        return (
-          <Select
-            size="small"
-            style={{ width: 180 }}
-            value={g.scopeType}
-            disabled={grantRole?.isSystem}
-            options={SCOPE_OPTIONS}
-            onChange={(scopeType) =>
-              setDraftGrants((prev) => ({
-                ...prev,
-                [item.code]: { ...g, scopeType },
-              }))
-            }
-          />
-        );
+  const handleSaveGrants = () => {
+    if (!grantRole) return;
+    const grantsList = Object.values(draftGrants);
+    const invalidSpecific = grantsList.find(
+      (g) => g.scopeType === 'SpecificDepartments' && g.specificDepartmentIds.length === 0,
+    );
+    if (invalidSpecific) {
+      message.warning(`权限「${invalidSpecific.permissionCode}」选择指定部门范围时，请至少选择一个部门`);
+      return;
+    }
+    saveGrantsMutation.mutate({
+      roleId: grantRole.id,
+      rowVersion: grantRole.rowVersion,
+      grants: grantsList,
+    });
+  };
+
+  const roleColumns = useMemo<ColumnsType<RoleDto>>(
+    () => [
+      { title: '角色名称', dataIndex: 'name', key: 'name', width: 180 },
+      { title: '描述', dataIndex: 'description', key: 'description', render: (v) => v || '-' },
+      {
+        title: '类型',
+        dataIndex: 'isSystemProtected',
+        key: 'isSystemProtected',
+        width: 110,
+        render: (isSys: boolean) => (
+          <Tag color={isSys ? 'purple' : 'default'}>{isSys ? '系统角色' : '自定义'}</Tag>
+        ),
       },
-    },
-    {
-      title: '含下级部门 / 指定部门',
-      key: 'subAndSpecific',
-      render: (_, item) => {
-        const g = draftGrants[item.code];
-        if (!g || !item.supportsDataScope) return null;
-        return (
-          <Space direction="vertical" size={4} style={{ width: '100%' }}>
-            {(g.scopeType === 'Department' || g.scopeType === 'SpecificDepartments') && (
-              <Checkbox
-                checked={g.includeSubDepartments}
-                disabled={grantRole?.isSystem}
-                onChange={(e) =>
-                  setDraftGrants((prev) => ({
-                    ...prev,
-                    [item.code]: { ...g, includeSubDepartments: e.target.checked },
-                  }))
-                }
-              >
-                包含下级部门
-              </Checkbox>
-            )}
-            {g.scopeType === 'SpecificDepartments' && (
-              <Select
-                mode="multiple"
+      {
+        title: '已授权限数',
+        key: 'grantCount',
+        width: 120,
+        render: (_, r) => `${r.grants?.length ?? 0} 项`,
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 220,
+        render: (_, record) => (
+          <Space size="small">
+            {canManage && (
+              <Button
+                type="link"
                 size="small"
-                style={{ width: '100%', minWidth: 200 }}
-                placeholder="选择指定部门"
-                disabled={grantRole?.isSystem}
-                value={g.specificDepartmentIds}
-                options={deptOptions}
-                onChange={(ids) =>
-                  setDraftGrants((prev) => ({
-                    ...prev,
-                    [item.code]: { ...g, specificDepartmentIds: ids },
-                  }))
-                }
-              />
+                icon={<EditOutlined />}
+                disabled={record.isSystemProtected}
+                onClick={() => {
+                  setEditingRole(record);
+                  setRoleModalOpen(true);
+                }}
+              >
+                编辑
+              </Button>
             )}
+            <Button
+              type="link"
+              size="small"
+              icon={<SafetyCertificateOutlined />}
+              onClick={() => openGrantDrawer(record)}
+            >
+              {canManage ? '配置权限与范围' : '查看权限与范围'}
+            </Button>
           </Space>
-        );
+        ),
       },
-    },
-  ];
+    ],
+    [canManage, openGrantDrawer],
+  );
+
+  const catalogColumns = useMemo<ColumnsType<PermissionCatalogItem>>(
+    () => [
+      {
+        title: '启用',
+        key: 'enabled',
+        width: 70,
+        render: (_, item) => (
+          <Checkbox
+            checked={Boolean(draftGrants[item.code])}
+            disabled={isGrantReadOnly}
+            onChange={(e) => {
+              setDraftGrants((prev) => {
+                const next = { ...prev };
+                if (e.target.checked) {
+                  next[item.code] = {
+                    permissionCode: item.code,
+                    // Non-scoped permissions (e.g. audit.read, roles.manage) only support Company scope
+                    scopeType: item.supportsDataScope ? 'Self' : 'Company',
+                    includeSubDepartments: false,
+                    specificDepartmentIds: [],
+                  };
+                } else {
+                  delete next[item.code];
+                }
+                return next;
+              });
+            }}
+          />
+        ),
+      },
+      { title: '权限码', dataIndex: 'code', key: 'code', width: 180 },
+      { title: '名称', dataIndex: 'displayName', key: 'displayName', width: 150 },
+      {
+        title: '数据范围',
+        key: 'scope',
+        width: 200,
+        render: (_, item) => {
+          const g = draftGrants[item.code];
+          if (!g || !item.supportsDataScope) return <Typography.Text type="secondary">-</Typography.Text>;
+          return (
+            <Select
+              size="small"
+              style={{ width: 180 }}
+              value={g.scopeType}
+              disabled={isGrantReadOnly}
+              options={SCOPE_OPTIONS}
+              onChange={(scopeType) =>
+                setDraftGrants((prev) => ({
+                  ...prev,
+                  [item.code]: { ...g, scopeType },
+                }))
+              }
+            />
+          );
+        },
+      },
+      {
+        title: '含下级部门 / 指定部门',
+        key: 'subAndSpecific',
+        render: (_, item) => {
+          const g = draftGrants[item.code];
+          if (!g || !item.supportsDataScope) return null;
+          return (
+            <Space direction="vertical" size={4} style={{ width: '100%' }}>
+              {(g.scopeType === 'Department' || g.scopeType === 'SpecificDepartments') && (
+                <Checkbox
+                  checked={g.includeSubDepartments}
+                  disabled={isGrantReadOnly}
+                  onChange={(e) =>
+                    setDraftGrants((prev) => ({
+                      ...prev,
+                      [item.code]: { ...g, includeSubDepartments: e.target.checked },
+                    }))
+                  }
+                >
+                  包含下级部门
+                </Checkbox>
+              )}
+              {g.scopeType === 'SpecificDepartments' && (
+                <Select
+                  mode="multiple"
+                  size="small"
+                  style={{ width: '100%', minWidth: 200 }}
+                  placeholder="选择指定部门"
+                  disabled={isGrantReadOnly}
+                  value={g.specificDepartmentIds}
+                  options={deptOptions}
+                  onChange={(ids) =>
+                    setDraftGrants((prev) => ({
+                      ...prev,
+                      [item.code]: { ...g, specificDepartmentIds: ids },
+                    }))
+                  }
+                />
+              )}
+            </Space>
+          );
+        },
+      },
+    ],
+    [deptOptions, draftGrants, isGrantReadOnly],
+  );
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -289,22 +357,28 @@ export const RolesPage: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => void rolesQuery.refetch()} loading={rolesQuery.isFetching}>
             刷新
           </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => {
-              setEditingRole(null);
-              roleForm.resetFields();
-              setRoleModalOpen(true);
-            }}
-          >
-            新建角色
-          </Button>
+          {canManage && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setEditingRole(null);
+                setRoleModalOpen(true);
+              }}
+            >
+              新建角色
+            </Button>
+          )}
         </Space>
       </div>
 
       {rolesQuery.isError && (
-        <Alert type="error" showIcon message="角色列表加载失败" description={rolesQuery.error instanceof Error ? rolesQuery.error.message : '请稍后重试'} />
+        <Alert
+          type="error"
+          showIcon
+          message="角色列表加载失败"
+          description={rolesQuery.error instanceof Error ? rolesQuery.error.message : '请稍后重试'}
+        />
       )}
 
       <Table<RoleDto>
@@ -319,10 +393,7 @@ export const RolesPage: React.FC = () => {
       <Modal
         title={editingRole ? '编辑角色' : '新建角色'}
         open={roleModalOpen}
-        onOk={async () => {
-          const vals = await roleForm.validateFields();
-          saveRoleMutation.mutate(vals);
-        }}
+        onOk={() => void handleSaveRole()}
         onCancel={() => {
           setRoleModalOpen(false);
           setEditingRole(null);
@@ -330,11 +401,11 @@ export const RolesPage: React.FC = () => {
         confirmLoading={saveRoleMutation.isPending}
         okText="保存"
         cancelText="取消"
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={roleForm} layout="vertical">
           <Form.Item label="角色名称" name="name" rules={[{ required: true, message: '请输入角色名称' }]}>
-            <Input placeholder="例如：FinanceReviewer" />
+            <Input disabled={Boolean(editingRole)} placeholder="例如：FinanceReviewer" />
           </Form.Item>
           <Form.Item label="角色描述" name="description">
             <Input.TextArea rows={3} placeholder="说明该角色的职责与适用范围" />
@@ -350,31 +421,34 @@ export const RolesPage: React.FC = () => {
         extra={
           <Space>
             <Button onClick={() => setGrantRole(null)}>取消</Button>
-            <Button
-              type="primary"
-              disabled={grantRole?.isSystem || diffSummary.length === 0}
-              loading={saveGrantsMutation.isPending}
-              onClick={() => {
-                if (grantRole) {
-                  saveGrantsMutation.mutate({
-                    roleId: grantRole.id,
-                    rowVersion: grantRole.rowVersion,
-                    grants: Object.values(draftGrants),
-                  });
-                }
-              }}
-            >
-              保存授权变更
-            </Button>
+            {canManage && (
+              <Button
+                type="primary"
+                disabled={isGrantReadOnly || diffSummary.length === 0}
+                loading={saveGrantsMutation.isPending}
+                onClick={handleSaveGrants}
+              >
+                保存授权变更
+              </Button>
+            )}
           </Space>
         }
       >
-        {grantRole?.isSystem && (
+        {grantRole?.isSystemProtected && (
           <Alert
             type="warning"
             showIcon
             style={{ marginBottom: 16 }}
             message="受保护的系统角色不可直接修改权限配置。"
+          />
+        )}
+
+        {!grantRole?.isSystemProtected && isEditingOwnRole && (
+          <Alert
+            type="warning"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message="基于职责分离安全策略，禁止修改当前登录账号自身所持有角色的权限配置。"
           />
         )}
 

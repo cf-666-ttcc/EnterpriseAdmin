@@ -6,6 +6,8 @@ import { useNavigate } from 'react-router-dom';
 import { notificationsApi } from '@/api/endpoints';
 import type { NotificationDto } from '@/api/types';
 import { formatDateTime } from '@/shared/format';
+import { isSafeInternalPath } from '@/shared/navigation';
+import { queryKeys } from '@/shared/queryKeys';
 
 export const NotificationsPopover: React.FC = () => {
   const [open, setOpen] = useState(false);
@@ -13,21 +15,24 @@ export const NotificationsPopover: React.FC = () => {
   const qc = useQueryClient();
 
   const unreadQuery = useQuery({
-    queryKey: ['notifications', 'unread-count'],
+    queryKey: queryKeys.notifications.unreadCount,
     queryFn: ({ signal }) => notificationsApi.getUnreadCount(signal),
     refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
   });
 
   const listQuery = useQuery({
-    queryKey: ['notifications', 'popover'],
+    queryKey: queryKeys.notifications.popover,
     queryFn: ({ signal }) => notificationsApi.list(1, 5, signal),
     enabled: open,
+    // Always fetch fresh items when user opens the popover
+    staleTime: 0,
   });
 
   const markReadMutation = useMutation({
     mutationFn: (id: string) => notificationsApi.markRead(id),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ['notifications'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
     },
   });
 
@@ -36,7 +41,7 @@ export const NotificationsPopover: React.FC = () => {
       markReadMutation.mutate(item.id);
     }
     setOpen(false);
-    if (item.linkUrl) {
+    if (isSafeInternalPath(item.linkUrl)) {
       navigate(item.linkUrl);
     }
   };

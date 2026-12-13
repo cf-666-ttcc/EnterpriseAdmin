@@ -1,4 +1,6 @@
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Configuration;
+using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -7,31 +9,75 @@ using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
 
+public static class JobPayloadSerializer
+{
+    public static ExpenseExportJobPayload? TryParseExportPayload(string? payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<ExpenseExportJobPayload>(payloadJson);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
 /// <summary>
-/// Lease-based PostgreSQL background worker for asynchronous export/import jobs.
-/// Safely no-ops if the database is temporarily unavailable.
+/// Single-instance-first PostgreSQL background worker with atomic lease claiming, optimistic concurrency,
+/// exponential retry backoff, and safe dirty-context rollback on failures.
 /// </summary>
 public sealed class JobWorkerService : BackgroundService
 {
-    private readonly IServiceScopeFactory _scopeFactory;
-    private readonly ILogger<JobWorkerService> _logger;
+    private static readonly SemaphoreSlim ExecutionGate = new(1, 1);
+    private static readonly TimeSpan CleanupInterval = TimeSpan.FromMinutes(10);
 
-    public JobWorkerService(IServiceScopeFactory scopeFactory, ILogger<JobWorkerService> logger)
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly AppMetrics _metrics;
+    private readonly ILogger<JobWorkerService> _logger;
+    private readonly ExportsOptions _exportsOptions;
+    private DateTime _lastCleanupUtc = DateTime.MinValue;
+
+    public JobWorkerService(
+        IServiceScopeFactory scopeFactory,
+        AppMetrics metrics,
+        ILogger<JobWorkerService> logger,
+        IOptions<ExportsOptions>? exportsOptions = null)
     {
         _scopeFactory = scopeFactory;
+        _metrics = metrics;
         _logger = logger;
+        _exportsOptions = exportsOptions?.Value ?? new ExportsOptions();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            var processedAny = false;
             try
             {
-                await ProcessNextJobAsync(stoppingToken);
+                // Drain queued jobs consecutively without artificial 5s delay between jobs
+                while (!stoppingToken.IsCancellationRequested && await ProcessNextJobAsync(stoppingToken))
+                {
+                    processedAny = true;
+                }
+
+                if (DateTime.UtcNow - _lastCleanupUtc >= CleanupInterval)
+                {
+                    await RunExpiredFileCleanupAsync(stoppingToken);
+                    _lastCleanupUtc = DateTime.UtcNow;
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -42,11 +88,14 @@ public sealed class JobWorkerService : BackgroundService
                 _logger.LogDebug(ex, "JobWorker polling skipped (database may be unavailable).");
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            if (!processedAny)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+            }
         }
     }
 
-    private async Task ProcessNextJobAsync(CancellationToken ct)
+    private async Task RunExpiredFileCleanupAsync(CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -55,96 +104,339 @@ public sealed class JobWorkerService : BackgroundService
             return;
         }
 
-        var utcNow = DateTime.UtcNow;
-        var job = await db.Jobs
-            .Where(j => (j.Status == BackgroundJobStatus.Pending || (j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc < utcNow))
-                        && j.Attempts < j.MaxAttempts)
-            .OrderBy(j => j.CreatedAtUtc)
-            .FirstOrDefaultAsync(ct);
-
-        if (job is null)
+        var fileStorage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
+        var cleaned = await CleanupExpiredFilesAsync(db, fileStorage, DateTime.UtcNow, ct, _logger);
+        if (cleaned > 0)
         {
-            return;
-        }
-
-        job.Status = BackgroundJobStatus.Running;
-        job.Attempts += 1;
-        job.LeaseUntilUtc = utcNow.AddMinutes(5);
-        job.UpdatedAtUtc = utcNow;
-        await db.SaveChangesAsync(ct);
-
-        try
-        {
-            if (job.JobType == "ExpenseExport")
-            {
-                await ExecuteExpenseExportAsync(scope.ServiceProvider, db, job, ct);
-            }
-            else if (job.JobType == "ExpenseImport")
-            {
-                await ExecuteExpenseImportAsync(scope.ServiceProvider, db, job, ct);
-            }
-
-            job.Status = BackgroundJobStatus.Succeeded;
-            job.Progress = 100;
-            job.LeaseUntilUtc = null;
-            job.UpdatedAtUtc = DateTime.UtcNow;
-            await db.SaveChangesAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            job.ErrorMessage = ex.Message.Length > 950 ? ex.Message[..950] : ex.Message;
-            job.Status = job.Attempts >= job.MaxAttempts ? BackgroundJobStatus.Failed : BackgroundJobStatus.Pending;
-            job.LeaseUntilUtc = null;
-            job.UpdatedAtUtc = DateTime.UtcNow;
-            await db.SaveChangesAsync(ct);
+            _logger.LogInformation("Cleaned up {Count} expired private files.", cleaned);
         }
     }
 
-    private static async Task ExecuteExpenseExportAsync(
-        IServiceProvider sp, AppDbContext db, BackgroundJob job, CancellationToken ct)
+    /// <summary>
+    /// Deletes physical files past ExpiresAtUtc and marks their metadata rows as Expired.
+    /// Skips individually locked files instead of aborting the batch or leaving partial state.
+    /// </summary>
+    public static async Task<int> CleanupExpiredFilesAsync(
+        AppDbContext db,
+        IFileStorage fileStorage,
+        DateTime utcNow,
+        CancellationToken ct,
+        ILogger? logger = null)
+    {
+        var expiredFiles = await db.Files
+            .Where(f => f.Status == "Active" && f.ExpiresAtUtc != null && f.ExpiresAtUtc <= utcNow)
+            .OrderBy(f => f.ExpiresAtUtc)
+            .Take(50)
+            .ToListAsync(ct);
+
+        if (expiredFiles.Count == 0)
+        {
+            return 0;
+        }
+
+        var cleanedCount = 0;
+        foreach (var file in expiredFiles)
+        {
+            try
+            {
+                await fileStorage.DeleteAsync(file.StorageKey, ct);
+                file.Status = "Expired";
+                cleanedCount++;
+            }
+            catch (IOException ex)
+            {
+                // File may currently be open for download (especially on Windows); retry on next sweep
+                logger?.LogWarning(ex, "Skipped locked expired file {FileId} ({StorageKey}).", file.Id, file.StorageKey);
+            }
+        }
+
+        if (cleanedCount > 0)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        return cleanedCount;
+    }
+
+    /// <summary>
+    /// Atomically claims the next eligible job (respecting retry backoff and expired running leases).
+    /// Uses conditional UPDATE with RowVersion rotation on relational databases so overlapping workers cannot double-claim.
+    /// </summary>
+    public static async Task<BackgroundJob?> TryClaimNextJobAsync(AppDbContext db, DateTime utcNow, CancellationToken ct)
+    {
+        var candidate = await db.Jobs
+            .AsNoTracking()
+            .Where(j => ((j.Status == BackgroundJobStatus.Pending && (j.LeaseUntilUtc == null || j.LeaseUntilUtc <= utcNow))
+                         || (j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc < utcNow))
+                        && j.Attempts < j.MaxAttempts)
+            .OrderBy(j => j.CreatedAtUtc)
+            .ThenBy(j => j.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (candidate is null)
+        {
+            return null;
+        }
+
+        var leaseUntil = utcNow.AddMinutes(5);
+        var nextVersion = Guid.NewGuid();
+
+        if (db.Database.IsRelational())
+        {
+            var claimed = await db.Jobs
+                .Where(j => j.Id == candidate.Id
+                            && j.Attempts == candidate.Attempts
+                            && j.RowVersion == candidate.RowVersion
+                            && ((j.Status == BackgroundJobStatus.Pending && (j.LeaseUntilUtc == null || j.LeaseUntilUtc <= utcNow))
+                                || (j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc < utcNow)))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(j => j.Status, BackgroundJobStatus.Running)
+                    .SetProperty(j => j.Attempts, j => j.Attempts + 1)
+                    .SetProperty(j => j.LeaseUntilUtc, leaseUntil)
+                    .SetProperty(j => j.RowVersion, nextVersion)
+                    .SetProperty(j => j.UpdatedAtUtc, utcNow), ct);
+
+            if (claimed == 0)
+            {
+                return null;
+            }
+
+            // Detach any previously tracked instance so EF Core identity resolution materializes
+            // the fresh database row updated by ExecuteUpdateAsync (Attempts, LeaseUntilUtc, RowVersion).
+            var localEntry = db.ChangeTracker.Entries<BackgroundJob>()
+                .FirstOrDefault(e => e.Entity.Id == candidate.Id);
+            if (localEntry is not null)
+            {
+                localEntry.State = EntityState.Detached;
+            }
+
+            return await db.Jobs.FirstOrDefaultAsync(j => j.Id == candidate.Id, ct);
+        }
+
+        var tracked = await db.Jobs.FirstOrDefaultAsync(j => j.Id == candidate.Id, ct);
+        if (tracked is null)
+        {
+            return null;
+        }
+
+        tracked.Status = BackgroundJobStatus.Running;
+        tracked.Attempts += 1;
+        tracked.LeaseUntilUtc = leaseUntil;
+        tracked.RowVersion = nextVersion;
+        tracked.UpdatedAtUtc = utcNow;
+        await db.SaveChangesAsync(ct);
+        return tracked;
+    }
+
+    private async Task<bool> ProcessNextJobAsync(CancellationToken ct)
+    {
+        await ExecutionGate.WaitAsync(ct);
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!await db.Database.CanConnectAsync(ct))
+            {
+                return false;
+            }
+
+            var utcNow = DateTime.UtcNow;
+            var pendingCount = await db.Jobs
+                .AsNoTracking()
+                .CountAsync(j => j.Status == BackgroundJobStatus.Pending && j.Attempts < j.MaxAttempts, ct);
+            _metrics.SetQueueBacklog(pendingCount);
+
+            var job = await TryClaimNextJobAsync(db, utcNow, ct);
+            if (job is null)
+            {
+                return false;
+            }
+
+            var jobId = job.Id;
+            var jobType = job.JobType;
+            var claimedRowVersion = job.RowVersion;
+            string? createdStorageKey = null;
+
+            try
+            {
+                if (job.JobType == "ExpenseExport")
+                {
+                    createdStorageKey = await ExecuteExpenseExportAsync(scope.ServiceProvider, db, job, _exportsOptions, ct);
+                }
+                else if (job.JobType == "ExpenseImport")
+                {
+                    await ExecuteExpenseImportAsync(scope.ServiceProvider, db, job, ct);
+                }
+                else
+                {
+                    throw new InvalidOperationException($"不支持的后台任务类型：{job.JobType}");
+                }
+
+                job.Status = BackgroundJobStatus.Succeeded;
+                job.Progress = 100;
+                job.LeaseUntilUtc = null;
+                job.RowVersion = Guid.NewGuid();
+                job.UpdatedAtUtc = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+                _metrics.RecordJobCompleted(jobType);
+            }
+            catch (Exception ex)
+            {
+                // Clean up any physical file written before a failed DB commit
+                if (!string.IsNullOrWhiteSpace(createdStorageKey))
+                {
+                    try
+                    {
+                        var fileStorage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
+                        await fileStorage.DeleteAsync(createdStorageKey, CancellationToken.None);
+                    }
+                    catch (Exception cleanupEx)
+                    {
+                        _logger.LogWarning(cleanupEx, "Failed to clean up orphan export file {StorageKey}.", createdStorageKey);
+                    }
+                }
+
+                // Clear dirty ChangeTracker so partial imported rows or failing entities are NEVER committed on error
+                db.ChangeTracker.Clear();
+
+                var freshJob = await db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId && j.RowVersion == claimedRowVersion, ct);
+                if (freshJob is null)
+                {
+                    _logger.LogWarning("Job {JobId} lease was taken over by another worker; skipping error state write.", jobId);
+                    return true;
+                }
+
+                var failedAt = DateTime.UtcNow;
+                freshJob.ErrorMessage = ex.Message.Length > 950 ? ex.Message[..950] : ex.Message;
+                if (freshJob.Attempts >= freshJob.MaxAttempts)
+                {
+                    freshJob.Status = BackgroundJobStatus.Failed;
+                    freshJob.LeaseUntilUtc = null;
+                    _metrics.RecordJobFailed(jobType);
+                }
+                else
+                {
+                    freshJob.Status = BackgroundJobStatus.Pending;
+                    // Exponential backoff (20s, 40s, 80s... capped at 5m) stored in LeaseUntilUtc as next-eligible time
+                    var backoffSeconds = Math.Min(300, 10 * (1 << Math.Min(freshJob.Attempts, 5)));
+                    freshJob.LeaseUntilUtc = failedAt.AddSeconds(backoffSeconds);
+                }
+
+                freshJob.RowVersion = Guid.NewGuid();
+                freshJob.UpdatedAtUtc = failedAt;
+                await db.SaveChangesAsync(ct);
+            }
+
+            return true;
+        }
+        finally
+        {
+            ExecutionGate.Release();
+        }
+    }
+
+    private static async Task<string> ExecuteExpenseExportAsync(
+        IServiceProvider sp,
+        AppDbContext db,
+        BackgroundJob job,
+        ExportsOptions exportsOptions,
+        CancellationToken ct)
     {
         var authScope = sp.GetRequiredService<IAuthorizationScopeService>();
         var fileStorage = sp.GetRequiredService<IFileStorage>();
         var auditWriter = sp.GetRequiredService<IAuditWriter>();
 
         // Re-check current permissions at execution time (read ∩ export)
-        var ctx = await authScope.GetCurrentUserContextAsync(job.OwnerId, ct);
-        var readScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, ctx.DepartmentId, ctx.Grants, ctx.AllDepartments);
-        var exportScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesExport, ctx.DepartmentId, ctx.Grants, ctx.AllDepartments);
-        var effective = ScopeEvaluator.Intersect(readScope, exportScope, ctx.DepartmentId);
-
+        var (ctx, effective) = await authScope.EvaluateExpenseExportScopeAsync(job.OwnerId, ct);
         if (!effective.HasPermission)
         {
             throw new InvalidOperationException("导出权限已被撤销，拒绝生成导出文件。");
         }
 
+        var exportPayload = JobPayloadSerializer.TryParseExportPayload(job.PayloadJson);
+
+        // Persist the actual effective scope snapshot used during export for download-time narrowing checks
+        job.PayloadJson = JsonSerializer.Serialize(new ExpenseExportJobPayload(
+            exportPayload?.Status,
+            exportPayload?.MineOnly,
+            exportPayload?.Keyword,
+            effective.ToSnapshot()));
+
         var query = authScope.ApplyExpenseScope(
-            db.ExpenseRequests.AsNoTracking().Include(e => e.Applicant).Include(e => e.DepartmentSnapshot),
+            db.ExpenseRequests.AsNoTracking(),
             job.OwnerId,
             effective);
 
-        var items = await query.OrderByDescending(e => e.CreatedAtUtc).Take(5000).ToListAsync(ct);
-        var lines = new List<string>(items.Count + 1)
+        if (exportPayload?.MineOnly == true)
         {
-            CsvSecurityHelper.BuildRow("ID", "申请人", "部门", "金额", "币种", "状态", "事由", "创建时间(UTC)")
-        };
-
-        foreach (var e in items)
-        {
-            lines.Add(CsvSecurityHelper.BuildRow(
-                e.Id.ToString(),
-                e.Applicant?.DisplayName,
-                e.DepartmentSnapshot?.Name,
-                MoneyValidator.FormatAmount(e.Amount),
-                e.Currency,
-                e.Status.ToString(),
-                e.Reason,
-                e.CreatedAtUtc.ToString("O")));
+            query = query.Where(e => e.ApplicantId == job.OwnerId);
         }
 
-        var bytes = CsvSecurityHelper.BuildUtf8Csv(lines);
-        using var ms = new MemoryStream(bytes);
+        if (!string.IsNullOrWhiteSpace(exportPayload?.Status)
+            && Enum.TryParse<ExpenseStatus>(exportPayload.Status, ignoreCase: true, out var statusFilter)
+            && Enum.IsDefined(statusFilter))
+        {
+            query = query.Where(e => e.Status == statusFilter);
+        }
+
+        if (!string.IsNullOrWhiteSpace(exportPayload?.Keyword))
+        {
+            var kw = exportPayload.Keyword.Trim();
+            query = query.Where(e => e.Reason.Contains(kw) || e.Applicant.DisplayName.Contains(kw));
+        }
+
+        var maxRows = Math.Clamp(exportsOptions.MaxRows, 100, 50000);
+        // Project only required columns (never pull sensitive ApplicationUser columns like PasswordHash)
+        var items = await query
+            .OrderByDescending(e => e.CreatedAtUtc)
+            .ThenByDescending(e => e.Id)
+            .Take(maxRows)
+            .Select(e => new
+            {
+                e.Id,
+                ApplicantName = e.Applicant.DisplayName,
+                DepartmentName = e.DepartmentSnapshot.Name,
+                e.Amount,
+                e.Currency,
+                e.Status,
+                e.Reason,
+                e.CreatedAtUtc
+            })
+            .ToListAsync(ct);
+
+        IEnumerable<string> GenerateRows()
+        {
+            yield return CsvSecurityHelper.BuildRow("ID", "申请人", "部门", "金额", "币种", "状态", "事由", "创建时间(UTC)");
+            foreach (var e in items)
+            {
+                yield return CsvSecurityHelper.BuildRow(
+                    e.Id.ToString(),
+                    e.ApplicantName,
+                    e.DepartmentName,
+                    MoneyValidator.FormatAmount(e.Amount),
+                    e.Currency,
+                    e.Status.ToString(),
+                    e.Reason,
+                    e.CreatedAtUtc.ToString("O"));
+            }
+        }
+
+        using var ms = new MemoryStream();
+        CsvSecurityHelper.WriteUtf8Csv(ms, GenerateRows());
+        var sizeBytes = ms.Length;
+        ms.Position = 0;
+
         var storageKey = await fileStorage.SaveAsync(ms, ".csv", ct);
+
+        // Respect configurable ExportRetentionDays setting (aligned with SystemSettingValidator: 1-30 days)
+        var defaultRetention = Math.Clamp(exportsOptions.RetentionDays, 1, 30);
+        var retentionSetting = await db.SystemSettings
+            .AsNoTracking()
+            .Where(s => s.Key == "ExportRetentionDays")
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync(ct);
+        var retentionDays = int.TryParse(retentionSetting, out var parsedDays) && parsedDays is >= 1 and <= 30
+            ? parsedDays
+            : defaultRetention;
 
         var storedFile = new StoredFile
         {
@@ -152,24 +444,30 @@ public sealed class JobWorkerService : BackgroundService
             StorageKey = storageKey,
             OriginalFileName = $"expenses-export-{DateTime.UtcNow:yyyyMMddHHmmss}.csv",
             ContentType = "text/csv; charset=utf-8",
-            SizeBytes = bytes.Length,
+            SizeBytes = sizeBytes,
             OwnerId = job.OwnerId,
             RelatedResourceType = "Job",
             RelatedResourceId = job.Id.ToString(),
+            Status = "Active",
             CreatedAtUtc = DateTime.UtcNow,
-            ExpiresAtUtc = DateTime.UtcNow.AddDays(7)
+            ExpiresAtUtc = DateTime.UtcNow.AddDays(retentionDays)
         };
 
         db.Files.Add(storedFile);
         job.ResultFileId = storedFile.Id;
-        auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.export", "BackgroundJob", job.Id.ToString(), "Success", job.Id.ToString());
+        auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.export", "BackgroundJob", job.Id.ToString(), "Success", job.Id.ToString(),
+            new Dictionary<string, object?> { ["fileId"] = storedFile.Id, ["jobType"] = job.JobType });
+        return storageKey;
     }
 
     private static async Task ExecuteExpenseImportAsync(
         IServiceProvider sp, AppDbContext db, BackgroundJob job, CancellationToken ct)
     {
         var authScope = sp.GetRequiredService<IAuthorizationScopeService>();
-        var ctx = await authScope.GetCurrentUserContextAsync(job.OwnerId, ct);
+        var auditWriter = sp.GetRequiredService<IAuditWriter>();
+
+        // Re-verify ExpensesCreate permission at execution time
+        var (ctx, _) = await authScope.RequirePermissionWithContextAsync(job.OwnerId, PermissionCatalog.ExpensesCreate, ct);
         if (!ctx.DepartmentId.HasValue)
         {
             throw new InvalidOperationException("导入用户缺少主部门。");
@@ -179,32 +477,80 @@ public sealed class JobWorkerService : BackgroundService
             ? []
             : JsonSerializer.Deserialize<List<ExpenseImportRowPayload>>(job.PayloadJson) ?? [];
 
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var jobPrefix = $"[IMP:{job.Id:N}:";
+        // Batch-load all existing imported markers for this job in 1 query (eliminates up to 500 N+1 queries)
+        var existingReasons = await db.ExpenseRequests
+            .AsNoTracking()
+            .Where(e => e.ApplicantId == job.OwnerId && e.Reason.StartsWith(jobPrefix))
+            .Select(e => e.Reason)
+            .ToListAsync(ct);
+
+        var seenReasons = new HashSet<string>(existingReasons, StringComparer.Ordinal);
         var utcNow = DateTime.UtcNow;
+        var createdCount = 0;
+
         foreach (var row in rows)
         {
-            var marker = $"[IMP:{job.Id:N}:{row.RowNumber}]";
-            var fullReason = $"{marker} {row.Reason}";
-            var exists = await db.ExpenseRequests.AnyAsync(e => e.ApplicantId == job.OwnerId && e.Reason == fullReason, ct);
-            if (exists)
+            if (string.IsNullOrWhiteSpace(row.Reason))
+            {
+                throw new InvalidOperationException($"第 {row.RowNumber} 行事由不能为空。");
+            }
+
+            var marker = $"{jobPrefix}{row.RowNumber}]";
+            var rawReason = $"{marker} {row.Reason.Trim()}";
+            // Truncate BEFORE idempotency check so stored and queried values always match
+            var normalizedReason = rawReason.Length > 1000 ? rawReason[..1000] : rawReason;
+
+            if (!seenReasons.Add(normalizedReason))
             {
                 continue;
             }
 
+            var expenseId = Guid.NewGuid();
             db.ExpenseRequests.Add(new ExpenseRequest
             {
-                Id = Guid.NewGuid(),
+                Id = expenseId,
                 ApplicantId = job.OwnerId,
                 DepartmentIdSnapshot = ctx.DepartmentId.Value,
                 Amount = MoneyValidator.ParseAndValidateAmount(row.Amount),
                 Currency = MoneyValidator.ValidateCurrency(row.Currency),
-                Reason = fullReason.Length > 1000 ? fullReason[..1000] : fullReason,
+                Reason = normalizedReason,
                 Status = ExpenseStatus.Draft,
                 RowVersion = Guid.NewGuid(),
                 CreatedAtUtc = utcNow,
                 UpdatedAtUtc = utcNow
             });
+
+            db.ExpenseActions.Add(new ExpenseAction
+            {
+                Id = Guid.NewGuid(),
+                ExpenseRequestId = expenseId,
+                Action = "Created",
+                ActorId = job.OwnerId,
+                ActorName = ctx.DisplayName,
+                Reason = "批量导入创建草稿",
+                CreatedAtUtc = utcNow
+            });
+            createdCount++;
+        }
+
+        if (createdCount > 0)
+        {
+            auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.import", "BackgroundJob", job.Id.ToString(), "Success", job.Id.ToString(),
+                new Dictionary<string, object?> { ["jobType"] = job.JobType, ["departmentId"] = ctx.DepartmentId.Value });
         }
     }
 }
 
 public sealed record ExpenseImportRowPayload(int RowNumber, string Amount, string Currency, string Reason);
+
+public sealed record ExpenseExportJobPayload(
+    string? Status,
+    bool? MineOnly,
+    string? Keyword,
+    ExportScopeSnapshot? ScopeSnapshot);

@@ -5,12 +5,12 @@ namespace EnterpriseAdmin.Api.Modules.Auth.Dtos;
 public sealed record CsrfTokenResponse(string Token, string HeaderName);
 
 public sealed record LoginRequest(
-    [Required(ErrorMessage = "请输入用户名")] string UserName,
-    [Required(ErrorMessage = "请输入密码")] string Password);
+    [Required(ErrorMessage = "请输入用户名")] [MaxLength(100, ErrorMessage = "用户名长度不能超过 100 位")] string UserName,
+    [Required(ErrorMessage = "请输入密码")] [MaxLength(128, ErrorMessage = "密码长度不能超过 128 位")] string Password);
 
 public sealed record ChangePasswordRequest(
-    [Required(ErrorMessage = "请输入当前密码")] string CurrentPassword,
-    [Required(ErrorMessage = "请输入新密码")] [MinLength(8, ErrorMessage = "新密码长度至少为 8 位")] string NewPassword);
+    [Required(ErrorMessage = "请输入当前密码")] [MaxLength(128, ErrorMessage = "密码长度不能超过 128 位")] string CurrentPassword,
+    [Required(ErrorMessage = "请输入新密码")] [MinLength(8, ErrorMessage = "新密码长度至少为 8 位")] [MaxLength(128, ErrorMessage = "密码长度不能超过 128 位")] string NewPassword);
 
 public sealed record CurrentUserDto(
     Guid Id,

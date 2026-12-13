@@ -4,6 +4,7 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
+using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -12,20 +13,32 @@ using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Controllers;
+
+public sealed record EnqueueExpenseExportRequest(
+    string? Status = null,
+    bool? MineOnly = null,
+    string? Keyword = null);
+
+public sealed record EnqueueExpenseImportRequest(
+    string? BatchKey = null,
+    IReadOnlyList<ExpenseImportRowPayload>? Rows = null);
 
 [ApiController]
 [Route("api/v1/expenses")]
 [Authorize]
 public sealed class ExpensesController : ControllerBase
 {
-    private readonly ExpenseService _expenseService;
+    private readonly IExpenseService _expenseService;
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
 
     public ExpensesController(
-        ExpenseService expenseService,
+        IExpenseService expenseService,
         AppDbContext dbContext,
         IAuthorizationScopeService authScope)
     {
@@ -118,18 +131,31 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPost("exports")]
-    public async Task<ActionResult<EnqueuedJobResponse>> EnqueueExport(CancellationToken ct)
+    [EnableRateLimiting("export")]
+    public async Task<ActionResult<EnqueuedJobResponse>> EnqueueExport(
+        [FromBody] EnqueueExpenseExportRequest? request,
+        CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
-        var readScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, ctx.DepartmentId, ctx.Grants, ctx.AllDepartments);
-        var exportScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesExport, ctx.DepartmentId, ctx.Grants, ctx.AllDepartments);
-        var effective = ScopeEvaluator.Intersect(readScope, exportScope, ctx.DepartmentId);
+        var (_, effective) = await _authScope.EvaluateExpenseExportScopeAsync(userId, ct);
 
         if (!effective.HasPermission)
         {
             throw ApiException.Forbidden("PERMISSION_DENIED", "缺少费用导出或查看权限");
         }
+
+        if (!string.IsNullOrWhiteSpace(request?.Status)
+            && (!Enum.TryParse<ExpenseStatus>(request.Status.Trim(), ignoreCase: true, out var parsedStatus)
+                || !Enum.IsDefined(parsedStatus)))
+        {
+            throw ApiException.BadRequest("INVALID_EXPENSE_STATUS", $"无效的费用申请状态：{request.Status}");
+        }
+
+        var payload = new ExpenseExportJobPayload(
+            request?.Status,
+            request?.MineOnly,
+            request?.Keyword,
+            effective.ToSnapshot());
 
         var utcNow = DateTime.UtcNow;
         var job = new BackgroundJob
@@ -138,6 +164,7 @@ public sealed class ExpensesController : ControllerBase
             JobType = "ExpenseExport",
             OwnerId = userId,
             Status = BackgroundJobStatus.Pending,
+            PayloadJson = JsonSerializer.Serialize(payload),
             CreatedAtUtc = utcNow,
             UpdatedAtUtc = utcNow
         };
@@ -149,13 +176,15 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPost("imports")]
+    [EnableRateLimiting("import")]
     public async Task<ActionResult<EnqueuedJobResponse>> EnqueueImport(
-        [FromBody] IReadOnlyList<ExpenseImportRowPayload> rows,
+        [FromBody] EnqueueExpenseImportRequest? request,
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
         await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.ExpensesCreate, ct);
 
+        var rows = request?.Rows;
         if (rows is null || rows.Count == 0)
         {
             throw ApiException.BadRequest("IMPORT_EMPTY", "导入数据不能为空");
@@ -166,8 +195,53 @@ public sealed class ExpensesController : ControllerBase
             throw ApiException.BadRequest("IMPORT_TOO_MANY_ROWS", "单次导入最多支持 500 行");
         }
 
+        var dedupKey = string.IsNullOrWhiteSpace(request?.BatchKey) ? null : request.BatchKey.Trim();
+        if (dedupKey is not null)
+        {
+            if (dedupKey.Length > 128)
+            {
+                throw ApiException.BadRequest("INVALID_BATCH_KEY", "批次去重键长度不能超过 128 个字符");
+            }
+
+            var existingJob = await _dbContext.Jobs
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    j => j.OwnerId == userId
+                         && j.JobType == "ExpenseImport"
+                         && j.DeduplicationKey == dedupKey
+                         && j.Status != BackgroundJobStatus.Failed,
+                    ct);
+
+            if (existingJob is not null)
+            {
+                var existingStatusUrl = $"/api/v1/jobs/{existingJob.Id}";
+                return Accepted(existingStatusUrl, new EnqueuedJobResponse(existingJob.Id, existingStatusUrl));
+            }
+        }
+
         foreach (var row in rows)
         {
+            if (row.RowNumber <= 0)
+            {
+                throw ApiException.BadRequest("INVALID_IMPORT_ROW", "导入行号必须大于 0");
+            }
+
+            if (string.IsNullOrWhiteSpace(row.Reason))
+            {
+                throw ApiException.BadRequest("VALIDATION_ERROR", $"第 {row.RowNumber} 行费用事由不能为空", new Dictionary<string, string[]>
+                {
+                    [$"row[{row.RowNumber}].reason"] = ["费用事由不能为空"]
+                });
+            }
+
+            if (row.Reason.Trim().Length > 900)
+            {
+                throw ApiException.BadRequest("VALIDATION_ERROR", $"第 {row.RowNumber} 行费用事由不能超过 900 个字符", new Dictionary<string, string[]>
+                {
+                    [$"row[{row.RowNumber}].reason"] = ["费用事由不能超过 900 个字符"]
+                });
+            }
+
             MoneyValidator.ParseAndValidateAmount(row.Amount, $"row[{row.RowNumber}].amount");
             MoneyValidator.ValidateCurrency(row.Currency, $"row[{row.RowNumber}].currency");
         }
@@ -179,12 +253,36 @@ public sealed class ExpensesController : ControllerBase
             JobType = "ExpenseImport",
             OwnerId = userId,
             Status = BackgroundJobStatus.Pending,
+            DeduplicationKey = dedupKey,
             PayloadJson = JsonSerializer.Serialize(rows),
             CreatedAtUtc = utcNow,
             UpdatedAtUtc = utcNow
         };
         _dbContext.Jobs.Add(job);
-        await _dbContext.SaveChangesAsync(ct);
+        try
+        {
+            await _dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (dedupKey is not null
+                                           && ex.InnerException is PostgresException pgEx
+                                           && pgEx.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            _dbContext.Entry(job).State = EntityState.Detached;
+            var racedJob = await _dbContext.Jobs
+                .AsNoTracking()
+                .FirstOrDefaultAsync(
+                    j => j.OwnerId == userId
+                         && j.JobType == "ExpenseImport"
+                         && j.DeduplicationKey == dedupKey
+                         && j.Status != BackgroundJobStatus.Failed,
+                    ct);
+            if (racedJob is not null)
+            {
+                var racedUrl = $"/api/v1/jobs/{racedJob.Id}";
+                return Accepted(racedUrl, new EnqueuedJobResponse(racedJob.Id, racedUrl));
+            }
+            throw;
+        }
 
         var statusUrl = $"/api/v1/jobs/{job.Id}";
         return Accepted(statusUrl, new EnqueuedJobResponse(job.Id, statusUrl));

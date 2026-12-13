@@ -19,17 +19,3 @@ public sealed record UserSummaryDto(
     bool IsActive,
     IReadOnlyList<string> Roles,
     DateTime CreatedAtUtc);
-
-public sealed record RoleGrantDto(
-    string PermissionCode,
-    string ScopeType,
-    bool IncludeSubDepartments,
-    IReadOnlyCollection<Guid> SpecificDepartmentIds);
-
-public sealed record RoleSummaryDto(
-    Guid Id,
-    string Name,
-    string Description,
-    bool IsSystemProtected,
-    string RowVersion,
-    IReadOnlyList<RoleGrantDto> Grants);

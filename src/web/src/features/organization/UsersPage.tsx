@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -25,22 +25,25 @@ import {
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { organizationApi, permissionsApi } from '@/api/endpoints';
-import type { DepartmentNode, UserSummaryDto } from '@/api/types';
-import { formatDateTime } from '@/shared/format';
+import type { UserSummaryDto } from '@/api/types';
+import { useAuth } from '@/app/AuthContext';
+import { flattenDepartments } from '@/shared/departmentUtils';
+import { formatDateTime, validatePasswordComplexity } from '@/shared/format';
+import { queryKeys } from '@/shared/queryKeys';
 
-function flattenDepts(nodes: DepartmentNode[], prefix = ''): { label: string; value: string }[] {
-  const out: { label: string; value: string }[] = [];
-  for (const n of nodes) {
-    out.push({ label: `${prefix}${n.name}`, value: n.id });
-    if (n.children?.length) {
-      out.push(...flattenDepts(n.children, `${prefix}　`));
-    }
-  }
-  return out;
+interface UserFormValues {
+  userName: string;
+  displayName: string;
+  email: string;
+  departmentId?: string | null;
+  initialPassword?: string;
 }
 
 export const UsersPage: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { user: currentUser, hasPermission, refreshUser } = useAuth();
+  const canManage = hasPermission('users.manage');
+  const canReadRoles = hasPermission('roles.read');
   const qc = useQueryClient();
 
   const [page, setPage] = useState(1);
@@ -50,68 +53,91 @@ export const UsersPage: React.FC = () => {
 
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserSummaryDto | null>(null);
-  const [userForm] = Form.useForm<{
-    userName: string;
-    displayName: string;
-    email?: string;
-    employeeCode?: string;
-    departmentId?: string | null;
-    initialPassword?: string;
-  }>();
+  const [userForm] = Form.useForm<UserFormValues>();
 
   const [rolesModalUser, setRolesModalUser] = useState<UserSummaryDto | null>(null);
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
+  const [rolesInitialized, setRolesInitialized] = useState(false);
+
+  const listParams = useMemo(
+    () => ({ page, pageSize, keyword: keyword || undefined, departmentId }),
+    [page, pageSize, keyword, departmentId],
+  );
 
   const usersQuery = useQuery({
-    queryKey: ['users', { page, pageSize, keyword, departmentId }],
-    queryFn: ({ signal }) =>
-      organizationApi.listUsers({ page, pageSize, keyword: keyword || undefined, departmentId }, signal),
+    queryKey: queryKeys.users.list(listParams),
+    queryFn: ({ signal }) => organizationApi.listUsers(listParams, signal),
   });
 
   const deptQuery = useQuery({
-    queryKey: ['departments', 'tree'],
+    queryKey: queryKeys.departments.tree,
     queryFn: ({ signal }) => organizationApi.getDepartmentTree(signal),
+    enabled: hasPermission('departments.read'),
   });
 
+  // Load roles on demand when role-assignment modal is open
   const rolesQuery = useQuery({
-    queryKey: ['roles'],
+    queryKey: queryKeys.roles.all,
     queryFn: ({ signal }) => permissionsApi.listRoles(signal),
+    enabled: Boolean(rolesModalUser) && canManage && canReadRoles,
   });
 
-  const deptOptions = useMemo(() => flattenDepts(deptQuery.data ?? []), [deptQuery.data]);
+  // Safely initialize userForm only after Modal mounts the Form instance
+  useEffect(() => {
+    if (!userModalOpen) return;
+    if (editingUser) {
+      userForm.setFieldsValue({
+        userName: editingUser.userName,
+        displayName: editingUser.displayName,
+        email: editingUser.email ?? '',
+        departmentId: editingUser.departmentId ?? null,
+      });
+    } else {
+      userForm.resetFields();
+    }
+  }, [userModalOpen, editingUser, userForm]);
+
+  // Synchronize selectedRoleIds once rolesQuery finishes loading (fixes async overwrite-to-empty race)
+  useEffect(() => {
+    if (!rolesModalUser || !rolesQuery.data || rolesInitialized) return;
+    const currentIds = rolesQuery.data
+      .filter((r) => rolesModalUser.roles.includes(r.name))
+      .map((r) => r.id);
+    setSelectedRoleIds(currentIds);
+    setRolesInitialized(true);
+  }, [rolesModalUser, rolesQuery.data, rolesInitialized]);
+
+  const deptOptions = useMemo(
+    () => flattenDepartments(deptQuery.data ?? []).map((opt) => ({ label: opt.label, value: opt.value })),
+    [deptQuery.data],
+  );
 
   const saveUserMutation = useMutation({
-    mutationFn: async (values: {
-      userName: string;
-      displayName: string;
-      email?: string;
-      employeeCode?: string;
-      departmentId?: string | null;
-      initialPassword?: string;
-    }) => {
-      if (editingUser) {
-        return organizationApi.updateUser(editingUser.id, {
+    mutationFn: async ({ values, editingId }: { values: UserFormValues; editingId?: string }) => {
+      if (editingId) {
+        return organizationApi.updateUser(editingId, {
           displayName: values.displayName.trim(),
-          email: values.email?.trim() || undefined,
-          employeeCode: values.employeeCode?.trim() || undefined,
+          email: values.email.trim(),
           departmentId: values.departmentId ?? null,
         });
       }
       return organizationApi.createUser({
         userName: values.userName.trim(),
         displayName: values.displayName.trim(),
-        email: values.email?.trim() || undefined,
-        employeeCode: values.employeeCode?.trim() || undefined,
+        email: values.email.trim(),
         departmentId: values.departmentId ?? null,
-        initialPassword: values.initialPassword,
+        initialPassword: values.initialPassword ?? '',
       });
     },
-    onSuccess: async () => {
-      message.success(editingUser ? '用户信息已更新' : '用户已创建');
+    onSuccess: async (_, variables) => {
+      message.success(variables.editingId ? '用户信息已更新' : '用户已创建');
       setUserModalOpen(false);
       setEditingUser(null);
       userForm.resetFields();
-      await qc.invalidateQueries({ queryKey: ['users'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.users.all });
+      if (variables.editingId && variables.editingId === currentUser?.id) {
+        await refreshUser();
+      }
     },
   });
 
@@ -120,7 +146,7 @@ export const UsersPage: React.FC = () => {
       u.isActive ? organizationApi.disableUser(u.id) : organizationApi.enableUser(u.id),
     onSuccess: async (_, u) => {
       message.success(u.isActive ? '账号已禁用并撤销旧会话' : '账号已启用');
-      await qc.invalidateQueries({ queryKey: ['users'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.users.all });
     },
   });
 
@@ -130,116 +156,124 @@ export const UsersPage: React.FC = () => {
     onSuccess: async () => {
       message.success('用户角色已更新');
       setRolesModalUser(null);
-      await qc.invalidateQueries({ queryKey: ['users'] });
+      setRolesInitialized(false);
+      await qc.invalidateQueries({ queryKey: queryKeys.users.all });
     },
   });
 
-  const openCreate = () => {
+  const openCreate = useCallback(() => {
     setEditingUser(null);
-    userForm.resetFields();
     setUserModalOpen(true);
-  };
+  }, []);
 
-  const openEdit = (u: UserSummaryDto) => {
+  const openEdit = useCallback((u: UserSummaryDto) => {
     setEditingUser(u);
-    userForm.setFieldsValue({
-      userName: u.userName,
-      displayName: u.displayName,
-      email: u.email ?? undefined,
-      employeeCode: u.employeeCode ?? undefined,
-      departmentId: u.departmentId ?? null,
-    });
     setUserModalOpen(true);
-  };
+  }, []);
 
-  const openRolesModal = (u: UserSummaryDto) => {
+  const openRolesModal = useCallback((u: UserSummaryDto) => {
     setRolesModalUser(u);
-    const currentIds = (rolesQuery.data ?? [])
-      .filter((r) => u.roles.includes(r.name))
-      .map((r) => r.id);
-    setSelectedRoleIds(currentIds);
+    setSelectedRoleIds([]);
+    setRolesInitialized(false);
+  }, []);
+
+  const handleSaveUser = async () => {
+    try {
+      const vals = await userForm.validateFields();
+      saveUserMutation.mutate({ values: vals, editingId: editingUser?.id });
+    } catch {
+      // Validation errors rendered inline by Form
+    }
   };
 
-  const columns: ColumnsType<UserSummaryDto> = [
-    { title: '用户名', dataIndex: 'userName', key: 'userName', width: 140 },
-    { title: '姓名', dataIndex: 'displayName', key: 'displayName', width: 130 },
-    { title: '工号', dataIndex: 'employeeCode', key: 'employeeCode', width: 110, render: (v) => v || '-' },
-    { title: '所属部门', dataIndex: 'departmentName', key: 'departmentName', width: 140, render: (v) => v || '-' },
-    {
-      title: '角色',
-      dataIndex: 'roles',
-      key: 'roles',
-      render: (roles: string[]) =>
-        roles.length ? (
-          <Space size={4} wrap>
-            {roles.map((r) => (
-              <Tag key={r} color="blue">
-                {r}
-              </Tag>
-            ))}
-          </Space>
-        ) : (
-          <Typography.Text type="secondary">未分配</Typography.Text>
+  const columns = useMemo<ColumnsType<UserSummaryDto>>(
+    () => [
+      { title: '用户名', dataIndex: 'userName', key: 'userName', width: 140 },
+      { title: '姓名', dataIndex: 'displayName', key: 'displayName', width: 130 },
+      { title: '邮箱', dataIndex: 'email', key: 'email', width: 200, ellipsis: true, render: (v) => v || '-' },
+      { title: '所属部门', dataIndex: 'departmentName', key: 'departmentName', width: 140, render: (v) => v || '-' },
+      {
+        title: '角色',
+        dataIndex: 'roles',
+        key: 'roles',
+        render: (roles: string[]) =>
+          roles.length ? (
+            <Space size={4} wrap>
+              {roles.map((r) => (
+                <Tag key={r} color="blue">
+                  {r}
+                </Tag>
+              ))}
+            </Space>
+          ) : (
+            <Typography.Text type="secondary">未分配</Typography.Text>
+          ),
+      },
+      {
+        title: '状态',
+        dataIndex: 'isActive',
+        key: 'isActive',
+        width: 90,
+        render: (active: boolean) => (
+          <Tag color={active ? 'success' : 'error'}>{active ? '启用' : '禁用'}</Tag>
         ),
-    },
-    {
-      title: '状态',
-      dataIndex: 'isActive',
-      key: 'isActive',
-      width: 90,
-      render: (active: boolean) => (
-        <Tag color={active ? 'success' : 'error'}>{active ? '启用' : '禁用'}</Tag>
-      ),
-    },
-    {
-      title: '创建时间',
-      dataIndex: 'createdAtUtc',
-      key: 'createdAtUtc',
-      width: 170,
-      render: (v: string) => formatDateTime(v),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 240,
-      fixed: 'right',
-      render: (_, record) => (
-        <Space size="small">
-          <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
-            编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<SafetyOutlined />}
-            onClick={() => openRolesModal(record)}
-          >
-            角色
-          </Button>
-          <Popconfirm
-            title={record.isActive ? `确认禁用账号「${record.userName}」？` : `确认启用账号「${record.userName}」？`}
-            description={
-              record.isActive
-                ? '禁用后将立即撤销该用户所有活动会话，历史单据保留不变。最后一名有效系统管理员不可禁用。'
-                : '启用后该用户可重新登录系统。'
-            }
-            onConfirm={() => toggleStatusMutation.mutate(record)}
-            okText="确认"
-            cancelText="取消"
-          >
-            <Button
-              type="link"
-              size="small"
-              danger={record.isActive}
-              icon={record.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
-            >
-              {record.isActive ? '禁用' : '启用'}
-            </Button>
-          </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
+      },
+      {
+        title: '创建时间',
+        dataIndex: 'createdAtUtc',
+        key: 'createdAtUtc',
+        width: 170,
+        render: (v: string) => formatDateTime(v),
+      },
+      ...(canManage
+        ? [
+            {
+              title: '操作',
+              key: 'actions',
+              width: 240,
+              fixed: 'right' as const,
+              render: (_: unknown, record: UserSummaryDto) => (
+                <Space size="small">
+                  <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
+                    编辑
+                  </Button>
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<SafetyOutlined />}
+                    disabled={!canReadRoles || record.id === currentUser?.id}
+                    onClick={() => openRolesModal(record)}
+                  >
+                    角色
+                  </Button>
+                  <Popconfirm
+                    title={record.isActive ? `确认禁用账号「${record.userName}」？` : `确认启用账号「${record.userName}」？`}
+                    description={
+                      record.isActive
+                        ? '禁用后将立即撤销该用户所有活动会话，历史单据保留不变。最后一名有效系统管理员不可禁用。'
+                        : '启用后该用户可重新登录系统。'
+                    }
+                    onConfirm={() => toggleStatusMutation.mutate(record)}
+                    okText="确认"
+                    cancelText="取消"
+                  >
+                    <Button
+                      type="link"
+                      size="small"
+                      danger={record.isActive}
+                      icon={record.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
+                    >
+                      {record.isActive ? '禁用' : '启用'}
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [canManage, canReadRoles, currentUser?.id, openEdit, openRolesModal, toggleStatusMutation],
+  );
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -263,16 +297,18 @@ export const UsersPage: React.FC = () => {
           >
             刷新
           </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            新建用户
-          </Button>
+          {canManage && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              新建用户
+            </Button>
+          )}
         </Space>
       </div>
 
       <Space wrap>
         <Input.Search
           allowClear
-          placeholder="搜索用户名 / 姓名 / 工号"
+          placeholder="搜索用户名 / 姓名"
           style={{ width: 260 }}
           onSearch={(val) => {
             setKeyword(val.trim());
@@ -324,10 +360,7 @@ export const UsersPage: React.FC = () => {
       <Modal
         title={editingUser ? '编辑用户' : '新建用户'}
         open={userModalOpen}
-        onOk={async () => {
-          const vals = await userForm.validateFields();
-          saveUserMutation.mutate(vals);
-        }}
+        onOk={() => void handleSaveUser()}
         onCancel={() => {
           setUserModalOpen(false);
           setEditingUser(null);
@@ -335,7 +368,7 @@ export const UsersPage: React.FC = () => {
         confirmLoading={saveUserMutation.isPending}
         okText="保存"
         cancelText="取消"
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={userForm} layout="vertical">
           <Form.Item
@@ -352,10 +385,14 @@ export const UsersPage: React.FC = () => {
           >
             <Input placeholder="例如：张三" />
           </Form.Item>
-          <Form.Item label="工号" name="employeeCode">
-            <Input placeholder="例如：EMP-1001" />
-          </Form.Item>
-          <Form.Item label="邮箱" name="email">
+          <Form.Item
+            label="邮箱"
+            name="email"
+            rules={[
+              { required: true, message: '请输入邮箱地址' },
+              { type: 'email', message: '请输入有效的邮箱格式' },
+            ]}
+          >
             <Input placeholder="例如：zhangsan@company.local" />
           </Form.Item>
           <Form.Item label="主部门" name="departmentId">
@@ -365,9 +402,10 @@ export const UsersPage: React.FC = () => {
             <Form.Item
               label="初始密码"
               name="initialPassword"
+              extra="至少 8 位，需同时包含大写字母、小写字母与数字"
               rules={[
                 { required: true, message: '请设置初始密码' },
-                { min: 8, message: '密码至少 8 位' },
+                { validator: (_, value: string | undefined) => validatePasswordComplexity(value) },
               ]}
             >
               <Input.Password placeholder="至少 8 位，包含大小写字母与数字" />
@@ -380,26 +418,40 @@ export const UsersPage: React.FC = () => {
         title={`分配角色：${rolesModalUser?.displayName ?? ''}`}
         open={Boolean(rolesModalUser)}
         onOk={() => {
-          if (rolesModalUser) {
+          if (rolesModalUser && rolesInitialized) {
             assignRolesMutation.mutate({ userId: rolesModalUser.id, roleIds: selectedRoleIds });
           }
         }}
-        onCancel={() => setRolesModalUser(null)}
+        onCancel={() => {
+          setRolesModalUser(null);
+          setRolesInitialized(false);
+        }}
         confirmLoading={assignRolesMutation.isPending}
+        okButtonProps={{ disabled: !rolesInitialized || rolesQuery.isLoading || rolesQuery.isError }}
         okText="保存角色"
         cancelText="取消"
-        destroyOnClose
+        destroyOnHidden
       >
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="角色变更将记录审计日志并实时失效权限缓存；不可移除最后一名有效系统管理员。"
+          message="角色变更将记录审计日志并实时失效权限缓存；不可修改本人角色或移除最后一名有效系统管理员。"
         />
+        {rolesQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            style={{ marginBottom: 12 }}
+            message="角色列表加载失败，暂不可保存"
+          />
+        )}
         <Select
           mode="multiple"
           style={{ width: '100%' }}
           placeholder="选择要分配的角色"
+          loading={rolesQuery.isLoading}
+          disabled={!rolesInitialized}
           value={selectedRoleIds}
           onChange={setSelectedRoleIds}
           options={(rolesQuery.data ?? []).map((r) => ({

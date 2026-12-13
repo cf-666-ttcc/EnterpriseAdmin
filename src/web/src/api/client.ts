@@ -41,22 +41,27 @@ export class ApiError extends Error {
 
 export interface ApiClientCallbacks {
   onUnauthorized?: () => void;
+  onBadRequest?: (error: ApiError) => void;
   onForbidden?: (error: ApiError) => void;
+  onNotFound?: (error: ApiError) => void;
   onConflict?: (error: ApiError) => void;
   onRateLimited?: (error: ApiError) => void;
   onServerError?: (error: ApiError) => void;
+  onNetworkError?: (error: ApiError) => void;
 }
 
 let callbacks: ApiClientCallbacks = {};
 let cachedCsrfToken: string | null = null;
 let csrfHeaderName = 'X-CSRF-TOKEN';
 let csrfPromise: Promise<string> | null = null;
+let csrfGeneration = 0;
 
 export function configureApiClient(nextCallbacks: ApiClientCallbacks): void {
   callbacks = nextCallbacks;
 }
 
 export function clearCsrfToken(): void {
+  csrfGeneration += 1;
   cachedCsrfToken = null;
   csrfPromise = null;
 }
@@ -103,13 +108,19 @@ async function parseProblemDetails(response: Response): Promise<ProblemDetails> 
 
 /**
  * Fetch and cache CSRF token from GET /api/v1/auth/csrf.
+ * Uses a generation counter so stale in-flight fetches never overwrite post-login/post-logout state.
  */
 export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
   if (cachedCsrfToken && !forceRefresh) {
     return cachedCsrfToken;
   }
   if (!csrfPromise || forceRefresh) {
-    csrfPromise = (async () => {
+    if (forceRefresh) {
+      csrfGeneration += 1;
+      cachedCsrfToken = null;
+    }
+    const requestGen = csrfGeneration;
+    const activePromise = (async () => {
       const response = await fetch('/api/v1/auth/csrf', {
         method: 'GET',
         credentials: 'include',
@@ -127,14 +138,20 @@ export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
         });
       }
       const data = (await response.json()) as CsrfTokenResponse;
-      cachedCsrfToken = data.token;
-      if (data.headerName) {
-        csrfHeaderName = data.headerName;
+      // Only commit to cache if no clearCsrfToken/forceRefresh occurred while in-flight
+      if (requestGen === csrfGeneration) {
+        cachedCsrfToken = data.token;
+        if (data.headerName) {
+          csrfHeaderName = data.headerName;
+        }
       }
       return data.token;
     })().finally(() => {
-      csrfPromise = null;
+      if (csrfPromise === activePromise) {
+        csrfPromise = null;
+      }
     });
+    csrfPromise = activePromise;
   }
   return csrfPromise;
 }
@@ -161,6 +178,22 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   }
   const qs = params.toString();
   return qs ? `${path}?${qs}` : path;
+}
+
+function dispatchGlobalHttpError(error: ApiError, method: string): void {
+  if (error.status === 400) {
+    callbacks.onBadRequest?.(error);
+  } else if (error.status === 403) {
+    callbacks.onForbidden?.(error);
+  } else if (error.status === 404 && MUTATING_METHODS.has(method)) {
+    callbacks.onNotFound?.(error);
+  } else if (error.status === 409) {
+    callbacks.onConflict?.(error);
+  } else if (error.status === 429) {
+    callbacks.onRateLimited?.(error);
+  } else if (error.status >= 500) {
+    callbacks.onServerError?.(error);
+  }
 }
 
 /**
@@ -201,11 +234,15 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
         status: 0,
       });
     }
-    throw new ApiError({
+    const netError = new ApiError({
       message: '网络连接异常，请检查网络后重试',
       kind: 'network',
       status: 0,
     });
+    if (!options.suppressGlobalError) {
+      callbacks.onNetworkError?.(netError);
+    }
+    throw netError;
   }
 
   if (!response.ok) {
@@ -222,15 +259,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     if (response.status === 401 && !options.suppressUnauthorizedHandler) {
       clearCsrfToken();
       callbacks.onUnauthorized?.();
-    } else if (!options.suppressGlobalError) {
-      if (response.status === 403) {
-        callbacks.onForbidden?.(error);
-      } else if (response.status === 409) {
-        callbacks.onConflict?.(error);
-      } else if (response.status === 429) {
-        callbacks.onRateLimited?.(error);
-      } else if (response.status >= 500) {
-        callbacks.onServerError?.(error);
+    } else {
+      if (response.status === 400 && problem.code === 'CSRF_VALIDATION_FAILED') {
+        clearCsrfToken();
+      }
+      if (!options.suppressGlobalError) {
+        dispatchGlobalHttpError(error, method);
       }
     }
 
@@ -247,4 +281,65 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   return (await response.json()) as T;
+}
+
+/**
+ * Downloads a protected file via fetch so HTTP 401/403/404 ProblemDetails are surfaced cleanly
+ * as UI notifications rather than navigating a browser tab to raw JSON.
+ */
+export async function downloadProtectedFile(url: string, fallbackFileName: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: 'GET',
+      credentials: 'include',
+    });
+  } catch {
+    const netError = new ApiError({
+      message: '网络连接异常，下载失败',
+      kind: 'network',
+      status: 0,
+    });
+    callbacks.onNetworkError?.(netError);
+    throw netError;
+  }
+
+  if (!response.ok) {
+    const problem = await parseProblemDetails(response);
+    const error = new ApiError({
+      message: problem.detail || problem.title || `下载失败 (${response.status})`,
+      kind: 'http',
+      status: response.status,
+      problem,
+    });
+    if (response.status === 401) {
+      clearCsrfToken();
+      callbacks.onUnauthorized?.();
+    } else if (response.status === 404) {
+      callbacks.onNotFound?.(error);
+    } else {
+      dispatchGlobalHttpError(error, 'GET');
+    }
+    throw error;
+  }
+
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  const asciiMatch = /filename="?([^";]+)"?/i.exec(disposition);
+  const fileName = utf8Match?.[1]
+    ? decodeURIComponent(utf8Match[1])
+    : asciiMatch?.[1] || fallbackFileName;
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = fileName;
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }

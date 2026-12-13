@@ -155,7 +155,6 @@ export interface UserSummaryDto {
   userName: string;
   displayName: string;
   email?: string | null;
-  employeeCode?: string | null;
   departmentId?: string | null;
   departmentName?: string | null;
   isActive: boolean;
@@ -174,17 +173,15 @@ export interface UserListParams {
 export interface CreateUserInput {
   userName: string;
   displayName: string;
-  email?: string;
-  employeeCode?: string;
+  email: string;
   departmentId?: string | null;
-  initialPassword?: string;
+  initialPassword: string;
   roleIds?: string[];
 }
 
 export interface UpdateUserInput {
   displayName?: string;
   email?: string;
-  employeeCode?: string;
   departmentId?: string | null;
 }
 
@@ -199,9 +196,8 @@ export type DataScopeType = 'Self' | 'Department' | 'SpecificDepartments' | 'Com
 export interface PermissionCatalogItem {
   code: string;
   resource: string;
-  action: string;
+  operation: string;
   displayName: string;
-  description?: string;
   supportsDataScope: boolean;
 }
 
@@ -216,7 +212,7 @@ export interface RoleDto {
   id: string;
   name: string;
   description?: string | null;
-  isSystem: boolean;
+  isSystemProtected: boolean;
   rowVersion: string;
   grants: RolePermissionGrantDto[];
 }
@@ -227,8 +223,8 @@ export interface CreateRoleInput {
 }
 
 export interface UpdateRoleInput {
-  name?: string;
   description?: string;
+  rowVersion: string;
 }
 
 export interface UpdateRoleGrantsInput {
@@ -267,8 +263,6 @@ export type JobStatus = 'Pending' | 'Running' | 'Succeeded' | 'Failed';
 export interface BackgroundJobDto {
   id: string;
   jobType: string;
-  ownerId: string;
-  ownerName?: string | null;
   status: JobStatus;
   progress: number;
   attempts: number;
@@ -277,7 +271,6 @@ export interface BackgroundJobDto {
   errorMessage?: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
-  completedAtUtc?: string | null;
 }
 
 export interface JobEnqueuedResponse {
@@ -314,9 +307,11 @@ export interface DictionaryItemDto {
 }
 
 export interface DictionaryTypeDto {
+  id: string;
   code: string;
   name: string;
   description?: string | null;
+  isActive: boolean;
   items: DictionaryItemDto[];
 }
 
@@ -338,17 +333,16 @@ export interface SystemSettingDto {
   value: string;
   valueType: string;
   description?: string | null;
-  updatedAtUtc: string;
+  updatedAtUtc?: string | null;
 }
 
 export interface UpdateSystemSettingsInput {
-  settings: { key: string; value: string }[];
+  settings: Record<string, string>;
 }
 
 export interface NotificationDto {
   id: string;
   title: string;
-  content: string;
   linkUrl?: string | null;
   isRead: boolean;
   createdAtUtc: string;

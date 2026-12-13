@@ -99,10 +99,18 @@ public sealed class AuthController : ControllerBase
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var userName = User.Identity?.Name ?? string.Empty;
+        var actorName = User.Identity?.Name ?? string.Empty;
+
+        var user = await _userManager.FindByIdAsync(userId.ToString());
+        if (user is not null)
+        {
+            actorName = user.DisplayName;
+            // Rotate security stamp to immediately revoke any stolen session cookies server-side
+            await _userManager.UpdateSecurityStampAsync(user);
+        }
 
         await _signInManager.SignOutAsync();
-        _auditWriter.Stage(userId, userName, "auth.logout", "Session", userId.ToString(), "Success", HttpContext.TraceIdentifier);
+        _auditWriter.Stage(userId, actorName, "auth.logout", "Session", userId.ToString(), "Success", HttpContext.TraceIdentifier);
         await _dbContext.SaveChangesAsync(ct);
         return NoContent();
     }
@@ -118,6 +126,10 @@ public sealed class AuthController : ControllerBase
         var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
+            _auditWriter.Stage(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "PASSWORD_CHANGE_FAILED" });
+            await _dbContext.SaveChangesAsync(ct);
+
             var errors = new Dictionary<string, string[]>
             {
                 ["password"] = result.Errors.Select(e => e.Description).ToArray()
@@ -125,7 +137,7 @@ public sealed class AuthController : ControllerBase
             throw ApiException.BadRequest("PASSWORD_CHANGE_FAILED", "修改密码失败", errors);
         }
 
-        await _userManager.UpdateSecurityStampAsync(user);
+        // ChangePasswordAsync already rotates SecurityStamp; refresh current session cookie only
         await _signInManager.RefreshSignInAsync(user);
 
         _auditWriter.Stage(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Success", HttpContext.TraceIdentifier);
@@ -138,15 +150,13 @@ public sealed class AuthController : ControllerBase
     public async Task<ActionResult<CurrentUserDto>> Me(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var user = await _userManager.FindByIdAsync(userId.ToString())
-            ?? throw ApiException.Unauthorized();
         var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
 
         return Ok(new CurrentUserDto(
             ctx.UserId,
             ctx.UserName,
             ctx.DisplayName,
-            user.Email,
+            ctx.Email,
             ctx.DepartmentId,
             ctx.DepartmentName,
             ctx.Roles,

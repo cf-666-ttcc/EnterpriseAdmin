@@ -6,6 +6,7 @@ import {
   Card,
   Form,
   Input,
+  InputNumber,
   Skeleton,
   Space,
   Typography,
@@ -14,38 +15,39 @@ import { ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemApi } from '@/api/endpoints';
 import { formatDateTime } from '@/shared/format';
+import { queryKeys } from '@/shared/queryKeys';
 
 export const SettingsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
-  const [form] = Form.useForm<Record<string, string>>();
+  const [form] = Form.useForm<Record<string, string | number>>();
 
   const query = useQuery({
-    queryKey: ['system-settings'],
+    queryKey: queryKeys.settings.all,
     queryFn: ({ signal }) => systemApi.getSettings(signal),
   });
 
   useEffect(() => {
     if (query.data) {
-      const initial: Record<string, string> = {};
+      const initial: Record<string, string | number> = {};
       for (const s of query.data) {
-        initial[s.key] = s.value;
+        initial[s.key] = s.valueType === 'integer' ? Number(s.value) : s.value;
       }
       form.setFieldsValue(initial);
     }
   }, [query.data, form]);
 
   const saveMutation = useMutation({
-    mutationFn: (values: Record<string, string>) =>
-      systemApi.updateSettings({
-        settings: Object.entries(values).map(([key, value]) => ({
-          key,
-          value: String(value ?? '').trim(),
-        })),
-      }),
+    mutationFn: (values: Record<string, string | number>) => {
+      const normalized: Record<string, string> = {};
+      for (const [key, value] of Object.entries(values)) {
+        normalized[key] = String(value ?? '').trim();
+      }
+      return systemApi.updateSettings({ settings: normalized });
+    },
     onSuccess: async () => {
       message.success('系统参数已保存并写入审计日志');
-      await qc.invalidateQueries({ queryKey: ['system-settings'] });
+      await qc.invalidateQueries({ queryKey: queryKeys.settings.all });
     },
   });
 
@@ -92,7 +94,11 @@ export const SettingsPage: React.FC = () => {
                 extra={`类型：${setting.valueType} · 最后更新：${formatDateTime(setting.updatedAtUtc)}`}
                 rules={[{ required: true, message: `请输入 ${setting.key}` }]}
               >
-                <Input />
+                {setting.valueType === 'integer' ? (
+                  <InputNumber style={{ width: '100%' }} precision={0} min={1} max={30} />
+                ) : (
+                  <Input />
+                )}
               </Form.Item>
             ))}
 

@@ -19,11 +19,9 @@ public sealed class CorrelationIdMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var correlationId = context.Request.Headers[HeaderName].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(correlationId) || correlationId.Length > 128)
-        {
-            correlationId = Activity.Current?.Id ?? context.TraceIdentifier;
-        }
+        var incoming = context.Request.Headers[HeaderName].FirstOrDefault();
+        var fallback = Activity.Current?.Id ?? context.TraceIdentifier;
+        var correlationId = Normalize(incoming, fallback);
 
         context.TraceIdentifier = correlationId;
         context.Response.OnStarting(() =>
@@ -36,5 +34,31 @@ public sealed class CorrelationIdMiddleware
         {
             await _next(context);
         }
+    }
+
+    /// <summary>
+    /// Accepts client-supplied correlation IDs only if they are non-empty, <= 128 chars,
+    /// and composed solely of safe printable token characters (prevents header/log injection).
+    /// </summary>
+    public static string Normalize(string? incoming, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(incoming) || incoming.Length > 128)
+        {
+            return fallback;
+        }
+
+        foreach (var ch in incoming)
+        {
+            var isSafe = (ch >= 'a' && ch <= 'z')
+                         || (ch >= 'A' && ch <= 'Z')
+                         || (ch >= '0' && ch <= '9')
+                         || ch is '-' or '_' or '.' or ':';
+            if (!isSafe)
+            {
+                return fallback;
+            }
+        }
+
+        return incoming;
     }
 }

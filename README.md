@@ -53,7 +53,7 @@
 | 11 | 终结点映射：`/health/live`、`/health/ready`、`/openapi/v1.json`（仅开发或受权）、`/api/v1/*` | 存活与就绪探针分离（数据库不可用仅影响 `/health/ready` 返回 `503`）；业务控制器在应用层执行数据范围过滤与业务校验。 |
 | 12 | SPA Fallback（显式排除 `/api`、`/health`、`/openapi`） | 仅将前端路由回退到 `index.html`；未知 `/api/*` 路由始终返回 `404 application/problem+json`，绝不返回 HTML。 |
 
-> **CORS 与多实例说明**：生产采用同源方案，默认**不启用 CORS**；多副本部署时需区分单实例内存限流与全局限流（如 Redis），并通过共享持久化 Data Protection 密钥保证会话与反伪造令牌跨实例一致。
+> **CORS 与部署形态说明**：项目默认采用**单实例同源部署**，默认**不启用 CORS**，使用进程内限流（登录/导出/导入/通用 API）与本地持久化卷存储私有文件及 Data Protection 密钥；若未来扩展至多副本部署，需切换为分布式限流（如 Redis）并共享持久化 Data Protection 密钥与对象存储。
 
 ---
 
@@ -88,21 +88,21 @@ dotnet run --project src/server/EnterpriseAdmin.Api -- --seed
 ```
 该命令将幂等初始化：
 - 两个业务部门：`Dept A`、`Dept B`（及总部/财务部）
-- 6 个跨模块验收账号：`sysadmin`、`emp_a`、`emp_b`、`mgr_a`、`mgr_b`、`finance`（账号密码通过环境变量或本地开发默认配置注入，不硬编码生产凭据；重复运行不产生重复记录）
+- 7 个跨模块验收账号：`sysadmin`、`emp.a`、`emp.b`、`mgr.a`、`mgr.b`、`finance`、`auditor`（账号密码通过 `SEED_DEFAULT_PASSWORD` 环境变量或本地开发默认配置注入，不硬编码生产凭据；重复运行不产生重复记录）
 - 权限目录、角色与数据范围授权（`SystemAdmin` 默认无费用/审计权限）
 - 示例待审批费用单据 `A1`（Dept A）与 `B1`（Dept B）
 
 ### 步骤 5：启动后端与前端
-终端 1（后端 API，默认监听 `http://localhost:5000`）：
+终端 1（后端 API，默认监听 `http://localhost:5010`）：
 ```powershell
 dotnet run --project src/server/EnterpriseAdmin.Api
 ```
 本地开发可访问：
-- 存活探针：`http://localhost:5000/health/live`
-- 就绪探针：`http://localhost:5000/health/ready`
-- OpenAPI 文档（仅开发环境）：`http://localhost:5000/openapi/v1.json`
+- 存活探针：`http://localhost:5010/health/live`
+- 就绪探针：`http://localhost:5010/health/ready`
+- OpenAPI 文档（仅开发环境）：`http://localhost:5010/openapi/v1.json`
 
-终端 2（前端 Vite 开发服务，代理 `/api` 至 `http://localhost:5000`）：
+终端 2（前端 Vite 开发服务，代理 `/api` 至 `http://localhost:5010`）：
 ```powershell
 cd src/web
 npm ci

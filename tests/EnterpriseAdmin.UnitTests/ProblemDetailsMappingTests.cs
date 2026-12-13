@@ -20,12 +20,12 @@ public sealed class ProblemDetailsMappingTests
     }
 
     [Fact]
-    public void MapException_DbUpdateConcurrencyException_MapsTo409ExpenseVersionConflict()
+    public void MapException_DbUpdateConcurrencyException_MapsTo409ConcurrencyConflict()
     {
         var problem = GlobalExceptionHandler.MapException(new DbUpdateConcurrencyException("concurrency"), "trace-456");
 
         Assert.Equal(409, problem.Status);
-        Assert.Equal("EXPENSE_VERSION_CONFLICT", problem.Extensions["code"]);
+        Assert.Equal("CONCURRENCY_CONFLICT", problem.Extensions["code"]);
         Assert.Equal("trace-456", problem.Extensions["traceId"]);
     }
 

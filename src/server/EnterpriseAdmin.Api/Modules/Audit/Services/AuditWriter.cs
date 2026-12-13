@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
@@ -23,6 +24,11 @@ public interface IAuditWriter
 /// </summary>
 public sealed class AuditWriter : IAuditWriter
 {
+    private static readonly JsonSerializerOptions SafeJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     private static readonly HashSet<string> AllowedMetadataKeys = new(StringComparer.OrdinalIgnoreCase)
     {
         "amount",
@@ -34,7 +40,10 @@ public sealed class AuditWriter : IAuditWriter
         "userName",
         "roleName",
         "targetUserId",
-        "failureCode"
+        "failureCode",
+        "jobType",
+        "fileId",
+        "settingKey"
     };
 
     private readonly AppDbContext _dbContext;
@@ -63,7 +72,7 @@ public sealed class AuditWriter : IAuditWriter
 
             if (filtered.Count > 0)
             {
-                sanitizedJson = JsonSerializer.Serialize(filtered);
+                sanitizedJson = Truncate(JsonSerializer.Serialize(filtered, SafeJsonOptions), 4000);
             }
         }
 
@@ -71,14 +80,24 @@ public sealed class AuditWriter : IAuditWriter
         {
             Id = Guid.NewGuid(),
             ActorId = actorId,
-            ActorName = actorName,
-            Action = action,
-            ResourceType = resourceType,
-            ResourceId = resourceId,
-            Outcome = outcome,
-            TraceId = traceId,
+            ActorName = Truncate(actorName, 100) ?? string.Empty,
+            Action = Truncate(action, 100) ?? string.Empty,
+            ResourceType = Truncate(resourceType, 100) ?? string.Empty,
+            ResourceId = Truncate(resourceId, 100),
+            Outcome = Truncate(outcome, 32) ?? string.Empty,
+            TraceId = Truncate(traceId, 128) ?? string.Empty,
             MetadataJson = sanitizedJson,
             CreatedAtUtc = DateTime.UtcNow
         });
+    }
+
+    private static string? Truncate(string? value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length <= maxLength)
+        {
+            return value;
+        }
+
+        return value[..maxLength];
     }
 }

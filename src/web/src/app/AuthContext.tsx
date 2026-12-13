@@ -1,10 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { App as AntdApp } from 'antd';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '@/api/endpoints';
 import { clearCsrfToken, configureApiClient } from '@/api/client';
 import type { CurrentUser, LoginInput } from '@/api/types';
-import { queryClient } from './queryClient';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -26,17 +26,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<CurrentUser | null>(null);
   const { message, notification } = AntdApp.useApp();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // Deduplicates concurrent 401 redirects/toasts when multiple queries fail simultaneously
+  const unauthorizedHandledRef = useRef(false);
 
   const clearSessionState = useCallback(() => {
     setUser(null);
     setStatus('unauthenticated');
     clearCsrfToken();
+    void queryClient.cancelQueries();
     queryClient.clear();
-  }, []);
+  }, [queryClient]);
 
   const refreshUser = useCallback(async (): Promise<CurrentUser | null> => {
     try {
       const me = await authApi.me();
+      unauthorizedHandledRef.current = false;
       setUser(me);
       setStatus('authenticated');
       return me;
@@ -50,17 +55,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     configureApiClient({
       onUnauthorized: () => {
+        if (unauthorizedHandledRef.current) return;
+        unauthorizedHandledRef.current = true;
+        const from = `${window.location.pathname}${window.location.search}`;
         clearSessionState();
         message.warning('登录会话已过期或已失效，请重新登录');
-        navigate('/login', { replace: true });
+        navigate('/login', {
+          replace: true,
+          state: from && from !== '/login' ? { from } : undefined,
+        });
+      },
+      onBadRequest: (error) => {
+        const firstFieldMsg = error.fieldErrors
+          ? Object.values(error.fieldErrors).flat().find(Boolean)
+          : undefined;
+        message.error(firstFieldMsg || error.problem?.detail || error.problem?.title || error.message);
       },
       onForbidden: (error) => {
         message.error(error.problem?.title || '您没有执行此操作的权限');
       },
+      onNotFound: (error) => {
+        message.error(error.problem?.title || '目标资源不存在或无权访问');
+      },
       onConflict: (error) => {
         notification.warning({
           message: error.problem?.title || '数据状态已变更',
-          description: '当前记录可能已被其他用户修改，请刷新页面获取最新状态后再操作。',
+          description:
+            error.problem?.detail ||
+            '当前记录可能已被其他用户修改，请刷新页面获取最新状态后再操作。',
         });
       },
       onRateLimited: (error) => {
@@ -76,6 +98,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           description: `${error.problem?.title || '服务暂时不可用，请联系管理员'}${traceText}`,
         });
       },
+      onNetworkError: (error) => {
+        message.error(error.message || '网络连接异常，请检查网络后重试');
+      },
     });
   }, [clearSessionState, message, navigate, notification]);
 
@@ -87,6 +112,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .me(controller.signal)
       .then((me) => {
         if (!active) return;
+        unauthorizedHandledRef.current = false;
         setUser(me);
         setStatus('authenticated');
       })
@@ -102,19 +128,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
-  const login = useCallback(async (input: LoginInput): Promise<CurrentUser> => {
-    // Clear any cached data from a previous user before logging in
-    queryClient.clear();
-    const me = await authApi.login(input);
-    setUser(me);
-    setStatus('authenticated');
-    return me;
-  }, []);
+  const login = useCallback(
+    async (input: LoginInput): Promise<CurrentUser> => {
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      const me = await authApi.login(input);
+      unauthorizedHandledRef.current = false;
+      setUser(me);
+      setStatus('authenticated');
+      return me;
+    },
+    [queryClient],
+  );
 
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
     } finally {
+      unauthorizedHandledRef.current = true;
       clearSessionState();
       navigate('/login', { replace: true });
     }

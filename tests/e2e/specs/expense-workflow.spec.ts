@@ -6,10 +6,10 @@ import { expect, test, type Page } from '@playwright/test';
  */
 const E2E_PASSWORD = process.env.E2E_SEED_PASSWORD ?? '';
 const ACCOUNTS = {
-  deptAEmployee: process.env.E2E_DEPT_A_EMPLOYEE ?? 'emp_a',
-  deptAManager: process.env.E2E_DEPT_A_MANAGER ?? 'mgr_a',
-  finance: process.env.E2E_FINANCE ?? 'finance_user',
-  auditor: process.env.E2E_AUDITOR ?? 'auditor_user',
+  deptAEmployee: process.env.E2E_DEPT_A_EMPLOYEE ?? 'emp.a',
+  deptAManager: process.env.E2E_DEPT_A_MANAGER ?? 'mgr.a',
+  finance: process.env.E2E_FINANCE ?? 'finance',
+  auditor: process.env.E2E_AUDITOR ?? 'auditor',
 };
 
 async function loginAs(page: Page, userName: string, password: string): Promise<void> {
@@ -74,8 +74,8 @@ test.describe('核心费用申请端到端闭环 (Batch C)', () => {
     await loginAs(page, ACCOUNTS.auditor, E2E_PASSWORD);
     await page.goto('/audit');
     await expect(page.getByText('审计日志（只读）')).toBeVisible();
-    await page.getByPlaceholder('按动作过滤（如 Expense.Approved）').fill('Expense.Approved');
-    await page.getByPlaceholder('按动作过滤（如 Expense.Approved）').press('Enter');
+    await page.getByPlaceholder('按动作过滤（如 expenses.approve）').fill('expenses.approve');
+    await page.getByPlaceholder('按动作过滤（如 expenses.approve）').press('Enter');
     await expect(page.locator('tbody tr').first()).toBeVisible();
   });
 });

@@ -13,7 +13,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Services;
 
-public sealed class ExpenseService
+public interface IExpenseService
+{
+    Task<PagedResult<ExpenseRequestDto>> ListAsync(Guid currentUserId, ExpenseListQuery queryParams, CancellationToken ct);
+    Task<ExpenseRequestDto> GetByIdAsync(Guid currentUserId, Guid expenseId, CancellationToken ct);
+    Task<IReadOnlyList<ExpenseActionDto>> GetTimelineAsync(Guid currentUserId, Guid expenseId, CancellationToken ct);
+    Task<ExpenseRequestDto> CreateAsync(Guid currentUserId, CreateExpenseRequest request, string traceId, CancellationToken ct);
+    Task<ExpenseRequestDto> UpdateAsync(Guid currentUserId, Guid expenseId, UpdateExpenseRequest request, string traceId, CancellationToken ct);
+    Task<ExpenseRequestDto> SubmitAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
+    Task<ExpenseRequestDto> ApproveAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
+    Task<ExpenseRequestDto> RejectAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
+    Task<ExpenseRequestDto> WithdrawAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
+    Task<DashboardSummaryDto> GetDashboardSummaryAsync(Guid currentUserId, CancellationToken ct);
+}
+
+public sealed class ExpenseService : IExpenseService
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
@@ -42,13 +56,10 @@ public sealed class ExpenseService
 
         var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, requiredPermission, ct);
 
-        var query = _dbContext.ExpenseRequests
-            .AsNoTracking()
-            .Include(e => e.Applicant)
-            .Include(e => e.DepartmentSnapshot)
-            .AsQueryable();
-
-        query = _authScope.ApplyExpenseScope(query, currentUserId, scope);
+        var query = _authScope.ApplyExpenseScope(
+            _dbContext.ExpenseRequests.AsNoTracking(),
+            currentUserId,
+            scope);
 
         if (queryParams.MineOnly == true)
         {
@@ -59,9 +70,14 @@ public sealed class ExpenseService
         {
             query = query.Where(e => e.Status == ExpenseStatus.PendingApproval && e.ApplicantId != currentUserId);
         }
-        else if (!string.IsNullOrWhiteSpace(queryParams.Status)
-                 && Enum.TryParse<ExpenseStatus>(queryParams.Status, ignoreCase: true, out var statusFilter))
+        else if (!string.IsNullOrWhiteSpace(queryParams.Status))
         {
+            if (!Enum.TryParse<ExpenseStatus>(queryParams.Status.Trim(), ignoreCase: true, out var statusFilter)
+                || !Enum.IsDefined(statusFilter))
+            {
+                throw ApiException.BadRequest("INVALID_EXPENSE_STATUS", $"无效的费用申请状态：{queryParams.Status}");
+            }
+
             query = query.Where(e => e.Status == statusFilter);
         }
 
@@ -91,16 +107,44 @@ public sealed class ExpenseService
                 : query.OrderBy(e => e.CreatedAtUtc).ThenBy(e => e.Id)
         };
 
-        var items = await query
+        // Project only required columns (avoids pulling sensitive ApplicationUser columns like PasswordHash)
+        var rawItems = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
+            .Select(e => new
+            {
+                e.Id,
+                e.ApplicantId,
+                ApplicantName = e.Applicant != null ? e.Applicant.DisplayName : string.Empty,
+                e.DepartmentIdSnapshot,
+                DepartmentName = e.DepartmentSnapshot != null ? e.DepartmentSnapshot.Name : string.Empty,
+                e.Amount,
+                e.Currency,
+                e.Reason,
+                e.Status,
+                e.RowVersion,
+                e.CreatedAtUtc,
+                e.UpdatedAtUtc,
+                e.SubmittedAtUtc
+            })
             .ToListAsync(ct);
 
-        return new PagedResult<ExpenseRequestDto>(
-            items.Select(MapToDto).ToList(),
-            page,
-            pageSize,
-            total);
+        var items = rawItems.Select(e => new ExpenseRequestDto(
+            e.Id,
+            e.ApplicantId,
+            e.ApplicantName,
+            e.DepartmentIdSnapshot,
+            e.DepartmentName,
+            MoneyValidator.FormatAmount(e.Amount),
+            e.Currency,
+            e.Reason,
+            e.Status.ToString(),
+            e.RowVersion.ToString(),
+            e.CreatedAtUtc,
+            e.UpdatedAtUtc,
+            e.SubmittedAtUtc)).ToList();
+
+        return new PagedResult<ExpenseRequestDto>(items, page, pageSize, total);
     }
 
     public async Task<ExpenseRequestDto> GetByIdAsync(Guid currentUserId, Guid expenseId, CancellationToken ct)
@@ -109,16 +153,44 @@ public sealed class ExpenseService
 
         var expense = await _dbContext.ExpenseRequests
             .AsNoTracking()
-            .Include(e => e.Applicant)
-            .Include(e => e.DepartmentSnapshot)
-            .FirstOrDefaultAsync(e => e.Id == expenseId, ct);
+            .Where(e => e.Id == expenseId)
+            .Select(e => new
+            {
+                e.Id,
+                e.ApplicantId,
+                ApplicantName = e.Applicant != null ? e.Applicant.DisplayName : string.Empty,
+                e.DepartmentIdSnapshot,
+                DepartmentName = e.DepartmentSnapshot != null ? e.DepartmentSnapshot.Name : string.Empty,
+                e.Amount,
+                e.Currency,
+                e.Reason,
+                e.Status,
+                e.RowVersion,
+                e.CreatedAtUtc,
+                e.UpdatedAtUtc,
+                e.SubmittedAtUtc
+            })
+            .FirstOrDefaultAsync(ct);
 
         if (expense is null || !scope.CanAccess(currentUserId, expense.ApplicantId, expense.DepartmentIdSnapshot))
         {
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
 
-        return MapToDto(expense);
+        return new ExpenseRequestDto(
+            expense.Id,
+            expense.ApplicantId,
+            expense.ApplicantName,
+            expense.DepartmentIdSnapshot,
+            expense.DepartmentName,
+            MoneyValidator.FormatAmount(expense.Amount),
+            expense.Currency,
+            expense.Reason,
+            expense.Status.ToString(),
+            expense.RowVersion.ToString(),
+            expense.CreatedAtUtc,
+            expense.UpdatedAtUtc,
+            expense.SubmittedAtUtc);
     }
 
     public async Task<IReadOnlyList<ExpenseActionDto>> GetTimelineAsync(Guid currentUserId, Guid expenseId, CancellationToken ct)
@@ -127,7 +199,9 @@ public sealed class ExpenseService
 
         var expense = await _dbContext.ExpenseRequests
             .AsNoTracking()
-            .FirstOrDefaultAsync(e => e.Id == expenseId, ct);
+            .Where(e => e.Id == expenseId)
+            .Select(e => new { e.Id, e.ApplicantId, e.DepartmentIdSnapshot })
+            .FirstOrDefaultAsync(ct);
 
         if (expense is null || !scope.CanAccess(currentUserId, expense.ApplicantId, expense.DepartmentIdSnapshot))
         {
@@ -138,16 +212,18 @@ public sealed class ExpenseService
             .AsNoTracking()
             .Where(a => a.ExpenseRequestId == expenseId)
             .OrderBy(a => a.CreatedAtUtc)
+            .ThenBy(a => a.Id)
+            .Select(a => new ExpenseActionDto(
+                a.Id,
+                a.ExpenseRequestId,
+                a.Action,
+                a.ActorId,
+                a.ActorName,
+                a.Reason,
+                a.CreatedAtUtc))
             .ToListAsync(ct);
 
-        return actions.Select(a => new ExpenseActionDto(
-            a.Id,
-            a.ExpenseRequestId,
-            a.Action,
-            a.ActorId,
-            a.ActorName,
-            a.Reason,
-            a.CreatedAtUtc)).ToList();
+        return actions;
     }
 
     public async Task<ExpenseRequestDto> CreateAsync(
@@ -156,8 +232,7 @@ public sealed class ExpenseService
         string traceId,
         CancellationToken ct)
     {
-        await _authScope.RequirePermissionAndScopeAsync(currentUserId, PermissionCatalog.ExpensesCreate, ct);
-        var userContext = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
+        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.ExpensesCreate, ct);
 
         if (!userContext.DepartmentId.HasValue)
         {
@@ -211,7 +286,8 @@ public sealed class ExpenseService
 
         await _dbContext.SaveChangesAsync(ct);
 
-        return await GetByIdAsync(currentUserId, entity.Id, ct);
+        // Map directly from saved entity + actor context (eliminates redundant DB round-trip and post-commit 403/404)
+        return MapToDto(entity, userContext.DisplayName, userContext.DepartmentName ?? string.Empty);
     }
 
     public async Task<ExpenseRequestDto> UpdateAsync(
@@ -221,14 +297,15 @@ public sealed class ExpenseService
         string traceId,
         CancellationToken ct)
     {
-        await _authScope.RequirePermissionAndScopeAsync(currentUserId, PermissionCatalog.ExpensesCreate, ct);
+        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.ExpensesCreate, ct);
 
         var expense = await _dbContext.ExpenseRequests
             .Include(e => e.Applicant)
             .Include(e => e.DepartmentSnapshot)
             .FirstOrDefaultAsync(e => e.Id == expenseId, ct);
 
-        if (expense is null)
+        // Return 404 when not found OR not owned by current user to prevent ID enumeration
+        if (expense is null || expense.ApplicantId != currentUserId)
         {
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
@@ -241,6 +318,21 @@ public sealed class ExpenseService
         expense.UpdatedAtUtc = DateTime.UtcNow;
         expense.RowVersion = Guid.NewGuid();
 
+        _auditWriter.Stage(
+            currentUserId,
+            userContext.DisplayName,
+            "expenses.update",
+            "ExpenseRequest",
+            expense.Id.ToString(),
+            "Success",
+            traceId,
+            new Dictionary<string, object?>
+            {
+                ["amount"] = MoneyValidator.FormatAmount(expense.Amount),
+                ["currency"] = expense.Currency,
+                ["departmentId"] = expense.DepartmentIdSnapshot
+            });
+
         await _dbContext.SaveChangesAsync(ct);
         return MapToDto(expense);
     }
@@ -252,8 +344,7 @@ public sealed class ExpenseService
         string traceId,
         CancellationToken ct)
     {
-        await _authScope.RequirePermissionAndScopeAsync(currentUserId, PermissionCatalog.ExpensesCreate, ct);
-        var userContext = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
+        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.ExpensesCreate, ct);
 
         if (!userContext.DepartmentId.HasValue)
         {
@@ -265,7 +356,7 @@ public sealed class ExpenseService
             .Include(e => e.DepartmentSnapshot)
             .FirstOrDefaultAsync(e => e.Id == expenseId, ct);
 
-        if (expense is null)
+        if (expense is null || expense.ApplicantId != currentUserId)
         {
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
@@ -299,8 +390,78 @@ public sealed class ExpenseService
                 ["departmentId"] = expense.DepartmentIdSnapshot
             });
 
+        await StageApproverNotificationsAsync(expense, userContext, utcNow, ct);
+
         await _dbContext.SaveChangesAsync(ct);
-        return await GetByIdAsync(currentUserId, expense.Id, ct);
+        return MapToDto(expense, userContext.DisplayName, userContext.DepartmentName ?? expense.DepartmentSnapshot?.Name ?? string.Empty);
+    }
+
+    private async Task StageApproverNotificationsAsync(
+        ExpenseRequest expense,
+        UserAuthContext submitter,
+        DateTime utcNow,
+        CancellationToken ct)
+    {
+        var approveGrants = await _dbContext.RolePermissionGrants
+            .AsNoTracking()
+            .Where(g => g.PermissionCode == PermissionCatalog.ExpensesApprove)
+            .ToListAsync(ct);
+
+        if (approveGrants.Count == 0)
+        {
+            return;
+        }
+
+        var roleIds = approveGrants.Select(g => g.RoleId).Distinct().ToList();
+        var candidateUsers = await (
+            from ur in _dbContext.UserRoles.AsNoTracking()
+            join u in _dbContext.Users.AsNoTracking() on ur.UserId equals u.Id
+            where roleIds.Contains(ur.RoleId) && u.IsActive && u.Id != expense.ApplicantId
+            select new { u.Id, u.DepartmentId, ur.RoleId }
+        ).ToListAsync(ct);
+
+        if (candidateUsers.Count == 0)
+        {
+            return;
+        }
+
+        var grantsByRole = approveGrants.ToLookup(g => g.RoleId, g => new GrantRule(
+            g.PermissionCode,
+            g.ScopeType,
+            g.IncludeSubDepartments,
+            ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson)));
+
+        // Build department children lookup ONCE outside the candidate loop (fixes O(Approvers * Grants * Depts))
+        var childrenLookup = ScopeEvaluator.BuildChildrenLookup(submitter.AllDepartments);
+        var formattedAmount = MoneyValidator.FormatAmount(expense.Amount);
+        var eventKey = $"expense-submitted-{expense.Id}-{expense.RowVersion:N}";
+
+        foreach (var group in candidateUsers.GroupBy(x => x.Id))
+        {
+            var approverId = group.Key;
+            var approverDeptId = group.First().DepartmentId;
+            var approverGrants = group.SelectMany(x => grantsByRole[x.RoleId]).ToList();
+
+            var scope = ScopeEvaluator.EvaluateForOperation(
+                PermissionCatalog.ExpensesApprove,
+                approverDeptId,
+                approverGrants,
+                submitter.AllDepartments,
+                childrenLookup);
+
+            if (scope.CanAccess(approverId, expense.ApplicantId, expense.DepartmentIdSnapshot))
+            {
+                _dbContext.Notifications.Add(new Notification
+                {
+                    Id = Guid.NewGuid(),
+                    RecipientId = approverId,
+                    Title = $"{submitter.DisplayName} 提交了 {formattedAmount} {expense.Currency} 的费用申请待您审批",
+                    LinkUrl = $"/expenses/{expense.Id}",
+                    EventKey = eventKey,
+                    CreatedAtUtc = utcNow
+                });
+            }
+        }
     }
 
     public async Task<ExpenseRequestDto> ApproveAsync(
@@ -310,8 +471,7 @@ public sealed class ExpenseService
         string traceId,
         CancellationToken ct)
     {
-        var approveScope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, PermissionCatalog.ExpensesApprove, ct);
-        var userContext = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
+        var (userContext, approveScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.ExpensesApprove, ct);
 
         var expense = await _dbContext.ExpenseRequests
             .Include(e => e.Applicant)
@@ -359,7 +519,7 @@ public sealed class ExpenseService
             RecipientId = expense.ApplicantId,
             Title = "您的费用申请已通过审批",
             LinkUrl = $"/expenses/{expense.Id}",
-            EventKey = $"expense-approved-{expense.Id}",
+            EventKey = $"expense-approved-{expense.Id}-{expense.RowVersion:N}",
             CreatedAtUtc = utcNow
         });
 
@@ -374,8 +534,7 @@ public sealed class ExpenseService
         string traceId,
         CancellationToken ct)
     {
-        var approveScope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, PermissionCatalog.ExpensesApprove, ct);
-        var userContext = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
+        var (userContext, approveScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.ExpensesApprove, ct);
 
         var expense = await _dbContext.ExpenseRequests
             .Include(e => e.Applicant)
@@ -423,7 +582,7 @@ public sealed class ExpenseService
             RecipientId = expense.ApplicantId,
             Title = "您的费用申请已被驳回",
             LinkUrl = $"/expenses/{expense.Id}",
-            EventKey = $"expense-rejected-{expense.Id}",
+            EventKey = $"expense-rejected-{expense.Id}-{expense.RowVersion:N}",
             CreatedAtUtc = utcNow
         });
 
@@ -438,15 +597,20 @@ public sealed class ExpenseService
         string traceId,
         CancellationToken ct)
     {
-        var readScope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, PermissionCatalog.ExpensesRead, ct);
         var userContext = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
+        var hasCreate = userContext.Grants.Any(g => string.Equals(g.PermissionCode, PermissionCatalog.ExpensesCreate, StringComparison.Ordinal));
+        if (!hasCreate)
+        {
+            throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{PermissionCatalog.ExpensesCreate}");
+        }
 
         var expense = await _dbContext.ExpenseRequests
             .Include(e => e.Applicant)
             .Include(e => e.DepartmentSnapshot)
             .FirstOrDefaultAsync(e => e.Id == expenseId, ct);
 
-        if (expense is null || !readScope.CanAccess(currentUserId, expense.ApplicantId, expense.DepartmentIdSnapshot))
+        // Allow applicant to withdraw their own draft/pending expense even after a department transfer
+        if (expense is null || expense.ApplicantId != currentUserId)
         {
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
@@ -487,18 +651,21 @@ public sealed class ExpenseService
     public async Task<DashboardSummaryDto> GetDashboardSummaryAsync(Guid currentUserId, CancellationToken ct)
     {
         var context = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
+        var childrenLookup = ScopeEvaluator.BuildChildrenLookup(context.AllDepartments);
 
         var readScope = ScopeEvaluator.EvaluateForOperation(
             PermissionCatalog.ExpensesRead,
             context.DepartmentId,
             context.Grants,
-            context.AllDepartments);
+            context.AllDepartments,
+            childrenLookup);
 
         var approveScope = ScopeEvaluator.EvaluateForOperation(
             PermissionCatalog.ExpensesApprove,
             context.DepartmentId,
             context.Grants,
-            context.AllDepartments);
+            context.AllDepartments,
+            childrenLookup);
 
         var pendingApprovalCount = 0;
         if (approveScope.HasPermission)
@@ -524,14 +691,27 @@ public sealed class ExpenseService
                 currentUserId,
                 readScope);
 
-            visibleTotalCount = await visibleQuery.CountAsync(ct);
-            visibleTotalAmountCny = await visibleQuery
-                .Where(e => e.Currency == "CNY")
-                .SumAsync(e => (decimal?)e.Amount, ct) ?? 0m;
+            // Collapse 5 sequential scans into a single grouped conditional aggregation query
+            var summary = await visibleQuery
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    VisibleTotalCount = g.Count(),
+                    VisibleTotalAmountCny = g.Sum(e => e.Currency == "CNY" ? e.Amount : 0m),
+                    MyDraftCount = g.Count(e => e.ApplicantId == currentUserId && e.Status == ExpenseStatus.Draft),
+                    MyPendingCount = g.Count(e => e.ApplicantId == currentUserId && e.Status == ExpenseStatus.PendingApproval),
+                    MyApprovedCount = g.Count(e => e.ApplicantId == currentUserId && e.Status == ExpenseStatus.Approved)
+                })
+                .FirstOrDefaultAsync(ct);
 
-            myDraftCount = await visibleQuery.CountAsync(e => e.ApplicantId == currentUserId && e.Status == ExpenseStatus.Draft, ct);
-            myPendingCount = await visibleQuery.CountAsync(e => e.ApplicantId == currentUserId && e.Status == ExpenseStatus.PendingApproval, ct);
-            myApprovedCount = await visibleQuery.CountAsync(e => e.ApplicantId == currentUserId && e.Status == ExpenseStatus.Approved, ct);
+            if (summary is not null)
+            {
+                visibleTotalCount = summary.VisibleTotalCount;
+                visibleTotalAmountCny = summary.VisibleTotalAmountCny;
+                myDraftCount = summary.MyDraftCount;
+                myPendingCount = summary.MyPendingCount;
+                myApprovedCount = summary.MyApprovedCount;
+            }
         }
 
         return new DashboardSummaryDto(
@@ -543,12 +723,12 @@ public sealed class ExpenseService
             MoneyValidator.FormatAmount(visibleTotalAmountCny));
     }
 
-    private static ExpenseRequestDto MapToDto(ExpenseRequest e) => new(
+    private static ExpenseRequestDto MapToDto(ExpenseRequest e, string? applicantName = null, string? departmentName = null) => new(
         e.Id,
         e.ApplicantId,
-        e.Applicant?.DisplayName ?? string.Empty,
+        applicantName ?? e.Applicant?.DisplayName ?? string.Empty,
         e.DepartmentIdSnapshot,
-        e.DepartmentSnapshot?.Name ?? string.Empty,
+        departmentName ?? e.DepartmentSnapshot?.Name ?? string.Empty,
         MoneyValidator.FormatAmount(e.Amount),
         e.Currency,
         e.Reason,

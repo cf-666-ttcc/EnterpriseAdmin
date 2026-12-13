@@ -26,12 +26,13 @@ public static class ExpenseStateMachine
 
     public static void EnsureCanEdit(ExpenseRequest expense, Guid actorId, string? expectedRowVersion)
     {
-        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
-
+        // Check ownership BEFORE version to avoid leaking existence/state of other users' expenses
         if (expense.ApplicantId != actorId)
         {
             throw ApiException.Forbidden("EXPENSE_NOT_OWNER", "仅申请人本人可编辑草稿");
         }
+
+        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
 
         if (expense.Status != ExpenseStatus.Draft)
         {
@@ -41,12 +42,12 @@ public static class ExpenseStateMachine
 
     public static void Submit(ExpenseRequest expense, Guid actorId, Guid currentDepartmentId, string? expectedRowVersion, DateTime utcNow)
     {
-        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
-
         if (expense.ApplicantId != actorId)
         {
             throw ApiException.Forbidden("EXPENSE_NOT_OWNER", "仅申请人本人可提交申请");
         }
+
+        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
 
         if (expense.Status != ExpenseStatus.Draft)
         {
@@ -62,22 +63,7 @@ public static class ExpenseStateMachine
 
     public static void Approve(ExpenseRequest expense, Guid actorId, string? expectedRowVersion, DateTime utcNow)
     {
-        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
-
-        if (expense.ApplicantId == actorId)
-        {
-            throw ApiException.Forbidden("EXPENSE_SELF_APPROVAL_FORBIDDEN", "禁止审批本人提交的费用申请");
-        }
-
-        if (IsTerminal(expense.Status))
-        {
-            throw ApiException.Conflict("EXPENSE_TERMINAL_STATE", "终态单据不可修改");
-        }
-
-        if (expense.Status != ExpenseStatus.PendingApproval)
-        {
-            throw ApiException.Conflict("EXPENSE_INVALID_STATUS", "仅待审批状态可以执行通过操作");
-        }
+        EnsureCanReview(expense, actorId, expectedRowVersion, "仅待审批状态可以执行通过操作");
 
         expense.Status = ExpenseStatus.Approved;
         expense.UpdatedAtUtc = utcNow;
@@ -86,22 +72,7 @@ public static class ExpenseStateMachine
 
     public static void Reject(ExpenseRequest expense, Guid actorId, string? reason, string? expectedRowVersion, DateTime utcNow)
     {
-        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
-
-        if (expense.ApplicantId == actorId)
-        {
-            throw ApiException.Forbidden("EXPENSE_SELF_APPROVAL_FORBIDDEN", "禁止审批本人提交的费用申请");
-        }
-
-        if (IsTerminal(expense.Status))
-        {
-            throw ApiException.Conflict("EXPENSE_TERMINAL_STATE", "终态单据不可修改");
-        }
-
-        if (expense.Status != ExpenseStatus.PendingApproval)
-        {
-            throw ApiException.Conflict("EXPENSE_INVALID_STATUS", "仅待审批状态可以执行驳回操作");
-        }
+        EnsureCanReview(expense, actorId, expectedRowVersion, "仅待审批状态可以执行驳回操作");
 
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -118,12 +89,12 @@ public static class ExpenseStateMachine
 
     public static void Withdraw(ExpenseRequest expense, Guid actorId, string? expectedRowVersion, DateTime utcNow)
     {
-        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
-
         if (expense.ApplicantId != actorId)
         {
             throw ApiException.Forbidden("EXPENSE_NOT_OWNER", "仅申请人本人可撤回申请");
         }
+
+        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
 
         if (IsTerminal(expense.Status))
         {
@@ -138,5 +109,25 @@ public static class ExpenseStateMachine
         expense.Status = ExpenseStatus.Withdrawn;
         expense.UpdatedAtUtc = utcNow;
         expense.RowVersion = Guid.NewGuid();
+    }
+
+    private static void EnsureCanReview(ExpenseRequest expense, Guid actorId, string? expectedRowVersion, string invalidStatusMessage)
+    {
+        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
+
+        if (expense.ApplicantId == actorId)
+        {
+            throw ApiException.Forbidden("EXPENSE_SELF_APPROVAL_FORBIDDEN", "禁止审批本人提交的费用申请");
+        }
+
+        if (IsTerminal(expense.Status))
+        {
+            throw ApiException.Conflict("EXPENSE_TERMINAL_STATE", "终态单据不可修改");
+        }
+
+        if (expense.Status != ExpenseStatus.PendingApproval)
+        {
+            throw ApiException.Conflict("EXPENSE_INVALID_STATUS", invalidStatusMessage);
+        }
     }
 }

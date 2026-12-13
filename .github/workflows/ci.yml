@@ -60,6 +60,13 @@ jobs:
       - name: Run Unit Tests
         run: dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj -c Release --no-build --verbosity normal
 
+      - name: Apply EF Core migrations to test PostgreSQL
+        env:
+          ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_test;Username=ea_ci_user;Password=ea_ci_test_password
+        run: |
+          dotnet tool restore
+          dotnet ef database update --project src/server/EnterpriseAdmin.Api
+
       - name: Run Integration Tests (PostgreSQL)
         env:
           TEST_POSTGRES_CONNECTION: Host=127.0.0.1;Port=5432;Database=enterprise_admin_test;Username=ea_ci_user;Password=ea_ci_test_password
@@ -176,15 +183,17 @@ jobs:
           mkdir -p ../server/EnterpriseAdmin.Api/wwwroot
           cp -r dist/* ../server/EnterpriseAdmin.Api/wwwroot/
 
-      - name: Seed database and start API server
+      - name: Migrate, seed database and start API server
         env:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5000
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_e2e;Username=ea_e2e_user;Password=ea_e2e_test_password
           SEED_DEFAULT_PASSWORD: ChangeMe!Dev123
         run: |
-          dotnet run --project src/server/EnterpriseAdmin.Api -- --seed
-          dotnet run --project src/server/EnterpriseAdmin.Api &
+          dotnet tool restore
+          dotnet ef database update --project src/server/EnterpriseAdmin.Api
+          dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api -- --seed
+          nohup dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api > /tmp/e2e-api.log 2>&1 < /dev/null &
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:5000/health/ready; then
               echo "API ready"
@@ -199,6 +208,7 @@ jobs:
         working-directory: tests/e2e
         env:
           E2E_BASE_URL: http://127.0.0.1:5000
+          E2E_SEED_PASSWORD: ChangeMe!Dev123
         run: |
           npm ci
           npx playwright install --with-deps chromium

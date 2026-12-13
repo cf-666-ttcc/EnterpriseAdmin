@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
@@ -62,6 +63,7 @@ public sealed class JobsController : ControllerBase
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(j => j.CreatedAtUtc)
+            .ThenByDescending(j => j.Id)
             .Skip((p - 1) * ps)
             .Take(ps)
             .Select(j => new BackgroundJobDto(
@@ -79,9 +81,7 @@ public sealed class JobsController : ControllerBase
         var j = await _dbContext.Jobs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct)
             ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
 
-        return Ok(new BackgroundJobDto(
-            j.Id, j.JobType, j.Status.ToString(), j.Progress, j.Attempts, j.MaxAttempts,
-            j.ResultFileId, j.ErrorMessage, j.CreatedAtUtc, j.UpdatedAtUtc));
+        return Ok(MapJob(j));
     }
 
     [HttpPost("{id:guid}/retry")]
@@ -96,15 +96,31 @@ public sealed class JobsController : ControllerBase
             throw ApiException.Conflict("JOB_NOT_FAILED", "仅失败状态的任务可以重试");
         }
 
+        // Re-verify caller still holds required permission before re-queuing
+        if (job.JobType == "ExpenseExport")
+        {
+            var (_, effective) = await _authScope.EvaluateExpenseExportScopeAsync(userId, ct);
+            if (!effective.HasPermission)
+            {
+                throw ApiException.Forbidden("EXPORT_PERMISSION_REVOKED", "导出权限已变更或撤销，无法重试导出任务");
+            }
+        }
+        else if (job.JobType == "ExpenseImport")
+        {
+            await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.ExpensesCreate, ct);
+        }
+
         job.Status = BackgroundJobStatus.Pending;
+        job.Progress = 0;
         job.Attempts = 0;
+        job.LeaseUntilUtc = null;
+        job.ResultFileId = null;
         job.ErrorMessage = null;
+        job.RowVersion = Guid.NewGuid();
         job.UpdatedAtUtc = DateTime.UtcNow;
         await _dbContext.SaveChangesAsync(ct);
 
-        return Ok(new BackgroundJobDto(
-            job.Id, job.JobType, job.Status.ToString(), job.Progress, job.Attempts, job.MaxAttempts,
-            job.ResultFileId, job.ErrorMessage, job.CreatedAtUtc, job.UpdatedAtUtc));
+        return Ok(MapJob(job));
     }
 
     [HttpGet("{id:guid}/result")]
@@ -114,16 +130,22 @@ public sealed class JobsController : ControllerBase
         var job = await _dbContext.Jobs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct)
             ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
 
+        var actorName = User.Identity?.Name ?? string.Empty;
+
         if (job.JobType == "ExpenseExport")
         {
-            // Re-check current export & read permission on download; deny if revoked
-            var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
-            var readScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, ctx.DepartmentId, ctx.Grants, ctx.AllDepartments);
-            var exportScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesExport, ctx.DepartmentId, ctx.Grants, ctx.AllDepartments);
-            var effective = ScopeEvaluator.Intersect(readScope, exportScope, ctx.DepartmentId);
+            // Re-check current export & read permission and verify scope has not narrowed since export
+            var (ctx, effective) = await _authScope.EvaluateExpenseExportScopeAsync(userId, ct);
+            actorName = ctx.DisplayName;
             if (!effective.HasPermission)
             {
                 throw ApiException.Forbidden("EXPORT_PERMISSION_REVOKED", "导出权限已变更或撤销，无法下载历史导出文件");
+            }
+
+            var exportPayload = JobPayloadSerializer.TryParseExportPayload(job.PayloadJson);
+            if (exportPayload?.ScopeSnapshot is not null && !effective.Covers(exportPayload.ScopeSnapshot, ctx.DepartmentId))
+            {
+                throw ApiException.Forbidden("EXPORT_SCOPE_NARROWED", "导出数据范围已缩小，无法下载历史更宽范围的导出文件");
             }
         }
 
@@ -135,13 +157,24 @@ public sealed class JobsController : ControllerBase
         var file = await _dbContext.Files.AsNoTracking().FirstOrDefaultAsync(f => f.Id == job.ResultFileId.Value, ct)
             ?? throw ApiException.NotFound("FILE_NOT_FOUND", "结果文件不存在");
 
+        if (!string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
+            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= DateTime.UtcNow))
+        {
+            throw ApiException.NotFound("FILE_EXPIRED", "导出结果文件已过期，请重新发起导出");
+        }
+
         var stream = await _fileStorage.OpenReadAsync(file.StorageKey, ct)
             ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "结果文件已清理");
 
-        _auditWriter.Stage(userId, User.Identity?.Name ?? string.Empty, "jobs.download_result", "BackgroundJob", job.Id.ToString(), "Success", HttpContext.TraceIdentifier);
+        _auditWriter.Stage(userId, actorName, "jobs.download_result", "BackgroundJob", job.Id.ToString(), "Success", HttpContext.TraceIdentifier,
+            new Dictionary<string, object?> { ["fileId"] = file.Id, ["jobType"] = job.JobType });
         await _dbContext.SaveChangesAsync(ct);
 
         Response.Headers.CacheControl = "no-store, private";
         return File(stream, file.ContentType, file.OriginalFileName);
     }
+
+    private static BackgroundJobDto MapJob(BackgroundJob j) => new(
+        j.Id, j.JobType, j.Status.ToString(), j.Progress, j.Attempts, j.MaxAttempts,
+        j.ResultFileId, j.ErrorMessage, j.CreatedAtUtc, j.UpdatedAtUtc);
 }

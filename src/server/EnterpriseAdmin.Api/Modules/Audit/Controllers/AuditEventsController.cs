@@ -49,9 +49,24 @@ public sealed class AuditEventsController : ControllerBase
         var userId = User.GetRequiredUserId();
         await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.AuditRead, ct);
 
-        if (fromUtc.HasValue && toUtc.HasValue && (toUtc.Value - fromUtc.Value).TotalDays > 90)
+        DateTime? normalizedFrom = fromUtc.HasValue ? NormalizeToUtc(fromUtc.Value) : null;
+        DateTime? normalizedTo = toUtc.HasValue ? NormalizeToUtc(toUtc.Value) : null;
+
+        if (normalizedFrom.HasValue && normalizedTo.HasValue)
         {
-            throw ApiException.BadRequest("AUDIT_RANGE_TOO_LARGE", "审计查询时间范围不能超过 90 天");
+            if (normalizedFrom.Value > normalizedTo.Value)
+            {
+                throw ApiException.BadRequest("AUDIT_INVALID_RANGE", "开始时间不能晚于结束时间");
+            }
+
+            if ((normalizedTo.Value - normalizedFrom.Value).TotalDays > 90)
+            {
+                throw ApiException.BadRequest("AUDIT_RANGE_TOO_LARGE", "审计查询时间范围不能超过 90 天");
+            }
+        }
+        else if (normalizedFrom.HasValue && (DateTime.UtcNow - normalizedFrom.Value).TotalDays > 90)
+        {
+            throw ApiException.BadRequest("AUDIT_RANGE_TOO_LARGE", "单侧时间范围不能早于 90 天前，请同时指定结束时间");
         }
 
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
@@ -69,14 +84,14 @@ public sealed class AuditEventsController : ControllerBase
             query = query.Where(a => a.TraceId == tid);
         }
 
-        if (fromUtc.HasValue)
+        if (normalizedFrom.HasValue)
         {
-            query = query.Where(a => a.CreatedAtUtc >= fromUtc.Value);
+            query = query.Where(a => a.CreatedAtUtc >= normalizedFrom.Value);
         }
 
-        if (toUtc.HasValue)
+        if (normalizedTo.HasValue)
         {
-            query = query.Where(a => a.CreatedAtUtc <= toUtc.Value);
+            query = query.Where(a => a.CreatedAtUtc <= normalizedTo.Value);
         }
 
         var total = await query.CountAsync(ct);
@@ -106,4 +121,11 @@ public sealed class AuditEventsController : ControllerBase
             a.Id, a.ActorId, a.ActorName, a.Action, a.ResourceType, a.ResourceId,
             a.Outcome, a.TraceId, a.MetadataJson, a.CreatedAtUtc));
     }
+
+    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 }

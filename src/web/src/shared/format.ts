@@ -7,14 +7,13 @@ export const CURRENCY_OPTIONS: { label: string; value: CurrencyCode; symbol: str
   { label: '欧元 (EUR)', value: 'EUR', symbol: '€' },
 ];
 
-const CURRENCY_SYMBOL_MAP: Record<CurrencyCode, string> = {
-  CNY: '¥',
-  USD: '$',
-  EUR: '€',
-};
+const CURRENCY_SYMBOL_MAP = Object.fromEntries(
+  CURRENCY_OPTIONS.map((opt) => [opt.value, opt.symbol]),
+) as Record<CurrencyCode, string>;
 
 /**
  * Formats a decimal string amount without floating-point arithmetic.
+ * Strips leading zeros cleanly and preserves 2 decimal digits.
  */
 export function formatCurrency(amount: string | null | undefined, currency: CurrencyCode = 'CNY'): string {
   const symbol = CURRENCY_SYMBOL_MAP[currency] ?? `${currency} `;
@@ -27,7 +26,8 @@ export function formatCurrency(amount: string | null | undefined, currency: Curr
     return `${symbol}${trimmed}`;
   }
   const sign = match[1] ?? '';
-  const intPart = (match[2] ?? '0').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const normalizedInt = (match[2] ?? '0').replace(/^0+(?=\d)/, '');
+  const intPart = normalizedInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   const fracRaw = match[3] ?? '';
   const fracPart = fracRaw.padEnd(2, '0').slice(0, 2);
   return `${sign}${symbol}${intPart}.${fracPart}`;
@@ -35,15 +35,18 @@ export function formatCurrency(amount: string | null | undefined, currency: Curr
 
 /**
  * Formats a UTC ISO timestamp in the browser's local timezone.
+ * Treats empty values and .NET DateTime.MinValue ('0001-01-01...') as '-'.
  */
 export function formatDateTime(utcIso: string | null | undefined, pattern = 'YYYY-MM-DD HH:mm:ss'): string {
-  if (!utcIso) return '-';
+  if (!utcIso || utcIso.startsWith('0001-01-01')) return '-';
   const parsed = dayjs(utcIso);
   return parsed.isValid() ? parsed.format(pattern) : utcIso;
 }
 
+const MAX_AMOUNT_CENTS = 100_000_000_00n;
+
 /**
- * Validates positive decimal amount string with up to 2 decimal places (max 999,999,999.99).
+ * Validates positive decimal amount string with up to 2 decimal places (max 100,000,000.00, aligned with backend MoneyValidator).
  */
 export function isValidDecimalAmount(value: string): boolean {
   const trimmed = value.trim();
@@ -57,5 +60,20 @@ export function isValidDecimalAmount(value: string): boolean {
     return false;
   }
   const cents = BigInt(intPart) * 100n + BigInt(fracPart);
-  return cents > 0n;
+  return cents > 0n && cents <= MAX_AMOUNT_CENTS;
+}
+
+/**
+ * Client-side password policy check aligned with backend ASP.NET Core Identity rules:
+ * at least 8 characters containing uppercase, lowercase, and a digit.
+ */
+export function validatePasswordComplexity(value: string | undefined): Promise<void> {
+  if (!value) return Promise.resolve();
+  if (value.length < 8) {
+    return Promise.reject(new Error('密码长度至少为 8 位'));
+  }
+  if (!/[a-z]/.test(value) || !/[A-Z]/.test(value) || !/\d/.test(value)) {
+    return Promise.reject(new Error('密码必须同时包含大写字母、小写字母和数字'));
+  }
+  return Promise.resolve();
 }

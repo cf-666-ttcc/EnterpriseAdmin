@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -21,29 +21,35 @@ import {
   ReloadOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { expenseApi } from '@/api/endpoints';
 import type { CurrencyCode, ExpenseImportRowInput, ExpenseRequestDto, ExpenseStatus } from '@/api/types';
 import { useAuth } from '@/app/AuthContext';
 import { formatCurrency, formatDateTime, isValidDecimalAmount } from '@/shared/format';
+import { queryKeys } from '@/shared/queryKeys';
 import { EXPENSE_STATUS_OPTIONS, StatusTag } from '@/shared/StatusTag';
 import { PermissionGuard } from '@/shared/PermissionGuard';
 import { ExpenseFormModal } from './ExpenseFormModal';
 
 const VALID_STATUSES = new Set<string>(EXPENSE_STATUS_OPTIONS.map((o) => o.value));
 const VALID_CURRENCIES = new Set<CurrencyCode>(['CNY', 'USD', 'EUR']);
+const DEFAULT_IMPORT_SAMPLE = 'CNY,120.00,差旅交通费\nCNY,350.50,客户接待餐费';
 
 export const ExpenseListPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
+  const canCreate = hasPermission('expenses.create');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRequestDto | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [importCsvText, setImportCsvText] = useState('CNY,120.00,差旅交通费\nCNY,350.50,客户接待餐费');
+  const [importCsvText, setImportCsvText] = useState(DEFAULT_IMPORT_SAMPLE);
+  // Stable batchKey per modal open so retries/double-clicks reuse backend idempotency deduplication
+  const [importBatchKey, setImportBatchKey] = useState(() => `web-${Date.now()}`);
 
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
   const pageSize = Math.min(100, Math.max(1, Number(searchParams.get('pageSize')) || 20));
@@ -52,6 +58,11 @@ export const ExpenseListPage: React.FC = () => {
   const mineOnly = searchParams.get('mineOnly') === 'true';
   const keyword = searchParams.get('keyword') ?? '';
   const [keywordInput, setKeywordInput] = useState(keyword);
+
+  // Keep search input in sync when URL query changes via back/forward or dashboard navigation
+  useEffect(() => {
+    setKeywordInput(keyword);
+  }, [keyword]);
 
   const updateParams = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(searchParams);
@@ -79,7 +90,7 @@ export const ExpenseListPage: React.FC = () => {
   );
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ['expenses', 'list', queryParams],
+    queryKey: queryKeys.expenses.list(queryParams),
     queryFn: ({ signal }) => expenseApi.list(queryParams, signal),
   });
 
@@ -90,24 +101,29 @@ export const ExpenseListPage: React.FC = () => {
         mineOnly,
         keyword: keyword || undefined,
       }),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       message.success(`导出任务已入队（任务编号：${res.jobId.slice(0, 8)}），正在前往任务中心`);
+      await qc.invalidateQueries({ queryKey: queryKeys.jobs.all });
       navigate('/jobs');
     },
   });
 
   const importMutation = useMutation({
-    mutationFn: (rows: ExpenseImportRowInput[]) =>
-      expenseApi.importDrafts({
-        batchKey: `web-${Date.now()}`,
-        rows,
-      }),
-    onSuccess: (res) => {
+    mutationFn: ({ batchKey, rows }: { batchKey: string; rows: ExpenseImportRowInput[] }) =>
+      expenseApi.importDrafts({ batchKey, rows }),
+    onSuccess: async (res) => {
       message.success(`草稿导入任务已入队（任务编号：${res.jobId.slice(0, 8)}）`);
       setImportModalOpen(false);
+      setImportCsvText(DEFAULT_IMPORT_SAMPLE);
+      await qc.invalidateQueries({ queryKey: queryKeys.jobs.all });
       navigate('/jobs');
     },
   });
+
+  const openImportModal = () => {
+    setImportBatchKey(`web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    setImportModalOpen(true);
+  };
 
   const handleImportConfirm = () => {
     const lines = importCsvText
@@ -130,7 +146,7 @@ export const ExpenseListPage: React.FC = () => {
       }
       rows.push({ rowNumber: i + 1, currency, amount, reason });
     }
-    importMutation.mutate(rows);
+    importMutation.mutate({ batchKey: importBatchKey, rows });
   };
 
   const handleTableChange = (pagination: TablePaginationConfig) => {
@@ -140,66 +156,69 @@ export const ExpenseListPage: React.FC = () => {
     });
   };
 
-  const columns: ColumnsType<ExpenseRequestDto> = [
-    { title: '申请人', dataIndex: 'applicantName', key: 'applicantName', width: 130 },
-    { title: '提交部门', dataIndex: 'departmentNameSnapshot', key: 'departmentNameSnapshot', width: 140 },
-    {
-      title: '申请金额',
-      dataIndex: 'amount',
-      key: 'amount',
-      width: 150,
-      align: 'right',
-      render: (_, record) => (
-        <Typography.Text strong>{formatCurrency(record.amount, record.currency)}</Typography.Text>
-      ),
-    },
-    { title: '申请事由', dataIndex: 'reason', key: 'reason', ellipsis: true },
-    {
-      title: '状态',
-      dataIndex: 'status',
-      key: 'status',
-      width: 120,
-      render: (val: ExpenseStatus) => <StatusTag status={val} />,
-    },
-    {
-      title: '创建时间',
-      dataIndex: 'createdAtUtc',
-      key: 'createdAtUtc',
-      width: 180,
-      render: (val: string) => formatDateTime(val),
-    },
-    {
-      title: '操作',
-      key: 'actions',
-      width: 150,
-      fixed: 'right',
-      render: (_, record) => {
-        const canEdit = record.status === 'Draft' && record.applicantId === user?.id;
-        return (
-          <Space size="small">
-            <Link to={`/expenses/${record.id}`}>
-              <Button type="link" size="small" icon={<EyeOutlined />}>
-                详情
-              </Button>
-            </Link>
-            {canEdit && (
-              <Button
-                type="link"
-                size="small"
-                icon={<EditOutlined />}
-                onClick={() => {
-                  setEditingExpense(record);
-                  setModalOpen(true);
-                }}
-              >
-                编辑
-              </Button>
-            )}
-          </Space>
-        );
+  const columns = useMemo<ColumnsType<ExpenseRequestDto>>(
+    () => [
+      { title: '申请人', dataIndex: 'applicantName', key: 'applicantName', width: 130 },
+      { title: '提交部门', dataIndex: 'departmentNameSnapshot', key: 'departmentNameSnapshot', width: 140 },
+      {
+        title: '申请金额',
+        dataIndex: 'amount',
+        key: 'amount',
+        width: 150,
+        align: 'right',
+        render: (_, record) => (
+          <Typography.Text strong>{formatCurrency(record.amount, record.currency)}</Typography.Text>
+        ),
       },
-    },
-  ];
+      { title: '申请事由', dataIndex: 'reason', key: 'reason', ellipsis: true },
+      {
+        title: '状态',
+        dataIndex: 'status',
+        key: 'status',
+        width: 120,
+        render: (val: ExpenseStatus) => <StatusTag status={val} />,
+      },
+      {
+        title: '创建时间',
+        dataIndex: 'createdAtUtc',
+        key: 'createdAtUtc',
+        width: 180,
+        render: (val: string) => formatDateTime(val),
+      },
+      {
+        title: '操作',
+        key: 'actions',
+        width: 150,
+        fixed: 'right',
+        render: (_, record) => {
+          const canEdit = canCreate && record.status === 'Draft' && record.applicantId === user?.id;
+          return (
+            <Space size="small">
+              <Link to={`/expenses/${record.id}`}>
+                <Button type="link" size="small" icon={<EyeOutlined />}>
+                  详情
+                </Button>
+              </Link>
+              {canEdit && (
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<EditOutlined />}
+                  onClick={() => {
+                    setEditingExpense(record);
+                    setModalOpen(true);
+                  }}
+                >
+                  编辑
+                </Button>
+              )}
+            </Space>
+          );
+        },
+      },
+    ],
+    [canCreate, user?.id],
+  );
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -229,7 +248,7 @@ export const ExpenseListPage: React.FC = () => {
             </Button>
           </PermissionGuard>
           <PermissionGuard permission="expenses.create">
-            <Button icon={<UploadOutlined />} onClick={() => setImportModalOpen(true)}>
+            <Button icon={<UploadOutlined />} onClick={openImportModal}>
               导入草稿
             </Button>
             <Button
@@ -327,11 +346,15 @@ export const ExpenseListPage: React.FC = () => {
         title="批量导入费用草稿"
         open={importModalOpen}
         onOk={handleImportConfirm}
-        onCancel={() => setImportModalOpen(false)}
+        onCancel={() => {
+          setImportModalOpen(false);
+          setImportCsvText(DEFAULT_IMPORT_SAMPLE);
+        }}
         confirmLoading={importMutation.isPending}
         okText="确认入队导入"
         cancelText="取消"
         width={600}
+        destroyOnHidden
       >
         <Alert
           type="info"

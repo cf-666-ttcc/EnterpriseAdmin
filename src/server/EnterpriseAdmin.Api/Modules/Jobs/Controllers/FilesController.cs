@@ -35,28 +35,46 @@ public sealed class FilesController : ControllerBase
     public async Task<ActionResult<StoredFileDto>> Upload(IFormFile file, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        LocalFileStorage.ValidateUpload(file.FileName, file.Length);
+        var safeContentType = LocalFileStorage.ValidateUpload(file.FileName, file.Length, _fileStorage.MaxUploadSizeBytes);
 
         var ext = Path.GetExtension(file.FileName);
         await using var stream = file.OpenReadStream();
         var storageKey = await _fileStorage.SaveAsync(stream, ext, ct);
 
-        var entity = new StoredFile
+        try
         {
-            Id = Guid.NewGuid(),
-            StorageKey = storageKey,
-            OriginalFileName = Path.GetFileName(file.FileName),
-            ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
-            SizeBytes = file.Length,
-            OwnerId = userId,
-            CreatedAtUtc = DateTime.UtcNow
-        };
+            var utcNow = DateTime.UtcNow;
+            var entity = new StoredFile
+            {
+                Id = Guid.NewGuid(),
+                StorageKey = storageKey,
+                OriginalFileName = Path.GetFileName(file.FileName),
+                ContentType = safeContentType,
+                SizeBytes = file.Length,
+                OwnerId = userId,
+                Status = "Active",
+                CreatedAtUtc = utcNow,
+                ExpiresAtUtc = utcNow.AddDays(30)
+            };
 
-        _dbContext.Files.Add(entity);
-        await _dbContext.SaveChangesAsync(ct);
+            _dbContext.Files.Add(entity);
+            await _dbContext.SaveChangesAsync(ct);
 
-        var dto = new StoredFileDto(entity.Id, entity.OriginalFileName, entity.ContentType, entity.SizeBytes, entity.CreatedAtUtc);
-        return Created($"/api/v1/files/{entity.Id}/download", dto);
+            var dto = new StoredFileDto(entity.Id, entity.OriginalFileName, entity.ContentType, entity.SizeBytes, entity.CreatedAtUtc);
+            return Created($"/api/v1/files/{entity.Id}/download", dto);
+        }
+        catch
+        {
+            try
+            {
+                await _fileStorage.DeleteAsync(storageKey, CancellationToken.None);
+            }
+            catch
+            {
+                // Best-effort cleanup to avoid orphan files on DB failure
+            }
+            throw;
+        }
     }
 
     [HttpGet("{id:guid}/download")]
@@ -65,7 +83,13 @@ public sealed class FilesController : ControllerBase
         var userId = User.GetRequiredUserId();
         var file = await _dbContext.Files.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id, ct);
 
-        if (file is null || file.OwnerId != userId)
+        // Job-generated export files MUST be downloaded via /api/v1/jobs/{jobId}/result
+        // so export permission revocation, scope narrowing, expiry, and audit controls cannot be bypassed.
+        if (file is null
+            || file.OwnerId != userId
+            || string.Equals(file.RelatedResourceType, "Job", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
+            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= DateTime.UtcNow))
         {
             throw ApiException.NotFound("FILE_NOT_FOUND", "文件不存在或无权下载");
         }

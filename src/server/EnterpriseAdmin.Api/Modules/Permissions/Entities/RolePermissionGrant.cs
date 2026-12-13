@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Common.Errors;
+
 namespace EnterpriseAdmin.Api.Modules.Permissions.Entities;
 
 public enum DataScopeType
@@ -8,7 +10,7 @@ public enum DataScopeType
     Company = 3
 }
 
-public sealed class RolePermissionGrant
+public sealed class RolePermissionGrant : IConcurrencyConflictEntity
 {
     public Guid Id { get; set; }
     public Guid RoleId { get; set; }
@@ -17,4 +19,8 @@ public sealed class RolePermissionGrant
     public DataScopeType ScopeType { get; set; } = DataScopeType.Self;
     public bool IncludeSubDepartments { get; set; }
     public string? SpecificDepartmentIdsJson { get; set; }
+
+    public string ConcurrencyErrorCode => "ROLE_VERSION_CONFLICT";
+    public string ConcurrencyErrorTitle => "角色信息已变更";
+    public string ConcurrencyErrorDetail => "角色配置已被其他操作修改，请刷新后重试。";
 }
