@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -26,9 +26,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { expenseApi } from '@/api/endpoints';
 import type { CurrencyCode, ExpenseImportRowInput, ExpenseRequestDto, ExpenseStatus } from '@/api/types';
 import { useAuth } from '@/app/AuthContext';
-import { formatCurrency, formatDateTime, isValidDecimalAmount } from '@/shared/format';
+import {
+  EXPENSE_STATUS_OPTIONS,
+  formatCurrency,
+  formatDateTime,
+  isValidDecimalAmount,
+} from '@/shared/format';
 import { queryKeys } from '@/shared/queryKeys';
-import { EXPENSE_STATUS_OPTIONS, StatusTag } from '@/shared/StatusTag';
+import { StatusTag } from '@/shared/StatusTag';
 import { PermissionGuard } from '@/shared/PermissionGuard';
 import { ExpenseFormModal } from './ExpenseFormModal';
 
@@ -57,12 +62,14 @@ export const ExpenseListPage: React.FC = () => {
   const status = rawStatus && VALID_STATUSES.has(rawStatus) ? (rawStatus as ExpenseStatus) : undefined;
   const mineOnly = searchParams.get('mineOnly') === 'true';
   const keyword = searchParams.get('keyword') ?? '';
+  const [prevKeyword, setPrevKeyword] = useState(keyword);
   const [keywordInput, setKeywordInput] = useState(keyword);
 
   // Keep search input in sync when URL query changes via back/forward or dashboard navigation
-  useEffect(() => {
+  if (keyword !== prevKeyword) {
+    setPrevKeyword(keyword);
     setKeywordInput(keyword);
-  }, [keyword]);
+  }
 
   const updateParams = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(searchParams);

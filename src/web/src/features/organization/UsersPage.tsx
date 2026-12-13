@@ -56,8 +56,7 @@ export const UsersPage: React.FC = () => {
   const [userForm] = Form.useForm<UserFormValues>();
 
   const [rolesModalUser, setRolesModalUser] = useState<UserSummaryDto | null>(null);
-  const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
-  const [rolesInitialized, setRolesInitialized] = useState(false);
+  const [draftRoleIds, setDraftRoleIds] = useState<string[] | null>(null);
 
   const listParams = useMemo(
     () => ({ page, pageSize, keyword: keyword || undefined, departmentId }),
@@ -97,15 +96,15 @@ export const UsersPage: React.FC = () => {
     }
   }, [userModalOpen, editingUser, userForm]);
 
-  // Synchronize selectedRoleIds once rolesQuery finishes loading (fixes async overwrite-to-empty race)
-  useEffect(() => {
-    if (!rolesModalUser || !rolesQuery.data || rolesInitialized) return;
-    const currentIds = rolesQuery.data
+  // Derive role selection from loaded catalog until user edits it (avoids effect-setState and async race)
+  const rolesReady = Boolean(rolesModalUser && rolesQuery.data);
+  const effectiveRoleIds = useMemo(() => {
+    if (draftRoleIds !== null) return draftRoleIds;
+    if (!rolesModalUser || !rolesQuery.data) return [];
+    return rolesQuery.data
       .filter((r) => rolesModalUser.roles.includes(r.name))
       .map((r) => r.id);
-    setSelectedRoleIds(currentIds);
-    setRolesInitialized(true);
-  }, [rolesModalUser, rolesQuery.data, rolesInitialized]);
+  }, [draftRoleIds, rolesModalUser, rolesQuery.data]);
 
   const deptOptions = useMemo(
     () => flattenDepartments(deptQuery.data ?? []).map((opt) => ({ label: opt.label, value: opt.value })),
@@ -156,7 +155,7 @@ export const UsersPage: React.FC = () => {
     onSuccess: async () => {
       message.success('用户角色已更新');
       setRolesModalUser(null);
-      setRolesInitialized(false);
+      setDraftRoleIds(null);
       await qc.invalidateQueries({ queryKey: queryKeys.users.all });
     },
   });
@@ -173,8 +172,7 @@ export const UsersPage: React.FC = () => {
 
   const openRolesModal = useCallback((u: UserSummaryDto) => {
     setRolesModalUser(u);
-    setSelectedRoleIds([]);
-    setRolesInitialized(false);
+    setDraftRoleIds(null);
   }, []);
 
   const handleSaveUser = async () => {
@@ -418,16 +416,16 @@ export const UsersPage: React.FC = () => {
         title={`分配角色：${rolesModalUser?.displayName ?? ''}`}
         open={Boolean(rolesModalUser)}
         onOk={() => {
-          if (rolesModalUser && rolesInitialized) {
-            assignRolesMutation.mutate({ userId: rolesModalUser.id, roleIds: selectedRoleIds });
+          if (rolesModalUser && rolesReady) {
+            assignRolesMutation.mutate({ userId: rolesModalUser.id, roleIds: effectiveRoleIds });
           }
         }}
         onCancel={() => {
           setRolesModalUser(null);
-          setRolesInitialized(false);
+          setDraftRoleIds(null);
         }}
         confirmLoading={assignRolesMutation.isPending}
-        okButtonProps={{ disabled: !rolesInitialized || rolesQuery.isLoading || rolesQuery.isError }}
+        okButtonProps={{ disabled: !rolesReady || rolesQuery.isLoading || rolesQuery.isError }}
         okText="保存角色"
         cancelText="取消"
         destroyOnHidden
@@ -451,9 +449,9 @@ export const UsersPage: React.FC = () => {
           style={{ width: '100%' }}
           placeholder="选择要分配的角色"
           loading={rolesQuery.isLoading}
-          disabled={!rolesInitialized}
-          value={selectedRoleIds}
-          onChange={setSelectedRoleIds}
+          disabled={!rolesReady}
+          value={effectiveRoleIds}
+          onChange={setDraftRoleIds}
           options={(rolesQuery.data ?? []).map((r) => ({
             label: `${r.name}${r.description ? ` (${r.description})` : ''}`,
             value: r.id,

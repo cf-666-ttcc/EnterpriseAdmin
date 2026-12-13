@@ -24,7 +24,7 @@ export function flattenDepartments(
       result.push(
         ...flattenDepartments(node.children, {
           includeCode,
-          prefix: `${prefix}　`,
+          prefix: `${prefix}\u3000`,
         }),
       );
     }

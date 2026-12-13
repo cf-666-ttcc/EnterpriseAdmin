@@ -1,0 +1,207 @@
+/**
+ * Compile-time API contract verification between ergonomic frontend DTOs (`./types.ts`)
+ * and schemas auto-generated from ASP.NET Core OpenAPI (`./openapi.generated.ts`).
+ *
+ * Run `npm run api:generate` (against a running API) or `npm run api:generate:file`
+ * followed by `npm run typecheck` to catch any backend/frontend DTO drift at build time.
+ *
+ * This file contains only type-level assertions and emits zero runtime JavaScript.
+ */
+import type { components } from './openapi.generated';
+import type {
+  AuditEventDto,
+  BackgroundJobDto,
+  ChangePasswordInput,
+  CreateExpenseInput,
+  CsrfTokenResponse,
+  CurrentUser,
+  DashboardSummary,
+  DepartmentNode,
+  DictionaryItemDto,
+  DictionaryTypeDto,
+  ExpenseActionDto,
+  ExpenseImportRowInput,
+  ExpenseRequestDto,
+  JobEnqueuedResponse,
+  LoginInput,
+  NotificationDto,
+  PagedResult,
+  PermissionCatalogItem,
+  RoleDto,
+  RolePermissionGrantDto,
+  SystemSettingDto,
+  UnreadCountResponse,
+  UpdateExpenseInput,
+  UpsertDictionaryItemInput,
+  UserSummaryDto,
+} from './types';
+
+type Schemas = components['schemas'];
+
+/** Fails `tsc --noEmit` whenever `T` evaluates to `false`. */
+type Expect<T extends true> = T;
+
+/** Evaluates to `true` iff `From` is assignable to `To`, otherwise `false`. */
+type IsAssignable<From, To> = [From] extends [To] ? true : false;
+
+/**
+ * Evaluates to `true` iff:
+ * 1) Every server schema value can be safely consumed as the frontend DTO (no missing/incompatible fields).
+ * 2) Frontend and server DTOs have the exact same set of property keys (no typos or stale fields).
+ */
+type IsResponseContract<FrontendDto, ServerSchema> =
+  IsAssignable<ServerSchema, FrontendDto> extends true
+    ? IsAssignable<keyof FrontendDto, keyof ServerSchema> extends true
+      ? IsAssignable<keyof ServerSchema, keyof FrontendDto>
+      : false
+    : false;
+
+/** Widen client-side string literal unions back to `string` where OpenAPI emits plain `string`. */
+type Widen<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
+
+/* ==================== Response DTO Contract Checks ==================== */
+
+export type _CheckCurrentUser = Expect<
+  IsResponseContract<CurrentUser, Schemas['CurrentUserDto']>
+>;
+
+export type _CheckCsrfToken = Expect<
+  IsAssignable<Schemas['CsrfTokenResponse'], CsrfTokenResponse>
+>;
+
+export type _CheckExpenseRequest = Expect<
+  IsResponseContract<
+    Widen<ExpenseRequestDto, 'currency' | 'status'>,
+    Schemas['ExpenseRequestDto']
+  >
+>;
+
+export type _CheckExpenseAction = Expect<
+  IsResponseContract<ExpenseActionDto, Schemas['ExpenseActionDto']>
+>;
+
+export type _CheckDashboardSummary = Expect<
+  IsResponseContract<DashboardSummary, Schemas['DashboardSummaryDto']>
+>;
+
+export type _CheckDepartmentNode = Expect<
+  IsResponseContract<
+    Omit<DepartmentNode, 'children'>,
+    Omit<Schemas['DepartmentNodeDto'], 'children'>
+  >
+>;
+
+export type _CheckUserSummary = Expect<
+  IsResponseContract<UserSummaryDto, Schemas['UserSummaryDto']>
+>;
+
+export type _CheckPermissionCatalogItem = Expect<
+  IsResponseContract<PermissionCatalogItem, Schemas['PermissionDefinition']>
+>;
+
+export type _CheckRoleGrant = Expect<
+  IsResponseContract<
+    Widen<RolePermissionGrantDto, 'scopeType'>,
+    Schemas['RoleGrantDto']
+  >
+>;
+
+export type _CheckRoleSummary = Expect<
+  IsResponseContract<
+    Omit<RoleDto, 'grants'> & { grants: Widen<RolePermissionGrantDto, 'scopeType'>[] },
+    Schemas['RoleSummaryDto']
+  >
+>;
+
+export type _CheckAuditEvent = Expect<
+  IsResponseContract<AuditEventDto, Schemas['AuditEventDto']>
+>;
+
+export type _CheckBackgroundJob = Expect<
+  IsResponseContract<
+    Widen<BackgroundJobDto, 'status'>,
+    Schemas['BackgroundJobDto']
+  >
+>;
+
+export type _CheckJobEnqueued = Expect<
+  IsResponseContract<JobEnqueuedResponse, Schemas['EnqueuedJobResponse']>
+>;
+
+export type _CheckDictionaryItem = Expect<
+  IsResponseContract<DictionaryItemDto, Schemas['DictionaryItemDto']>
+>;
+
+export type _CheckDictionaryType = Expect<
+  IsResponseContract<DictionaryTypeDto, Schemas['DictionaryTypeDto']>
+>;
+
+export type _CheckSystemSetting = Expect<
+  IsResponseContract<SystemSettingDto, Schemas['SystemSettingDto']>
+>;
+
+export type _CheckNotification = Expect<
+  IsResponseContract<NotificationDto, Schemas['NotificationDto']>
+>;
+
+export type _CheckUnreadCount = Expect<
+  IsResponseContract<UnreadCountResponse, Schemas['UnreadCountDto']>
+>;
+
+/* ==================== Paged Envelope Contract Checks ==================== */
+
+export type _CheckPagedUsers = Expect<
+  IsResponseContract<
+    PagedResult<UserSummaryDto>,
+    Schemas['PagedResultOfUserSummaryDto']
+  >
+>;
+
+export type _CheckPagedExpenses = Expect<
+  IsResponseContract<
+    PagedResult<Widen<ExpenseRequestDto, 'currency' | 'status'>>,
+    Schemas['PagedResultOfExpenseRequestDto']
+  >
+>;
+
+export type _CheckPagedAudit = Expect<
+  IsResponseContract<
+    PagedResult<AuditEventDto>,
+    Schemas['PagedResultOfAuditEventDto']
+  >
+>;
+
+export type _CheckPagedJobs = Expect<
+  IsResponseContract<
+    PagedResult<Widen<BackgroundJobDto, 'status'>>,
+    Schemas['PagedResultOfBackgroundJobDto']
+  >
+>;
+
+export type _CheckPagedNotifications = Expect<
+  IsResponseContract<
+    PagedResult<NotificationDto>,
+    Schemas['PagedResultOfNotificationDto']
+  >
+>;
+
+/* ==================== Strict Request Payload Checks ==================== */
+
+export type _CheckLoginInput = Expect<
+  IsAssignable<LoginInput, Schemas['LoginRequest']>
+>;
+export type _CheckChangePasswordInput = Expect<
+  IsAssignable<ChangePasswordInput, Schemas['ChangePasswordRequest']>
+>;
+export type _CheckCreateExpenseInput = Expect<
+  IsAssignable<CreateExpenseInput, Schemas['CreateExpenseRequest']>
+>;
+export type _CheckUpdateExpenseInput = Expect<
+  IsAssignable<UpdateExpenseInput, Schemas['UpdateExpenseRequest']>
+>;
+export type _CheckExpenseImportRowInput = Expect<
+  IsAssignable<ExpenseImportRowInput, Schemas['ExpenseImportRowPayload']>
+>;
+export type _CheckUpsertDictionaryItemInput = Expect<
+  IsAssignable<UpsertDictionaryItemInput, Schemas['CreateDictionaryItemRequest']>
+>;

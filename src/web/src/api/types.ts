@@ -28,7 +28,7 @@ export interface CurrentUser {
   id: string;
   userName: string;
   displayName: string;
-  email?: string;
+  email?: string | null;
   departmentId?: string | null;
   departmentName?: string | null;
   roles: string[];

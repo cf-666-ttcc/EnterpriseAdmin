@@ -152,7 +152,7 @@ export const AdminLayout: React.FC = () => {
         },
       },
     ],
-    [logout, user?.departmentName, user?.displayName, user?.roles, user?.userName],
+    [logout, user],
   );
 
   return (

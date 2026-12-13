@@ -32,14 +32,21 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 }) => {
   const [form] = Form.useForm<ExpenseFormValues>();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [prevOpen, setPrevOpen] = useState(open);
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
+
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setErrorMessage(null);
+    }
+  }
 
   const isEdit = Boolean(editingExpense);
 
   useEffect(() => {
     if (open) {
-      setErrorMessage(null);
       const source = editingExpense ?? initialCopyFrom;
       if (source) {
         form.setFieldsValue({

@@ -43,10 +43,6 @@ const EXPENSE_STATUS_META: Record<ExpenseStatus, StatusMeta> = {
   },
 };
 
-export const EXPENSE_STATUS_OPTIONS: { label: string; value: ExpenseStatus }[] = (
-  Object.entries(EXPENSE_STATUS_META) as [ExpenseStatus, StatusMeta][]
-).map(([value, meta]) => ({ label: meta.label, value }));
-
 export interface StatusTagProps {
   status: ExpenseStatus;
 }
