@@ -80,6 +80,7 @@ export const MenusPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingNode, setEditingNode] = useState<MenuTreeNodeDto | null>(null);
   const [createParentNode, setCreateParentNode] = useState<MenuTreeNodeDto | null>(null);
+  const [createDefaultSortOrder, setCreateDefaultSortOrder] = useState(10);
   const [form] = Form.useForm<MenuFormValues>();
   const watchedType = Form.useWatch('type', form) ?? 'Menu';
 
@@ -157,7 +158,6 @@ export const MenusPage: React.FC = () => {
       message.success('菜单/按钮节点已创建');
       setModalOpen(false);
       setEditingNode(null);
-      form.resetFields();
       await syncAfterMutation();
     },
   });
@@ -169,7 +169,6 @@ export const MenusPage: React.FC = () => {
       message.success('菜单/按钮配置已更新');
       setModalOpen(false);
       setEditingNode(null);
-      form.resetFields();
       await syncAfterMutation();
     },
   });
@@ -182,11 +181,15 @@ export const MenusPage: React.FC = () => {
     },
   });
 
-  const openCreateModal = useCallback((parent?: MenuTreeNodeDto) => {
-    setEditingNode(null);
-    setCreateParentNode(parent ?? null);
-    setModalOpen(true);
-  }, []);
+  const openCreateModal = useCallback(
+    (parent?: MenuTreeNodeDto) => {
+      setEditingNode(null);
+      setCreateParentNode(parent ?? null);
+      setCreateDefaultSortOrder(((parent?.children.length ?? allNodes.length) + 1) * 10);
+      setModalOpen(true);
+    },
+    [allNodes.length],
+  );
 
   const openEditModal = useCallback((node: MenuTreeNodeDto) => {
     setCreateParentNode(null);
@@ -224,13 +227,13 @@ export const MenusPage: React.FC = () => {
         componentKey: undefined,
         icon: undefined,
         permissionCode: createParentNode?.permissionCode ?? undefined,
-        sortOrder: ((createParentNode?.children.length ?? allNodes.length) + 1) * 10,
+        sortOrder: createDefaultSortOrder,
         isVisible: defaultType !== 'Button',
         isActive: true,
         isPublic: false,
       });
     }
-  }, [allNodes.length, createParentNode, editingNode, form, modalOpen]);
+  }, [createDefaultSortOrder, createParentNode, editingNode, form, modalOpen]);
 
   const handleTypeChange = useCallback(
     (nextType: MenuNodeType) => {
@@ -249,9 +252,7 @@ export const MenusPage: React.FC = () => {
       if (nextType === 'Button' || nextType === 'Directory') {
         form.setFieldsValue({ path: undefined, componentKey: undefined });
       }
-      if (nextType === 'Button') {
-        form.setFieldValue('isVisible', false);
-      }
+      form.setFieldValue('isVisible', nextType !== 'Button');
     },
     [flatOptions, form],
   );
@@ -410,10 +411,10 @@ export const MenusPage: React.FC = () => {
       {
         title: '操作',
         key: 'actions',
-        width: 220,
+        width: 256,
         fixed: 'right',
         render: (_, record) => (
-          <Space size="small">
+          <Space size={4}>
             {canCreate && record.type !== 'Button' && (
               <Button
                 type="link"
@@ -524,7 +525,7 @@ export const MenusPage: React.FC = () => {
         loading={treeQuery.isLoading}
         pagination={false}
         size="small"
-        scroll={{ x: 1200 }}
+        scroll={{ x: 1250 }}
         expandable={{
           expandedRowKeys: effectiveExpandedKeys,
           onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
