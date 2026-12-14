@@ -26,6 +26,13 @@ builder.Services
 
 var app = builder.Build();
 
+// Explicit CLI production menu initializer (idempotent, safe for Production): `dotnet run -- --init-menus`
+if (args.Contains("--init-menus", StringComparer.OrdinalIgnoreCase))
+{
+    await ProductionMenuInitializer.RunAsync(app.Services, app.Logger);
+    return;
+}
+
 // Explicit CLI seed command (strictly Development-only): `dotnet run -- --seed`
 if (args.Contains("--seed", StringComparer.OrdinalIgnoreCase))
 {
