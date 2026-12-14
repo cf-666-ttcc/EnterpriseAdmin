@@ -16,8 +16,8 @@ public sealed class ModuleManifestValidationTests
         }
 
         Assert.NotNull(dir);
-        var routesPath = Path.Combine(dir!.FullName, "src", "web", "src", "app", "routes.tsx");
-        Assert.True(File.Exists(routesPath), $"Frontend routes.tsx not found at {routesPath}");
+        var routesPath = Path.Combine(dir!.FullName, "src", "web", "src", "app", "componentKeys.ts");
+        Assert.True(File.Exists(routesPath), $"Frontend componentKeys.ts not found at {routesPath}");
 
         var content = File.ReadAllText(routesPath);
         var blockMatch = Regex.Match(
