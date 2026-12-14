@@ -1,4 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Modules.Expenses;
+using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -28,12 +30,12 @@ public sealed class ScopeEvaluatorTests
         var empB = Guid.NewGuid();
         var grants = new[]
         {
-            new GrantRule(PermissionCatalog.ExpensesRead, DataScopeType.Department, false),
-            new GrantRule(PermissionCatalog.ExpensesApprove, DataScopeType.Department, false)
+            new GrantRule(ExpensesModule.Read, DataScopeType.Department, false),
+            new GrantRule(ExpensesModule.Approve, DataScopeType.Department, false)
         };
 
-        var readScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, DeptA, grants, Tree);
-        var approveScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesApprove, DeptA, grants, Tree);
+        var readScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Read, DeptA, grants, Tree);
+        var approveScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Approve, DeptA, grants, Tree);
 
         Assert.True(readScope.CanAccess(mgrA, empA, DeptA));
         Assert.False(readScope.CanAccess(mgrA, empB, DeptB));
@@ -48,12 +50,12 @@ public sealed class ScopeEvaluatorTests
         var empB = Guid.NewGuid();
         var grants = new[]
         {
-            new GrantRule(PermissionCatalog.ExpensesRead, DataScopeType.Company, false),
-            new GrantRule(PermissionCatalog.ExpensesApprove, DataScopeType.Department, false)
+            new GrantRule(ExpensesModule.Read, DataScopeType.Company, false),
+            new GrantRule(ExpensesModule.Approve, DataScopeType.Department, false)
         };
 
-        var readScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, DeptA, grants, Tree);
-        var approveScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesApprove, DeptA, grants, Tree);
+        var readScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Read, DeptA, grants, Tree);
+        var approveScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Approve, DeptA, grants, Tree);
 
         Assert.True(readScope.CanAccess(user, empB, DeptB));
         Assert.False(approveScope.CanAccess(user, empB, DeptB));
@@ -64,12 +66,12 @@ public sealed class ScopeEvaluatorTests
     {
         var adminGrants = new[]
         {
-            new GrantRule(PermissionCatalog.UsersManage, DataScopeType.Company, false),
-            new GrantRule(PermissionCatalog.RolesManage, DataScopeType.Company, false)
+            new GrantRule(OrganizationModule.UsersManage, DataScopeType.Company, false),
+            new GrantRule(PermissionsModule.RolesManage, DataScopeType.Company, false)
         };
 
-        var readScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, HqId, adminGrants, Tree);
-        var approveScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesApprove, HqId, adminGrants, Tree);
+        var readScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Read, HqId, adminGrants, Tree);
+        var approveScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Approve, HqId, adminGrants, Tree);
 
         Assert.False(readScope.HasPermission);
         Assert.False(approveScope.HasPermission);
@@ -82,15 +84,15 @@ public sealed class ScopeEvaluatorTests
         var empChild = Guid.NewGuid();
 
         var withoutChildren = ScopeEvaluator.EvaluateForOperation(
-            PermissionCatalog.ExpensesRead,
+            ExpensesModule.Read,
             DeptA,
-            [new GrantRule(PermissionCatalog.ExpensesRead, DataScopeType.Department, IncludeSubDepartments: false)],
+            [new GrantRule(ExpensesModule.Read, DataScopeType.Department, IncludeSubDepartments: false)],
             Tree);
 
         var withChildren = ScopeEvaluator.EvaluateForOperation(
-            PermissionCatalog.ExpensesRead,
+            ExpensesModule.Read,
             DeptA,
-            [new GrantRule(PermissionCatalog.ExpensesRead, DataScopeType.Department, IncludeSubDepartments: true)],
+            [new GrantRule(ExpensesModule.Read, DataScopeType.Department, IncludeSubDepartments: true)],
             Tree);
 
         Assert.False(withoutChildren.CanAccess(user, empChild, DeptAChild));

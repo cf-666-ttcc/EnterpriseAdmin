@@ -21,11 +21,11 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { systemApi } from '@/api/endpoints';
-import type { DictionaryItemDto, DictionaryTypeDto } from '@/api/types';
+import { systemApi } from './api';
+import type { DictionaryItemDto, DictionaryTypeDto } from './types';
 import { useAuth } from '@/app/AuthContext';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
-import { queryKeys } from '@/shared/queryKeys';
+import { BUTTON_CODES } from './buttonCodes';
+import { dictionariesKeys } from './queryKeys';
 
 interface ItemFormValues {
   value: string;
@@ -49,7 +49,7 @@ export const DictionariesPage: React.FC = () => {
   const [itemForm] = Form.useForm<ItemFormValues>();
 
   const query = useQuery({
-    queryKey: queryKeys.dictionaries.all,
+    queryKey: dictionariesKeys.all,
     queryFn: ({ signal }) => systemApi.listDictionaries(signal),
   });
 
@@ -84,7 +84,7 @@ export const DictionariesPage: React.FC = () => {
       setSelectedCode(created.code);
       setTypeModalOpen(false);
       typeForm.resetFields();
-      await qc.invalidateQueries({ queryKey: queryKeys.dictionaries.all });
+      await qc.invalidateQueries({ queryKey: dictionariesKeys.all });
     },
   });
 
@@ -110,7 +110,7 @@ export const DictionariesPage: React.FC = () => {
       setItemModalOpen(false);
       setEditingItem(null);
       itemForm.resetFields();
-      await qc.invalidateQueries({ queryKey: queryKeys.dictionaries.all });
+      await qc.invalidateQueries({ queryKey: dictionariesKeys.all });
     },
   });
 

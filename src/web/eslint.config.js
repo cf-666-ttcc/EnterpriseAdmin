@@ -7,6 +7,12 @@ import tseslint from 'typescript-eslint';
 export default tseslint.config(
   { ignores: ['dist', 'node_modules', 'src/api/openapi.generated.ts'] },
   {
+    files: ['src/shared/**/*.{ts,tsx}', 'src/api/client.ts', 'src/api/types.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['@/features/**', '**/features/**'] }],
+    },
+  },
+  {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
     languageOptions: {

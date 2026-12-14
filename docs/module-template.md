@@ -21,7 +21,7 @@
   - 并发实体包含 `RowVersion`（PostgreSQL `xmin` 或显式 `int`/`byte[]` 版本号）；
   - 金额字段使用 `decimal` + PostgreSQL `numeric(18,2)`；
   - 时间字段统一 UTC。
-- [ ] 在 `Data/Configurations/` 添加 `IEntityTypeConfiguration<T>`，用数据库约束保证唯一性、非空与外键引用，并为列表查询、数据范围过滤（如 `DepartmentIdSnapshot`、`ApplicantId`、`Status`）与稳定次级排序建立索引。
+- [ ] 在模块的 `Persistence/` 添加 `IEntityTypeConfiguration<T>`，用数据库约束保证唯一性、非空与外键引用，并为列表查询、数据范围过滤（如 `DepartmentIdSnapshot`、`ApplicantId`、`Status`）与稳定次级排序建立索引。
 - [ ] 生成独立 EF Core 迁移：
   ```powershell
   dotnet ef migrations add Add<ModuleName> --project src/server/EnterpriseAdmin.Api
@@ -29,7 +29,7 @@
 - [ ] 如涉及破坏性变更，按「先扩展兼容 → 回填验证 → 后清理」三步拆迁。
 
 ### 2.2 权限码与数据范围（Permission Codes & Data Scopes）
-- [ ] 在 `Modules/Permissions/PermissionCatalog.cs` 中受控注册新权限码（格式 `<resource>.<action>`，如 `leaves.read`、`leaves.create`、`leaves.approve`、`leaves.export`），**禁止**由前端或字典动态造码。
+- [ ] 在模块入口 `<ModuleName>Module.cs` 的 `Manifest.Permissions` 声明权限定义（格式 `<resource>.<action>`，如 `leaves.read`、`leaves.create`、`leaves.approve`、`leaves.export`），**禁止**由前端或字典动态造码。
 - [ ] 明确每个权限码支持的数据范围（`Self` / `Department` / `SpecificDepartments` / `Company`），并在 `docs/permissions.md` 补充完整矩阵行。
 - [ ] 列表、详情、统计、导出、附件下载统一调用公共授权服务（如 `IAuthorizationScopeService`）：
   1. 先校验操作权限码（缺失 → `403`）；
@@ -60,8 +60,8 @@
 - [ ] 导出任务在执行时与下载时双重复核权限；CSV 必须转义表格公式注入字符；附件与结果文件走私有存储接口，不暴露公开 URL。
 
 ### 2.6 前端页面与交互（Pages & UI）
-- [ ] 在 `src/web/src/api/` 补充与 OpenAPI 一致的 TypeScript 类型与接口方法，复用统一 API 客户端（自动携带同源 Cookie、`X-CSRF-TOKEN`、解析 `ProblemDetails`）。
-- [ ] 在 `src/web/src/app/` 路由表与侧栏导航中通过代码静态注册路由与所需权限码（禁止数据库下发动态页面代码）。
+- [ ] 在 `src/web/src/features/<module>/` 补充 `types.ts`、`api.ts`、`queryKeys.ts` 与 `buttonCodes.ts`，对照 OpenAPI 检查类型与接口方法，复用统一 API 客户端（自动携带同源 Cookie、`X-CSRF-TOKEN`、解析 `ProblemDetails`）。
+- [ ] 在功能的 `routes.ts` 声明路径、组件键、所需权限和惰性导入。在 `app/features.ts` 引入该声明。侧栏读取已授权的数据库菜单。
 - [ ] 页面目录置于 `src/web/src/features/<module>/`，覆盖：
   - 列表页（URL 同步筛选/分页、空态/加载态/错误态、状态标签图标+文案非纯颜色表达）；
   - 创建/编辑表单（`400 errors` 字段映射、无自动重试非幂等写操作）；
@@ -83,85 +83,61 @@
 
 ---
 
-## 3. 最小接入示例：新建「采购申请（PurchaseRequests）」模块
+## 3. 从现有模块开始
 
-以下展示新增一个申请类模块的最小目录与代码骨架（复用现有 `IAuthorizationScopeService` 与 `IAuditWriter`，不重复造轮子）：
+资产台账适合参考 CRUD、数据范围和并发控制。费用模块展示审批、通知、导入与导出。两者共享同一个 API、数据库上下文和迁移历史。每次接入新模块，只需在下表两处汇总清单。业务实现、对应测试、文档和必要的迁移仍由模块负责。
 
-```text
-src/server/EnterpriseAdmin.Api/Modules/Purchases/
-├── Entities/
-│   ├── PurchaseRequest.cs          # 实体：ApplicantId, DepartmentIdSnapshot, Amount(decimal), Status, RowVersion
-│   └── PurchaseAction.cs           # 动作时间线：Action, ActorId, Reason, CreatedAtUtc
-├── Dtos/
-│   └── PurchaseDtos.cs             # 强类型请求/响应 DTO（金额为 string）
-├── Services/
-│   └── PurchaseService.cs          # 状态机校验 + 复用 IAuthorizationScopeService + 同事务写入 IAuditWriter
-└── Controllers/
-    └── PurchasesController.cs      # [Route("api/v1/purchases")] 控制器
+| 组合入口 | 登记内容 | 现有示例 |
+| --- | --- | --- |
+| `src/server/EnterpriseAdmin.Api/Modules/ModuleManifest.cs` | 在 `ModuleCatalog.All` 引入静态声明 | `AssetsModule.Manifest`、`ExpensesModule.Manifest` |
+| `src/web/src/app/features.ts` | 在 `features` 引入功能声明 | `assetsFeature`、`expensesFeature` |
 
-src/web/src/features/purchases/
-├── PurchaseListPage.tsx            # 列表页（复用 shared 格式化、StatusTag、PermissionGuard）
-├── PurchaseFormModal.tsx           # 草稿创建/编辑弹窗
-└── PurchaseDetailPage.tsx          # 详情、审批操作与时间线
+### 3.1 后端模块
+
+1. 在 `Modules/<ModuleName>/` 编写入口。参考 `Assets/AssetsModule.cs`，定义常量和 `PermissionDefinition`，菜单和按钮引用同一常量。`PermissionCatalog` 由清单派生，重复权限或未知菜单权限将阻止启动。
+2. 按需在 `RegisterServices` 注册服务及配置，在 `ConfigureModel` 调用 `ApplyConfiguration`。实体可从 `db.Set<TEntity>()` 查询。用 `Data/Migrations/` 下的统一快照检查模型。只搬映射时不生成迁移。
+3. 列表和详情参照 `Expenses/Services/ExpenseQueries.cs`，独立计算每项操作的数据范围。审批与写入参照 `ExpenseService.cs`。调用 `IAuditWriter.Stage` 和 `NotificationWriter.Stage` 暂存审计和通知，由业务用例一起提交。
+4. 使用 `AddOptions<T>().BindConfiguration(...)` 绑定模块自己的配置节。可在线修改的非敏感参数通过 DI 注册 `SettingDefinition`，包含键、默认值、类型、说明和校验函数。示例见 `Jobs/Configuration/ExportsOptions.cs` 和 `Jobs/JobsModule.cs`。对运行时参数使用 `SystemSettingValidator.GetValueAsync`，管理页用同一份定义计算显示值。
+5. 明确初始菜单和角色策略。`EnabledInProductionMenuByDefault` 只决定是否参加生产初始化。资产及其按钮默认为关闭。修改内置角色的默认授权时，单独审阅 `ProductionMenuInitializer`、种子和引导逻辑。先用 `--init-menus --preview` 查看差异。
+
+### 3.2 后台任务
+
+以采购导出为例，在业务模块内实现 `IJobHandler` 与 `IJobResultAccess`，在模块的 `RegisterServices` 中调用 `services.AddJobHandler<PurchaseExportHandler>(PurchaseExportHandler.JobType)`。
+
+- 业务端点负责校验请求和权限，通过 `JobQueue.EnqueueAsync` 入队。可选去重键按所有者与任务类型隔离。旧批次优先返回时使用 `FindExistingAsync`。
+- `ExecuteAsync` 按当前授权计算范围并暂存业务数据、成功审计与必要的快照。导出返回 `JobFile` 和定位到开头、可获取长度的流。无结果文件的处理器返回 `null`。处理器不自行提交数据库变更。
+- `JobWorkerService` 负责领取租约、保存文件、统一提交、失败清理与重试。确定无法重试的错误使用 `PermanentJobException`。任务名称和 JSON 是已持久化的契约。
+- `AuthorizeRetryAsync` 复核手动重试权限。生成文件的处理器还要实现 `AuthorizeDownloadAsync`，校验历史范围并返回审计使用的操作者名称。未注册类型及缺少访问策略的结果不会发布。
+
+### 3.3 前端功能
+
+采购场景只需在功能目录声明页面和任务显示名称。下面是示例，采购功能未随本项目交付。
+
+```ts
+import { page } from '@/app/featureRoute';
+
+export const purchasesFeature = {
+  routes: [
+    page('/purchases', 'PurchaseListPage', 'purchases.read', () => import('./PurchaseListPage')),
+  ],
+  jobLabels: { PurchaseExport: '采购申请导出' },
+};
 ```
 
-### 权限注册示例（增量添加到 `PermissionCatalog.cs`）
-```csharp
-public static class PurchasePermissions
-{
-    public const string Read = "purchases.read";
-    public const string Create = "purchases.create";
-    public const string Approve = "purchases.approve";
-    public const string Export = "purchases.export";
-}
-```
+组件键对应页面具名导出，权限为 `null` 表示无额外回退权限要求。已配置的数据库菜单继续由 `MenuRouteGuard` 校验。隐藏详情页也需要声明路由。公共的 `api/client.ts` 负责 JSON 序列化与 CSRF，请传入对象。新增 DTO 可在功能目录添加类型断言，复用 `api/openapi.generated.ts`。
 
-### 服务端范围过滤与审批复用示例
-```csharp
-// 1. 列表查询：先检权限（由 [RequirePermission("purchases.read")] 拦截 403），再按操作应用数据范围
-var scope = await _scopeService.GetEffectiveScopeAsync(currentUserId, PurchasePermissions.Read, ct);
-var query = _scopeService.ApplyScope(_db.PurchaseRequests.AsNoTracking(), scope, x => x.ApplicantId, x => x.DepartmentIdSnapshot);
+### 3.4 在仓库根目录复验
 
-// 2. 审批动作：独立计算 purchases.approve 范围，绝不复用 purchases.read 范围
-var approveScope = await _scopeService.GetEffectiveScopeAsync(currentUserId, PurchasePermissions.Approve, ct);
-var entity = await _scopeService.ApplyScope(_db.PurchaseRequests, approveScope, x => x.ApplicantId, x => x.DepartmentIdSnapshot)
-    .FirstOrDefaultAsync(x => x.Id == id, ct);
+先还原 .NET 工具、项目和前端依赖。单元测试把已验证的菜单和任务类型导出到测试输出目录中的 `module-contract.json`。后续检查需要使用同一构建配置。
 
-if (entity is null) return NotFound(); // 超出审批范围统一返回 404
-if (entity.ApplicantId == currentUserId) return Problem(statusCode: 403, code: "PURCHASE_SELF_APPROVAL_FORBIDDEN");
-```
-
----
-
-## 4. 实操参考样板：「资产台账（Assets）」模块
-
-仓库已内置最小样板模块 **Assets（资产台账）**，用于验证新增业务模块**无需改动 Identity、数据范围核心、主布局或授权核心**，仅在规定位置注册即可完成接入（默认不在生产菜单中开启）。
-
-### 4.1 新增文件清单
-- 后端实体：`src/server/EnterpriseAdmin.Api/Modules/Assets/Entities/AssetItem.cs`
-- 后端 DTO：`src/server/EnterpriseAdmin.Api/Modules/Assets/Dtos/AssetDtos.cs`
-- 后端控制器：`src/server/EnterpriseAdmin.Api/Modules/Assets/Controllers/AssetsController.cs`（分页列表、详情、新建、编辑、停用；复用 `IAuthorizationScopeService`、`IAuditWriter`、`RowVersion` 并发与 `ApiException` ProblemDetails）
-- 数据库迁移：`src/server/EnterpriseAdmin.Api/Migrations/*_AddAssetsModule.cs`
-- 前端 API：`src/web/src/api/assets.ts`
-- 前端页面：`src/web/src/features/assets/AssetListPage.tsx`
-- 单元测试：`tests/EnterpriseAdmin.UnitTests/AssetsModuleTests.cs`（覆盖缺权限 403、跨部门读允许/跨部门改 404、乐观并发 409、停用与同事务审计、默认不在生产菜单开启）
-
-### 4.2 规定注册点（共 4 处，不改平台核心）
-1. **权限目录**：`src/server/EnterpriseAdmin.Api/Modules/Permissions/PermissionCatalog.cs` 注册 `assets.read`、`assets.manage`。
-2. **模块清单**：`src/server/EnterpriseAdmin.Api/Modules/ModuleManifest.cs` 在 `ModuleCatalog.All` 注册 `"assets"` 模块及默认菜单/按钮（样板设置 `EnabledInProductionMenuByDefault: false`）。
-3. **DbContext**：`src/server/EnterpriseAdmin.Api/Data/AppDbContext.cs` 注册 `DbSet<AssetItem> Assets` 与表约束。
-4. **前端路由与组件注册表**：`src/web/src/app/routes.tsx` 在 `REGISTERED_COMPONENT_KEYS` 与 `<Routes>` 中注册 `AssetListPage` 与 `/assets`。
-
-### 4.3 迁移、契约生成与验证命令
 ```powershell
-# 1. 生成迁移并检查无遗漏模型变更
-dotnet ef migrations add Add<ModuleName> --project src/server/EnterpriseAdmin.Api --configuration Release
-dotnet ef migrations has-pending-model-changes --project src/server/EnterpriseAdmin.Api -c AppDbContext --configuration Release
-
-# 2. 运行全量单元测试（自动执行 ModuleManifestValidator 跨端校验 + 权限/范围/并发测试）
-dotnet test -c Release tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj --no-restore
-
-# 3. 实时 OpenAPI 契约生成与前端类型检查（启动 API 后）
-npm --prefix src/web run api:generate -- http://127.0.0.1:5000/openapi/v1.json
+dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj --configuration Release --no-restore --verbosity minimal
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+dotnet ef migrations has-pending-model-changes --project src/server/EnterpriseAdmin.Api --context AppDbContext --configuration Release --no-build
+npm --prefix src/web run check:modules -- Release
 npm --prefix src/web run typecheck
+npm --prefix src/web run lint
+npm --prefix src/web run build
 ```
+
+`check:modules` 用 Vite 加载实际页面，逐项核对路径、组件键、权限与任务名称，并检查静态路由和参数路由的匹配优先级。接口变更另按 CI 的实时 OpenAPI 步骤更新契约。数据库测试及浏览器测试使用专用测试库，详见 README。

@@ -7,7 +7,6 @@ using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Domain;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -50,7 +49,7 @@ public sealed class DepartmentsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<DepartmentNodeDto>>> GetTree(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DepartmentsRead, ct);
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, OrganizationModule.DepartmentsRead, ct);
 
         IQueryable<Department> query = _dbContext.Departments.AsNoTracking();
         if (!scope.IsCompanyWide)
@@ -109,7 +108,7 @@ public sealed class DepartmentsController : ControllerBase
     public async Task<ActionResult<DepartmentNodeDto>> Create([FromBody] CreateDepartmentRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DepartmentsManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(userId, OrganizationModule.DepartmentsManage, ct);
 
         if (!manageScope.IsCompanyWide
             && (!request.ParentId.HasValue || !manageScope.AllowedDepartmentIds.Contains(request.ParentId.Value)))
@@ -163,7 +162,7 @@ public sealed class DepartmentsController : ControllerBase
     public async Task<ActionResult<DepartmentNodeDto>> Update(Guid id, [FromBody] UpdateDepartmentRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DepartmentsManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(userId, OrganizationModule.DepartmentsManage, ct);
 
         var dept = await _dbContext.Departments.FirstOrDefaultAsync(d => d.Id == id, ct);
         if (dept is null || (!manageScope.IsCompanyWide && !manageScope.AllowedDepartmentIds.Contains(dept.Id)))

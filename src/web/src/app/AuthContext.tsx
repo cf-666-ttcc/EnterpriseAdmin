@@ -2,9 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { App as AntdApp } from 'antd';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { authApi } from '@/api/endpoints';
+import { authApi } from '@/features/auth/api';
 import { clearCsrfToken, configureApiClient } from '@/api/client';
-import type { AccessibleRouteDto, CurrentUser, LoginInput, UserMenuNodeDto } from '@/api/types';
+import type { AccessibleRouteDto, CurrentUser, UserMenuNodeDto } from '@/api/types';
+import type { LoginInput } from '@/features/auth/types';
 import { findAccessibleRoute } from '@/shared/navigation';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';

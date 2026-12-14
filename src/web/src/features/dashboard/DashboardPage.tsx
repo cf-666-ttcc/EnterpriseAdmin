@@ -10,7 +10,8 @@ import {
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { dashboardApi } from '@/api/endpoints';
+import { dashboardKeys } from './queryKeys';
+import { dashboardApi } from './api';
 import { useAuth } from '@/app/AuthContext';
 import { formatCurrency } from '@/shared/format';
 import { PermissionGuard } from '@/shared/PermissionGuard';
@@ -23,7 +24,7 @@ export const DashboardPage: React.FC = () => {
   const canApproveExpenses = hasPermission('expenses.approve');
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['dashboard', 'summary'],
+    queryKey: dashboardKeys.summary,
     queryFn: ({ signal }) => dashboardApi.getSummary(signal),
     enabled: canReadExpenses || canApproveExpenses,
   });

@@ -3,11 +3,11 @@ import { Alert, Button, Empty, List, Space, Tag, Typography } from 'antd';
 import { CheckOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { notificationsApi } from '@/api/endpoints';
-import type { NotificationDto } from '@/api/types';
+import { notificationsApi } from './api';
+import type { NotificationDto } from './types';
 import { formatDateTime } from '@/shared/format';
 import { isSafeInternalPath } from '@/shared/navigation';
-import { queryKeys } from '@/shared/queryKeys';
+import { notificationsKeys } from './queryKeys';
 
 export const NotificationsPage: React.FC = () => {
   const [page, setPage] = useState(1);
@@ -16,14 +16,14 @@ export const NotificationsPage: React.FC = () => {
   const qc = useQueryClient();
 
   const query = useQuery({
-    queryKey: queryKeys.notifications.list(page, pageSize),
+    queryKey: notificationsKeys.list(page, pageSize),
     queryFn: ({ signal }) => notificationsApi.list(page, pageSize, signal),
   });
 
   const markReadMutation = useMutation({
     mutationFn: (id: string) => notificationsApi.markRead(id),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
+      await qc.invalidateQueries({ queryKey: notificationsKeys.all });
     },
   });
 

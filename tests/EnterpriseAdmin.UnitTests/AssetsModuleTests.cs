@@ -2,12 +2,12 @@ using System.Security.Claims;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
+using EnterpriseAdmin.Api.Modules.Assets;
 using EnterpriseAdmin.Api.Modules.Assets.Controllers;
 using EnterpriseAdmin.Api.Modules.Assets.Dtos;
 using EnterpriseAdmin.Api.Modules.Assets.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Http;
@@ -68,8 +68,8 @@ public sealed class AssetsModuleTests
         db.Roles.AddRange(mgrARole, noPermRole);
 
         db.RolePermissionGrants.AddRange(
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrARole.Id, PermissionCode = PermissionCatalog.AssetsRead, ScopeType = DataScopeType.Company },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrARole.Id, PermissionCode = PermissionCatalog.AssetsManage, ScopeType = DataScopeType.Department });
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrARole.Id, PermissionCode = AssetsModule.Read, ScopeType = DataScopeType.Company },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrARole.Id, PermissionCode = AssetsModule.Manage, ScopeType = DataScopeType.Department });
 
         var userA = new ApplicationUser { Id = Guid.NewGuid(), UserName = "asset.a", DisplayName = "A部门资产员", DepartmentId = deptA.Id, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow };
         var userNoPerm = new ApplicationUser { Id = Guid.NewGuid(), UserName = "noperm", DisplayName = "无权用户", DepartmentId = deptA.Id, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow };

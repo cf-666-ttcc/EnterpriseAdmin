@@ -24,26 +24,28 @@ import {
   SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { menusApi, organizationApi, permissionsApi } from '@/api/endpoints';
+import { menusApi, permissionsApi } from './api';
+import { organizationApi } from '@/features/organization/api';
 import { useAuth } from '@/app/AuthContext';
 import type {
   DataScopeType,
-  MenuNodeType,
   MenuTreeNodeDto,
   PermissionCatalogItem,
   RoleDto,
   RolePermissionGrantDto,
-} from '@/api/types';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
-import { flattenDepartments } from '@/shared/departmentUtils';
+} from './types';
+import type { MenuNodeType } from '@/api/types';
+import { BUTTON_CODES } from './buttonCodes';
+import { flattenDepartments } from '@/features/organization/departmentUtils';
 import { renderMenuIcon } from '@/shared/iconRegistry';
 import {
   collectAllMenuIds,
   collectAncestorIds,
   collectSubtreeIds,
   indexMenuTree,
-} from '@/shared/menuTreeUtils';
-import { queryKeys } from '@/shared/queryKeys';
+} from './menuTreeUtils';
+import { rolesKeys, menusKeys } from './queryKeys';
+import { departmentsKeys } from '@/features/organization/queryKeys';
 
 const SCOPE_OPTIONS: { label: string; value: DataScopeType }[] = [
   { label: '仅本人 (Self)', value: 'Self' },
@@ -77,25 +79,25 @@ export const RolesPage: React.FC = () => {
   const [expandedMenuKeys, setExpandedMenuKeys] = useState<React.Key[] | null>(null);
 
   const rolesQuery = useQuery({
-    queryKey: queryKeys.roles.all,
+    queryKey: rolesKeys.all,
     queryFn: ({ signal }) => permissionsApi.listRoles(signal),
   });
 
   const catalogQuery = useQuery({
-    queryKey: queryKeys.roles.catalog,
+    queryKey: rolesKeys.catalog,
     queryFn: ({ signal }) => permissionsApi.getCatalog(signal),
     enabled: Boolean(grantRole),
     staleTime: Infinity,
   });
 
   const menuTreeQuery = useQuery({
-    queryKey: queryKeys.menus.tree,
+    queryKey: menusKeys.tree,
     queryFn: ({ signal }) => menusApi.getTree(signal),
     enabled: Boolean(grantRole),
   });
 
   const deptQuery = useQuery({
-    queryKey: queryKeys.departments.tree,
+    queryKey: departmentsKeys.tree,
     queryFn: ({ signal }) => organizationApi.getDepartmentTree(signal),
     enabled: Boolean(grantRole) && hasPermission('departments.read'),
   });
@@ -175,7 +177,7 @@ export const RolesPage: React.FC = () => {
       setRoleModalOpen(false);
       setEditingRole(null);
       roleForm.resetFields();
-      await qc.invalidateQueries({ queryKey: queryKeys.roles.all });
+      await qc.invalidateQueries({ queryKey: rolesKeys.all });
     },
   });
 
@@ -194,7 +196,7 @@ export const RolesPage: React.FC = () => {
     onSuccess: async () => {
       message.success('菜单按钮与权限范围配置已保存');
       setGrantRole(null);
-      await qc.invalidateQueries({ queryKey: queryKeys.roles.all });
+      await qc.invalidateQueries({ queryKey: rolesKeys.all });
     },
   });
 

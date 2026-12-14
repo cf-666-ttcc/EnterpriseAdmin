@@ -1,0 +1,7 @@
+import { page } from '@/app/featureRoute';
+
+export const jobsFeature = {
+  routes: [
+    page('/jobs', 'JobsPage', null, () => import('./JobsPage')),
+  ],
+};

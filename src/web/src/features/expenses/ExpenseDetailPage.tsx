@@ -24,14 +24,15 @@ import {
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { expenseApi } from '@/api/endpoints';
+import { expenseApi } from './api';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
+import { BUTTON_CODES } from './buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
-import { queryKeys } from '@/shared/queryKeys';
-import { RejectExpenseModal } from '@/shared/RejectExpenseModal';
-import { StatusTag } from '@/shared/StatusTag';
+import { expensesKeys } from './queryKeys';
+import { dashboardKeys } from '@/features/dashboard/queryKeys';
+import { RejectExpenseModal } from './RejectExpenseModal';
+import { StatusTag } from './StatusTag';
 import { ExpenseFormModal } from './ExpenseFormModal';
 
 const ACTION_LABELS: Record<string, string> = {
@@ -64,14 +65,14 @@ export const ExpenseDetailPage: React.FC = () => {
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
 
   const detailQuery = useQuery({
-    queryKey: queryKeys.expenses.detail(id ?? ''),
+    queryKey: expensesKeys.detail(id ?? ''),
     queryFn: ({ signal }) => expenseApi.getById(id!, signal),
     enabled: Boolean(id),
   });
 
   // Fetch timeline in parallel with detail (eliminates sequential waterfall)
   const timelineQuery = useQuery({
-    queryKey: queryKeys.expenses.timeline(id ?? ''),
+    queryKey: expensesKeys.timeline(id ?? ''),
     queryFn: ({ signal }) => expenseApi.getTimeline(id!, signal),
     enabled: Boolean(id),
   });
@@ -82,8 +83,8 @@ export const ExpenseDetailPage: React.FC = () => {
 
   const invalidateAll = async () => {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: queryKeys.expenses.all }),
-      qc.invalidateQueries({ queryKey: queryKeys.dashboard }),
+      qc.invalidateQueries({ queryKey: expensesKeys.all }),
+      qc.invalidateQueries({ queryKey: dashboardKeys.all }),
     ]);
   };
 

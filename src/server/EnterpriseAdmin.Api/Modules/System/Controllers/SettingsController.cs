@@ -2,7 +2,6 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Entities;
@@ -23,15 +22,18 @@ public sealed class SettingsController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
+    private readonly SystemSettingValidator _settings;
 
     public SettingsController(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter)
+        IAuditWriter auditWriter,
+        SystemSettingValidator settings)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
+        _settings = settings;
     }
 
     [HttpGet]
@@ -45,7 +47,7 @@ public sealed class SettingsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<SystemSettingDto>>> Update([FromBody] UpdateSettingsRequest? request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.SettingsManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.SettingsManage, ct);
 
         if (request?.Settings is null || request.Settings.Count == 0)
         {
@@ -58,14 +60,14 @@ public sealed class SettingsController : ControllerBase
 
         foreach (var (key, rawValue) in request.Settings)
         {
-            var validated = SystemSettingValidator.Validate(key, rawValue);
+            var validated = _settings.Validate(key, rawValue);
             if (!existingByKey.TryGetValue(key, out var existing))
             {
                 existing = new SystemSetting
                 {
                     Key = key,
                     Value = validated,
-                    Description = SystemSettingValidator.Definitions[key].Description,
+                    Description = _settings.Definitions[key].Description,
                     UpdatedAtUtc = utcNow,
                     UpdatedById = userId
                 };
@@ -88,14 +90,10 @@ public sealed class SettingsController : ControllerBase
         return Ok(BuildDtos(existingByKey));
     }
 
-    private static List<SystemSettingDto> BuildDtos(IReadOnlyDictionary<string, SystemSetting> saved) =>
-        SystemSettingValidator.Definitions.Select(kv =>
+    private List<SystemSettingDto> BuildDtos(IReadOnlyDictionary<string, SystemSetting> saved) =>
+        _settings.Definitions.Values.Select(def =>
         {
-            var def = kv.Value;
-            if (saved.TryGetValue(kv.Key, out var entity))
-            {
-                return new SystemSettingDto(kv.Key, entity.Value, def.ValueType, def.Description, entity.UpdatedAtUtc);
-            }
-            return new SystemSettingDto(kv.Key, def.DefaultValue, def.ValueType, def.Description, null);
+            saved.TryGetValue(def.Key, out var entity);
+            return new SystemSettingDto(def.Key, def.Resolve(entity?.Value), def.ValueType, def.Description, entity?.UpdatedAtUtc);
         }).ToList();
 }

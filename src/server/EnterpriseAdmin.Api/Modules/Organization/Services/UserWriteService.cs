@@ -4,7 +4,6 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +33,7 @@ public sealed class UserWriteService
 
     public async Task<UserSummaryDto> CreateAsync(Guid currentUserId, CreateUserRequest request, string traceId, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.UsersManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
 
         if (!manageScope.IsCompanyWide
             && (!request.DepartmentId.HasValue || !manageScope.AllowedDepartmentIds.Contains(request.DepartmentId.Value)))
@@ -121,7 +120,7 @@ public sealed class UserWriteService
 
     public async Task<UserSummaryDto> UpdateAsync(Guid currentUserId, Guid id, UpdateUserRequest request, string traceId, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.UsersManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
 
         var user = await _dbContext.Users.Include(u => u.Department).FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
@@ -211,7 +210,7 @@ public sealed class UserWriteService
 
     public async Task DisableAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.UsersManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
 
         await using var tx = _dbContext.Database.IsRelational()
             ? await _dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct)
@@ -246,7 +245,7 @@ public sealed class UserWriteService
 
     public async Task EnableAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.UsersManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
 
         var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
         if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
@@ -279,7 +278,7 @@ public sealed class UserWriteService
 
     public async Task<UserSummaryDto> AssignRolesAsync(Guid currentUserId, Guid id, AssignUserRolesRequest request, string traceId, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, PermissionCatalog.UsersManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
 
         if (id == currentUserId)
         {

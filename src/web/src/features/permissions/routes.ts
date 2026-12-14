@@ -1,0 +1,8 @@
+import { page } from '@/app/featureRoute';
+
+export const permissionsFeature = {
+  routes: [
+    page('/permissions/roles', 'RolesPage', 'roles.read', () => import('./RolesPage')),
+    page('/permissions/menus', 'MenusPage', 'menus.read', () => import('./MenusPage')),
+  ],
+};

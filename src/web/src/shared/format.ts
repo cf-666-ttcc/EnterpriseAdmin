@@ -1,18 +1,10 @@
 import dayjs from 'dayjs';
-import type { CurrencyCode, ExpenseStatus } from '@/api/types';
+import type { CurrencyCode } from '@/api/types';
 
 export const CURRENCY_OPTIONS: { label: string; value: CurrencyCode; symbol: string }[] = [
   { label: '人民币 (CNY)', value: 'CNY', symbol: '¥' },
   { label: '美元 (USD)', value: 'USD', symbol: '$' },
   { label: '欧元 (EUR)', value: 'EUR', symbol: '€' },
-];
-
-export const EXPENSE_STATUS_OPTIONS: { label: string; value: ExpenseStatus }[] = [
-  { label: '草稿', value: 'Draft' },
-  { label: '待审批', value: 'PendingApproval' },
-  { label: '已通过', value: 'Approved' },
-  { label: '已驳回', value: 'Rejected' },
-  { label: '已撤回', value: 'Withdrawn' },
 ];
 
 const CURRENCY_SYMBOL_MAP = Object.fromEntries(

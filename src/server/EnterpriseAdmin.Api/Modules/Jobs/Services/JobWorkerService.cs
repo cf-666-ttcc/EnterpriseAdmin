@@ -1,37 +1,11 @@
-using System.Text.Json;
-using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Observability;
-using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Expenses.Entities;
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Domain;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
-
-public static class JobPayloadSerializer
-{
-    public static ExpenseExportJobPayload? TryParseExportPayload(string? payloadJson)
-    {
-        if (string.IsNullOrWhiteSpace(payloadJson))
-        {
-            return null;
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<ExpenseExportJobPayload>(payloadJson);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-}
 
 /// <summary>
 /// Single-instance-first PostgreSQL background worker with atomic lease claiming, optimistic concurrency,
@@ -45,19 +19,16 @@ public sealed class JobWorkerService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly AppMetrics _metrics;
     private readonly ILogger<JobWorkerService> _logger;
-    private readonly ExportsOptions _exportsOptions;
     private DateTime _lastCleanupUtc = DateTime.MinValue;
 
     public JobWorkerService(
         IServiceScopeFactory scopeFactory,
         AppMetrics metrics,
-        ILogger<JobWorkerService> logger,
-        IOptions<ExportsOptions>? exportsOptions = null)
+        ILogger<JobWorkerService> logger)
     {
         _scopeFactory = scopeFactory;
         _metrics = metrics;
         _logger = logger;
-        _exportsOptions = exportsOptions?.Value ?? new ExportsOptions();
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -277,17 +248,36 @@ public sealed class JobWorkerService : BackgroundService
 
             try
             {
-                if (job.JobType == "ExpenseExport")
+                var handler = scope.ServiceProvider.GetKeyedService<IJobHandler>(jobType)
+                    ?? throw new PermanentJobException($"不支持的后台任务类型：{jobType}");
+                var result = await handler.ExecuteAsync(job, ct);
+                if (result is not null)
                 {
-                    createdStorageKey = await ExecuteExpenseExportAsync(scope.ServiceProvider, db, job, _exportsOptions, ct);
-                }
-                else if (job.JobType == "ExpenseImport")
-                {
-                    await ExecuteExpenseImportAsync(scope.ServiceProvider, db, job, ct);
-                }
-                else
-                {
-                    throw new InvalidOperationException($"不支持的后台任务类型：{job.JobType}");
+                    await using var content = result.Content;
+                    if (handler is not IJobResultAccess)
+                    {
+                        throw new PermanentJobException($"任务类型 {jobType} 缺少结果访问策略。");
+                    }
+
+                    var settings = scope.ServiceProvider.GetRequiredService<SystemSettingValidator>();
+                    var days = int.Parse(await settings.GetValueAsync(db, ExportsOptions.RetentionKey, ct));
+                    var storage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
+                    createdStorageKey = await storage.SaveAsync(content, Path.GetExtension(result.FileName), ct);
+                    var createdAt = DateTime.UtcNow;
+                    db.Files.Add(new StoredFile
+                    {
+                        Id = result.Id,
+                        StorageKey = createdStorageKey,
+                        OriginalFileName = result.FileName,
+                        ContentType = result.ContentType,
+                        SizeBytes = content.Length,
+                        OwnerId = job.OwnerId,
+                        RelatedResourceType = "Job",
+                        RelatedResourceId = job.Id.ToString(),
+                        CreatedAtUtc = createdAt,
+                        ExpiresAtUtc = createdAt.AddDays(days)
+                    });
+                    job.ResultFileId = result.Id;
                 }
 
                 job.ErrorMessage = null;
@@ -315,7 +305,7 @@ public sealed class JobWorkerService : BackgroundService
                     }
                 }
 
-                // Clear dirty ChangeTracker so partial imported rows or failing entities are NEVER committed on error
+                // Discard all staged handler changes before persisting failure or retry.
                 db.ChangeTracker.Clear();
 
                 var freshJob = await db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId && j.RowVersion == claimedRowVersion, ct);
@@ -327,7 +317,7 @@ public sealed class JobWorkerService : BackgroundService
 
                 var failedAt = DateTime.UtcNow;
                 freshJob.ErrorMessage = ex.Message.Length > 950 ? ex.Message[..950] : ex.Message;
-                if (ex is ExportLimitExceededException || freshJob.Attempts >= freshJob.MaxAttempts)
+                if (ex is PermanentJobException || freshJob.Attempts >= freshJob.MaxAttempts)
                 {
                     freshJob.Status = BackgroundJobStatus.Failed;
                     freshJob.LeaseUntilUtc = null;
@@ -356,221 +346,4 @@ public sealed class JobWorkerService : BackgroundService
             ExecutionGate.Release();
         }
     }
-
-    private sealed class ExportLimitExceededException(int limit)
-        : Exception($"导出结果超过 {limit} 行，请缩小筛选范围后重新导出。");
-
-    private static async Task<string> ExecuteExpenseExportAsync(
-        IServiceProvider sp,
-        AppDbContext db,
-        BackgroundJob job,
-        ExportsOptions exportsOptions,
-        CancellationToken ct)
-    {
-        var authScope = sp.GetRequiredService<IAuthorizationScopeService>();
-        var fileStorage = sp.GetRequiredService<IFileStorage>();
-        var auditWriter = sp.GetRequiredService<IAuditWriter>();
-
-        // Re-check current permissions at execution time (read ∩ export)
-        var (ctx, effective) = await authScope.EvaluateExpenseExportScopeAsync(job.OwnerId, ct);
-        if (!effective.HasPermission)
-        {
-            throw new InvalidOperationException("导出权限已被撤销，拒绝生成导出文件。");
-        }
-
-        var exportPayload = JobPayloadSerializer.TryParseExportPayload(job.PayloadJson);
-
-        // Persist the actual effective scope snapshot used during export for download-time narrowing checks
-        job.PayloadJson = JsonSerializer.Serialize(new ExpenseExportJobPayload(
-            exportPayload?.Status,
-            exportPayload?.MineOnly,
-            exportPayload?.Keyword,
-            effective.ToSnapshot()));
-
-        var query = authScope.ApplyExpenseScope(
-            db.ExpenseRequests.AsNoTracking(),
-            job.OwnerId,
-            effective);
-
-        if (exportPayload?.MineOnly == true)
-        {
-            query = query.Where(e => e.ApplicantId == job.OwnerId);
-        }
-
-        if (!string.IsNullOrWhiteSpace(exportPayload?.Status)
-            && Enum.TryParse<ExpenseStatus>(exportPayload.Status, ignoreCase: true, out var statusFilter)
-            && Enum.IsDefined(statusFilter))
-        {
-            query = query.Where(e => e.Status == statusFilter);
-        }
-
-        if (!string.IsNullOrWhiteSpace(exportPayload?.Keyword))
-        {
-            var kw = exportPayload.Keyword.Trim();
-            query = query.Where(e => e.Reason.Contains(kw) || e.Applicant.DisplayName.Contains(kw));
-        }
-
-        var maxRows = Math.Clamp(exportsOptions.MaxRows, 100, 50000);
-        // Project only required columns (never pull sensitive ApplicationUser columns like PasswordHash)
-        var items = await query
-            .OrderByDescending(e => e.CreatedAtUtc)
-            .ThenByDescending(e => e.Id)
-            .Take(maxRows + 1)
-            .Select(e => new
-            {
-                e.Id,
-                ApplicantName = e.Applicant.DisplayName,
-                DepartmentName = e.DepartmentSnapshot.Name,
-                e.Amount,
-                e.Currency,
-                e.Status,
-                e.Reason,
-                e.CreatedAtUtc
-            })
-            .ToListAsync(ct);
-
-        if (items.Count > maxRows)
-        {
-            throw new ExportLimitExceededException(maxRows);
-        }
-
-        IEnumerable<string> GenerateRows()
-        {
-            yield return CsvSecurityHelper.BuildRow("ID", "申请人", "部门", "金额", "币种", "状态", "事由", "创建时间(UTC)");
-            foreach (var e in items)
-            {
-                yield return CsvSecurityHelper.BuildRow(
-                    e.Id.ToString(),
-                    e.ApplicantName,
-                    e.DepartmentName,
-                    MoneyValidator.FormatAmount(e.Amount),
-                    e.Currency,
-                    e.Status.ToString(),
-                    e.Reason,
-                    e.CreatedAtUtc.ToString("O"));
-            }
-        }
-
-        using var ms = new MemoryStream();
-        CsvSecurityHelper.WriteUtf8Csv(ms, GenerateRows());
-        var sizeBytes = ms.Length;
-        ms.Position = 0;
-
-        var storageKey = await fileStorage.SaveAsync(ms, ".csv", ct);
-
-        // Respect configurable ExportRetentionDays setting (aligned with SystemSettingValidator: 1-30 days)
-        var defaultRetention = Math.Clamp(exportsOptions.RetentionDays, 1, 30);
-        var retentionSetting = await db.SystemSettings
-            .AsNoTracking()
-            .Where(s => s.Key == "ExportRetentionDays")
-            .Select(s => s.Value)
-            .FirstOrDefaultAsync(ct);
-        var retentionDays = int.TryParse(retentionSetting, out var parsedDays) && parsedDays is >= 1 and <= 30
-            ? parsedDays
-            : defaultRetention;
-
-        var storedFile = new StoredFile
-        {
-            Id = Guid.NewGuid(),
-            StorageKey = storageKey,
-            OriginalFileName = $"expenses-export-{DateTime.UtcNow:yyyyMMddHHmmss}.csv",
-            ContentType = "text/csv; charset=utf-8",
-            SizeBytes = sizeBytes,
-            OwnerId = job.OwnerId,
-            RelatedResourceType = "Job",
-            RelatedResourceId = job.Id.ToString(),
-            Status = "Active",
-            CreatedAtUtc = DateTime.UtcNow,
-            ExpiresAtUtc = DateTime.UtcNow.AddDays(retentionDays)
-        };
-
-        db.Files.Add(storedFile);
-        job.ResultFileId = storedFile.Id;
-        auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.export", "BackgroundJob", job.Id.ToString(), "Success", job.Id.ToString(),
-            new Dictionary<string, object?> { ["fileId"] = storedFile.Id, ["jobType"] = job.JobType });
-        return storageKey;
-    }
-
-    private static async Task ExecuteExpenseImportAsync(
-        IServiceProvider sp, AppDbContext db, BackgroundJob job, CancellationToken ct)
-    {
-        var authScope = sp.GetRequiredService<IAuthorizationScopeService>();
-        var auditWriter = sp.GetRequiredService<IAuditWriter>();
-
-        // Re-verify ExpensesCreate permission at execution time
-        var (ctx, _) = await authScope.RequirePermissionWithContextAsync(job.OwnerId, PermissionCatalog.ExpensesCreate, ct);
-        if (!ctx.DepartmentId.HasValue)
-        {
-            throw new InvalidOperationException("导入用户缺少主部门。");
-        }
-
-        var rows = JsonSerializer.Deserialize<List<ExpenseImportRowPayload>>(job.PayloadJson!);
-        if (rows is not { Count: > 0 } || rows.DistinctBy(row => row.RowNumber).Count() != rows.Count)
-        {
-            throw new InvalidOperationException("导入数据为空或行号重复，请检查原始批次。");
-        }
-
-        var importedRows = await db.ExpenseRequests
-            .Where(e => e.ImportJobId == job.Id)
-            .Select(e => e.ImportRowNumber!.Value)
-            .ToHashSetAsync(ct);
-        var utcNow = DateTime.UtcNow;
-        var createdCount = 0;
-
-        foreach (var row in rows)
-        {
-            if (string.IsNullOrWhiteSpace(row.Reason))
-            {
-                throw new InvalidOperationException($"第 {row.RowNumber} 行事由不能为空。");
-            }
-
-            if (importedRows.Contains(row.RowNumber))
-            {
-                continue;
-            }
-
-            var expenseId = Guid.NewGuid();
-            db.ExpenseRequests.Add(new ExpenseRequest
-            {
-                Id = expenseId,
-                ApplicantId = job.OwnerId,
-                DepartmentIdSnapshot = ctx.DepartmentId.Value,
-                Amount = MoneyValidator.ParseAndValidateAmount(row.Amount),
-                Currency = MoneyValidator.ValidateCurrency(row.Currency),
-                ImportJobId = job.Id,
-                ImportRowNumber = row.RowNumber,
-                Reason = row.Reason.Trim(),
-                Status = ExpenseStatus.Draft,
-                RowVersion = Guid.NewGuid(),
-                CreatedAtUtc = utcNow,
-                UpdatedAtUtc = utcNow
-            });
-
-            db.ExpenseActions.Add(new ExpenseAction
-            {
-                Id = Guid.NewGuid(),
-                ExpenseRequestId = expenseId,
-                Action = "Created",
-                ActorId = job.OwnerId,
-                ActorName = ctx.DisplayName,
-                Reason = "批量导入创建草稿",
-                CreatedAtUtc = utcNow
-            });
-            createdCount++;
-        }
-
-        if (createdCount > 0)
-        {
-            auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.import", "BackgroundJob", job.Id.ToString(), "Success", job.Id.ToString(),
-                new Dictionary<string, object?> { ["jobType"] = job.JobType, ["departmentId"] = ctx.DepartmentId.Value });
-        }
-    }
 }
-
-public sealed record ExpenseImportRowPayload(int RowNumber, string Amount, string Currency, string Reason);
-
-public sealed record ExpenseExportJobPayload(
-    string? Status,
-    bool? MineOnly,
-    string? Keyword,
-    ExportScopeSnapshot? ScopeSnapshot);

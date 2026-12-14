@@ -13,11 +13,11 @@ import {
 } from 'antd';
 import { ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { systemApi } from '@/api/endpoints';
+import { systemApi } from './api';
 import { useAuth } from '@/app/AuthContext';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
+import { BUTTON_CODES } from './buttonCodes';
 import { formatDateTime } from '@/shared/format';
-import { queryKeys } from '@/shared/queryKeys';
+import { settingsKeys } from './queryKeys';
 
 export const SettingsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
@@ -27,7 +27,7 @@ export const SettingsPage: React.FC = () => {
   const [form] = Form.useForm<Record<string, string | number>>();
 
   const query = useQuery({
-    queryKey: queryKeys.settings.all,
+    queryKey: settingsKeys.all,
     queryFn: ({ signal }) => systemApi.getSettings(signal),
   });
 
@@ -42,16 +42,10 @@ export const SettingsPage: React.FC = () => {
   }, [query.data, form]);
 
   const saveMutation = useMutation({
-    mutationFn: (values: Record<string, string | number>) => {
-      const normalized: Record<string, string> = {};
-      for (const [key, value] of Object.entries(values)) {
-        normalized[key] = String(value ?? '').trim();
-      }
-      return systemApi.updateSettings({ settings: normalized });
-    },
+    mutationFn: (settings: Record<string, string>) => systemApi.updateSettings({ settings }),
     onSuccess: async () => {
       message.success('系统参数已保存并写入审计日志');
-      await qc.invalidateQueries({ queryKey: queryKeys.settings.all });
+      await qc.invalidateQueries({ queryKey: settingsKeys.all });
     },
   });
 
@@ -88,7 +82,16 @@ export const SettingsPage: React.FC = () => {
             form={form}
             layout="vertical"
             style={{ maxWidth: 640 }}
-            onFinish={(vals) => saveMutation.mutate(vals)}
+            onFinish={(values) => {
+              // Saving an unrelated field must not persist a deployment default as an override.
+              const changes: Record<string, string> = {};
+              for (const setting of query.data ?? []) {
+                const value = String(values[setting.key] ?? '').trim();
+                if (value !== setting.value) changes[setting.key] = value;
+              }
+              if (Object.keys(changes).length > 0) saveMutation.mutate(changes);
+              else message.info('没有需要保存的更改');
+            }}
           >
             {(query.data ?? []).map((setting) => (
               <Form.Item
@@ -99,7 +102,7 @@ export const SettingsPage: React.FC = () => {
                 rules={[{ required: true, message: `请输入 ${setting.key}` }]}
               >
                 {setting.valueType === 'integer' ? (
-                  <InputNumber disabled={!canSave} style={{ width: '100%' }} precision={0} min={1} max={30} />
+                  <InputNumber disabled={!canSave} style={{ width: '100%' }} precision={0} />
                 ) : (
                   <Input disabled={!canSave} />
                 )}

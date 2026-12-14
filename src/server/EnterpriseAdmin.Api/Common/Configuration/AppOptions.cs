@@ -50,11 +50,3 @@ public sealed class StorageOptions
             : configured;
     }
 }
-
-public sealed class ExportsOptions
-{
-    public const string SectionName = "Exports";
-
-    public int RetentionDays { get; set; } = 7;
-    public int MaxRows { get; set; } = 50000;
-}

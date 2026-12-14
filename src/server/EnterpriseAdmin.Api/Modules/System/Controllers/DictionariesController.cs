@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -91,7 +90,7 @@ public sealed class DictionariesController : ControllerBase
     public async Task<ActionResult<DictionaryTypeDto>> Create([FromBody] CreateDictionaryRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DictionariesManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
 
         var code = request.Code.Trim();
         if (await _dbContext.DictionaryTypes.AnyAsync(t => t.Code == code, ct))
@@ -121,7 +120,7 @@ public sealed class DictionariesController : ControllerBase
     public async Task<ActionResult<DictionaryItemDto>> AddItem(string code, [FromBody] CreateDictionaryItemRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DictionariesManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
 
         var type = await _dbContext.DictionaryTypes.FirstOrDefaultAsync(t => t.Code == code, ct)
             ?? throw ApiException.NotFound("DICTIONARY_NOT_FOUND", "字典不存在");
@@ -157,7 +156,7 @@ public sealed class DictionariesController : ControllerBase
         string code, Guid itemId, [FromBody] UpdateDictionaryItemRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.DictionariesManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
 
         var item = await _dbContext.DictionaryItems
             .Include(i => i.DictionaryType)

@@ -1,52 +1,105 @@
-using System.Text.RegularExpressions;
+using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Extensions;
 using EnterpriseAdmin.Api.Modules;
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
+using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.System.Domain;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EnterpriseAdmin.UnitTests;
 
 public sealed class ModuleManifestValidationTests
 {
-    private static HashSet<string> ReadFrontendRegisteredComponentKeys()
+    [Fact]
+    public void ModuleCatalog_ExportsValidatedFrontendContract()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "EnterpriseAdmin.sln")))
-        {
-            dir = dir.Parent;
-        }
-
-        Assert.NotNull(dir);
-        var routesPath = Path.Combine(dir!.FullName, "src", "web", "src", "app", "componentKeys.ts");
-        Assert.True(File.Exists(routesPath), $"Frontend componentKeys.ts not found at {routesPath}");
-
-        var content = File.ReadAllText(routesPath);
-        var blockMatch = Regex.Match(
-            content,
-            @"REGISTERED_COMPONENT_KEYS\s*=\s*\[(?<body>[\s\S]*?)\]\s*as const",
-            RegexOptions.Multiline);
-        Assert.True(blockMatch.Success, "REGISTERED_COMPONENT_KEYS array not found in routes.tsx");
-
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (Match m in Regex.Matches(blockMatch.Groups["body"].Value, @"'([^']+)'"))
-        {
-            keys.Add(m.Groups[1].Value);
-        }
-
-        Assert.NotEmpty(keys);
-        return keys;
+        Assert.Empty(ModuleManifestValidator.Validate(ModuleCatalog.All, PermissionCatalog.AllCodes));
+        var services = new ServiceCollection().AddEnterpriseAdminModules();
+        var routes = ModuleCatalog.AllMenus.Where(menu => menu.Type == MenuType.Menu)
+            .Select(menu => new { menu.Path, menu.ComponentKey, menu.PermissionCode }).ToArray();
+        Assert.NotEmpty(routes);
+        var jobTypes = services.Where(d => d.ServiceType == typeof(IJobHandler))
+            .Select(d => Assert.IsType<string>(d.ServiceKey)).ToArray();
+        var contract = JsonSerializer.Serialize(new { routes, jobTypes }, JsonSerializerOptions.Web);
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "module-contract.json"), contract);
     }
 
     [Fact]
-    public void ModuleCatalog_AllManifests_PassAllChecksIncludingFrontendComponentKeys()
+    public void Validator_DetectsDuplicatePermissionAcrossModules()
     {
-        var frontendKeys = ReadFrontendRegisteredComponentKeys();
+        var permission = PermissionCatalog.All.First();
+        var errors = ModuleManifestValidator.Validate([
+            new("first", "First", [permission], []),
+            new("second", "Second", [permission], [])
+        ], PermissionCatalog.AllCodes);
+        Assert.Contains(errors, e => e.Rule == "PERMISSION_DUPLICATE" && e.Target == permission.Code);
+    }
 
-        var errors = ModuleManifestValidator.Validate(
-            ModuleCatalog.All,
-            PermissionCatalog.AllCodes,
-            frontendKeys);
+    [Fact]
+    public void AllDeclaredManifestsAndJobHandlersAreRegistered()
+    {
+        var types = typeof(ModuleCatalog).Assembly.GetTypes();
+        var declared = types.Select(t => t.GetField("Manifest"))
+            .Where(field => field is { IsStatic: true } && field.FieldType == typeof(ModuleManifest))
+            .Select(field => Assert.IsType<ModuleManifest>(field!.GetValue(null)));
+        Assert.Equal(declared.OrderBy(m => m.Key), ModuleCatalog.All.Where(m => m.Key != "core").OrderBy(m => m.Key));
+        var services = new ServiceCollection().AddEnterpriseAdminModules();
+        var handlers = services.Where(d => d.ServiceType == typeof(IJobHandler)).ToArray();
+        Assert.All(handlers, d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
+        Assert.Equal(types.Where(t => !t.IsAbstract && typeof(IJobHandler).IsAssignableFrom(t)).OrderBy(t => t.Name),
+            handlers.Select(d => d.KeyedImplementationType!).OrderBy(t => t.Name));
+        var duplicate = Assert.Throws<InvalidOperationException>(() => services.AddEnterpriseAdminModules());
+        Assert.Contains("后台任务类型重复注册", duplicate.Message);
+    }
 
-        Assert.Empty(errors);
+    [Theory]
+    [InlineData(null, null, "7")]
+    [InlineData("14", null, "14")]
+    [InlineData("14", "3", "3")]
+    [InlineData("14", "31", "14")]
+    [InlineData("14", "invalid", "14")]
+    [InlineData("0", null, "1")]
+    [InlineData("40", null, "30")]
+    public void ExportRetention_ResolvesValidOverrideThenDeploymentThenDefault(string? deployment, string? saved, string expected)
+    {
+        var configuration = new ConfigurationManager();
+        if (deployment is not null)
+        {
+            configuration["Exports:RetentionDays"] = deployment;
+        }
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddEnterpriseAdminModules();
+        using var provider = services.BuildServiceProvider();
+        var settings = provider.GetRequiredService<SystemSettingValidator>();
+        Assert.Equal(expected, settings.Definitions[ExportsOptions.RetentionKey].Resolve(saved));
+    }
+
+    [Fact]
+    public void PlatformModules_DoNotReferenceExpenseOrAssetImplementations()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EnterpriseAdmin.sln")))
+        {
+            directory = directory.Parent;
+        }
+        Assert.NotNull(directory);
+        var api = Path.Combine(directory.FullName, "src", "server", "EnterpriseAdmin.Api");
+        foreach (var folder in new[] { "Common", "Modules/Jobs", "Modules/Permissions", "Modules/System", "Modules/Audit" })
+        {
+            foreach (var file in Directory.EnumerateFiles(Path.Combine(api, folder), "*.cs", SearchOption.AllDirectories))
+            {
+                var source = File.ReadAllText(file);
+                Assert.DoesNotContain("Modules.Expenses", source);
+                Assert.DoesNotContain("Modules.Assets", source);
+                Assert.DoesNotContain(".ExpenseRequests", source);
+                Assert.DoesNotContain("\"ExpenseExport\"", source);
+                Assert.DoesNotContain("\"ExpenseImport\"", source);
+            }
+        }
     }
 
     [Fact]
@@ -71,7 +124,7 @@ public sealed class ModuleManifestValidationTests
     {
         var manifests = new[]
         {
-            new ModuleManifest("m1", "M1", ["nonexistent.read"], [
+            new ModuleManifest("m1", "M1", [new("nonexistent.read", "nonexistent", "read", "Read", false)], [
                 new("menu.x", MenuType.Menu, "X", null, "/x", "DashboardPage", null, "nonexistent.write", 1)
             ])
         };

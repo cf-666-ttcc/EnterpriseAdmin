@@ -1,4 +1,6 @@
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Expenses;
+using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
@@ -89,13 +91,13 @@ public sealed class ProductionMenuInitializerTests
 
         var adminPerms = new[]
         {
-            PermissionCatalog.RolesRead, PermissionCatalog.RolesManage,
-            PermissionCatalog.MenusRead, PermissionCatalog.MenusManage,
-            PermissionCatalog.UsersRead, PermissionCatalog.UsersManage
+            PermissionsModule.RolesRead, PermissionsModule.RolesManage,
+            PermissionsModule.MenusRead, PermissionsModule.MenusManage,
+            OrganizationModule.UsersRead, OrganizationModule.UsersManage
         };
         var empPerms = new[]
         {
-            PermissionCatalog.ExpensesRead, PermissionCatalog.ExpensesCreate
+            ExpensesModule.Read, ExpensesModule.Create
         };
 
         // State 1: Empty menus -> AccessibleRoutes is empty (MenuRouteGuard falls back to fallbackPermissions)

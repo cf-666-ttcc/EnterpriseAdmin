@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { Card, Descriptions, Spin, Tag, Typography } from 'antd';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import { featureRoutes } from './features';
 import { NotFoundPage } from './NotFoundPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { MenuRouteGuard } from '@/shared/MenuRouteGuard';
@@ -10,48 +11,6 @@ import { findAccessibleRoute } from '@/shared/navigation';
 // Lazy-load AdminLayout so unauthenticated /login visitors never download dashboard/sidebar chunks
 const AdminLayout = lazy(() =>
   import('./AdminLayout').then((m) => ({ default: m.AdminLayout })),
-);
-const DashboardPage = lazy(() =>
-  import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
-);
-const ExpenseListPage = lazy(() =>
-  import('@/features/expenses/ExpenseListPage').then((m) => ({ default: m.ExpenseListPage })),
-);
-const ExpenseDetailPage = lazy(() =>
-  import('@/features/expenses/ExpenseDetailPage').then((m) => ({ default: m.ExpenseDetailPage })),
-);
-const PendingApprovalPage = lazy(() =>
-  import('@/features/expenses/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage })),
-);
-const DepartmentsPage = lazy(() =>
-  import('@/features/organization/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })),
-);
-const UsersPage = lazy(() =>
-  import('@/features/organization/UsersPage').then((m) => ({ default: m.UsersPage })),
-);
-const RolesPage = lazy(() =>
-  import('@/features/permissions/RolesPage').then((m) => ({ default: m.RolesPage })),
-);
-const MenusPage = lazy(() =>
-  import('@/features/permissions/MenusPage').then((m) => ({ default: m.MenusPage })),
-);
-const AuditLogPage = lazy(() =>
-  import('@/features/audit/AuditLogPage').then((m) => ({ default: m.AuditLogPage })),
-);
-const JobsPage = lazy(() =>
-  import('@/features/jobs/JobsPage').then((m) => ({ default: m.JobsPage })),
-);
-const DictionariesPage = lazy(() =>
-  import('@/features/system/DictionariesPage').then((m) => ({ default: m.DictionariesPage })),
-);
-const SettingsPage = lazy(() =>
-  import('@/features/system/SettingsPage').then((m) => ({ default: m.SettingsPage })),
-);
-const NotificationsPage = lazy(() =>
-  import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
-);
-const AssetListPage = lazy(() =>
-  import('@/features/assets/AssetListPage').then((m) => ({ default: m.AssetListPage })),
 );
 
 const PageLoadingFallback: React.FC = () => (
@@ -147,122 +106,18 @@ export const AppRoutes: React.FC = () => {
             </RequireAuth>
           }
         >
-          <Route
-            index
-            element={
-              <MenuRouteGuard path="/">
-                <DashboardPage />
+          {featureRoutes.map(({ path, permissionCode, Page }) => {
+            const element = (
+              <MenuRouteGuard path={path} fallbackPermissions={permissionCode ? [permissionCode] : undefined}>
+                <Page />
               </MenuRouteGuard>
-            }
-          />
-
-          <Route
-            path="expenses"
-            element={
-              <MenuRouteGuard path="/expenses" fallbackPermissions={['expenses.read']}>
-                <ExpenseListPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="expenses/pending"
-            element={
-              <MenuRouteGuard path="/expenses/pending" fallbackPermissions={['expenses.approve']}>
-                <PendingApprovalPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="expenses/:id"
-            element={
-              <MenuRouteGuard path="/expenses/:id" fallbackPermissions={['expenses.read']}>
-                <ExpenseDetailPage />
-              </MenuRouteGuard>
-            }
-          />
-
-          <Route
-            path="jobs"
-            element={
-              <MenuRouteGuard path="/jobs">
-                <JobsPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="notifications"
-            element={
-              <MenuRouteGuard path="/notifications">
-                <NotificationsPage />
-              </MenuRouteGuard>
-            }
-          />
-
-          <Route
-            path="organization/departments"
-            element={
-              <MenuRouteGuard path="/organization/departments" fallbackPermissions={['departments.read']}>
-                <DepartmentsPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="organization/users"
-            element={
-              <MenuRouteGuard path="/organization/users" fallbackPermissions={['users.read']}>
-                <UsersPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="permissions/roles"
-            element={
-              <MenuRouteGuard path="/permissions/roles" fallbackPermissions={['roles.read']}>
-                <RolesPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="permissions/menus"
-            element={
-              <MenuRouteGuard path="/permissions/menus" fallbackPermissions={['menus.read']}>
-                <MenusPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="audit"
-            element={
-              <MenuRouteGuard path="/audit" fallbackPermissions={['audit.read']}>
-                <AuditLogPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="assets"
-            element={
-              <MenuRouteGuard path="/assets" fallbackPermissions={['assets.read']}>
-                <AssetListPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="system/dictionaries"
-            element={
-              <MenuRouteGuard path="/system/dictionaries" fallbackPermissions={['dictionaries.manage']}>
-                <DictionariesPage />
-              </MenuRouteGuard>
-            }
-          />
-          <Route
-            path="system/settings"
-            element={
-              <MenuRouteGuard path="/system/settings" fallbackPermissions={['settings.manage']}>
-                <SettingsPage />
-              </MenuRouteGuard>
-            }
-          />
-
+            );
+            return path === '/' ? (
+              <Route key={path} index element={element} />
+            ) : (
+              <Route key={path} path={path} element={element} />
+            );
+          })}
           <Route path="*" element={<DynamicMenuFallback />} />
         </Route>
       </Routes>

@@ -1,5 +1,5 @@
-import { apiRequest } from './client';
-import type { PagedResult } from './types';
+import { apiRequest } from '@/api/client';
+import type { PagedResult } from '@/api/types';
 
 export interface AssetSummaryDto {
   id: string;
@@ -15,7 +15,7 @@ export interface AssetSummaryDto {
 }
 
 export interface AssetDetailDto extends AssetSummaryDto {
-  notes?: string | null;
+  notes: string | null;
   createdAtUtc: string;
 }
 
@@ -23,20 +23,20 @@ export interface CreateAssetRequest {
   assetCode: string;
   name: string;
   category: string;
-  departmentId?: string;
-  notes?: string;
+  departmentId: string | null;
+  notes: string | null;
 }
 
 export interface UpdateAssetRequest {
   name: string;
   category: string;
-  notes?: string;
+  notes: string | null;
   rowVersion: string;
 }
 
 export interface DeactivateAssetRequest {
   rowVersion: string;
-  reason?: string;
+  reason: string | null;
 }
 
 export const assetsApi = {
@@ -51,12 +51,12 @@ export const assetsApi = {
   },
   getById: (id: string) => apiRequest<AssetDetailDto>(`/api/v1/assets/${id}`),
   create: (body: CreateAssetRequest) =>
-    apiRequest<AssetDetailDto>('/api/v1/assets', { method: 'POST', body: JSON.stringify(body) }),
+    apiRequest<AssetDetailDto>('/api/v1/assets', { method: 'POST', body }),
   update: (id: string, body: UpdateAssetRequest) =>
-    apiRequest<AssetDetailDto>(`/api/v1/assets/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    apiRequest<AssetDetailDto>(`/api/v1/assets/${id}`, { method: 'PUT', body }),
   deactivate: (id: string, body: DeactivateAssetRequest) =>
     apiRequest<AssetDetailDto>(`/api/v1/assets/${id}/deactivate`, {
       method: 'POST',
-      body: JSON.stringify(body),
+      body,
     }),
 };

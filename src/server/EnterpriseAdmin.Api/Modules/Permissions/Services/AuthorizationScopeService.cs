@@ -1,6 +1,5 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -29,9 +28,9 @@ public interface IAuthorizationScopeService
     Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct);
     Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(Guid userId, string permissionCode, CancellationToken ct);
     Task<UserAuthContext> RequireAnyPermissionWithContextAsync(Guid userId, IReadOnlyCollection<string> permissionCodes, CancellationToken ct);
-    Task<(UserAuthContext Context, EffectiveDataScope Scope)> EvaluateExpenseExportScopeAsync(Guid userId, CancellationToken ct);
-    IQueryable<ExpenseRequest> ApplyExpenseScope(IQueryable<ExpenseRequest> query, Guid currentUserId, EffectiveDataScope scope);
     IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope);
+    Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(string permissionCode, Guid ownerId, Guid departmentId,
+        IReadOnlyList<DepartmentLink> departments, CancellationToken ct);
     void InvalidateDepartmentCache();
 }
 
@@ -178,75 +177,30 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
         return context;
     }
 
-    public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> EvaluateExpenseExportScopeAsync(
-        Guid userId,
-        CancellationToken ct)
+    public async Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(
+        string permissionCode, Guid ownerId, Guid departmentId, IReadOnlyList<DepartmentLink> departments, CancellationToken ct)
     {
-        var context = await GetCurrentUserContextAsync(userId, ct);
-        var childrenLookup = ScopeEvaluator.BuildChildrenLookup(context.AllDepartments);
-        var readScope = ScopeEvaluator.EvaluateForOperation(
-            PermissionCatalog.ExpensesRead,
-            context.DepartmentId,
-            context.Grants,
-            context.AllDepartments,
-            childrenLookup);
-        var exportScope = ScopeEvaluator.EvaluateForOperation(
-            PermissionCatalog.ExpensesExport,
-            context.DepartmentId,
-            context.Grants,
-            context.AllDepartments,
-            childrenLookup);
+        var candidates = await (
+            from grant in _dbContext.RolePermissionGrants.AsNoTracking()
+            join membership in _dbContext.UserRoles on grant.RoleId equals membership.RoleId
+            join user in _dbContext.Users on membership.UserId equals user.Id
+            where grant.PermissionCode == permissionCode && user.IsActive
+            select new { user.Id, user.DepartmentId, grant.ScopeType, grant.IncludeSubDepartments, grant.SpecificDepartmentIdsJson }
+        ).ToListAsync(ct);
 
-        var effective = ScopeEvaluator.Intersect(readScope, exportScope, context.DepartmentId);
-        return (context, effective);
-    }
-
-    public IQueryable<ExpenseRequest> ApplyExpenseScope(
-        IQueryable<ExpenseRequest> query,
-        Guid currentUserId,
-        EffectiveDataScope scope)
-    {
-        if (!scope.HasPermission)
+        var children = ScopeEvaluator.BuildChildrenLookup(departments);
+        var authorized = new List<Guid>();
+        foreach (var user in candidates.GroupBy(x => new { x.Id, x.DepartmentId }))
         {
-            return query.Where(_ => false);
-        }
-
-        if (scope.IsCompanyWide)
-        {
-            return query;
-        }
-
-        var deptIds = scope.AllowedDepartmentIds.ToList();
-        var selfRestrictedDeptIds = scope.SelfRestrictedDepartmentIds?.ToList();
-
-        if (deptIds.Count > 0 && scope.IncludeSelf)
-        {
-            if (selfRestrictedDeptIds is { Count: > 0 })
+            var grants = user.Select(g => new GrantRule(permissionCode, g.ScopeType, g.IncludeSubDepartments,
+                ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson))).ToList();
+            var scope = ScopeEvaluator.EvaluateForOperation(permissionCode, user.Key.DepartmentId, grants, departments, children);
+            if (scope.CanAccess(user.Key.Id, ownerId, departmentId))
             {
-                return query.Where(e =>
-                    deptIds.Contains(e.DepartmentIdSnapshot)
-                    || (e.ApplicantId == currentUserId && selfRestrictedDeptIds.Contains(e.DepartmentIdSnapshot)));
+                authorized.Add(user.Key.Id);
             }
-
-            return query.Where(e => deptIds.Contains(e.DepartmentIdSnapshot) || e.ApplicantId == currentUserId);
         }
-
-        if (deptIds.Count > 0)
-        {
-            return query.Where(e => deptIds.Contains(e.DepartmentIdSnapshot));
-        }
-
-        if (scope.IncludeSelf)
-        {
-            if (selfRestrictedDeptIds is { Count: > 0 })
-            {
-                return query.Where(e => e.ApplicantId == currentUserId && selfRestrictedDeptIds.Contains(e.DepartmentIdSnapshot));
-            }
-
-            return query.Where(e => e.ApplicantId == currentUserId);
-        }
-
-        return query.Where(_ => false);
+        return authorized;
     }
 
     public IQueryable<ApplicationUser> ApplyUserScope(

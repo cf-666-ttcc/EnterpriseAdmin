@@ -1,5 +1,5 @@
 /**
- * Compile-time API contract verification between ergonomic frontend DTOs (`./types.ts`)
+ * Compile-time API contract verification between ergonomic frontend DTOs (shared and feature types)
  * and schemas auto-generated from ASP.NET Core OpenAPI (`./openapi.generated.ts`).
  *
  * Run `npm run api:generate` (against a running API) or `npm run api:generate:file`
@@ -10,34 +10,43 @@
 import type { components } from './openapi.generated';
 import type {
   AccessibleRouteDto,
-  AuditEventDto,
-  BackgroundJobDto,
-  ChangePasswordInput,
-  CreateExpenseInput,
   CsrfTokenResponse,
   CurrentUser,
-  DashboardSummary,
-  DepartmentNode,
-  DictionaryItemDto,
-  DictionaryTypeDto,
+  PagedResult,
+  UserMenuNodeDto,
+} from '@/api/types';
+import type { AuditEventDto } from '@/features/audit/types';
+import type { BackgroundJobDto, JobEnqueuedResponse } from '@/features/jobs/types';
+import type { ChangePasswordInput, LoginInput } from '@/features/auth/types';
+import type {
+  CreateExpenseInput,
   ExpenseActionDto,
   ExpenseImportRowInput,
   ExpenseRequestDto,
-  JobEnqueuedResponse,
-  LoginInput,
+  UpdateExpenseInput,
+} from '@/features/expenses/types';
+import type { DashboardSummary } from '@/features/dashboard/types';
+import type { DepartmentNode, UserSummaryDto } from '@/features/organization/types';
+import type {
+  DictionaryItemDto,
+  DictionaryTypeDto,
+  SystemSettingDto,
+  UpsertDictionaryItemInput,
+} from '@/features/system/types';
+import type {
   MenuTreeNodeDto,
-  NotificationDto,
-  PagedResult,
   PermissionCatalogItem,
   RoleDto,
   RolePermissionGrantDto,
-  SystemSettingDto,
-  UnreadCountResponse,
-  UpdateExpenseInput,
-  UpsertDictionaryItemInput,
-  UserMenuNodeDto,
-  UserSummaryDto,
-} from './types';
+} from '@/features/permissions/types';
+import type { NotificationDto, UnreadCountResponse } from '@/features/notifications/types';
+import type {
+  AssetDetailDto,
+  AssetSummaryDto,
+  CreateAssetRequest,
+  DeactivateAssetRequest,
+  UpdateAssetRequest,
+} from '@/features/assets/api';
 
 type Schemas = components['schemas'];
 
@@ -106,6 +115,14 @@ export type _CheckExpenseAction = Expect<
 
 export type _CheckDashboardSummary = Expect<
   IsResponseContract<DashboardSummary, Schemas['DashboardSummaryDto']>
+>;
+
+export type _CheckAssetSummary = Expect<
+  IsResponseContract<AssetSummaryDto, Schemas['AssetSummaryDto']>
+>;
+
+export type _CheckAssetDetail = Expect<
+  IsResponseContract<AssetDetailDto, Schemas['AssetDetailDto']>
 >;
 
 export type _CheckDepartmentNode = Expect<
@@ -188,6 +205,10 @@ export type _CheckPagedExpenses = Expect<
   >
 >;
 
+export type _CheckPagedAssets = Expect<
+  IsResponseContract<PagedResult<AssetSummaryDto>, Schemas['PagedResultOfAssetSummaryDto']>
+>;
+
 export type _CheckPagedAudit = Expect<
   IsResponseContract<
     PagedResult<AuditEventDto>,
@@ -225,6 +246,15 @@ export type _CheckUpdateExpenseInput = Expect<
 >;
 export type _CheckExpenseImportRowInput = Expect<
   IsAssignable<ExpenseImportRowInput, Schemas['ExpenseImportRowPayload']>
+>;
+export type _CheckCreateAssetRequest = Expect<
+  IsAssignable<CreateAssetRequest, Schemas['CreateAssetRequest']>
+>;
+export type _CheckUpdateAssetRequest = Expect<
+  IsAssignable<UpdateAssetRequest, Schemas['UpdateAssetRequest']>
+>;
+export type _CheckDeactivateAssetRequest = Expect<
+  IsAssignable<DeactivateAssetRequest, Schemas['DeactivateAssetRequest']>
 >;
 export type _CheckUpsertDictionaryItemInput = Expect<
   IsAssignable<UpsertDictionaryItemInput, Schemas['CreateDictionaryItemRequest']>

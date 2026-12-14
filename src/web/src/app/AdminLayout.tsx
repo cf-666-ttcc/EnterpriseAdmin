@@ -21,7 +21,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
-import { systemApi } from '@/api/endpoints';
+import { systemApi } from '@/features/system/api';
 import type { UserMenuNodeDto } from '@/api/types';
 import { ChangePasswordModal } from '@/features/auth/ChangePasswordModal';
 import { NotificationsPopover } from '@/features/notifications/NotificationsPopover';
@@ -31,7 +31,7 @@ import {
   isSafeInternalPath,
   resolveMenuSelection,
 } from '@/shared/navigation';
-import { queryKeys } from '@/shared/queryKeys';
+import { settingsKeys } from '@/features/system/queryKeys';
 
 const { Header, Sider, Content } = Layout;
 
@@ -66,7 +66,7 @@ export const AdminLayout: React.FC = () => {
   } = theme.useToken();
 
   const settingsQuery = useQuery({
-    queryKey: queryKeys.settings.all,
+    queryKey: settingsKeys.all,
     queryFn: ({ signal }) => systemApi.getSettings(signal),
     staleTime: 5 * 60_000,
   });

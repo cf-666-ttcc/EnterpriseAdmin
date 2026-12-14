@@ -1,0 +1,40 @@
+using EnterpriseAdmin.Api.Modules.Organization.Persistence;
+using EnterpriseAdmin.Api.Modules.Organization.Services;
+using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace EnterpriseAdmin.Api.Modules.Organization;
+
+public static class OrganizationModule
+{
+    public const string DepartmentsRead = "departments.read";
+    public const string DepartmentsManage = "departments.manage";
+    public const string UsersRead = "users.read";
+    public const string UsersManage = "users.manage";
+
+    public static readonly ModuleManifest Manifest = new(
+        Key: "organization",
+        DisplayName: "组织架构",
+        Permissions:
+        [
+            new(DepartmentsRead, "departments", "read", "查看部门组织", true),
+            new(DepartmentsManage, "departments", "manage", "管理部门组织", true),
+            new(UsersRead, "users", "read", "查看用户列表", true),
+            new(UsersManage, "users", "manage", "管理用户账号", true),
+        ],
+        Menus:
+        [
+            new("dir.organization", MenuType.Directory, "组织架构", null, null, null, "ClusterOutlined", null, 40),
+            new("menu.departments", MenuType.Menu, "部门管理", "dir.organization", "/organization/departments", "DepartmentsPage", "ApartmentOutlined", DepartmentsRead, 10),
+            new("btn.departments.create", MenuType.Button, "新建部门", "menu.departments", null, null, null, DepartmentsManage, 10),
+            new("btn.departments.edit", MenuType.Button, "编辑部门", "menu.departments", null, null, null, DepartmentsManage, 20),
+            new("btn.departments.toggle", MenuType.Button, "启停部门", "menu.departments", null, null, null, DepartmentsManage, 30),
+            new("menu.users", MenuType.Menu, "用户管理", "dir.organization", "/organization/users", "UsersPage", "TeamOutlined", UsersRead, 20),
+            new("btn.users.create", MenuType.Button, "新建用户", "menu.users", null, null, null, UsersManage, 10),
+            new("btn.users.edit", MenuType.Button, "编辑用户", "menu.users", null, null, null, UsersManage, 20),
+            new("btn.users.assign_roles", MenuType.Button, "分配角色", "menu.users", null, null, null, UsersManage, 30),
+            new("btn.users.toggle", MenuType.Button, "启停账号", "menu.users", null, null, null, UsersManage, 40),
+        ],
+        RegisterServices: services => services.AddScoped<UserWriteService>(),
+        ConfigureModel: model => model.ApplyConfiguration(new DepartmentConfiguration()));
+}

@@ -1,4 +1,6 @@
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -59,10 +61,10 @@ public sealed class ProductionAdminBootstrapTests
 
         // Verify SoD: SystemAdmin has roles/menus/users/departments/settings, no expenses or audit
         var grants = await db.RolePermissionGrants.Select(g => g.PermissionCode).ToListAsync();
-        Assert.Contains(PermissionCatalog.RolesManage, grants);
-        Assert.Contains(PermissionCatalog.MenusManage, grants);
-        Assert.DoesNotContain(PermissionCatalog.ExpensesRead, grants);
-        Assert.DoesNotContain(PermissionCatalog.AuditRead, grants);
+        Assert.Contains(PermissionsModule.RolesManage, grants);
+        Assert.Contains(PermissionsModule.MenusManage, grants);
+        Assert.DoesNotContain(ExpensesModule.Read, grants);
+        Assert.DoesNotContain(AuditModule.Read, grants);
 
         // Second execution must be refused (one-time only)
         var second = await ProductionAdminBootstrap.ExecuteAsync(

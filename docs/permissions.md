@@ -32,7 +32,7 @@
 
 ## 3. 权限码目录（Permission Catalog）
 
-权限码通过代码或受控迁移注册，遵循 `<resource>.<action>` 命名规范，业务页面不得动态造码。
+各模块在 `ModuleManifest.Permissions` 声明权限码，由 `PermissionCatalog` 统一汇总。权限码遵循 `<resource>.<action>` 命名规范，业务页面不得动态造码。
 
 | 权限码 | 所属模块 | 说明 | 是否支持数据范围 |
 | :--- | :--- | :--- | :--- |
@@ -49,6 +49,8 @@
 | `audit.read` | Audit | 只读查询审计事件列表与详情（默认不授予 `SystemAdmin`） | 否 |
 | `dictionaries.manage` | SystemConfig | 维护数据字典类型与字典项启停、排序 | 否 |
 | `settings.manage` | SystemConfig | 维护非敏感系统参数白名单 | 否 |
+| `assets.read` | Assets | 查看资产列表与详情 | 是 |
+| `assets.manage` | Assets | 新建、编辑与停用资产 | 是 |
 
 ---
 
@@ -117,16 +119,27 @@
 | `POST /api/v1/files` | 已认证（绑定业务上传场景） | `OwnerId = CurrentUserId` | 私有目录存储，禁止使用原始文件名作物理路径；校验扩展名、大小上限与文件头/内容 | 返回 `201` + `Location`（不暴露公开直链） |
 | `GET /api/v1/files/{id}/download` | 绑定文件拥有者或关联业务权限 | 拥有者本人或关联资源授权范围 | 响应保持原始 `Content-Type`（不套 JSON 信封），设置安全下载头 | 下载时实时复核授权；无权或超范围返回 `403`/`404` |
 | `GET /api/v1/jobs` / `GET /api/v1/jobs/{id}` | 已认证 | 仅限任务发起人本人（`OwnerId == CurrentUserId`） | 低权限用户不可读取他人任务元数据与错误信息 | 他人任务返回 `404` |
-| `POST /api/v1/jobs/{id}/retry` | 已认证 | 仅限任务发起人本人（`Self`） | 重试遵循去重键与幂等语义，避免重复导入 | 仅失败状态且未超 `maxAttempts` 可重试，否则 `409` |
-| `GET /api/v1/jobs/{id}/result` | 已认证 + 对应导出权限（如 `expenses.read` + `expenses.export`） | 仅限任务发起人本人，且实时复核导出授权 | 若导出权限已被收回或范围缩小且无法确认旧文件仍在范围内，**拒绝下载（403）**并提示重新生成 | 仅 `Completed` 且结果文件未过期可下载 |
+| `POST /api/v1/jobs/{id}/retry` | 已认证 | 仅限任务发起人本人（`Self`） | 重试遵循去重键与幂等语义，避免重复导入 | 仅 `Failed` 允许手动重试，处理器复核当前权限后重置次数。未注册类型返回 `409` |
+| `GET /api/v1/jobs/{id}/result` | 已认证 + 对应导出权限（如 `expenses.read` + `expenses.export`） | 仅限任务发起人本人，且实时复核导出授权 | 若导出权限已被收回或范围缩小且无法确认旧文件仍在范围内，**拒绝下载（403）**并提示重新生成 | 结果必须存在、有效且未过期，缺失访问策略时拒绝下载 |
 | `GET /api/v1/dictionaries/{code}` | 已认证 | 全局只读 | 停用字典项不可用于新表单选择，但历史单据仍可正常反显名称 | 无 |
 | `GET /api/v1/dictionaries` / `POST /api/v1/dictionaries` | `dictionaries.manage` | 全局 | 字典编码唯一；状态机与权限码不由字典动态改写 | 写审计 |
 | `POST /api/v1/dictionaries/{code}/items` / `PATCH /api/v1/dictionaries/{code}/items` | `dictionaries.manage` | 全局 | 支持排序与启停，停用不物理删除 | 写审计 |
-| `GET /api/v1/settings` / `PATCH /api/v1/settings` | `settings.manage` | 全局 | 仅开放非敏感白名单参数（如 `SiteName`、`ExportRetentionDays`），严禁保存凭据 | 严格校验参数类型与取值范围，修改写入 `audit_events` |
+| `GET /api/v1/settings` / `PATCH /api/v1/settings` | GET 需登录，PATCH 需 `settings.manage` | 全局 | 仅开放非敏感白名单参数（如 `SiteName`、`ExportRetentionDays`），严禁保存凭据 | 严格校验参数类型与取值范围，修改写入 `audit_events` |
 | `GET /api/v1/notifications` / `GET /api/v1/notifications/unread-count` | 已认证 | 仅限收件人本人（`RecipientId == CurrentUserId`） | 通知标题避免泄露金额等敏感明细；链接跳转后由目标 API 继续鉴权 | 费用提交/审批在同事务中写入通知 |
 | `POST /api/v1/notifications/{id}/read` | 已认证 | 仅限收件人本人（`Self`） | 非收件人返回 `404` | 幂等标记已读，返回 `204` |
 
 ---
+
+### 4.6 资产台账
+
+资产菜单和按钮默认不参加生产菜单初始化。列表和详情使用 `assets.read`，修改操作按 `assets.manage` 单独计算本人或部门范围。按钮控制页面可见性，服务端始终独立校验操作权限与数据范围。
+
+| 接口 | 权限 | 前端按钮 |
+| --- | --- | --- |
+| `GET /api/v1/assets`、`GET /api/v1/assets/{id}` | `assets.read` | 无 |
+| `POST /api/v1/assets` | `assets.manage` | `btn.assets.create` |
+| `PUT /api/v1/assets/{id}` | `assets.manage` | `btn.assets.edit` |
+| `POST /api/v1/assets/{id}/deactivate` | `assets.manage` | `btn.assets.deactivate`，仅在用资产显示 |
 
 ## 5. 跨模块验收账号矩阵（Acceptance Accounts）
 

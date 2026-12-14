@@ -23,18 +23,20 @@ import {
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { expenseApi } from '@/api/endpoints';
-import type { CurrencyCode, ExpenseImportRowInput, ExpenseRequestDto, ExpenseStatus } from '@/api/types';
+import { expenseApi } from './api';
+import type { CurrencyCode } from '@/api/types';
+import type { ExpenseImportRowInput, ExpenseRequestDto, ExpenseStatus } from './types';
 import { useAuth } from '@/app/AuthContext';
+import { EXPENSE_STATUS_OPTIONS } from './status';
 import {
-  EXPENSE_STATUS_OPTIONS,
   formatCurrency,
   formatDateTime,
   isValidDecimalAmount,
 } from '@/shared/format';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
-import { queryKeys } from '@/shared/queryKeys';
-import { StatusTag } from '@/shared/StatusTag';
+import { BUTTON_CODES } from './buttonCodes';
+import { expensesKeys } from './queryKeys';
+import { jobsKeys } from '@/features/jobs/queryKeys';
+import { StatusTag } from './StatusTag';
 import { PermissionGuard } from '@/shared/PermissionGuard';
 import { ExpenseFormModal } from './ExpenseFormModal';
 
@@ -98,7 +100,7 @@ export const ExpenseListPage: React.FC = () => {
   );
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: queryKeys.expenses.list(queryParams),
+    queryKey: expensesKeys.list(queryParams),
     queryFn: ({ signal }) => expenseApi.list(queryParams, signal),
   });
 
@@ -111,7 +113,7 @@ export const ExpenseListPage: React.FC = () => {
       }),
     onSuccess: async (res) => {
       message.success(`导出任务已入队（任务编号：${res.jobId.slice(0, 8)}），正在前往任务中心`);
-      await qc.invalidateQueries({ queryKey: queryKeys.jobs.all });
+      await qc.invalidateQueries({ queryKey: jobsKeys.all });
       navigate('/jobs');
     },
   });
@@ -123,7 +125,7 @@ export const ExpenseListPage: React.FC = () => {
       message.success(`草稿导入任务已入队（任务编号：${res.jobId.slice(0, 8)}）`);
       setImportModalOpen(false);
       setImportCsvText(DEFAULT_IMPORT_SAMPLE);
-      await qc.invalidateQueries({ queryKey: queryKeys.jobs.all });
+      await qc.invalidateQueries({ queryKey: jobsKeys.all });
       navigate('/jobs');
     },
   });

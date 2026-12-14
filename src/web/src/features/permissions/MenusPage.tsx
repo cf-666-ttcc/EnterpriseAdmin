@@ -26,23 +26,19 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { menusApi, permissionsApi } from '@/api/endpoints';
-import type {
-  CreateMenuInput,
-  MenuNodeType,
-  MenuTreeNodeDto,
-  UpdateMenuInput,
-} from '@/api/types';
+import { menusApi, permissionsApi } from './api';
+import type { CreateMenuInput, MenuTreeNodeDto, UpdateMenuInput } from './types';
+import type { MenuNodeType } from '@/api/types';
 import { useAuth } from '@/app/AuthContext';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
+import { BUTTON_CODES } from './buttonCodes';
 import { MENU_ICON_NAMES, renderMenuIcon } from '@/shared/iconRegistry';
 import {
   collectAllMenuIds,
   collectSubtreeIds,
   filterMenuTree,
   flattenMenuTree,
-} from '@/shared/menuTreeUtils';
-import { queryKeys } from '@/shared/queryKeys';
+} from './menuTreeUtils';
+import { menusKeys, rolesKeys } from './queryKeys';
 
 interface MenuFormValues {
   parentId?: string | null;
@@ -85,12 +81,12 @@ export const MenusPage: React.FC = () => {
   const watchedType = Form.useWatch('type', form) ?? 'Menu';
 
   const treeQuery = useQuery({
-    queryKey: queryKeys.menus.tree,
+    queryKey: menusKeys.tree,
     queryFn: ({ signal }) => menusApi.getTree(signal),
   });
 
   const catalogQuery = useQuery({
-    queryKey: queryKeys.roles.catalog,
+    queryKey: rolesKeys.catalog,
     queryFn: ({ signal }) => permissionsApi.getCatalog(signal),
     enabled: modalOpen,
     staleTime: Infinity,
@@ -147,7 +143,7 @@ export const MenusPage: React.FC = () => {
 
   const syncAfterMutation = useCallback(async () => {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: queryKeys.menus.all }),
+      qc.invalidateQueries({ queryKey: menusKeys.all }),
       refreshUser(),
     ]);
   }, [qc, refreshUser]);

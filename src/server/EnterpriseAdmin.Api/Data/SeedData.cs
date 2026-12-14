@@ -1,7 +1,11 @@
+using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
+using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.System;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -39,30 +43,30 @@ public static class SeedData
         var financeRole = await EnsureRoleAsync(roleManager, "Finance", "财务", false, utcNow);
         var auditorRole = await EnsureRoleAsync(roleManager, "Auditor", "审计专员（只读审计日志）", false, utcNow);
 
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.DepartmentsRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.DepartmentsManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.UsersRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.UsersManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.RolesRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.RolesManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.MenusRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.MenusManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.DictionariesManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionCatalog.SettingsManage, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.DepartmentsRead, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.DepartmentsManage, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.UsersRead, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.UsersManage, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.RolesRead, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.RolesManage, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.MenusRead, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.MenusManage, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, SystemModule.DictionariesManage, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, SystemModule.SettingsManage, DataScopeType.Company, false);
 
-        await EnsureGrantAsync(db, auditorRole.Id, PermissionCatalog.AuditRead, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, auditorRole.Id, AuditModule.Read, DataScopeType.Company, false);
 
-        await EnsureGrantAsync(db, employeeRole.Id, PermissionCatalog.ExpensesRead, DataScopeType.Self, false);
-        await EnsureGrantAsync(db, employeeRole.Id, PermissionCatalog.ExpensesCreate, DataScopeType.Self, false);
+        await EnsureGrantAsync(db, employeeRole.Id, ExpensesModule.Read, DataScopeType.Self, false);
+        await EnsureGrantAsync(db, employeeRole.Id, ExpensesModule.Create, DataScopeType.Self, false);
 
-        await EnsureGrantAsync(db, deptManagerRole.Id, PermissionCatalog.ExpensesRead, DataScopeType.Department, false);
-        await EnsureGrantAsync(db, deptManagerRole.Id, PermissionCatalog.ExpensesCreate, DataScopeType.Self, false);
-        await EnsureGrantAsync(db, deptManagerRole.Id, PermissionCatalog.ExpensesApprove, DataScopeType.Department, false);
-        await EnsureGrantAsync(db, deptManagerRole.Id, PermissionCatalog.DepartmentsRead, DataScopeType.Department, false);
+        await EnsureGrantAsync(db, deptManagerRole.Id, ExpensesModule.Read, DataScopeType.Department, false);
+        await EnsureGrantAsync(db, deptManagerRole.Id, ExpensesModule.Create, DataScopeType.Self, false);
+        await EnsureGrantAsync(db, deptManagerRole.Id, ExpensesModule.Approve, DataScopeType.Department, false);
+        await EnsureGrantAsync(db, deptManagerRole.Id, OrganizationModule.DepartmentsRead, DataScopeType.Department, false);
 
-        await EnsureGrantAsync(db, financeRole.Id, PermissionCatalog.ExpensesRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, financeRole.Id, PermissionCatalog.ExpensesExport, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, financeRole.Id, PermissionCatalog.DepartmentsRead, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, financeRole.Id, ExpensesModule.Read, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, financeRole.Id, ExpensesModule.Export, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, financeRole.Id, OrganizationModule.DepartmentsRead, DataScopeType.Company, false);
 
         await db.SaveChangesAsync();
 
@@ -105,7 +109,6 @@ public static class SeedData
         }
 
         await EnsureSettingAsync(db, "SiteName", "企业级后台管理系统", "系统显示名称", utcNow);
-        await EnsureSettingAsync(db, "ExportRetentionDays", "7", "导出文件保留天数（1-30）", utcNow);
         await EnsureSettingAsync(db, "DefaultTimezone", "Asia/Shanghai", "默认显示时区", utcNow);
 
         await db.SaveChangesAsync();

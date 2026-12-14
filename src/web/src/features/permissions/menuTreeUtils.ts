@@ -1,4 +1,4 @@
-import type { MenuTreeNodeDto } from '@/api/types';
+import type { MenuTreeNodeDto } from './types';
 
 export interface FlatMenuOption {
   node: MenuTreeNodeDto;

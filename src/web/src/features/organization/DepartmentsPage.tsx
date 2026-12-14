@@ -26,12 +26,12 @@ import {
   StopOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { organizationApi } from '@/api/endpoints';
-import type { DepartmentNode } from '@/api/types';
+import { organizationApi } from './api';
+import type { DepartmentNode } from './types';
 import { useAuth } from '@/app/AuthContext';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
-import { collectSubtreeIds, flattenDepartments } from '@/shared/departmentUtils';
-import { queryKeys } from '@/shared/queryKeys';
+import { BUTTON_CODES } from './buttonCodes';
+import { collectSubtreeIds, flattenDepartments } from './departmentUtils';
+import { departmentsKeys } from './queryKeys';
 
 interface DepartmentFormValues {
   name: string;
@@ -54,7 +54,7 @@ export const DepartmentsPage: React.FC = () => {
   const [form] = Form.useForm<DepartmentFormValues>();
 
   const { data: tree = [], isLoading, isError, error, refetch } = useQuery({
-    queryKey: queryKeys.departments.tree,
+    queryKey: departmentsKeys.tree,
     queryFn: ({ signal }) => organizationApi.getDepartmentTree(signal),
   });
 
@@ -118,7 +118,7 @@ export const DepartmentsPage: React.FC = () => {
       setModalOpen(false);
       setEditing(null);
       form.resetFields();
-      await qc.invalidateQueries({ queryKey: queryKeys.departments.all });
+      await qc.invalidateQueries({ queryKey: departmentsKeys.all });
     },
   });
 
@@ -127,7 +127,7 @@ export const DepartmentsPage: React.FC = () => {
       organizationApi.updateDepartment(dept.id, { isActive: !dept.isActive }),
     onSuccess: async (_, dept) => {
       message.success(dept.isActive ? '部门已停用' : '部门已启用');
-      await qc.invalidateQueries({ queryKey: queryKeys.departments.all });
+      await qc.invalidateQueries({ queryKey: departmentsKeys.all });
     },
   });
 

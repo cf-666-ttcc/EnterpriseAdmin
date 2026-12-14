@@ -1,13 +1,14 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,9 +39,9 @@ public sealed class ExpenseServiceInMemoryTests
         db.Roles.AddRange(mgrRole, financeRole);
 
         db.RolePermissionGrants.AddRange(
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = PermissionCatalog.ExpensesRead, ScopeType = DataScopeType.Department },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = PermissionCatalog.ExpensesApprove, ScopeType = DataScopeType.Department },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = PermissionCatalog.ExpensesRead, ScopeType = DataScopeType.Company }
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = ExpensesModule.Read, ScopeType = DataScopeType.Department },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = ExpensesModule.Approve, ScopeType = DataScopeType.Department },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = ExpensesModule.Read, ScopeType = DataScopeType.Company }
         );
 
         var empA = new ApplicationUser { Id = Guid.NewGuid(), UserName = "emp.a", DisplayName = "A员工", DepartmentId = deptA.Id, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow };
@@ -71,14 +72,16 @@ public sealed class ExpenseServiceInMemoryTests
         db.ExpenseRequests.AddRange(expenseA1, expenseB1);
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db));
+        var auth = new AuthorizationScopeService(db);
+        var queries = new ExpenseQueries(db, auth);
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db));
 
         // 1. Dept A manager sees A1 only (total = 1), gets 404 for B1 read & approve
-        var listA = await service.ListAsync(mgrA1.Id, new ExpenseListQuery(), CancellationToken.None);
+        var listA = await queries.ListAsync(mgrA1.Id, new ExpenseListQuery(), CancellationToken.None);
         Assert.Equal(1, listA.Total);
         Assert.Equal(expenseA1.Id, listA.Items[0].Id);
 
-        var readB1Ex = await Assert.ThrowsAsync<ApiException>(() => service.GetByIdAsync(mgrA1.Id, expenseB1.Id, CancellationToken.None));
+        var readB1Ex = await Assert.ThrowsAsync<ApiException>(() => queries.GetByIdAsync(mgrA1.Id, expenseB1.Id, CancellationToken.None));
         Assert.Equal(404, readB1Ex.StatusCode);
 
         var approveB1Ex = await Assert.ThrowsAsync<ApiException>(() =>

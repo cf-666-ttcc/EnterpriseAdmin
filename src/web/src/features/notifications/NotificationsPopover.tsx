@@ -3,11 +3,11 @@ import { Badge, Button, Empty, List, Popover, Space, Typography } from 'antd';
 import { BellOutlined, CheckOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { notificationsApi } from '@/api/endpoints';
-import type { NotificationDto } from '@/api/types';
+import { notificationsApi } from './api';
+import type { NotificationDto } from './types';
 import { formatDateTime } from '@/shared/format';
 import { isSafeInternalPath } from '@/shared/navigation';
-import { queryKeys } from '@/shared/queryKeys';
+import { notificationsKeys } from './queryKeys';
 
 export const NotificationsPopover: React.FC = () => {
   const [open, setOpen] = useState(false);
@@ -15,14 +15,14 @@ export const NotificationsPopover: React.FC = () => {
   const qc = useQueryClient();
 
   const unreadQuery = useQuery({
-    queryKey: queryKeys.notifications.unreadCount,
+    queryKey: notificationsKeys.unreadCount,
     queryFn: ({ signal }) => notificationsApi.getUnreadCount(signal),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
   });
 
   const listQuery = useQuery({
-    queryKey: queryKeys.notifications.popover,
+    queryKey: notificationsKeys.popover,
     queryFn: ({ signal }) => notificationsApi.list(1, 5, signal),
     enabled: open,
     // Always fetch fresh items when user opens the popover
@@ -32,7 +32,7 @@ export const NotificationsPopover: React.FC = () => {
   const markReadMutation = useMutation({
     mutationFn: (id: string) => notificationsApi.markRead(id),
     onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: queryKeys.notifications.all });
+      await qc.invalidateQueries({ queryKey: notificationsKeys.all });
     },
   });
 

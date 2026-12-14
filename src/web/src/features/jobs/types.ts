@@ -1,0 +1,19 @@
+export type JobStatus = 'Pending' | 'Running' | 'Succeeded' | 'Failed';
+
+export interface BackgroundJobDto {
+  id: string;
+  jobType: string;
+  status: JobStatus;
+  progress: number;
+  attempts: number;
+  maxAttempts: number;
+  resultFileId?: string | null;
+  errorMessage?: string | null;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface JobEnqueuedResponse {
+  jobId: string;
+  statusUrl: string;
+}

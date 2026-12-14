@@ -1,0 +1,47 @@
+import { apiRequest } from '@/api/client';
+import type {
+  CreateDictionaryTypeInput,
+  DictionaryItemDto,
+  DictionaryTypeDto,
+  SystemSettingDto,
+  UpdateSystemSettingsInput,
+  UpsertDictionaryItemInput,
+} from './types';
+
+export const systemApi = {
+  listDictionaries: (signal?: AbortSignal) =>
+    apiRequest<DictionaryTypeDto[]>('/api/v1/dictionaries', { signal }),
+
+  createDictionary: (input: CreateDictionaryTypeInput) =>
+    apiRequest<DictionaryTypeDto>('/api/v1/dictionaries', {
+      method: 'POST',
+      body: input,
+    }),
+
+  createDictionaryItem: (typeCode: string, input: UpsertDictionaryItemInput) =>
+    apiRequest<DictionaryItemDto>(
+      `/api/v1/dictionaries/${encodeURIComponent(typeCode)}/items`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    ),
+
+  updateDictionaryItem: (typeCode: string, itemId: string, input: Partial<UpsertDictionaryItemInput>) =>
+    apiRequest<DictionaryItemDto>(
+      `/api/v1/dictionaries/${encodeURIComponent(typeCode)}/items/${encodeURIComponent(itemId)}`,
+      {
+        method: 'PATCH',
+        body: input,
+      },
+    ),
+
+  getSettings: (signal?: AbortSignal) =>
+    apiRequest<SystemSettingDto[]>('/api/v1/settings', { signal }),
+
+  updateSettings: (input: UpdateSystemSettingsInput) =>
+    apiRequest<SystemSettingDto[]>('/api/v1/settings', {
+      method: 'PATCH',
+      body: input,
+    }),
+};

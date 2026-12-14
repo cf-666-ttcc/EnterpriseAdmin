@@ -1,0 +1,49 @@
+using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.Permissions.Persistence;
+using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using Microsoft.EntityFrameworkCore;
+
+namespace EnterpriseAdmin.Api.Modules.Permissions;
+
+public static class PermissionsModule
+{
+    public const string RolesRead = "roles.read";
+    public const string RolesManage = "roles.manage";
+    public const string MenusRead = "menus.read";
+    public const string MenusManage = "menus.manage";
+
+    public static readonly ModuleManifest Manifest = new(
+        Key: "permissions",
+        DisplayName: "权限中心",
+        Permissions:
+        [
+            new(RolesRead, "roles", "read", "查看角色权限", false),
+            new(RolesManage, "roles", "manage", "管理角色权限", false),
+            new(MenusRead, "menus", "read", "查看菜单与按钮配置", false),
+            new(MenusManage, "menus", "manage", "管理菜单与按钮配置", false),
+        ],
+        Menus:
+        [
+            new("dir.permissions", MenuType.Directory, "权限中心", null, null, null, "SafetyCertificateOutlined", null, 50, IsSystemProtected: true),
+            new("menu.roles", MenuType.Menu, "角色与权限", "dir.permissions", "/permissions/roles", "RolesPage", "SafetyCertificateOutlined", RolesRead, 10, IsSystemProtected: true),
+            new("btn.roles.create", MenuType.Button, "新建角色", "menu.roles", null, null, null, RolesManage, 10),
+            new("btn.roles.edit", MenuType.Button, "编辑角色", "menu.roles", null, null, null, RolesManage, 20),
+            new("btn.roles.grant", MenuType.Button, "配置权限", "menu.roles", null, null, null, RolesManage, 30, IsSystemProtected: true),
+            new("menu.menus", MenuType.Menu, "菜单与按钮管理", "dir.permissions", "/permissions/menus", "MenusPage", "MenuOutlined", MenusRead, 20, IsSystemProtected: true),
+            new("btn.menus.create", MenuType.Button, "新建菜单/按钮", "menu.menus", null, null, null, MenusManage, 10, IsSystemProtected: true),
+            new("btn.menus.edit", MenuType.Button, "编辑菜单/按钮", "menu.menus", null, null, null, MenusManage, 20, IsSystemProtected: true),
+            new("btn.menus.delete", MenuType.Button, "删除菜单/按钮", "menu.menus", null, null, null, MenusManage, 30),
+        ],
+        RegisterServices: services =>
+        {
+            services.AddScoped<IAuthorizationScopeService, AuthorizationScopeService>();
+            services.AddScoped<IMenuAuthorizationService, MenuAuthorizationService>();
+            services.AddScoped<RoleGrantService>();
+        },
+        ConfigureModel: model =>
+        {
+            model.ApplyConfiguration(new RolePermissionGrantConfiguration());
+            model.ApplyConfiguration(new MenuItemConfiguration());
+            model.ApplyConfiguration(new RoleMenuConfiguration());
+        });
+}

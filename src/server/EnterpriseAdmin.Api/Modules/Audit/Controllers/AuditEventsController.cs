@@ -2,7 +2,6 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -47,7 +46,7 @@ public sealed class AuditEventsController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.AuditRead, ct);
+        await _authScope.RequirePermissionAndScopeAsync(userId, AuditModule.Read, ct);
 
         DateTime? normalizedFrom = fromUtc.HasValue ? NormalizeToUtc(fromUtc.Value) : null;
         DateTime? normalizedTo = toUtc.HasValue ? NormalizeToUtc(toUtc.Value) : null;
@@ -112,7 +111,7 @@ public sealed class AuditEventsController : ControllerBase
     public async Task<ActionResult<AuditEventDto>> GetById(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.AuditRead, ct);
+        await _authScope.RequirePermissionAndScopeAsync(userId, AuditModule.Read, ct);
 
         var a = await _dbContext.AuditEvents.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("AUDIT_EVENT_NOT_FOUND", "审计记录不存在");

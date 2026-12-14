@@ -6,17 +6,20 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Controllers;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -89,8 +92,8 @@ public sealed class RemediationTests
         db.Roles.AddRange(mgrRole, adminRole);
 
         db.RolePermissionGrants.AddRange(
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = PermissionCatalog.DepartmentsRead, ScopeType = DataScopeType.Department },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = adminRole.Id, PermissionCode = PermissionCatalog.DepartmentsManage, ScopeType = DataScopeType.Company }
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = OrganizationModule.DepartmentsRead, ScopeType = DataScopeType.Department },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = adminRole.Id, PermissionCode = OrganizationModule.DepartmentsManage, ScopeType = DataScopeType.Company }
         );
 
         var mgrA = new ApplicationUser { Id = Guid.NewGuid(), UserName = "mgr.a", DisplayName = "A主管", DepartmentId = deptA.Id, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow };
@@ -136,12 +139,12 @@ public sealed class RemediationTests
         db.Users.Add(user);
         db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = user.Id, RoleId = role.Id });
         db.RolePermissionGrants.AddRange(
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = role.Id, PermissionCode = PermissionCatalog.ExpensesCreate, ScopeType = DataScopeType.Self },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = role.Id, PermissionCode = PermissionCatalog.ExpensesRead, ScopeType = DataScopeType.Self }
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = role.Id, PermissionCode = ExpensesModule.Create, ScopeType = DataScopeType.Self },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = role.Id, PermissionCode = ExpensesModule.Read, ScopeType = DataScopeType.Self }
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db));
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db));
         var created = await service.CreateAsync(user.Id, new CreateExpenseRequest("100.00", "CNY", "初始事由"), "trace-create", CancellationToken.None);
         var updated = await service.UpdateAsync(user.Id, created.Id, new UpdateExpenseRequest("250.00", "CNY", "更新后的事由", created.RowVersion), "trace-update", CancellationToken.None);
 
@@ -223,9 +226,9 @@ public sealed class RemediationTests
         db.Roles.AddRange(empRole, mgrRole);
 
         db.RolePermissionGrants.AddRange(
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = empRole.Id, PermissionCode = PermissionCatalog.ExpensesCreate, ScopeType = DataScopeType.Self },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = empRole.Id, PermissionCode = PermissionCatalog.ExpensesRead, ScopeType = DataScopeType.Self },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = PermissionCatalog.ExpensesApprove, ScopeType = DataScopeType.Department }
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = empRole.Id, PermissionCode = ExpensesModule.Create, ScopeType = DataScopeType.Self },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = empRole.Id, PermissionCode = ExpensesModule.Read, ScopeType = DataScopeType.Self },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = ExpensesModule.Approve, ScopeType = DataScopeType.Department }
         );
 
         var empA = new ApplicationUser { Id = Guid.NewGuid(), UserName = "emp.a", DisplayName = "A员工", DepartmentId = deptA.Id, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow };
@@ -239,7 +242,7 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db));
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db));
         var draft = await service.CreateAsync(empA.Id, new CreateExpenseRequest("500.00", "CNY", "差旅"), "t1", CancellationToken.None);
         await service.SubmitAsync(empA.Id, draft.Id, new ExpenseActionRequest(draft.RowVersion), "t2", CancellationToken.None);
 

@@ -22,12 +22,14 @@ import {
   type AssetSummaryDto,
   type CreateAssetRequest,
   type UpdateAssetRequest,
-} from '@/api/assets';
+} from './api';
+import { assetsKeys } from './queryKeys';
+import { BUTTON_CODES } from './buttonCodes';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
 
 export const AssetListPage: React.FC = () => {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasButton } = useAuth();
   const queryClient = useQueryClient();
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
@@ -38,14 +40,17 @@ export const AssetListPage: React.FC = () => {
   const [form] = Form.useForm();
 
   const canManage = hasPermission('assets.manage');
+  const canCreate = canManage && hasButton(BUTTON_CODES.ASSETS_CREATE);
+  const canEdit = canManage && hasButton(BUTTON_CODES.ASSETS_EDIT);
+  const canDeactivate = canManage && hasButton(BUTTON_CODES.ASSETS_DEACTIVATE);
 
   const listQuery = useQuery({
-    queryKey: ['assets', keyword, page, pageSize],
+    queryKey: assetsKeys.list(keyword, page, pageSize),
     queryFn: () => assetsApi.list({ keyword: keyword || undefined, page, pageSize }),
   });
 
   const detailQuery = useQuery<AssetDetailDto>({
-    queryKey: ['asset-detail', detailId],
+    queryKey: assetsKeys.detail(detailId),
     queryFn: () => assetsApi.getById(detailId!),
     enabled: Boolean(detailId),
   });
@@ -56,7 +61,7 @@ export const AssetListPage: React.FC = () => {
       message.success('资产已创建');
       setModalOpen(false);
       form.resetFields();
-      queryClient.invalidateQueries({ queryKey: ['assets'] });
+      queryClient.invalidateQueries({ queryKey: assetsKeys.all });
     },
     onError: (err: unknown) => {
       message.error(err instanceof ApiError ? err.message : '创建资产失败');
@@ -66,13 +71,13 @@ export const AssetListPage: React.FC = () => {
   const updateMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: UpdateAssetRequest }) =>
       assetsApi.update(id, payload),
-    onSuccess: () => {
+    onSuccess: (_asset, variables) => {
       message.success('资产已更新');
       setModalOpen(false);
       setEditing(null);
       form.resetFields();
-      queryClient.invalidateQueries({ queryKey: ['assets'] });
-      if (detailId) queryClient.invalidateQueries({ queryKey: ['asset-detail', detailId] });
+      queryClient.invalidateQueries({ queryKey: assetsKeys.all });
+      queryClient.invalidateQueries({ queryKey: assetsKeys.detail(variables.id) });
     },
     onError: (err: unknown) => {
       message.error(err instanceof ApiError ? err.message : '更新资产失败');
@@ -81,11 +86,11 @@ export const AssetListPage: React.FC = () => {
 
   const deactivateMutation = useMutation({
     mutationFn: (record: AssetSummaryDto) =>
-      assetsApi.deactivate(record.id, { rowVersion: record.rowVersion }),
-    onSuccess: () => {
+      assetsApi.deactivate(record.id, { rowVersion: record.rowVersion, reason: null }),
+    onSuccess: (_asset, record) => {
       message.success('资产已停用');
-      queryClient.invalidateQueries({ queryKey: ['assets'] });
-      if (detailId) queryClient.invalidateQueries({ queryKey: ['asset-detail', detailId] });
+      queryClient.invalidateQueries({ queryKey: assetsKeys.all });
+      queryClient.invalidateQueries({ queryKey: assetsKeys.detail(record.id) });
     },
     onError: (err: unknown) => {
       message.error(err instanceof ApiError ? err.message : '停用资产失败');
@@ -98,15 +103,20 @@ export const AssetListPage: React.FC = () => {
     setModalOpen(true);
   };
 
-  const openEdit = (record: AssetSummaryDto) => {
-    setEditing(record);
-    form.setFieldsValue({
-      assetCode: record.assetCode,
-      name: record.name,
-      category: record.category,
-    });
-    setModalOpen(true);
-  };
+  // The list projection omits notes. Load them with the matching row version before editing.
+  const editQuery = useMutation({
+    mutationFn: assetsApi.getById,
+    onSuccess: (asset) => {
+      setEditing(asset);
+      form.setFieldsValue({
+        assetCode: asset.assetCode,
+        name: asset.name,
+        category: asset.category,
+        notes: asset.notes,
+      });
+      setModalOpen(true);
+    },
+  });
 
   const handleSubmit = async () => {
     const values = await form.validateFields();
@@ -116,7 +126,7 @@ export const AssetListPage: React.FC = () => {
         payload: {
           name: values.name,
           category: values.category,
-          notes: values.notes,
+          notes: values.notes ?? null,
           rowVersion: editing.rowVersion,
         },
       });
@@ -125,7 +135,8 @@ export const AssetListPage: React.FC = () => {
         assetCode: values.assetCode,
         name: values.name,
         category: values.category,
-        notes: values.notes,
+        departmentId: null,
+        notes: values.notes ?? null,
       });
     }
   };
@@ -147,8 +158,8 @@ export const AssetListPage: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()}>
             刷新
           </Button>
-          {canManage && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+          {canCreate && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={editQuery.isPending}>
               新建资产
             </Button>
           )}
@@ -196,22 +207,25 @@ export const AssetListPage: React.FC = () => {
                 <Button type="link" size="small" onClick={() => setDetailId(record.id)}>
                   详情
                 </Button>
-                {canManage && (
-                  <>
-                    <Button type="link" size="small" onClick={() => openEdit(record)}>
-                      编辑
+                {canEdit && (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => editQuery.mutate(record.id)}
+                    disabled={editQuery.isPending}
+                  >
+                    编辑
+                  </Button>
+                )}
+                {canDeactivate && record.isActive && (
+                  <Popconfirm
+                    title="确认停用该资产？"
+                    onConfirm={() => deactivateMutation.mutate(record)}
+                  >
+                    <Button type="link" size="small" danger>
+                      停用
                     </Button>
-                    {record.isActive && (
-                      <Popconfirm
-                        title="确认停用该资产？"
-                        onConfirm={() => deactivateMutation.mutate(record)}
-                      >
-                        <Button type="link" size="small" danger>
-                          停用
-                        </Button>
-                      </Popconfirm>
-                    )}
-                  </>
+                  </Popconfirm>
                 )}
               </Space>
             ),

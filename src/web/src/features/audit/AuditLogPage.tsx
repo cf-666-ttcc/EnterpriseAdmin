@@ -16,10 +16,10 @@ import type { ColumnsType } from 'antd/es/table';
 import { EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import type { Dayjs } from 'dayjs';
-import { auditApi } from '@/api/endpoints';
-import type { AuditEventDto } from '@/api/types';
+import { auditApi } from './api';
+import type { AuditEventDto } from './types';
 import { formatDateTime } from '@/shared/format';
-import { queryKeys } from '@/shared/queryKeys';
+import { auditKeys } from './queryKeys';
 
 const { RangePicker } = DatePicker;
 
@@ -44,7 +44,7 @@ export const AuditLogPage: React.FC = () => {
   );
 
   const query = useQuery({
-    queryKey: queryKeys.audit.list(auditParams),
+    queryKey: auditKeys.list(auditParams),
     queryFn: ({ signal }) => auditApi.list(auditParams, signal),
   });
 

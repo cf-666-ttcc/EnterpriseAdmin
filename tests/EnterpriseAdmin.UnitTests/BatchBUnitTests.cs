@@ -1,4 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Modules.Expenses;
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -73,12 +75,12 @@ public sealed class BatchBUnitTests
 
         var grants = new[]
         {
-            new GrantRule(PermissionCatalog.ExpensesRead, DataScopeType.Company, false),
-            new GrantRule(PermissionCatalog.ExpensesExport, DataScopeType.Department, false)
+            new GrantRule(ExpensesModule.Read, DataScopeType.Company, false),
+            new GrantRule(ExpensesModule.Export, DataScopeType.Department, false)
         };
 
-        var readScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, deptA, grants, tree);
-        var exportScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesExport, deptA, grants, tree);
+        var readScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Read, deptA, grants, tree);
+        var exportScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Export, deptA, grants, tree);
         var effective = ScopeEvaluator.Intersect(readScope, exportScope, deptA);
 
         Assert.True(effective.HasPermission);
@@ -89,14 +91,15 @@ public sealed class BatchBUnitTests
     [Fact]
     public void SystemSettingValidator_AllowsWhitelistedAndRejectsSensitiveOrOutOfRange()
     {
-        Assert.Equal("15", SystemSettingValidator.Validate(SystemSettingValidator.ExportRetentionDays, "15"));
+        var validator = new SystemSettingValidator([new ExportsOptions().RetentionSetting()]);
+        Assert.Equal("15", validator.Validate(ExportsOptions.RetentionKey, "15"));
 
         var outOfRange = Assert.Throws<ApiException>(() =>
-            SystemSettingValidator.Validate(SystemSettingValidator.ExportRetentionDays, "99"));
+            validator.Validate(ExportsOptions.RetentionKey, "99"));
         Assert.Equal(400, outOfRange.StatusCode);
 
         var secretKey = Assert.Throws<ApiException>(() =>
-            SystemSettingValidator.Validate("SmtpPassword", "secret123"));
+            validator.Validate("SmtpPassword", "secret123"));
         Assert.Equal(400, secretKey.StatusCode);
         Assert.Equal("SETTING_KEY_NOT_ALLOWED", secretKey.Code);
     }

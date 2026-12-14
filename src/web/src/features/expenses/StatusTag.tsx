@@ -7,7 +7,7 @@ import {
   EditOutlined,
   RollbackOutlined,
 } from '@ant-design/icons';
-import type { ExpenseStatus } from '@/api/types';
+import type { ExpenseStatus } from './types';
 
 interface StatusMeta {
   label: string;

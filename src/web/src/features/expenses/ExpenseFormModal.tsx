@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, App as AntdApp, Form, Input, Modal, Select } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { expenseApi } from '@/api/endpoints';
+import { expenseApi } from './api';
 import { ApiError } from '@/api/client';
-import type { CurrencyCode, ExpenseRequestDto } from '@/api/types';
+import type { CurrencyCode } from '@/api/types';
+import type { ExpenseRequestDto } from './types';
 import { CURRENCY_OPTIONS, isValidDecimalAmount } from '@/shared/format';
-import { queryKeys } from '@/shared/queryKeys';
+import { expensesKeys } from './queryKeys';
+import { dashboardKeys } from '@/features/dashboard/queryKeys';
 
 interface ExpenseFormValues {
   amount: string;
@@ -91,9 +93,9 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     onSuccess: async (saved, variables) => {
       message.success(variables.targetEdit ? '草稿已更新' : '费用申请草稿已创建');
       await Promise.all([
-        qc.invalidateQueries({ queryKey: queryKeys.expenses.all }),
-        qc.invalidateQueries({ queryKey: queryKeys.dashboard }),
-        qc.invalidateQueries({ queryKey: queryKeys.expenses.detail(saved.id) }),
+        qc.invalidateQueries({ queryKey: expensesKeys.all }),
+        qc.invalidateQueries({ queryKey: dashboardKeys.all }),
+        qc.invalidateQueries({ queryKey: expensesKeys.detail(saved.id) }),
       ]);
       onSuccess?.(saved);
       onClose();

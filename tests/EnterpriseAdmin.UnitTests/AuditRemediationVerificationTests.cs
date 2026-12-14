@@ -4,7 +4,9 @@ using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Expenses.Domain;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
@@ -12,17 +14,21 @@ using EnterpriseAdmin.Api.Modules.Expenses.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Controllers;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System;
 using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -56,12 +62,12 @@ public sealed class AuditRemediationVerificationTests
         // User transferred to Dept B; has expenses.read = Department(B) and expenses.export = Self
         var grants = new[]
         {
-            new GrantRule(PermissionCatalog.ExpensesRead, DataScopeType.Department, false),
-            new GrantRule(PermissionCatalog.ExpensesExport, DataScopeType.Self, false)
+            new GrantRule(ExpensesModule.Read, DataScopeType.Department, false),
+            new GrantRule(ExpensesModule.Export, DataScopeType.Self, false)
         };
 
-        var readScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, deptB, grants, tree);
-        var exportScope = ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesExport, deptB, grants, tree);
+        var readScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Read, deptB, grants, tree);
+        var exportScope = ScopeEvaluator.EvaluateForOperation(ExpensesModule.Export, deptB, grants, tree);
         var effective = ScopeEvaluator.Intersect(readScope, exportScope, deptB);
 
         Assert.True(effective.HasPermission);
@@ -92,29 +98,29 @@ public sealed class AuditRemediationVerificationTests
         // Duplicate permission code
         var dupEx = Assert.Throws<ApiException>(() =>
             RoleGrantService.ValidateGrantInputs([
-                new RoleGrantInput(PermissionCatalog.ExpensesRead, "Self"),
-                new RoleGrantInput(PermissionCatalog.ExpensesRead, "Department")
+                new RoleGrantInput(ExpensesModule.Read, "Self"),
+                new RoleGrantInput(ExpensesModule.Read, "Department")
             ]));
         Assert.Equal("DUPLICATE_PERMISSION_CODE", dupEx.Code);
 
         // Undefined numeric enum string
         var numEx = Assert.Throws<ApiException>(() =>
             RoleGrantService.ValidateGrantInputs([
-                new RoleGrantInput(PermissionCatalog.ExpensesRead, "999")
+                new RoleGrantInput(ExpensesModule.Read, "999")
             ]));
         Assert.Equal("INVALID_DATA_SCOPE", numEx.Code);
 
         // Non-scoped permission with Self scope
         var nonScopedEx = Assert.Throws<ApiException>(() =>
             RoleGrantService.ValidateGrantInputs([
-                new RoleGrantInput(PermissionCatalog.AuditRead, "Self")
+                new RoleGrantInput(AuditModule.Read, "Self")
             ]));
         Assert.Equal("INVALID_DATA_SCOPE", nonScopedEx.Code);
 
         // SpecificDepartments without any department IDs
         var emptyDeptsEx = Assert.Throws<ApiException>(() =>
             RoleGrantService.ValidateGrantInputs([
-                new RoleGrantInput(PermissionCatalog.ExpensesRead, "SpecificDepartments", false, [])
+                new RoleGrantInput(ExpensesModule.Read, "SpecificDepartments", false, [])
             ]));
         Assert.Equal("SPECIFIC_DEPARTMENTS_REQUIRED", emptyDeptsEx.Code);
     }
@@ -196,9 +202,13 @@ public sealed class AuditRemediationVerificationTests
     [Fact]
     public void SystemSettingValidator_RejectsInvalidTimezoneAndAcceptsValidTimezone()
     {
-        Assert.Equal("UTC", SystemSettingValidator.Validate(SystemSettingValidator.DefaultTimezone, "UTC"));
+        var services = new ServiceCollection();
+        SystemModule.Manifest.RegisterServices!(services);
+        using var provider = services.BuildServiceProvider();
+        var validator = provider.GetRequiredService<SystemSettingValidator>();
+        Assert.Equal("UTC", validator.Validate(SystemSettingValidator.DefaultTimezone, "UTC"));
         var ex = Assert.Throws<ApiException>(() =>
-            SystemSettingValidator.Validate(SystemSettingValidator.DefaultTimezone, "Invalid/Not_A_Zone"));
+            validator.Validate(SystemSettingValidator.DefaultTimezone, "Invalid/Not_A_Zone"));
         Assert.Equal("VALIDATION_ERROR", ex.Code);
     }
 
@@ -248,7 +258,7 @@ public sealed class AuditRemediationVerificationTests
         {
             Id = Guid.NewGuid(),
             RoleId = mgrRole.Id,
-            PermissionCode = PermissionCatalog.DepartmentsManage,
+            PermissionCode = OrganizationModule.DepartmentsManage,
             ScopeType = DataScopeType.Department
         });
 
@@ -285,11 +295,13 @@ public sealed class AuditRemediationVerificationTests
             new IdentityUserRole<Guid> { UserId = creator.Id, RoleId = createOnlyRole.Id },
             new IdentityUserRole<Guid> { UserId = reader.Id, RoleId = readRole.Id });
         db.RolePermissionGrants.AddRange(
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = createOnlyRole.Id, PermissionCode = PermissionCatalog.ExpensesCreate, ScopeType = DataScopeType.Self },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = readRole.Id, PermissionCode = PermissionCatalog.ExpensesRead, ScopeType = DataScopeType.Self });
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = createOnlyRole.Id, PermissionCode = ExpensesModule.Create, ScopeType = DataScopeType.Self },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = readRole.Id, PermissionCode = ExpensesModule.Read, ScopeType = DataScopeType.Self });
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db));
+        var auth = new AuthorizationScopeService(db);
+        var queries = new ExpenseQueries(db, auth);
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db));
 
         // CreateAsync must NOT fail with 403 when user lacks expenses.read
         var created = await service.CreateAsync(creator.Id, new CreateExpenseRequest("123.45", "CNY", "测试创建"), "trace-1", CancellationToken.None);
@@ -298,7 +310,7 @@ public sealed class AuditRemediationVerificationTests
 
         // ListAsync must reject unrecognized status strings instead of silently returning all rows
         var statusEx = await Assert.ThrowsAsync<ApiException>(() =>
-            service.ListAsync(reader.Id, new ExpenseListQuery { Status = "NotAValidStatus" }, CancellationToken.None));
+            queries.ListAsync(reader.Id, new ExpenseListQuery { Status = "NotAValidStatus" }, CancellationToken.None));
         Assert.Equal(400, statusEx.StatusCode);
         Assert.Equal("INVALID_EXPENSE_STATUS", statusEx.Code);
     }

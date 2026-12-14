@@ -1,7 +1,8 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -28,18 +29,18 @@ public sealed class MenuAuthorizationTests
         var dirEmpty = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Directory, Code = "dir.empty", Title = "空目录", SortOrder = 2, IsVisible = true, IsActive = true };
         var dirDisabled = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Directory, Code = "dir.off", Title = "已停用目录", SortOrder = 3, IsVisible = true, IsActive = false };
 
-        var menuA = new MenuItem { Id = Guid.NewGuid(), ParentId = dirActive.Id, Type = MenuType.Menu, Code = "menu.a", Title = "菜单A", Path = "/a", PermissionCode = PermissionCatalog.ExpensesRead, SortOrder = 1, IsVisible = true, IsActive = true };
-        var menuDetailHidden = new MenuItem { Id = Guid.NewGuid(), ParentId = menuA.Id, Type = MenuType.Menu, Code = "menu.a.detail", Title = "详情", Path = "/a/:id", PermissionCode = PermissionCatalog.ExpensesRead, SortOrder = 1, IsVisible = false, IsActive = true };
-        var btnActive = new MenuItem { Id = Guid.NewGuid(), ParentId = menuA.Id, Type = MenuType.Button, Code = "btn.a.create", Title = "新建", PermissionCode = PermissionCatalog.ExpensesCreate, SortOrder = 10, IsVisible = false, IsActive = true };
-        var btnDisabled = new MenuItem { Id = Guid.NewGuid(), ParentId = menuA.Id, Type = MenuType.Button, Code = "btn.a.disabled", Title = "已停用按钮", PermissionCode = PermissionCatalog.ExpensesCreate, SortOrder = 20, IsVisible = false, IsActive = false };
+        var menuA = new MenuItem { Id = Guid.NewGuid(), ParentId = dirActive.Id, Type = MenuType.Menu, Code = "menu.a", Title = "菜单A", Path = "/a", PermissionCode = ExpensesModule.Read, SortOrder = 1, IsVisible = true, IsActive = true };
+        var menuDetailHidden = new MenuItem { Id = Guid.NewGuid(), ParentId = menuA.Id, Type = MenuType.Menu, Code = "menu.a.detail", Title = "详情", Path = "/a/:id", PermissionCode = ExpensesModule.Read, SortOrder = 1, IsVisible = false, IsActive = true };
+        var btnActive = new MenuItem { Id = Guid.NewGuid(), ParentId = menuA.Id, Type = MenuType.Button, Code = "btn.a.create", Title = "新建", PermissionCode = ExpensesModule.Create, SortOrder = 10, IsVisible = false, IsActive = true };
+        var btnDisabled = new MenuItem { Id = Guid.NewGuid(), ParentId = menuA.Id, Type = MenuType.Button, Code = "btn.a.disabled", Title = "已停用按钮", PermissionCode = ExpensesModule.Create, SortOrder = 20, IsVisible = false, IsActive = false };
 
-        var menuUnderEmpty = new MenuItem { Id = Guid.NewGuid(), ParentId = dirEmpty.Id, Type = MenuType.Menu, Code = "menu.ungranted", Title = "无权菜单", Path = "/no", PermissionCode = PermissionCatalog.AuditRead, SortOrder = 1, IsVisible = true, IsActive = true };
+        var menuUnderEmpty = new MenuItem { Id = Guid.NewGuid(), ParentId = dirEmpty.Id, Type = MenuType.Menu, Code = "menu.ungranted", Title = "无权菜单", Path = "/no", PermissionCode = AuditModule.Read, SortOrder = 1, IsVisible = true, IsActive = true };
         var menuUnderDisabled = new MenuItem { Id = Guid.NewGuid(), ParentId = dirDisabled.Id, Type = MenuType.Menu, Code = "menu.under.off", Title = "子菜单", Path = "/off", SortOrder = 1, IsVisible = true, IsActive = true, IsPublic = true };
         var btnUnderDisabled = new MenuItem { Id = Guid.NewGuid(), ParentId = menuUnderDisabled.Id, Type = MenuType.Button, Code = "btn.under.off", Title = "子按钮", SortOrder = 1, IsVisible = false, IsActive = true, IsPublic = true };
 
         var all = new[] { dirActive, dirEmpty, dirDisabled, menuA, menuDetailHidden, btnActive, btnDisabled, menuUnderEmpty, menuUnderDisabled, btnUnderDisabled };
         var grantedMenus = new HashSet<Guid> { menuA.Id, menuDetailHidden.Id, btnActive.Id, btnDisabled.Id };
-        var userPerms = new HashSet<string>(StringComparer.Ordinal) { PermissionCatalog.ExpensesRead, PermissionCatalog.ExpensesCreate };
+        var userPerms = new HashSet<string>(StringComparer.Ordinal) { ExpensesModule.Read, ExpensesModule.Create };
 
         var nav = MenuTreeBuilder.BuildUserNavigation(all, grantedMenus, userPerms);
 
@@ -61,14 +62,14 @@ public sealed class MenuAuthorizationTests
     [Fact]
     public void BuildUserNavigation_RequiresBackendPermissionDefenseInDepth()
     {
-        var menu = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Menu, Code = "menu.exp", Title = "费用", Path = "/expenses", PermissionCode = PermissionCatalog.ExpensesRead, IsVisible = true, IsActive = true };
-        var btn = new MenuItem { Id = Guid.NewGuid(), ParentId = menu.Id, Type = MenuType.Button, Code = "btn.exp.export", Title = "导出", PermissionCode = PermissionCatalog.ExpensesExport, IsVisible = false, IsActive = true };
+        var menu = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Menu, Code = "menu.exp", Title = "费用", Path = "/expenses", PermissionCode = ExpensesModule.Read, IsVisible = true, IsActive = true };
+        var btn = new MenuItem { Id = Guid.NewGuid(), ParentId = menu.Id, Type = MenuType.Button, Code = "btn.exp.export", Title = "导出", PermissionCode = ExpensesModule.Export, IsVisible = false, IsActive = true };
 
         // RoleMenu has both menu and button, but RolePermissionGrant only has expenses.read (no expenses.export)
         var nav = MenuTreeBuilder.BuildUserNavigation(
             [menu, btn],
             new HashSet<Guid> { menu.Id, btn.Id },
-            new HashSet<string>(StringComparer.Ordinal) { PermissionCatalog.ExpensesRead });
+            new HashSet<string>(StringComparer.Ordinal) { ExpensesModule.Read });
 
         Assert.Single(nav.Menus);
         Assert.Empty(nav.ButtonCodes);

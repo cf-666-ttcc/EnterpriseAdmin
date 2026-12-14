@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Alert, App as AntdApp, Form, Input, Modal } from 'antd';
-import { authApi } from '@/api/endpoints';
+import { authApi } from './api';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
 import { validatePasswordComplexity } from '@/shared/format';

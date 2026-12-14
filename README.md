@@ -15,6 +15,10 @@
 
 > API、单测和集成测试统一使用 `.NET 10 LTS`（`net10.0`）。`global.json` 选择本机最新的稳定 10.0 SDK。EF 工具由仓库清单锁定，执行 `dotnet tool restore` 恢复。
 
+### 模块接入
+
+后端按 `Modules/<ModuleName>/` 组织权限、菜单、服务、配置、任务和 EF 映射，前端按 `features/<module>/` 组织页面、API、查询键、按钮和路由。新增模块在 [ModuleCatalog.All](src/server/EnterpriseAdmin.Api/Modules/ModuleManifest.cs) 和 [前端功能列表](src/web/src/app/features.ts) 各登记一次。简单功能参考 Assets，审批与导出参考 Expenses。详见[模块接入清单](docs/module-template.md)。
+
 ### 功能模块总览（Batch A + Batch B）
 - **认证与账号安全（任务 01）**：ASP.NET Core Identity、同源 `HttpOnly` Cookie、全写操作 CSRF 校验（含登录/退出）、登录节流与失败锁定、改密撤销旧会话。
 - **费用申请纵向切片（任务 05）**：草稿创建/编辑、提交（固化部门快照）、主管待办审批/驳回（禁止自审、`RowVersion` 并发保护 409）、撤回、业务时间线与范围化首页汇总。
@@ -129,7 +133,9 @@ dotnet test tests/EnterpriseAdmin.IntegrationTests/EnterpriseAdmin.IntegrationTe
 # 前端类型检查、Lint 与生产构建
 cd src/web
 npm ci
-npx tsc --noEmit
+npm run check:modules -- Debug
+npm run typecheck
+npm run lint
 npm run build
 ```
 

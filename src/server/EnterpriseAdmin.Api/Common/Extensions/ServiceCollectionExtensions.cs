@@ -8,13 +8,10 @@ using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Expenses.Services;
-using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Organization.Services;
+using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -37,7 +34,6 @@ public static class ServiceCollectionExtensions
         services.Configure<LimitsOptions>(configuration.GetSection(LimitsOptions.SectionName));
         services.Configure<RateLimitingOptions>(configuration.GetSection(RateLimitingOptions.SectionName));
         services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
-        services.Configure<ExportsOptions>(configuration.GetSection(ExportsOptions.SectionName));
 
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? (environment.IsDevelopment()
@@ -89,15 +85,17 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddEnterpriseAdminModules(this IServiceCollection services)
     {
         services.AddSingleton<AppMetrics>();
-        services.AddSingleton<IFileStorage, LocalFileStorage>();
-        services.AddHostedService<JobWorkerService>();
-        services.AddScoped<IAuthorizationScopeService, AuthorizationScopeService>();
-        services.AddScoped<IMenuAuthorizationService, MenuAuthorizationService>();
-        services.AddScoped<IAuditWriter, AuditWriter>();
-        services.AddScoped<IExpenseService, ExpenseService>();
-        services.AddScoped<ExpenseService>();
-        services.AddScoped<UserWriteService>();
-        services.AddScoped<RoleGrantService>();
+        var errors = ModuleManifestValidator.Validate(ModuleCatalog.All, PermissionCatalog.AllCodes);
+        if (errors.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(Environment.NewLine, errors.Select(e => e.Message)));
+        }
+
+        foreach (var module in ModuleCatalog.All)
+        {
+            module.RegisterServices?.Invoke(services);
+        }
+
         return services;
     }
 

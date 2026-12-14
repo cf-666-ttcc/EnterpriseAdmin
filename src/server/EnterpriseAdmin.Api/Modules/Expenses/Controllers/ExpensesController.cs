@@ -1,21 +1,16 @@
-using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
-using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
+using EnterpriseAdmin.Api.Modules.Expenses.Jobs;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
-using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
-using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
-using Npgsql;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Controllers;
 
@@ -34,16 +29,19 @@ public sealed record EnqueueExpenseImportRequest(
 public sealed class ExpensesController : ControllerBase
 {
     private readonly IExpenseService _expenseService;
-    private readonly AppDbContext _dbContext;
+    private readonly ExpenseQueries _queries;
+    private readonly JobQueue _jobs;
     private readonly IAuthorizationScopeService _authScope;
 
     public ExpensesController(
         IExpenseService expenseService,
-        AppDbContext dbContext,
+        ExpenseQueries queries,
+        JobQueue jobs,
         IAuthorizationScopeService authScope)
     {
         _expenseService = expenseService;
-        _dbContext = dbContext;
+        _queries = queries;
+        _jobs = jobs;
         _authScope = authScope;
     }
 
@@ -53,21 +51,21 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.ListAsync(userId, query, ct));
+        return Ok(await _queries.ListAsync(userId, query, ct));
     }
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ExpenseRequestDto>> GetById(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.GetByIdAsync(userId, id, ct));
+        return Ok(await _queries.GetByIdAsync(userId, id, ct));
     }
 
     [HttpGet("{id:guid}/timeline")]
     public async Task<ActionResult<IReadOnlyList<ExpenseActionDto>>> GetTimeline(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.GetTimelineAsync(userId, id, ct));
+        return Ok(await _queries.GetTimelineAsync(userId, id, ct));
     }
 
     [HttpPost]
@@ -157,22 +155,8 @@ public sealed class ExpensesController : ControllerBase
             request?.Keyword,
             effective.ToSnapshot());
 
-        var utcNow = DateTime.UtcNow;
-        var job = new BackgroundJob
-        {
-            Id = Guid.NewGuid(),
-            JobType = "ExpenseExport",
-            OwnerId = userId,
-            Status = BackgroundJobStatus.Pending,
-            PayloadJson = JsonSerializer.Serialize(payload),
-            CreatedAtUtc = utcNow,
-            UpdatedAtUtc = utcNow
-        };
-        _dbContext.Jobs.Add(job);
-        await _dbContext.SaveChangesAsync(ct);
-
-        var statusUrl = $"/api/v1/jobs/{job.Id}";
-        return Accepted(statusUrl, new EnqueuedJobResponse(job.Id, statusUrl));
+        var id = await _jobs.EnqueueAsync(userId, ExpenseExportHandler.JobType, payload, null, ct);
+        return AcceptedJob(id);
     }
 
     [HttpPost("imports")]
@@ -182,7 +166,7 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.ExpensesCreate, ct);
+        await _authScope.RequirePermissionAndScopeAsync(userId, ExpensesModule.Create, ct);
 
         var rows = request?.Rows;
         if (rows is null || rows.Count == 0)
@@ -203,19 +187,9 @@ public sealed class ExpensesController : ControllerBase
                 throw ApiException.BadRequest("INVALID_BATCH_KEY", "批次去重键长度不能超过 128 个字符");
             }
 
-            var existingJob = await _dbContext.Jobs
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    j => j.OwnerId == userId
-                         && j.JobType == "ExpenseImport"
-                         && j.DeduplicationKey == dedupKey
-                         && j.Status != BackgroundJobStatus.Failed,
-                    ct);
-
-            if (existingJob is not null)
+            if (await _jobs.FindExistingAsync(userId, ExpenseImportHandler.JobType, dedupKey, ct) is Guid existingId)
             {
-                var existingStatusUrl = $"/api/v1/jobs/{existingJob.Id}";
-                return Accepted(existingStatusUrl, new EnqueuedJobResponse(existingJob.Id, existingStatusUrl));
+                return AcceptedJob(existingId);
             }
         }
 
@@ -252,45 +226,13 @@ public sealed class ExpensesController : ControllerBase
             MoneyValidator.ValidateCurrency(row.Currency, $"row[{row.RowNumber}].currency");
         }
 
-        var utcNow = DateTime.UtcNow;
-        var job = new BackgroundJob
-        {
-            Id = Guid.NewGuid(),
-            JobType = "ExpenseImport",
-            OwnerId = userId,
-            Status = BackgroundJobStatus.Pending,
-            DeduplicationKey = dedupKey,
-            PayloadJson = JsonSerializer.Serialize(rows),
-            CreatedAtUtc = utcNow,
-            UpdatedAtUtc = utcNow
-        };
-        _dbContext.Jobs.Add(job);
-        try
-        {
-            await _dbContext.SaveChangesAsync(ct);
-        }
-        catch (DbUpdateException ex) when (dedupKey is not null
-                                           && ex.InnerException is PostgresException pgEx
-                                           && pgEx.SqlState == PostgresErrorCodes.UniqueViolation)
-        {
-            _dbContext.Entry(job).State = EntityState.Detached;
-            var racedJob = await _dbContext.Jobs
-                .AsNoTracking()
-                .FirstOrDefaultAsync(
-                    j => j.OwnerId == userId
-                         && j.JobType == "ExpenseImport"
-                         && j.DeduplicationKey == dedupKey
-                         && j.Status != BackgroundJobStatus.Failed,
-                    ct);
-            if (racedJob is not null)
-            {
-                var racedUrl = $"/api/v1/jobs/{racedJob.Id}";
-                return Accepted(racedUrl, new EnqueuedJobResponse(racedJob.Id, racedUrl));
-            }
-            throw;
-        }
+        var id = await _jobs.EnqueueAsync(userId, ExpenseImportHandler.JobType, rows, dedupKey, ct);
+        return AcceptedJob(id);
+    }
 
-        var statusUrl = $"/api/v1/jobs/{job.Id}";
-        return Accepted(statusUrl, new EnqueuedJobResponse(job.Id, statusUrl));
+    private AcceptedResult AcceptedJob(Guid id)
+    {
+        var response = EnqueuedJobResponse.For(id);
+        return Accepted(response.StatusUrl, response);
     }
 }

@@ -186,6 +186,11 @@ jobs:
           mkdir -p ../server/EnterpriseAdmin.Api/wwwroot
           cp -r dist/* ../server/EnterpriseAdmin.Api/wwwroot/
 
+      - name: Verify registered routes, page imports and job labels
+        run: |
+          dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj --configuration Release --filter FullyQualifiedName~ModuleCatalog_ExportsValidatedFrontendContract
+          npm --prefix src/web run check:modules -- Release
+
       - name: Migrate, seed database and start API server
         env:
           ASPNETCORE_ENVIRONMENT: Development

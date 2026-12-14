@@ -1,6 +1,8 @@
+using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.System;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,16 +20,16 @@ public static class ProductionAdminBootstrap
 
     private static readonly string[] SystemAdminPermissions =
     [
-        PermissionCatalog.DepartmentsRead,
-        PermissionCatalog.DepartmentsManage,
-        PermissionCatalog.UsersRead,
-        PermissionCatalog.UsersManage,
-        PermissionCatalog.RolesRead,
-        PermissionCatalog.RolesManage,
-        PermissionCatalog.MenusRead,
-        PermissionCatalog.MenusManage,
-        PermissionCatalog.DictionariesManage,
-        PermissionCatalog.SettingsManage
+        OrganizationModule.DepartmentsRead,
+        OrganizationModule.DepartmentsManage,
+        OrganizationModule.UsersRead,
+        OrganizationModule.UsersManage,
+        PermissionsModule.RolesRead,
+        PermissionsModule.RolesManage,
+        PermissionsModule.MenusRead,
+        PermissionsModule.MenusManage,
+        SystemModule.DictionariesManage,
+        SystemModule.SettingsManage
     ];
 
     public sealed record BootstrapOptions(

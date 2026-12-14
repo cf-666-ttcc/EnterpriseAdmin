@@ -11,17 +11,17 @@ namespace EnterpriseAdmin.Api.Modules.Expenses.Controllers;
 [Authorize]
 public sealed class DashboardController : ControllerBase
 {
-    private readonly IExpenseService _expenseService;
+    private readonly DashboardQuery _dashboard;
 
-    public DashboardController(IExpenseService expenseService)
+    public DashboardController(DashboardQuery dashboard)
     {
-        _expenseService = expenseService;
+        _dashboard = dashboard;
     }
 
     [HttpGet("summary")]
     public async Task<ActionResult<DashboardSummaryDto>> GetSummary(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.GetDashboardSummaryAsync(userId, ct));
+        return Ok(await _dashboard.GetDashboardSummaryAsync(userId, ct));
     }
 }

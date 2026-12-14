@@ -4,7 +4,7 @@ import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
 import { ApiError } from '@/api/client';
-import type { LoginInput } from '@/api/types';
+import type { LoginInput } from './types';
 
 export const LoginPage: React.FC = () => {
   const [form] = Form.useForm<LoginInput>();

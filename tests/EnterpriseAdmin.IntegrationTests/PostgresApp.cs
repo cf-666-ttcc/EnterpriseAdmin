@@ -45,6 +45,7 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:DefaultConnection", ConnectionString);
         builder.UseSetting("SEED_DEFAULT_PASSWORD", _password);
         builder.UseSetting("Exports:MaxRows", "100");
+        builder.UseSetting("Exports:RetentionDays", "14");
         builder.UseSetting("Storage:LocalPath", Path.Combine(Path.GetTempPath(), _schema));
         builder.ConfigureServices(services =>
         {

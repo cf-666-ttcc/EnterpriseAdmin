@@ -13,15 +13,16 @@ import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
 import { CheckOutlined, CloseOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { expenseApi } from '@/api/endpoints';
+import { expenseApi } from './api';
 import { ApiError } from '@/api/client';
-import type { ExpenseRequestDto, ExpenseStatus } from '@/api/types';
+import type { ExpenseRequestDto, ExpenseStatus } from './types';
 import { useAuth } from '@/app/AuthContext';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
+import { BUTTON_CODES } from './buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
-import { queryKeys } from '@/shared/queryKeys';
-import { RejectExpenseModal } from '@/shared/RejectExpenseModal';
-import { StatusTag } from '@/shared/StatusTag';
+import { expensesKeys } from './queryKeys';
+import { dashboardKeys } from '@/features/dashboard/queryKeys';
+import { RejectExpenseModal } from './RejectExpenseModal';
+import { StatusTag } from './StatusTag';
 
 export const PendingApprovalPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -50,14 +51,14 @@ export const PendingApprovalPage: React.FC = () => {
   );
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: queryKeys.expenses.pending(queryParams),
+    queryKey: expensesKeys.pending(queryParams),
     queryFn: ({ signal }) => expenseApi.list(queryParams, signal),
   });
 
   const invalidateAll = async () => {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: queryKeys.expenses.all }),
-      qc.invalidateQueries({ queryKey: queryKeys.dashboard }),
+      qc.invalidateQueries({ queryKey: expensesKeys.all }),
+      qc.invalidateQueries({ queryKey: dashboardKeys.all }),
     ]);
   };
 

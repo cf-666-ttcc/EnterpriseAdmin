@@ -8,6 +8,7 @@
     "lint": "eslint . --max-warnings=0",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "check:modules": "node scripts/check-modules.mjs",
     "preview": "vite preview",
     "api:generate": "node scripts/generate-openapi.mjs",
     "api:generate:file": "openapi-typescript openapi.json -o src/api/openapi.generated.ts"

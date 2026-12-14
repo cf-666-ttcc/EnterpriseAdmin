@@ -22,21 +22,17 @@ import {
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { downloadProtectedFile } from '@/api/client';
-import { jobsApi } from '@/api/endpoints';
-import type { BackgroundJobDto, JobStatus } from '@/api/types';
+import { jobLabels } from '@/app/features';
+import { jobsApi } from './api';
+import type { BackgroundJobDto, JobStatus } from './types';
 import { formatDateTime } from '@/shared/format';
-import { queryKeys } from '@/shared/queryKeys';
+import { jobsKeys } from './queryKeys';
 
 const JOB_STATUS_META: Record<JobStatus, { label: string; color: string; icon: React.ReactNode }> = {
   Pending: { label: '排队中', color: 'default', icon: <ClockCircleOutlined /> },
   Running: { label: '执行中', color: 'processing', icon: <SyncOutlined spin /> },
   Succeeded: { label: '已完成', color: 'success', icon: <CheckCircleOutlined /> },
   Failed: { label: '失败', color: 'error', icon: <CloseCircleOutlined /> },
-};
-
-const JOB_TYPE_LABELS: Record<string, string> = {
-  ExpenseExport: '费用申请导出 (CSV)',
-  ExpenseImport: '费用草稿批量导入',
 };
 
 export const JobsPage: React.FC = () => {
@@ -47,7 +43,7 @@ export const JobsPage: React.FC = () => {
   const qc = useQueryClient();
 
   const query = useQuery({
-    queryKey: queryKeys.jobs.list(page, pageSize),
+    queryKey: jobsKeys.list(page, pageSize),
     queryFn: ({ signal }) => jobsApi.list(page, pageSize, signal),
     // Poll ONLY while there are active (Pending/Running) jobs on the current page
     refetchInterval: (q) => {
@@ -62,7 +58,7 @@ export const JobsPage: React.FC = () => {
     mutationFn: (id: string) => jobsApi.retry(id),
     onSuccess: async () => {
       message.success('任务已重新入队');
-      await qc.invalidateQueries({ queryKey: queryKeys.jobs.all });
+      await qc.invalidateQueries({ queryKey: jobsKeys.all });
     },
   });
 
@@ -87,7 +83,7 @@ export const JobsPage: React.FC = () => {
         dataIndex: 'jobType',
         key: 'jobType',
         width: 190,
-        render: (val: string) => JOB_TYPE_LABELS[val] ?? val,
+        render: (val: string) => jobLabels.get(val) ?? val,
       },
       {
         title: '状态',

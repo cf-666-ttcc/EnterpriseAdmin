@@ -40,7 +40,7 @@ public sealed class MenusController : ControllerBase
         var userId = User.GetRequiredUserId();
         await _authScope.RequireAnyPermissionWithContextAsync(
             userId,
-            [PermissionCatalog.MenusRead, PermissionCatalog.RolesRead],
+            [PermissionsModule.MenusRead, PermissionsModule.RolesRead],
             ct);
 
         var allItems = await _menuAuth.GetAllMenusAsync(ct);
@@ -51,7 +51,7 @@ public sealed class MenusController : ControllerBase
     public async Task<ActionResult<MenuTreeNodeDto>> Create([FromBody] CreateMenuRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.MenusManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
 
         var type = MenuTreeBuilder.ParseMenuType(request.Type);
         var code = MenuTreeBuilder.NormalizeAndValidateCode(request.Code);
@@ -115,7 +115,7 @@ public sealed class MenusController : ControllerBase
     public async Task<ActionResult<MenuTreeNodeDto>> Update(Guid id, [FromBody] UpdateMenuRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.MenusManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
 
         var item = await _dbContext.MenuItems
             .Include(m => m.Children)
@@ -278,7 +278,7 @@ public sealed class MenusController : ControllerBase
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.MenusManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
 
         var item = await _dbContext.MenuItems.FirstOrDefaultAsync(m => m.Id == id, ct)
             ?? throw ApiException.NotFound("MENU_NOT_FOUND", "菜单或按钮节点不存在");

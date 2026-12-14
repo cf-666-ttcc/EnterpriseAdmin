@@ -16,7 +16,7 @@ public sealed class RoleGrantService(
     public async Task<RoleSummaryDto> UpdateAsync(
         Guid userId, Guid id, UpdateRoleGrantsRequest request, string traceId, CancellationToken ct)
     {
-        var (actor, _) = await authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.RolesManage, ct);
+        var (actor, _) = await authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.RolesManage, ct);
 
         var role = await dbContext.Roles
             .AsSplitQuery()

@@ -1,6 +1,7 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
@@ -8,6 +9,7 @@ using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -38,10 +40,10 @@ public sealed class AcceptanceMatrixTests
         db.Roles.AddRange(mgrRole, financeRole);
 
         db.RolePermissionGrants.AddRange(
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = PermissionCatalog.ExpensesRead, ScopeType = DataScopeType.Department },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = PermissionCatalog.ExpensesApprove, ScopeType = DataScopeType.Department },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = PermissionCatalog.ExpensesRead, ScopeType = DataScopeType.Company },
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = PermissionCatalog.ExpensesExport, ScopeType = DataScopeType.Company }
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = ExpensesModule.Read, ScopeType = DataScopeType.Department },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = mgrRole.Id, PermissionCode = ExpensesModule.Approve, ScopeType = DataScopeType.Department },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = ExpensesModule.Read, ScopeType = DataScopeType.Company },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = ExpensesModule.Export, ScopeType = DataScopeType.Company }
         );
 
         var empA = new ApplicationUser { Id = Guid.NewGuid(), UserName = "emp.a", DisplayName = "A员工", DepartmentId = deptA.Id, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow };
@@ -72,19 +74,21 @@ public sealed class AcceptanceMatrixTests
         db.ExpenseRequests.AddRange(a1, b1);
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db));
+        var auth = new AuthorizationScopeService(db);
+        var queries = new ExpenseQueries(db, auth);
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db));
 
         // Assertion 1: Dept A Manager reads A1 (ok), reads B1 (404), list total & dashboard exclude B1
-        var readA1 = await service.GetByIdAsync(mgrA1.Id, a1.Id, CancellationToken.None);
+        var readA1 = await queries.GetByIdAsync(mgrA1.Id, a1.Id, CancellationToken.None);
         Assert.Equal(a1.Id, readA1.Id);
 
-        var readB1Ex = await Assert.ThrowsAsync<ApiException>(() => service.GetByIdAsync(mgrA1.Id, b1.Id, CancellationToken.None));
+        var readB1Ex = await Assert.ThrowsAsync<ApiException>(() => queries.GetByIdAsync(mgrA1.Id, b1.Id, CancellationToken.None));
         Assert.Equal(404, readB1Ex.StatusCode);
 
-        var list = await service.ListAsync(mgrA1.Id, new ExpenseListQuery(), CancellationToken.None);
+        var list = await queries.ListAsync(mgrA1.Id, new ExpenseListQuery(), CancellationToken.None);
         Assert.Equal(1, list.Total);
 
-        var dashboard = await service.GetDashboardSummaryAsync(mgrA1.Id, CancellationToken.None);
+        var dashboard = await new DashboardQuery(db, auth).GetDashboardSummaryAsync(mgrA1.Id, CancellationToken.None);
         Assert.Equal(1, dashboard.PendingApprovalCount);
         Assert.Equal(1, dashboard.VisibleTotalCount);
         Assert.Equal("1000.00", dashboard.VisibleTotalAmountCny);
@@ -123,9 +127,9 @@ public sealed class AcceptanceMatrixTests
         var financeRole = new ApplicationRole { Id = Guid.NewGuid(), Name = "Finance", NormalizedName = "FINANCE", CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow };
         db.Roles.Add(financeRole);
 
-        var exportGrant = new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = PermissionCatalog.ExpensesExport, ScopeType = DataScopeType.Company };
+        var exportGrant = new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = ExpensesModule.Export, ScopeType = DataScopeType.Company };
         db.RolePermissionGrants.AddRange(
-            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = PermissionCatalog.ExpensesRead, ScopeType = DataScopeType.Company },
+            new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = financeRole.Id, PermissionCode = ExpensesModule.Read, ScopeType = DataScopeType.Company },
             exportGrant
         );
 
@@ -139,8 +143,8 @@ public sealed class AcceptanceMatrixTests
         // Assertion 4: Finance has export permission initially; after revocation, intersection is Denied
         var beforeCtx = await authScope.GetCurrentUserContextAsync(finance.Id, CancellationToken.None);
         var beforeIntersect = ScopeEvaluator.Intersect(
-            ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesRead, beforeCtx.DepartmentId, beforeCtx.Grants, beforeCtx.AllDepartments),
-            ScopeEvaluator.EvaluateForOperation(PermissionCatalog.ExpensesExport, beforeCtx.DepartmentId, beforeCtx.Grants, beforeCtx.AllDepartments),
+            ScopeEvaluator.EvaluateForOperation(ExpensesModule.Read, beforeCtx.DepartmentId, beforeCtx.Grants, beforeCtx.AllDepartments),
+            ScopeEvaluator.EvaluateForOperation(ExpensesModule.Export, beforeCtx.DepartmentId, beforeCtx.Grants, beforeCtx.AllDepartments),
             beforeCtx.DepartmentId);
         Assert.True(beforeIntersect.HasPermission);
 
@@ -149,7 +153,7 @@ public sealed class AcceptanceMatrixTests
 
         // Assertion 5 (part 1): Permission removed -> RequirePermissionAndScopeAsync throws 403
         var permRemovedEx = await Assert.ThrowsAsync<ApiException>(() =>
-            authScope.RequirePermissionAndScopeAsync(finance.Id, PermissionCatalog.ExpensesExport, CancellationToken.None));
+            authScope.RequirePermissionAndScopeAsync(finance.Id, ExpensesModule.Export, CancellationToken.None));
         Assert.Equal(403, permRemovedEx.StatusCode);
 
         // Assertion 5 (part 2): Disabled account -> GetCurrentUserContextAsync throws 401

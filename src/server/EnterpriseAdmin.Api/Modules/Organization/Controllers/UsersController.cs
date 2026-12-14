@@ -5,7 +5,6 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -46,7 +45,7 @@ public sealed class UsersController : ControllerBase
         CancellationToken ct)
     {
         var currentUserId = User.GetRequiredUserId();
-        var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, PermissionCatalog.UsersRead, ct);
+        var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, OrganizationModule.UsersRead, ct);
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
 
         var query = _authScope.ApplyUserScope(
@@ -123,7 +122,7 @@ public sealed class UsersController : ControllerBase
     public async Task<ActionResult<UserSummaryDto>> GetById(Guid id, CancellationToken ct)
     {
         var currentUserId = User.GetRequiredUserId();
-        var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, PermissionCatalog.UsersRead, ct);
+        var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, OrganizationModule.UsersRead, ct);
 
         var user = await _dbContext.Users
             .AsNoTracking()

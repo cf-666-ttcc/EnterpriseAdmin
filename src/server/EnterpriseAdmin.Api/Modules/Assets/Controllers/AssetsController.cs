@@ -44,7 +44,7 @@ public sealed class AssetsController : ControllerBase
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var userId = User.GetRequiredUserId();
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.AssetsRead, ct);
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Read, ct);
 
         var query = ApplyAssetScope(_dbContext.Assets.AsNoTracking(), actor.UserId, scope);
 
@@ -85,7 +85,7 @@ public sealed class AssetsController : ControllerBase
     public async Task<ActionResult<AssetDetailDto>> GetById(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.AssetsRead, ct);
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Read, ct);
 
         var item = await ApplyAssetScope(_dbContext.Assets.AsNoTracking(), actor.UserId, scope)
             .Where(a => a.Id == id)
@@ -116,7 +116,7 @@ public sealed class AssetsController : ControllerBase
     public async Task<ActionResult<AssetDetailDto>> Create([FromBody] CreateAssetRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.AssetsManage, ct);
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
 
         var targetDepartmentId = request.DepartmentId ?? actor.DepartmentId;
         if (!targetDepartmentId.HasValue)
@@ -194,7 +194,7 @@ public sealed class AssetsController : ControllerBase
     public async Task<ActionResult<AssetDetailDto>> Update(Guid id, [FromBody] UpdateAssetRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.AssetsManage, ct);
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
 
         var entity = await ApplyAssetScope(_dbContext.Assets.Include(a => a.Department), actor.UserId, scope)
             .FirstOrDefaultAsync(a => a.Id == id, ct);
@@ -253,7 +253,7 @@ public sealed class AssetsController : ControllerBase
     public async Task<ActionResult<AssetDetailDto>> Deactivate(Guid id, [FromBody] DeactivateAssetRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.AssetsManage, ct);
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
 
         var entity = await ApplyAssetScope(_dbContext.Assets.Include(a => a.Department), actor.UserId, scope)
             .FirstOrDefaultAsync(a => a.Id == id, ct);

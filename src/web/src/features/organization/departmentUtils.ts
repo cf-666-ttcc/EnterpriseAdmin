@@ -1,4 +1,4 @@
-import type { DepartmentNode } from '@/api/types';
+import type { DepartmentNode } from './types';
 
 export interface FlatDepartmentOption {
   label: string;

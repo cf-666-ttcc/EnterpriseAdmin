@@ -24,13 +24,15 @@ import {
   StopOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { organizationApi, permissionsApi } from '@/api/endpoints';
-import type { UserSummaryDto } from '@/api/types';
+import { organizationApi } from './api';
+import { permissionsApi } from '@/features/permissions/api';
+import type { UserSummaryDto } from './types';
 import { useAuth } from '@/app/AuthContext';
-import { BUTTON_CODES } from '@/shared/buttonCodes';
-import { flattenDepartments } from '@/shared/departmentUtils';
+import { BUTTON_CODES } from './buttonCodes';
+import { flattenDepartments } from './departmentUtils';
 import { formatDateTime, validatePasswordComplexity } from '@/shared/format';
-import { queryKeys } from '@/shared/queryKeys';
+import { usersKeys, departmentsKeys } from './queryKeys';
+import { rolesKeys } from '@/features/permissions/queryKeys';
 
 interface UserFormValues {
   userName: string;
@@ -70,19 +72,19 @@ export const UsersPage: React.FC = () => {
   );
 
   const usersQuery = useQuery({
-    queryKey: queryKeys.users.list(listParams),
+    queryKey: usersKeys.list(listParams),
     queryFn: ({ signal }) => organizationApi.listUsers(listParams, signal),
   });
 
   const deptQuery = useQuery({
-    queryKey: queryKeys.departments.tree,
+    queryKey: departmentsKeys.tree,
     queryFn: ({ signal }) => organizationApi.getDepartmentTree(signal),
     enabled: hasPermission('departments.read'),
   });
 
   // Load roles on demand when role-assignment modal is open
   const rolesQuery = useQuery({
-    queryKey: queryKeys.roles.all,
+    queryKey: rolesKeys.all,
     queryFn: ({ signal }) => permissionsApi.listRoles(signal),
     enabled: Boolean(rolesModalUser) && canManage && canReadRoles,
   });
@@ -139,7 +141,7 @@ export const UsersPage: React.FC = () => {
       setUserModalOpen(false);
       setEditingUser(null);
       userForm.resetFields();
-      await qc.invalidateQueries({ queryKey: queryKeys.users.all });
+      await qc.invalidateQueries({ queryKey: usersKeys.all });
       if (variables.editingId && variables.editingId === currentUser?.id) {
         await refreshUser();
       }
@@ -151,7 +153,7 @@ export const UsersPage: React.FC = () => {
       u.isActive ? organizationApi.disableUser(u.id) : organizationApi.enableUser(u.id),
     onSuccess: async (_, u) => {
       message.success(u.isActive ? '账号已禁用并撤销旧会话' : '账号已启用');
-      await qc.invalidateQueries({ queryKey: queryKeys.users.all });
+      await qc.invalidateQueries({ queryKey: usersKeys.all });
     },
   });
 
@@ -162,7 +164,7 @@ export const UsersPage: React.FC = () => {
       message.success('用户角色已更新');
       setRolesModalUser(null);
       setDraftRoleIds(null);
-      await qc.invalidateQueries({ queryKey: queryKeys.users.all });
+      await qc.invalidateQueries({ queryKey: usersKeys.all });
     },
   });
 

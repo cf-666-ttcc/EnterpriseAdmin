@@ -52,7 +52,7 @@ public sealed class PermissionsController : ControllerBase
         var userId = User.GetRequiredUserId();
         await _authScope.RequireAnyPermissionWithContextAsync(
             userId,
-            [PermissionCatalog.RolesRead, PermissionCatalog.MenusRead],
+            [PermissionsModule.RolesRead, PermissionsModule.MenusRead],
             ct);
         return Ok(PermissionCatalog.All);
     }
@@ -61,7 +61,7 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<RoleSummaryDto>>> ListRoles(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesRead, ct);
+        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionsModule.RolesRead, ct);
 
         var roles = await _dbContext.Roles
             .AsNoTracking()
@@ -78,7 +78,7 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<RoleSummaryDto>> GetRole(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.RolesRead, ct);
+        await _authScope.RequirePermissionAndScopeAsync(userId, PermissionsModule.RolesRead, ct);
 
         var role = await _dbContext.Roles
             .AsNoTracking()
@@ -95,7 +95,7 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<RoleSummaryDto>> CreateRole([FromBody] CreateRoleRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.RolesManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.RolesManage, ct);
 
         var name = request.Name.Trim();
         if (await _roleManager.FindByNameAsync(name) is not null)
@@ -132,7 +132,7 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<RoleSummaryDto>> UpdateRole(Guid id, [FromBody] UpdateRoleRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionCatalog.RolesManage, ct);
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.RolesManage, ct);
 
         var role = await _dbContext.Roles
             .AsSplitQuery()

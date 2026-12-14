@@ -1,4 +1,3 @@
-using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
@@ -6,8 +5,6 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -26,26 +23,21 @@ public sealed record BackgroundJobDto(
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc);
 
-public sealed record EnqueuedJobResponse(Guid JobId, string StatusUrl);
-
 [ApiController]
 [Route("api/v1/jobs")]
 [Authorize]
 public sealed class JobsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
-    private readonly IAuthorizationScopeService _authScope;
     private readonly IFileStorage _fileStorage;
     private readonly IAuditWriter _auditWriter;
 
     public JobsController(
         AppDbContext dbContext,
-        IAuthorizationScopeService authScope,
         IFileStorage fileStorage,
         IAuditWriter auditWriter)
     {
         _dbContext = dbContext;
-        _authScope = authScope;
         _fileStorage = fileStorage;
         _auditWriter = auditWriter;
     }
@@ -96,19 +88,9 @@ public sealed class JobsController : ControllerBase
             throw ApiException.Conflict("JOB_NOT_FAILED", "仅失败状态的任务可以重试");
         }
 
-        // Re-verify caller still holds required permission before re-queuing
-        if (job.JobType == "ExpenseExport")
-        {
-            var (_, effective) = await _authScope.EvaluateExpenseExportScopeAsync(userId, ct);
-            if (!effective.HasPermission)
-            {
-                throw ApiException.Forbidden("EXPORT_PERMISSION_REVOKED", "导出权限已变更或撤销，无法重试导出任务");
-            }
-        }
-        else if (job.JobType == "ExpenseImport")
-        {
-            await _authScope.RequirePermissionAndScopeAsync(userId, PermissionCatalog.ExpensesCreate, ct);
-        }
+        var handler = HttpContext.RequestServices.GetKeyedService<IJobHandler>(job.JobType)
+            ?? throw ApiException.Conflict("JOB_TYPE_UNSUPPORTED", "未注册的任务类型无法重试");
+        await handler.AuthorizeRetryAsync(job, ct);
 
         job.Status = BackgroundJobStatus.Pending;
         job.Progress = 0;
@@ -130,31 +112,18 @@ public sealed class JobsController : ControllerBase
         var job = await _dbContext.Jobs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct)
             ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
 
-        var actorName = User.Identity?.Name ?? string.Empty;
-
-        if (job.JobType == "ExpenseExport")
+        if (HttpContext.RequestServices.GetKeyedService<IJobHandler>(job.JobType) is not IJobResultAccess access)
         {
-            // Re-check current export & read permission and verify scope has not narrowed since export
-            var (ctx, effective) = await _authScope.EvaluateExpenseExportScopeAsync(userId, ct);
-            actorName = ctx.DisplayName;
-            if (!effective.HasPermission)
-            {
-                throw ApiException.Forbidden("EXPORT_PERMISSION_REVOKED", "导出权限已变更或撤销，无法下载历史导出文件");
-            }
-
-            var exportPayload = JobPayloadSerializer.TryParseExportPayload(job.PayloadJson);
-            if (exportPayload?.ScopeSnapshot is not null && !effective.Covers(exportPayload.ScopeSnapshot, ctx.DepartmentId))
-            {
-                throw ApiException.Forbidden("EXPORT_SCOPE_NARROWED", "导出数据范围已缩小，无法下载历史更宽范围的导出文件");
-            }
+            throw ApiException.NotFound("JOB_RESULT_NOT_READY", "该任务没有可下载结果");
         }
+        var actorName = await access.AuthorizeDownloadAsync(job, ct);
 
         if (!job.ResultFileId.HasValue)
         {
             throw ApiException.NotFound("JOB_RESULT_NOT_READY", "任务尚未生成可下载结果");
         }
 
-        var file = await _dbContext.Files.AsNoTracking().FirstOrDefaultAsync(f => f.Id == job.ResultFileId.Value, ct)
+        var file = await _dbContext.Files.AsNoTracking().FirstOrDefaultAsync(f => f.Id == job.ResultFileId.Value && f.OwnerId == userId, ct)
             ?? throw ApiException.NotFound("FILE_NOT_FOUND", "结果文件不存在");
 
         if (!string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)

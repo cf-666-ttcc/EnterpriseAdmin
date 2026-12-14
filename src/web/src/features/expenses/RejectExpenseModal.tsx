@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Form, Input, Modal, Typography } from 'antd';
-import type { ExpenseRequestDto } from '@/api/types';
-import { formatCurrency } from './format';
+import type { ExpenseRequestDto } from './types';
+import { formatCurrency } from '@/shared/format';
 
 export interface RejectExpenseModalProps {
   open: boolean;
