@@ -27,7 +27,8 @@ BOOTSTRAP_ADMIN_USERNAME="${BOOTSTRAP_ADMIN_USERNAME:-prodadmin}"
 BOOTSTRAP_ADMIN_PASSWORD="${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD is required}"
 CONTAINER_NAME="ea-prod-drill-$$"
 HOST_PORT="${HOST_PORT:-18080}"
-BASE_URL="http://127.0.0.1:${HOST_PORT}"
+# curl treats localhost as a secure context for Secure cookies over loopback HTTP.
+BASE_URL="http://localhost:${HOST_PORT}"
 
 CONN_STR="Host=${PG_HOST};Port=${PG_PORT};Database=${PG_DB};Username=${PG_USER};Password=${PG_PASSWORD}"
 
@@ -70,11 +71,14 @@ run_cli --init-menus
 run_cli --init-menus
 
 echo "==> [3/8] Start production container (non-root, persistent mounts, no --seed)"
+# Simulate TLS termination by a trusted loopback proxy for X-Forwarded-Proto.
 docker run -d \
   --name "${CONTAINER_NAME}" \
   --network host \
   -e ASPNETCORE_ENVIRONMENT=Production \
   -e ASPNETCORE_URLS="http://127.0.0.1:${HOST_PORT}" \
+  -e ReverseProxy__Enabled=true \
+  -e ReverseProxy__KnownProxies=127.0.0.1 \
   -e ConnectionStrings__DefaultConnection="${CONN_STR}" \
   -e Storage__LocalPath=/app/data/private-files \
   -e DataProtection__KeysDirectory=/app/data/dataprotection-keys \
@@ -118,15 +122,15 @@ echo "OK: SPA deep-link returns 200 HTML; unauthenticated API returns 401."
 
 echo "==> [6/8] Verify Cookie/CSRF login, SystemAdmin menus, and SoD 403"
 CSRF_RESP_HEADERS="${WORK_DIR}/csrf-headers.txt"
-CSRF_TOKEN="$(curl -sS -D "${CSRF_RESP_HEADERS}" -c "${COOKIE_JAR}" -H "X-Forwarded-Proto: https" "${BASE_URL}/api/v1/auth/csrf" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.token ?? '');")"
+curl -fsS -D "${CSRF_RESP_HEADERS}" -c "${COOKIE_JAR}" -H "X-Forwarded-Proto: https" \
+  -o "${WORK_DIR}/csrf.json" "${BASE_URL}/api/v1/auth/csrf"
+CSRF_TOKEN="$(node -p 'require(process.argv[1]).token ?? ""' "${WORK_DIR}/csrf.json")"
 if [ -z "${CSRF_TOKEN}" ]; then
   echo "ERROR: Failed to obtain CSRF token from /api/v1/auth/csrf"
   exit 1
 fi
 grep -iq "set-cookie:.*httponly" "${CSRF_RESP_HEADERS}"
 grep -iq "set-cookie:.*secure" "${CSRF_RESP_HEADERS}"
-# Allow curl to replay Secure cookies over loopback HTTP during local drill
-awk 'BEGIN{OFS="\t"} /^#/ || NF<7 {print; next} {$4="FALSE"; print}' "${COOKIE_JAR}" > "${COOKIE_JAR}.tmp" && mv "${COOKIE_JAR}.tmp" "${COOKIE_JAR}"
 
 LOGIN_STATUS="$(curl -sS -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" \
   -H "Content-Type: application/json" \
@@ -141,9 +145,8 @@ if [ "${LOGIN_STATUS}" != "200" ]; then
   cat "${WORK_DIR}/login.json"
   exit 1
 fi
-awk 'BEGIN{OFS="\t"} /^#/ || NF<7 {print; next} {$4="FALSE"; print}' "${COOKIE_JAR}" > "${COOKIE_JAR}.tmp" && mv "${COOKIE_JAR}.tmp" "${COOKIE_JAR}"
 
-# Refresh CSRF after login and verify /api/v1/auth/me routes & SoD
+# Verify /api/v1/auth/me routes & SoD
 curl -fsS -b "${COOKIE_JAR}" "${BASE_URL}/api/v1/auth/me" > "${WORK_DIR}/me.json"
 node -e '
 const me = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
@@ -195,7 +198,8 @@ echo "OK: Private files are not publicly exposed (HTTP ${PROBE_STATUS})."
 echo "==> [8/8] Verify PostgreSQL & private-file backup/restore drill"
 if command -v pg_dump >/dev/null 2>&1; then
   PGPASSWORD="${PG_PASSWORD}" pg_dump -h "${PG_HOST}" -p "${PG_PORT}" -U "${PG_USER}" -Fc "${PG_DB}" > "${BACKUP_DIR}/db.dump"
-  tar -czf "${BACKUP_DIR}/data.tar.gz" -C "${WORK_DIR}" private-files dataprotection-keys
+  # The non-root app user owns the key files, which the host runner cannot read.
+  docker exec "${CONTAINER_NAME}" tar -czf - -C /app/data private-files dataprotection-keys > "${BACKUP_DIR}/data.tar.gz"
   test -s "${BACKUP_DIR}/db.dump"
   test -s "${BACKUP_DIR}/data.tar.gz"
   echo "OK: Backup archives created (db.dump + data.tar.gz)."
