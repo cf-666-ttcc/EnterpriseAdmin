@@ -274,19 +274,25 @@ jobs:
       - name: Verify migration failure aborts before cutover
         env:
           ASPNETCORE_ENVIRONMENT: Production
+          DataProtection__KeysDirectory: ${{ runner.temp }}/dataprotection-keys
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=non_existent_db;Username=ea_prod_user;Password=wrong_password
         run: |
           dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
           dotnet tool restore
-          if dotnet ef database update --project src/server/EnterpriseAdmin.Api; then
+          if output=$(dotnet ef database update --project src/server/EnterpriseAdmin.Api 2>&1); then
             echo "::error::Migration unexpectedly succeeded against invalid DB"
             exit 1
+          elif [[ "$output" != *"28P01"* ]]; then
+            echo "$output"
+            echo "::error::Expected PostgreSQL invalid_password (28P01)"
+            exit 1
           fi
-          echo "OK: Migration failed fast as expected; cutover aborted."
+          echo "OK: PostgreSQL rejected the invalid password (28P01); cutover aborted."
 
       - name: Apply EF Core migrations to isolated PostgreSQL
         env:
           ASPNETCORE_ENVIRONMENT: Production
+          DataProtection__KeysDirectory: ${{ runner.temp }}/dataprotection-keys
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_prod_drill;Username=ea_prod_user;Password=ea_prod_drill_password
         run: dotnet ef database update --project src/server/EnterpriseAdmin.Api
 
