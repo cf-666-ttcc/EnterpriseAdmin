@@ -127,7 +127,13 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
 
         builder.Entity<ExpenseRequest>(entity =>
         {
-            entity.ToTable("expense_requests");
+            entity.ToTable("expense_requests", table => table.HasCheckConstraint(
+                "CK_expense_requests_import_source",
+                "(\"ImportJobId\" IS NULL AND \"ImportRowNumber\" IS NULL) OR " +
+                "(\"ImportJobId\" IS NOT NULL AND \"ImportRowNumber\" IS NOT NULL AND \"ImportRowNumber\" > 0)"));
+            entity.HasIndex(e => new { e.ImportJobId, e.ImportRowNumber })
+                .IsUnique()
+                .HasFilter("\"ImportJobId\" IS NOT NULL");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Amount).HasPrecision(18, 2);
             entity.Property(e => e.Currency).HasMaxLength(8).IsRequired();

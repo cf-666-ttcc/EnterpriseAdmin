@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -5,41 +6,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.IntegrationTests;
 
-/// <summary>
-/// PostgreSQL integration tests gated by the TEST_POSTGRES_CONNECTION environment variable.
-/// When running locally without PostgreSQL, tests return cleanly without failing the unit test suite.
-/// In CI (with PostgreSQL 16 service container + EF migrations applied), all tests execute against PostgreSQL.
-/// </summary>
 public sealed class PostgresIntegrationTests
 {
-    private static string? GetConnectionString() =>
-        Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION");
-
-    [Fact]
-    public async Task Database_CanConnectAndApplyModel_WhenPostgresConnectionProvided()
+    [PostgresFact]
+    public async Task Database_CanConnectAndHasNoPendingMigrations()
     {
-        var conn = GetConnectionString();
-        if (string.IsNullOrWhiteSpace(conn))
-        {
-            return;
-        }
-
-        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(conn).Options;
-        await using var db = new AppDbContext(options);
+        // Check the CI migration step itself, not the fixture's automatically migrated schema.
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(PostgresApp.TestConnection).Options);
         Assert.True(await db.Database.CanConnectAsync());
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
 
-    [Fact]
+    [PostgresFact]
     public async Task BackgroundJob_LeaseExpiryRecovery_AtomicallyReclaimsStuckRunningJob()
     {
-        var conn = GetConnectionString();
-        if (string.IsNullOrWhiteSpace(conn))
-        {
-            return;
-        }
-
-        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(conn).Options;
-        await using var db = new AppDbContext(options);
+        await using var app = new PostgresApp();
+        await using var db = app.CreateDb();
+        using var metrics = new AppMetrics();
         var utcNow = DateTime.UtcNow;
         var initialVersion = Guid.NewGuid();
 
@@ -60,33 +44,46 @@ public sealed class PostgresIntegrationTests
         db.Jobs.Add(stuckJob);
         await db.SaveChangesAsync();
 
-        try
-        {
-            var claimed = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, CancellationToken.None);
-            Assert.NotNull(claimed);
-            Assert.Equal(stuckJob.Id, claimed!.Id);
-            Assert.Equal(BackgroundJobStatus.Running, claimed.Status);
-            Assert.Equal(2, claimed.Attempts);
-            Assert.NotEqual(initialVersion, claimed.RowVersion);
-            Assert.True(claimed.LeaseUntilUtc > utcNow);
-        }
-        finally
-        {
-            await db.Jobs.Where(j => j.Id == stuckJob.Id).ExecuteDeleteAsync();
-        }
+        var claimed = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
+        Assert.NotNull(claimed);
+        Assert.Equal(stuckJob.Id, claimed.Id);
+        Assert.Equal(BackgroundJobStatus.Running, claimed.Status);
+        Assert.Equal(2, claimed.Attempts);
+        Assert.NotEqual(initialVersion, claimed.RowVersion);
+        Assert.True(claimed.LeaseUntilUtc > utcNow);
     }
 
-    [Fact]
+    [PostgresFact]
+    public async Task PollAndDispose_LeaveOtherSchemaUntouched()
+    {
+        await using var app = new PostgresApp();
+        await using var sentinelDb = app.CreateDb();
+        var now = DateTime.UtcNow;
+        var sentinel = new BackgroundJob
+        {
+            JobType = "ExpenseImport", OwnerId = Guid.NewGuid(), Status = BackgroundJobStatus.Running,
+            Attempts = 3, LeaseUntilUtc = now.AddMinutes(-1), CreatedAtUtc = now, UpdatedAtUtc = now
+        };
+        sentinelDb.Jobs.Add(sentinel);
+        await sentinelDb.SaveChangesAsync();
+        var version = sentinel.RowVersion;
+        await using (var isolated = new PostgresApp())
+        {
+            await using var db = isolated.CreateDb();
+            using var metrics = new AppMetrics();
+            Assert.Null(await JobWorkerService.TryClaimNextJobAsync(db, now, metrics, default));
+            Assert.Empty(await db.Jobs.ToListAsync());
+        }
+        await sentinelDb.Entry(sentinel).ReloadAsync();
+        Assert.Equal(BackgroundJobStatus.Running, sentinel.Status);
+        Assert.Equal(version, sentinel.RowVersion);
+    }
+
+    [PostgresFact]
     public async Task BackgroundJob_PartialUniqueIndex_RejectsDuplicateActiveDeduplicationKey()
     {
-        var conn = GetConnectionString();
-        if (string.IsNullOrWhiteSpace(conn))
-        {
-            return;
-        }
-
-        var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(conn).Options;
-        await using var db = new AppDbContext(options);
+        await using var app = new PostgresApp();
+        await using var db = app.CreateDb();
         var ownerId = Guid.NewGuid();
         var dedupKey = $"batch-{Guid.NewGuid():N}";
         var utcNow = DateTime.UtcNow;
@@ -115,15 +112,8 @@ public sealed class PostgresIntegrationTests
         db.Jobs.Add(first);
         await db.SaveChangesAsync();
 
-        try
-        {
-            db.Jobs.Add(duplicate);
-            await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
-        }
-        finally
-        {
-            db.ChangeTracker.Clear();
-            await db.Jobs.Where(j => j.OwnerId == ownerId).ExecuteDeleteAsync();
-        }
+        db.Jobs.Add(duplicate);
+        var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+        Assert.Equal(Npgsql.PostgresErrorCodes.UniqueViolation, Assert.IsType<Npgsql.PostgresException>(error.InnerException).SqlState);
     }
 }

@@ -15,7 +15,7 @@ using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Controllers;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Controllers;
+using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
@@ -87,11 +87,11 @@ public sealed class AuditRemediationVerificationTests
     }
 
     [Fact]
-    public void PermissionsController_ValidateGrantInputs_RejectsDuplicatesNumericEnumsAndInvalidScopes()
+    public void RoleGrantService_ValidateGrantInputs_RejectsDuplicatesNumericEnumsAndInvalidScopes()
     {
         // Duplicate permission code
         var dupEx = Assert.Throws<ApiException>(() =>
-            PermissionsController.ValidateGrantInputs([
+            RoleGrantService.ValidateGrantInputs([
                 new RoleGrantInput(PermissionCatalog.ExpensesRead, "Self"),
                 new RoleGrantInput(PermissionCatalog.ExpensesRead, "Department")
             ]));
@@ -99,21 +99,21 @@ public sealed class AuditRemediationVerificationTests
 
         // Undefined numeric enum string
         var numEx = Assert.Throws<ApiException>(() =>
-            PermissionsController.ValidateGrantInputs([
+            RoleGrantService.ValidateGrantInputs([
                 new RoleGrantInput(PermissionCatalog.ExpensesRead, "999")
             ]));
         Assert.Equal("INVALID_DATA_SCOPE", numEx.Code);
 
         // Non-scoped permission with Self scope
         var nonScopedEx = Assert.Throws<ApiException>(() =>
-            PermissionsController.ValidateGrantInputs([
+            RoleGrantService.ValidateGrantInputs([
                 new RoleGrantInput(PermissionCatalog.AuditRead, "Self")
             ]));
         Assert.Equal("INVALID_DATA_SCOPE", nonScopedEx.Code);
 
         // SpecificDepartments without any department IDs
         var emptyDeptsEx = Assert.Throws<ApiException>(() =>
-            PermissionsController.ValidateGrantInputs([
+            RoleGrantService.ValidateGrantInputs([
                 new RoleGrantInput(PermissionCatalog.ExpensesRead, "SpecificDepartments", false, [])
             ]));
         Assert.Equal("SPECIFIC_DEPARTMENTS_REQUIRED", emptyDeptsEx.Code);

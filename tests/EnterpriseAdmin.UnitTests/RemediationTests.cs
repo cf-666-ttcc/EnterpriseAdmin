@@ -3,6 +3,7 @@ using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Middleware;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
@@ -151,6 +152,7 @@ public sealed class RemediationTests
     [Fact]
     public async Task JobWorker_TryClaimNextJobAsync_RespectsRetryBackoffAndExpiredLeases()
     {
+        using var metrics = new AppMetrics();
         await using var db = CreateDb();
         var utcNow = DateTime.UtcNow;
 
@@ -181,18 +183,18 @@ public sealed class RemediationTests
         db.Jobs.AddRange(backedOffJob, expiredRunningJob);
         await db.SaveChangesAsync();
 
-        var claimed = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, CancellationToken.None);
+        var claimed = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
         Assert.NotNull(claimed);
         Assert.Equal(expiredRunningJob.Id, claimed!.Id);
         Assert.Equal(BackgroundJobStatus.Running, claimed.Status);
         Assert.Equal(2, claimed.Attempts);
 
         // Backed-off pending job is not eligible yet
-        var none = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, CancellationToken.None);
+        var none = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
         Assert.Null(none);
 
         // After backoff expires, it becomes claimable
-        var claimedLater = await JobWorkerService.TryClaimNextJobAsync(db, utcNow.AddSeconds(31), CancellationToken.None);
+        var claimedLater = await JobWorkerService.TryClaimNextJobAsync(db, utcNow.AddSeconds(31), metrics, CancellationToken.None);
         Assert.NotNull(claimedLater);
         Assert.Equal(backedOffJob.Id, claimedLater!.Id);
     }

@@ -24,7 +24,7 @@ public sealed class ExpenseServiceInMemoryTests
     }
 
     [Fact]
-    public async Task AcceptanceMatrix_DeptIsolation_Finance403_AndConcurrentApproval409()
+    public async Task AcceptanceMatrix_DeptIsolation_Finance403_AndStaleApproval409()
     {
         await using var db = CreateContext();
         var utcNow = DateTime.UtcNow;
@@ -91,7 +91,7 @@ public sealed class ExpenseServiceInMemoryTests
         Assert.Equal(403, financeApproveEx.StatusCode);
         Assert.Equal(ExpenseStatus.PendingApproval, (await db.ExpenseRequests.FindAsync(expenseB1.Id))!.Status);
 
-        // 3. Two managers concurrently approve A1 using the same initial RowVersion -> first succeeds, second gets 409
+        // 3. Two managers sequentially approve A1 using the same initial RowVersion -> first succeeds, second gets 409
         var initialVersion = expenseA1.RowVersion.ToString();
         var approved = await service.ApproveAsync(mgrA1.Id, expenseA1.Id, new ExpenseActionRequest(initialVersion), "t3", CancellationToken.None);
         Assert.Equal("Approved", approved.Status);

@@ -1,8 +1,7 @@
 # ==============================================================================
 # 生产多阶段构建 Dockerfile（React 前端 + ASP.NET Core Web API 同源托管）
 # 说明：
-# - 当前工程目标框架为 net9.0（匹配本机 .NET SDK 9.0.300）。
-# - 升级至 .NET 10 LTS 时，将 sdk:9.0 / aspnet:9.0 替换为 sdk:10.0 / aspnet:10.0。
+# - API 构建和运行镜像均使用 .NET 10 LTS。
 # - 生产数据库迁移应作为独立发布步骤执行，不在容器启动时自动迁移。
 # 构建命令（在仓库根目录执行）：
 #   docker build -f deploy/Dockerfile -t enterprise-admin:local .
@@ -24,7 +23,7 @@ RUN npm run build
 # ------------------------------------------------------------------------------
 # Stage 2: 编译并发布后端 API (ASP.NET Core)
 # ------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS api-build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
 WORKDIR /src
 
 COPY EnterpriseAdmin.sln ./
@@ -40,7 +39,7 @@ RUN dotnet publish src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj \
 # ------------------------------------------------------------------------------
 # Stage 3: 最小权限运行时镜像（同源托管 wwwroot 与 /api/v1）
 # ------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
 ENV ASPNETCORE_ENVIRONMENT=Production \

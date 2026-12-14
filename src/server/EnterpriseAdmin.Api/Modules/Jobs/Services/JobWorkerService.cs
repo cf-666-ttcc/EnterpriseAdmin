@@ -161,12 +161,31 @@ public sealed class JobWorkerService : BackgroundService
     /// Atomically claims the next eligible job (respecting retry backoff and expired running leases).
     /// Uses conditional UPDATE with RowVersion rotation on relational databases so overlapping workers cannot double-claim.
     /// </summary>
-    public static async Task<BackgroundJob?> TryClaimNextJobAsync(AppDbContext db, DateTime utcNow, CancellationToken ct)
+    public static async Task<BackgroundJob?> TryClaimNextJobAsync(
+        AppDbContext db, DateTime utcNow, AppMetrics metrics, CancellationToken ct)
     {
+        // A worker may have stopped after claiming its final attempt. Invalidate its lease before retry.
+        if (db.Database.IsRelational())
+        {
+            // RETURNING counts only transitions won by this poll, even with concurrent workers.
+            var expiredTypes = await db.Database.SqlQuery<string>($"""
+                UPDATE jobs SET "Status" = {(int)BackgroundJobStatus.Failed},
+                    "ErrorMessage" = '最后一次执行已超时，请手动重试。',
+                    "LeaseUntilUtc" = NULL, "RowVersion" = gen_random_uuid(), "UpdatedAtUtc" = {utcNow}
+                WHERE "Status" = {(int)BackgroundJobStatus.Running}
+                  AND "LeaseUntilUtc" <= {utcNow} AND "Attempts" >= "MaxAttempts"
+                RETURNING "JobType" AS "Value"
+                """).ToListAsync(ct);
+            foreach (var jobType in expiredTypes)
+            {
+                metrics.RecordJobFailed(jobType);
+            }
+        }
+
         var candidate = await db.Jobs
             .AsNoTracking()
             .Where(j => ((j.Status == BackgroundJobStatus.Pending && (j.LeaseUntilUtc == null || j.LeaseUntilUtc <= utcNow))
-                         || (j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc < utcNow))
+                         || (j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc <= utcNow))
                         && j.Attempts < j.MaxAttempts)
             .OrderBy(j => j.CreatedAtUtc)
             .ThenBy(j => j.Id)
@@ -187,7 +206,7 @@ public sealed class JobWorkerService : BackgroundService
                             && j.Attempts == candidate.Attempts
                             && j.RowVersion == candidate.RowVersion
                             && ((j.Status == BackgroundJobStatus.Pending && (j.LeaseUntilUtc == null || j.LeaseUntilUtc <= utcNow))
-                                || (j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc < utcNow)))
+                                || (j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc <= utcNow)))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(j => j.Status, BackgroundJobStatus.Running)
                     .SetProperty(j => j.Attempts, j => j.Attempts + 1)
@@ -209,7 +228,7 @@ public sealed class JobWorkerService : BackgroundService
                 localEntry.State = EntityState.Detached;
             }
 
-            return await db.Jobs.FirstOrDefaultAsync(j => j.Id == candidate.Id, ct);
+            return await db.Jobs.FirstOrDefaultAsync(j => j.Id == candidate.Id && j.RowVersion == nextVersion, ct);
         }
 
         var tracked = await db.Jobs.FirstOrDefaultAsync(j => j.Id == candidate.Id, ct);
@@ -227,7 +246,7 @@ public sealed class JobWorkerService : BackgroundService
         return tracked;
     }
 
-    private async Task<bool> ProcessNextJobAsync(CancellationToken ct)
+    internal async Task<bool> ProcessNextJobAsync(CancellationToken ct)
     {
         await ExecutionGate.WaitAsync(ct);
         try
@@ -245,7 +264,7 @@ public sealed class JobWorkerService : BackgroundService
                 .CountAsync(j => j.Status == BackgroundJobStatus.Pending && j.Attempts < j.MaxAttempts, ct);
             _metrics.SetQueueBacklog(pendingCount);
 
-            var job = await TryClaimNextJobAsync(db, utcNow, ct);
+            var job = await TryClaimNextJobAsync(db, utcNow, _metrics, ct);
             if (job is null)
             {
                 return false;
@@ -271,6 +290,7 @@ public sealed class JobWorkerService : BackgroundService
                     throw new InvalidOperationException($"不支持的后台任务类型：{job.JobType}");
                 }
 
+                job.ErrorMessage = null;
                 job.Status = BackgroundJobStatus.Succeeded;
                 job.Progress = 100;
                 job.LeaseUntilUtc = null;
@@ -307,11 +327,10 @@ public sealed class JobWorkerService : BackgroundService
 
                 var failedAt = DateTime.UtcNow;
                 freshJob.ErrorMessage = ex.Message.Length > 950 ? ex.Message[..950] : ex.Message;
-                if (freshJob.Attempts >= freshJob.MaxAttempts)
+                if (ex is ExportLimitExceededException || freshJob.Attempts >= freshJob.MaxAttempts)
                 {
                     freshJob.Status = BackgroundJobStatus.Failed;
                     freshJob.LeaseUntilUtc = null;
-                    _metrics.RecordJobFailed(jobType);
                 }
                 else
                 {
@@ -324,6 +343,10 @@ public sealed class JobWorkerService : BackgroundService
                 freshJob.RowVersion = Guid.NewGuid();
                 freshJob.UpdatedAtUtc = failedAt;
                 await db.SaveChangesAsync(ct);
+                if (freshJob.Status == BackgroundJobStatus.Failed)
+                {
+                    _metrics.RecordJobFailed(jobType);
+                }
             }
 
             return true;
@@ -333,6 +356,9 @@ public sealed class JobWorkerService : BackgroundService
             ExecutionGate.Release();
         }
     }
+
+    private sealed class ExportLimitExceededException(int limit)
+        : Exception($"导出结果超过 {limit} 行，请缩小筛选范围后重新导出。");
 
     private static async Task<string> ExecuteExpenseExportAsync(
         IServiceProvider sp,
@@ -389,7 +415,7 @@ public sealed class JobWorkerService : BackgroundService
         var items = await query
             .OrderByDescending(e => e.CreatedAtUtc)
             .ThenByDescending(e => e.Id)
-            .Take(maxRows)
+            .Take(maxRows + 1)
             .Select(e => new
             {
                 e.Id,
@@ -402,6 +428,11 @@ public sealed class JobWorkerService : BackgroundService
                 e.CreatedAtUtc
             })
             .ToListAsync(ct);
+
+        if (items.Count > maxRows)
+        {
+            throw new ExportLimitExceededException(maxRows);
+        }
 
         IEnumerable<string> GenerateRows()
         {
@@ -473,24 +504,16 @@ public sealed class JobWorkerService : BackgroundService
             throw new InvalidOperationException("导入用户缺少主部门。");
         }
 
-        var rows = string.IsNullOrWhiteSpace(job.PayloadJson)
-            ? []
-            : JsonSerializer.Deserialize<List<ExpenseImportRowPayload>>(job.PayloadJson) ?? [];
-
-        if (rows.Count == 0)
+        var rows = JsonSerializer.Deserialize<List<ExpenseImportRowPayload>>(job.PayloadJson!);
+        if (rows is not { Count: > 0 } || rows.DistinctBy(row => row.RowNumber).Count() != rows.Count)
         {
-            return;
+            throw new InvalidOperationException("导入数据为空或行号重复，请检查原始批次。");
         }
 
-        var jobPrefix = $"[IMP:{job.Id:N}:";
-        // Batch-load all existing imported markers for this job in 1 query (eliminates up to 500 N+1 queries)
-        var existingReasons = await db.ExpenseRequests
-            .AsNoTracking()
-            .Where(e => e.ApplicantId == job.OwnerId && e.Reason.StartsWith(jobPrefix))
-            .Select(e => e.Reason)
-            .ToListAsync(ct);
-
-        var seenReasons = new HashSet<string>(existingReasons, StringComparer.Ordinal);
+        var importedRows = await db.ExpenseRequests
+            .Where(e => e.ImportJobId == job.Id)
+            .Select(e => e.ImportRowNumber!.Value)
+            .ToHashSetAsync(ct);
         var utcNow = DateTime.UtcNow;
         var createdCount = 0;
 
@@ -501,12 +524,7 @@ public sealed class JobWorkerService : BackgroundService
                 throw new InvalidOperationException($"第 {row.RowNumber} 行事由不能为空。");
             }
 
-            var marker = $"{jobPrefix}{row.RowNumber}]";
-            var rawReason = $"{marker} {row.Reason.Trim()}";
-            // Truncate BEFORE idempotency check so stored and queried values always match
-            var normalizedReason = rawReason.Length > 1000 ? rawReason[..1000] : rawReason;
-
-            if (!seenReasons.Add(normalizedReason))
+            if (importedRows.Contains(row.RowNumber))
             {
                 continue;
             }
@@ -519,7 +537,9 @@ public sealed class JobWorkerService : BackgroundService
                 DepartmentIdSnapshot = ctx.DepartmentId.Value,
                 Amount = MoneyValidator.ParseAndValidateAmount(row.Amount),
                 Currency = MoneyValidator.ValidateCurrency(row.Currency),
-                Reason = normalizedReason,
+                ImportJobId = job.Id,
+                ImportRowNumber = row.RowNumber,
+                Reason = row.Reason.Trim(),
                 Status = ExpenseStatus.Draft,
                 RowVersion = Guid.NewGuid(),
                 CreatedAtUtc = utcNow,

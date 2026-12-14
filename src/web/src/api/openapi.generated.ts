@@ -356,9 +356,9 @@ export interface paths {
             };
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["UpdateSettingsRequest"];
-                    "text/json": components["schemas"]["UpdateSettingsRequest"];
-                    "application/*+json": components["schemas"]["UpdateSettingsRequest"];
+                    "application/json": null | components["schemas"]["UpdateSettingsRequest"];
+                    "text/json": null | components["schemas"]["UpdateSettingsRequest"];
+                    "application/*+json": null | components["schemas"]["UpdateSettingsRequest"];
                 };
             };
             responses: {
@@ -444,9 +444,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["MenuTreeNodeDto2"];
-                        "application/json": components["schemas"]["MenuTreeNodeDto2"];
-                        "text/json": components["schemas"]["MenuTreeNodeDto2"];
+                        "text/plain": components["schemas"]["MenuTreeNodeDto"];
+                        "application/json": components["schemas"]["MenuTreeNodeDto"];
+                        "text/json": components["schemas"]["MenuTreeNodeDto"];
                     };
                 };
             };
@@ -512,9 +512,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["MenuTreeNodeDto2"];
-                        "application/json": components["schemas"]["MenuTreeNodeDto2"];
-                        "text/json": components["schemas"]["MenuTreeNodeDto2"];
+                        "text/plain": components["schemas"]["MenuTreeNodeDto"];
+                        "application/json": components["schemas"]["MenuTreeNodeDto"];
+                        "text/json": components["schemas"]["MenuTreeNodeDto"];
                     };
                 };
             };
@@ -802,9 +802,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["DepartmentNodeDto2"];
-                        "application/json": components["schemas"]["DepartmentNodeDto2"];
-                        "text/json": components["schemas"]["DepartmentNodeDto2"];
+                        "text/plain": components["schemas"]["DepartmentNodeDto"];
+                        "application/json": components["schemas"]["DepartmentNodeDto"];
+                        "text/json": components["schemas"]["DepartmentNodeDto"];
                     };
                 };
             };
@@ -851,9 +851,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["DepartmentNodeDto2"];
-                        "application/json": components["schemas"]["DepartmentNodeDto2"];
-                        "text/json": components["schemas"]["DepartmentNodeDto2"];
+                        "text/plain": components["schemas"]["DepartmentNodeDto"];
+                        "application/json": components["schemas"]["DepartmentNodeDto"];
+                        "text/json": components["schemas"]["DepartmentNodeDto"];
                     };
                 };
             };
@@ -1132,8 +1132,7 @@ export interface paths {
             requestBody: {
                 content: {
                     "multipart/form-data": {
-                        /** Format: binary */
-                        file?: string;
+                        file?: components["schemas"]["IFormFile"];
                     };
                 };
             };
@@ -1760,9 +1759,9 @@ export interface paths {
             };
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["EnqueueExpenseExportRequest"];
-                    "text/json": components["schemas"]["EnqueueExpenseExportRequest"];
-                    "application/*+json": components["schemas"]["EnqueueExpenseExportRequest"];
+                    "application/json": null | components["schemas"]["EnqueueExpenseExportRequest"];
+                    "text/json": null | components["schemas"]["EnqueueExpenseExportRequest"];
+                    "application/*+json": null | components["schemas"]["EnqueueExpenseExportRequest"];
                 };
             };
             responses: {
@@ -1803,9 +1802,9 @@ export interface paths {
             };
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["EnqueueExpenseImportRequest"];
-                    "text/json": components["schemas"]["EnqueueExpenseImportRequest"];
-                    "application/*+json": components["schemas"]["EnqueueExpenseImportRequest"];
+                    "application/json": null | components["schemas"]["EnqueueExpenseImportRequest"];
+                    "text/json": null | components["schemas"]["EnqueueExpenseImportRequest"];
+                    "application/*+json": null | components["schemas"]["EnqueueExpenseImportRequest"];
                 };
             };
             responses: {
@@ -2110,28 +2109,26 @@ export interface components {
             code: string;
             path: string;
             title: string;
-            componentKey: string | null;
+            componentKey: null | string;
             parentTitles: string[];
             isVisible: boolean;
         };
         AssignUserRolesRequest: {
-            /** @default null */
-            roles: string[] | null;
-            /** @default null */
-            roleIds: string[] | null;
+            roles?: null | string[];
+            roleIds?: null | string[];
         };
         AuditEventDto: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            actorId: string | null;
+            actorId: null | string;
             actorName: string;
             action: string;
             resourceType: string;
-            resourceId: string | null;
+            resourceId: null | string;
             outcome: string;
             traceId: string;
-            metadataJson: string | null;
+            metadataJson: null | string;
             /** Format: date-time */
             createdAtUtc: string;
         };
@@ -2147,8 +2144,8 @@ export interface components {
             /** Format: int32 */
             maxAttempts: number;
             /** Format: uuid */
-            resultFileId: string | null;
-            errorMessage: string | null;
+            resultFileId: null | string;
+            errorMessage: null | string;
             /** Format: date-time */
             createdAtUtc: string;
             /** Format: date-time */
@@ -2162,7 +2159,7 @@ export interface components {
             name: string;
             code: string;
             /** Format: uuid */
-            parentId: string | null;
+            parentId: null | string;
             /**
              * Format: int32
              * @default 0
@@ -2183,7 +2180,7 @@ export interface components {
         CreateDictionaryRequest: {
             code: string;
             name: string;
-            description: string | null;
+            description: null | string;
         };
         CreateExpenseRequest: {
             amount: string;
@@ -2192,18 +2189,14 @@ export interface components {
         };
         CreateMenuRequest: {
             /** Format: uuid */
-            parentId: string | null;
+            parentId: null | string;
             type: string;
             code: string;
             title: string;
-            /** @default null */
-            path: string | null;
-            /** @default null */
-            componentKey: string | null;
-            /** @default null */
-            icon: string | null;
-            /** @default null */
-            permissionCode: string | null;
+            path?: null | string;
+            componentKey?: null | string;
+            icon?: null | string;
+            permissionCode?: null | string;
             /**
              * Format: int32
              * @default 0
@@ -2218,7 +2211,7 @@ export interface components {
         };
         CreateRoleRequest: {
             name: string;
-            description: string | null;
+            description: null | string;
         };
         CreateUserRequest: {
             userName: string;
@@ -2226,11 +2219,9 @@ export interface components {
             email: string;
             initialPassword: string;
             /** Format: uuid */
-            departmentId: string | null;
-            /** @default null */
-            roles: string[] | null;
-            /** @default null */
-            roleIds: string[] | null;
+            departmentId: null | string;
+            roles?: null | string[];
+            roleIds?: null | string[];
         };
         CsrfTokenResponse: {
             token: string;
@@ -2241,10 +2232,10 @@ export interface components {
             id: string;
             userName: string;
             displayName: string;
-            email: string | null;
+            email: null | string;
             /** Format: uuid */
-            departmentId: string | null;
-            departmentName: string | null;
+            departmentId: null | string;
+            departmentName: null | string;
             roles: string[];
             permissions: string[];
             menus: components["schemas"]["UserMenuNodeDto"][];
@@ -2270,19 +2261,7 @@ export interface components {
             name: string;
             code: string;
             /** Format: uuid */
-            parentId: string | null;
-            isActive: boolean;
-            /** Format: int32 */
-            sortOrder: number;
-            children: unknown[];
-        };
-        DepartmentNodeDto2: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            code: string;
-            /** Format: uuid */
-            parentId: string | null;
+            parentId: null | string;
             isActive: boolean;
             /** Format: int32 */
             sortOrder: number;
@@ -2302,7 +2281,7 @@ export interface components {
             id: string;
             code: string;
             name: string;
-            description: string | null;
+            description: null | string;
             isActive: boolean;
             items: components["schemas"]["DictionaryItemDto"][];
         };
@@ -2312,19 +2291,14 @@ export interface components {
             statusUrl: string;
         };
         EnqueueExpenseExportRequest: {
-            /** @default null */
-            status: string | null;
-            /** @default null */
-            mineOnly: boolean | null;
-            /** @default null */
-            keyword: string | null;
-        } | null;
+            status?: null | string;
+            mineOnly?: null | boolean;
+            keyword?: null | string;
+        };
         EnqueueExpenseImportRequest: {
-            /** @default null */
-            batchKey: string | null;
-            /** @default null */
-            rows: components["schemas"]["ExpenseImportRowPayload"][] | null;
-        } | null;
+            batchKey?: null | string;
+            rows?: null | components["schemas"]["ExpenseImportRowPayload"][];
+        };
         ExpenseActionDto: {
             /** Format: uuid */
             id: string;
@@ -2334,14 +2308,13 @@ export interface components {
             /** Format: uuid */
             actorId: string;
             actorName: string;
-            reason: string | null;
+            reason: null | string;
             /** Format: date-time */
             createdAtUtc: string;
         };
         ExpenseActionRequest: {
             rowVersion: string;
-            /** @default null */
-            reason: string | null;
+            reason?: null | string;
         };
         ExpenseImportRowPayload: {
             /** Format: int32 */
@@ -2369,8 +2342,10 @@ export interface components {
             /** Format: date-time */
             updatedAtUtc: string;
             /** Format: date-time */
-            submittedAtUtc: string | null;
+            submittedAtUtc: null | string;
         };
+        /** Format: binary */
+        IFormFile: string;
         LoginRequest: {
             userName: string;
             password: string;
@@ -2379,36 +2354,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            parentId: string | null;
+            parentId: null | string;
             type: string;
             code: string;
             title: string;
-            path: string | null;
-            componentKey: string | null;
-            icon: string | null;
-            permissionCode: string | null;
-            supportsDataScope: boolean;
-            /** Format: int32 */
-            sortOrder: number;
-            isVisible: boolean;
-            isActive: boolean;
-            isPublic: boolean;
-            isSystemProtected: boolean;
-            rowVersion: string;
-            children: unknown[];
-        };
-        MenuTreeNodeDto2: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            parentId: string | null;
-            type: string;
-            code: string;
-            title: string;
-            path: string | null;
-            componentKey: string | null;
-            icon: string | null;
-            permissionCode: string | null;
+            path: null | string;
+            componentKey: null | string;
+            icon: null | string;
+            permissionCode: null | string;
             supportsDataScope: boolean;
             /** Format: int32 */
             sortOrder: number;
@@ -2423,14 +2376,14 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
-            linkUrl: string | null;
+            linkUrl: null | string;
             isRead: boolean;
             /** Format: date-time */
             createdAtUtc: string;
             /** Format: date-time */
-            readAtUtc: string | null;
+            readAtUtc: null | string;
         };
-        OptionalOfNullableOfGuid: unknown;
+        OptionalOfGuid: unknown;
         OptionalOfstring: unknown;
         PagedResultOfAuditEventDto: {
             items: components["schemas"]["AuditEventDto"][];
@@ -2495,8 +2448,7 @@ export interface components {
             scopeType: string;
             /** @default false */
             includeSubDepartments: boolean;
-            /** @default null */
-            specificDepartmentIds: string[] | null;
+            specificDepartmentIds?: null | string[];
         };
         RoleSummaryDto: {
             /** Format: uuid */
@@ -2524,24 +2476,24 @@ export interface components {
             valueType: string;
             description: string;
             /** Format: date-time */
-            updatedAtUtc: string | null;
+            updatedAtUtc: null | string;
         };
         UnreadCountDto: {
             /** Format: int32 */
             count: number;
         };
         UpdateDepartmentRequest: {
-            name: string | null;
-            parentId: components["schemas"]["OptionalOfNullableOfGuid"];
-            isActive: boolean | null;
+            name: null | string;
+            parentId: components["schemas"]["OptionalOfGuid"];
+            isActive: null | boolean;
             /** Format: int32 */
-            sortOrder: number | null;
+            sortOrder: null | number;
         };
         UpdateDictionaryItemRequest: {
-            label: string | null;
+            label: null | string;
             /** Format: int32 */
-            sortOrder: number | null;
-            isActive: boolean | null;
+            sortOrder: null | number;
+            isActive: null | boolean;
         };
         UpdateExpenseRequest: {
             amount: string;
@@ -2550,40 +2502,39 @@ export interface components {
             rowVersion: string;
         };
         UpdateMenuRequest: {
-            parentId: components["schemas"]["OptionalOfNullableOfGuid"];
-            type: string | null;
-            code: string | null;
-            title: string | null;
+            parentId: components["schemas"]["OptionalOfGuid"];
+            type: null | string;
+            code: null | string;
+            title: null | string;
             path: components["schemas"]["OptionalOfstring"];
             componentKey: components["schemas"]["OptionalOfstring"];
             icon: components["schemas"]["OptionalOfstring"];
             permissionCode: components["schemas"]["OptionalOfstring"];
             /** Format: int32 */
-            sortOrder: number | null;
-            isVisible: boolean | null;
-            isActive: boolean | null;
-            isPublic: boolean | null;
+            sortOrder: null | number;
+            isVisible: null | boolean;
+            isActive: null | boolean;
+            isPublic: null | boolean;
             rowVersion: string;
         };
         UpdateRoleGrantsRequest: {
             rowVersion: string;
             grants: components["schemas"]["RoleGrantInput"][];
-            /** @default null */
-            menuIds: string[] | null;
+            menuIds?: null | string[];
         };
         UpdateRoleRequest: {
-            description: string | null;
+            description: null | string;
             rowVersion: string;
         };
         UpdateSettingsRequest: {
-            settings: {
+            settings: null | {
                 [key: string]: string;
-            } | null;
-        } | null;
+            };
+        };
         UpdateUserRequest: {
-            displayName: string | null;
-            email: string | null;
-            departmentId: components["schemas"]["OptionalOfNullableOfGuid"];
+            displayName: null | string;
+            email: null | string;
+            departmentId: components["schemas"]["OptionalOfGuid"];
         };
         UserMenuNodeDto: {
             /** Format: uuid */
@@ -2591,22 +2542,22 @@ export interface components {
             code: string;
             type: string;
             title: string;
-            path: string | null;
-            componentKey: string | null;
-            icon: string | null;
+            path: null | string;
+            componentKey: null | string;
+            icon: null | string;
             /** Format: int32 */
             sortOrder: number;
-            children: unknown[];
+            children: components["schemas"]["UserMenuNodeDto"][];
         };
         UserSummaryDto: {
             /** Format: uuid */
             id: string;
             userName: string;
             displayName: string;
-            email: string | null;
+            email: null | string;
             /** Format: uuid */
-            departmentId: string | null;
-            departmentName: string | null;
+            departmentId: null | string;
+            departmentName: null | string;
             isActive: boolean;
             roles: string[];
             /** Format: date-time */

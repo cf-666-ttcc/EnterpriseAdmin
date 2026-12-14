@@ -1,14 +1,9 @@
 {
-  "openapi": "3.0.1",
+  "openapi": "3.1.1",
   "info": {
     "title": "EnterpriseAdmin.Api | v1",
     "version": "1.0.0"
   },
-  "servers": [
-    {
-      "url": "http://127.0.0.1:5098/"
-    }
-  ],
   "paths": {
     "/api/v1/dictionaries": {
       "get": {
@@ -420,17 +415,38 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateSettingsRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/UpdateSettingsRequest"
+                  }
+                ]
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateSettingsRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/UpdateSettingsRequest"
+                  }
+                ]
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateSettingsRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/UpdateSettingsRequest"
+                  }
+                ]
               }
             }
           }
@@ -537,17 +553,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                  "$ref": "#/components/schemas/MenuTreeNodeDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                  "$ref": "#/components/schemas/MenuTreeNodeDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                  "$ref": "#/components/schemas/MenuTreeNodeDto"
                 }
               }
             }
@@ -597,17 +613,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                  "$ref": "#/components/schemas/MenuTreeNodeDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                  "$ref": "#/components/schemas/MenuTreeNodeDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MenuTreeNodeDto2"
+                  "$ref": "#/components/schemas/MenuTreeNodeDto"
                 }
               }
             }
@@ -986,17 +1002,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/DepartmentNodeDto2"
+                  "$ref": "#/components/schemas/DepartmentNodeDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DepartmentNodeDto2"
+                  "$ref": "#/components/schemas/DepartmentNodeDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DepartmentNodeDto2"
+                  "$ref": "#/components/schemas/DepartmentNodeDto"
                 }
               }
             }
@@ -1046,17 +1062,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/DepartmentNodeDto2"
+                  "$ref": "#/components/schemas/DepartmentNodeDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DepartmentNodeDto2"
+                  "$ref": "#/components/schemas/DepartmentNodeDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DepartmentNodeDto2"
+                  "$ref": "#/components/schemas/DepartmentNodeDto"
                 }
               }
             }
@@ -1396,8 +1412,7 @@
                 "type": "object",
                 "properties": {
                   "file": {
-                    "type": "string",
-                    "format": "binary"
+                    "$ref": "#/components/schemas/IFormFile"
                   }
                 }
               }
@@ -2163,17 +2178,38 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EnqueueExpenseExportRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnqueueExpenseExportRequest"
+                  }
+                ]
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/EnqueueExpenseExportRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnqueueExpenseExportRequest"
+                  }
+                ]
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/EnqueueExpenseExportRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnqueueExpenseExportRequest"
+                  }
+                ]
               }
             }
           }
@@ -2211,17 +2247,38 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/EnqueueExpenseImportRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnqueueExpenseImportRequest"
+                  }
+                ]
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/EnqueueExpenseImportRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnqueueExpenseImportRequest"
+                  }
+                ]
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/EnqueueExpenseImportRequest"
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EnqueueExpenseImportRequest"
+                  }
+                ]
               }
             }
           }
@@ -2547,8 +2604,10 @@
             "type": "string"
           },
           "componentKey": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "parentTitles": {
             "type": "array",
@@ -2565,21 +2624,23 @@
         "type": "object",
         "properties": {
           "roles": {
-            "type": "array",
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string"
-            },
-            "default": null,
-            "nullable": true
+            }
           },
           "roleIds": {
-            "type": "array",
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string",
               "format": "uuid"
-            },
-            "default": null,
-            "nullable": true
+            }
           }
         }
       },
@@ -2603,9 +2664,11 @@
             "format": "uuid"
           },
           "actorId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "actorName": {
             "type": "string"
@@ -2617,8 +2680,10 @@
             "type": "string"
           },
           "resourceId": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "outcome": {
             "type": "string"
@@ -2627,8 +2692,10 @@
             "type": "string"
           },
           "metadataJson": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "createdAtUtc": {
             "type": "string",
@@ -2674,13 +2741,17 @@
             "format": "int32"
           },
           "resultFileId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "errorMessage": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "createdAtUtc": {
             "type": "string",
@@ -2722,9 +2793,11 @@
             "type": "string"
           },
           "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "sortOrder": {
             "type": "integer",
@@ -2772,8 +2845,10 @@
             "type": "string"
           },
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2806,9 +2881,11 @@
         "type": "object",
         "properties": {
           "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "type": {
             "type": "string"
@@ -2820,24 +2897,28 @@
             "type": "string"
           },
           "path": {
-            "type": "string",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "componentKey": {
-            "type": "string",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "icon": {
-            "type": "string",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "permissionCode": {
-            "type": "string",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "sortOrder": {
             "type": "integer",
@@ -2869,8 +2950,10 @@
             "type": "string"
           },
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2897,26 +2980,30 @@
             "type": "string"
           },
           "departmentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "roles": {
-            "type": "array",
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string"
-            },
-            "default": null,
-            "nullable": true
+            }
           },
           "roleIds": {
-            "type": "array",
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string",
               "format": "uuid"
-            },
-            "default": null,
-            "nullable": true
+            }
           }
         }
       },
@@ -2962,17 +3049,23 @@
             "type": "string"
           },
           "email": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "departmentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "departmentName": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "roles": {
             "type": "array",
@@ -3065,49 +3158,11 @@
             "type": "string"
           },
           "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "children": {
-            "type": "array",
-            "items": { }
-          }
-        }
-      },
-      "DepartmentNodeDto2": {
-        "required": [
-          "id",
-          "name",
-          "code",
-          "parentId",
-          "isActive",
-          "sortOrder",
-          "children"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "code": {
-            "type": "string"
-          },
-          "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
           },
           "isActive": {
             "type": "boolean"
@@ -3175,8 +3230,10 @@
             "type": "string"
           },
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "isActive": {
             "type": "boolean"
@@ -3209,41 +3266,44 @@
         "type": "object",
         "properties": {
           "status": {
-            "type": "string",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "mineOnly": {
-            "type": "boolean",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "keyword": {
-            "type": "string",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           }
-        },
-        "nullable": true
+        }
       },
       "EnqueueExpenseImportRequest": {
         "type": "object",
         "properties": {
           "batchKey": {
-            "type": "string",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "rows": {
-            "type": "array",
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "$ref": "#/components/schemas/ExpenseImportRowPayload"
-            },
-            "default": null,
-            "nullable": true
+            }
           }
-        },
-        "nullable": true
+        }
       },
       "ExpenseActionDto": {
         "required": [
@@ -3276,8 +3336,10 @@
             "type": "string"
           },
           "reason": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "createdAtUtc": {
             "type": "string",
@@ -3295,9 +3357,10 @@
             "type": "string"
           },
           "reason": {
-            "type": "string",
-            "default": null,
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3385,11 +3448,17 @@
             "format": "date-time"
           },
           "submittedAtUtc": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
+      },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
       },
       "LoginRequest": {
         "required": [
@@ -3433,94 +3502,12 @@
             "format": "uuid"
           },
           "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "type": {
-            "type": "string"
-          },
-          "code": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string",
-            "nullable": true
-          },
-          "componentKey": {
-            "type": "string",
-            "nullable": true
-          },
-          "icon": {
-            "type": "string",
-            "nullable": true
-          },
-          "permissionCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "supportsDataScope": {
-            "type": "boolean"
-          },
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "isVisible": {
-            "type": "boolean"
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "isPublic": {
-            "type": "boolean"
-          },
-          "isSystemProtected": {
-            "type": "boolean"
-          },
-          "rowVersion": {
-            "type": "string"
-          },
-          "children": {
-            "type": "array",
-            "items": { }
-          }
-        }
-      },
-      "MenuTreeNodeDto2": {
-        "required": [
-          "id",
-          "parentId",
-          "type",
-          "code",
-          "title",
-          "path",
-          "componentKey",
-          "icon",
-          "permissionCode",
-          "supportsDataScope",
-          "sortOrder",
-          "isVisible",
-          "isActive",
-          "isPublic",
-          "isSystemProtected",
-          "rowVersion",
-          "children"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
-          "parentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
           "type": {
             "type": "string"
           },
@@ -3531,20 +3518,28 @@
             "type": "string"
           },
           "path": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "componentKey": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "icon": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "permissionCode": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "supportsDataScope": {
             "type": "boolean"
@@ -3595,8 +3590,10 @@
             "type": "string"
           },
           "linkUrl": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "isRead": {
             "type": "boolean"
@@ -3606,14 +3603,16 @@
             "format": "date-time"
           },
           "readAtUtc": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
-      "OptionalOfNullableOfGuid": { },
-      "OptionalOfstring": { },
+      "OptionalOfGuid": {},
+      "OptionalOfstring": {},
       "PagedResultOfAuditEventDto": {
         "required": [
           "items",
@@ -3831,13 +3830,14 @@
             "default": false
           },
           "specificDepartmentIds": {
-            "type": "array",
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string",
               "format": "uuid"
-            },
-            "default": null,
-            "nullable": true
+            }
           }
         }
       },
@@ -3937,9 +3937,11 @@
             "type": "string"
           },
           "updatedAtUtc": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -3965,20 +3967,26 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "parentId": {
-            "$ref": "#/components/schemas/OptionalOfNullableOfGuid"
+            "$ref": "#/components/schemas/OptionalOfGuid"
           },
           "isActive": {
-            "type": "boolean",
-            "nullable": true
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "sortOrder": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3991,17 +3999,23 @@
         "type": "object",
         "properties": {
           "label": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "sortOrder": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "isActive": {
-            "type": "boolean",
-            "nullable": true
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -4047,19 +4061,25 @@
         "type": "object",
         "properties": {
           "parentId": {
-            "$ref": "#/components/schemas/OptionalOfNullableOfGuid"
+            "$ref": "#/components/schemas/OptionalOfGuid"
           },
           "type": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "code": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "title": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "path": {
             "$ref": "#/components/schemas/OptionalOfstring"
@@ -4074,21 +4094,29 @@
             "$ref": "#/components/schemas/OptionalOfstring"
           },
           "sortOrder": {
-            "type": "integer",
-            "format": "int32",
-            "nullable": true
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "isVisible": {
-            "type": "boolean",
-            "nullable": true
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "isActive": {
-            "type": "boolean",
-            "nullable": true
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "isPublic": {
-            "type": "boolean",
-            "nullable": true
+            "type": [
+              "null",
+              "boolean"
+            ]
           },
           "rowVersion": {
             "type": "string"
@@ -4112,13 +4140,14 @@
             }
           },
           "menuIds": {
-            "type": "array",
+            "type": [
+              "null",
+              "array"
+            ],
             "items": {
               "type": "string",
               "format": "uuid"
-            },
-            "default": null,
-            "nullable": true
+            }
           }
         }
       },
@@ -4130,8 +4159,10 @@
         "type": "object",
         "properties": {
           "description": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "rowVersion": {
             "type": "string"
@@ -4145,14 +4176,15 @@
         "type": "object",
         "properties": {
           "settings": {
-            "type": "object",
+            "type": [
+              "null",
+              "object"
+            ],
             "additionalProperties": {
               "type": "string"
-            },
-            "nullable": true
+            }
           }
-        },
-        "nullable": true
+        }
       },
       "UpdateUserRequest": {
         "required": [
@@ -4163,15 +4195,19 @@
         "type": "object",
         "properties": {
           "displayName": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "email": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "departmentId": {
-            "$ref": "#/components/schemas/OptionalOfNullableOfGuid"
+            "$ref": "#/components/schemas/OptionalOfGuid"
           }
         }
       },
@@ -4203,16 +4239,22 @@
             "type": "string"
           },
           "path": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "componentKey": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "icon": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "sortOrder": {
             "type": "integer",
@@ -4220,7 +4262,9 @@
           },
           "children": {
             "type": "array",
-            "items": { }
+            "items": {
+              "$ref": "#/components/schemas/UserMenuNodeDto"
+            }
           }
         }
       },
@@ -4249,17 +4293,23 @@
             "type": "string"
           },
           "email": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "departmentId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "departmentName": {
-            "type": "string",
-            "nullable": true
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "isActive": {
             "type": "boolean"

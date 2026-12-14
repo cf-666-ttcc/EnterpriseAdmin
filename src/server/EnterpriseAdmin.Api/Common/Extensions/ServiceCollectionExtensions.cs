@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
@@ -11,6 +12,7 @@ using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Organization.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -72,6 +74,8 @@ public static class ServiceCollectionExtensions
 
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
+        // Describe JSON numbers as written, without changing MVC's input parsing.
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
         services.AddOpenApi();
 
         services.AddHealthChecks()
@@ -92,6 +96,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddScoped<IExpenseService, ExpenseService>();
         services.AddScoped<ExpenseService>();
+        services.AddScoped<UserWriteService>();
+        services.AddScoped<RoleGrantService>();
         return services;
     }
 
@@ -370,7 +376,7 @@ public static class ServiceCollectionExtensions
                         && prefixLen >= 0
                         && prefixLen <= (prefix.AddressFamily == AddressFamily.InterNetwork ? 32 : 128))
                     {
-                        options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(prefix, prefixLen));
+                        options.KnownIPNetworks.Add(new System.Net.IPNetwork(prefix, prefixLen));
                     }
                     else
                     {

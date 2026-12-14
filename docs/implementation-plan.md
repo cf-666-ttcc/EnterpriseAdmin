@@ -9,7 +9,7 @@
 1. **部署形态与架构**：单企业、多部门内部后台管理框架，采用**模块化单体（Modular Monolith）**架构，单租户设计。部门（`departments`）仅作为组织归属与数据范围维度，不作为多租户隔离边界。
 2. **技术栈与运行环境**：
    - **后端**：ASP.NET Core Web API（Controllers 统一风格）、EF Core + Npgsql、PostgreSQL、ASP.NET Core Identity、内置 OpenAPI。
-   - **SDK 版本说明**：需求目标为 `.NET 10 LTS`（`net10.0`）；当前开发机已安装 `.NET SDK 9.0.300`，因此首版工程文件暂定目标框架为 `net9.0`，并保持全部 API、中间件和依赖与 `.NET 10 LTS` 兼容，待环境升级至 `.NET 10 SDK` 后将 `<TargetFramework>` 切换为 `net10.0` 并升级对应 `Microsoft.*` / `Npgsql.*` 包版本即可平滑迁移。
+   - **SDK 版本说明**：首版使用 `net9.0`，2026-12-14 已统一升级至 `.NET 10 LTS`（`net10.0`）。
    - **前端**：React + TypeScript（`strict: true`）+ Vite + React Router + TanStack Query + Ant Design（当前环境 Node `v24.8.0` / npm `11.6.0`）。开发期由 Vite 代理 `/api`，生产期由 ASP.NET Core 同源托管静态资源与 `/api/v1`。
 3. **本机工具链限制**：当前开发机未安装 Docker、PostgreSQL、Git。所有依赖实时 PostgreSQL 数据库、Docker 容器及 Playwright 端到端运行的验收项，在当前阶段如实标记为 **`未验证（本地未安装 Docker/PostgreSQL）`**，待具备数据库/容器环境或 CI 运行后补齐实测证据。
 4. **领域与全局约定**：

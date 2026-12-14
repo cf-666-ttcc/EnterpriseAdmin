@@ -23,6 +23,40 @@
 
 ## 2. 数据库迁移、发布与回退策略
 
+### .NET 10 费用导入来源迁移
+
+升级前停止所有旧 Worker 和费用写入，备份数据库。基线为 `20261213142229_AddMenusAndRoleMenus`。先用以下只读查询列出历史标记、重复键、人工修改后丢失标记的导入记录，并保存结果：
+
+```sql
+WITH marked AS (
+  SELECT e."Id", e."ApplicantId", e."Reason",
+         substring(e."Reason" from '^\[IMP:[0-9a-f]{32}:[0-9]+\] ') AS prefix
+  FROM expense_requests e
+  WHERE e."Reason" LIKE '[IMP:%' OR EXISTS (
+    SELECT 1 FROM expense_actions a WHERE a."ExpenseRequestId" = e."Id"
+    AND a."Action" = 'Created' AND a."Reason" = '批量导入创建草稿')
+)
+SELECT m.*, count(*) OVER (PARTITION BY prefix) AS copies, j."Status", j."OwnerId"
+FROM marked m LEFT JOIN jobs j ON j."Id" = substring(prefix, 6, 32)::uuid
+ORDER BY prefix NULLS FIRST;
+```
+
+在 PostgreSQL 16 及以上环境执行。将空标记、重复键、任务或申请人不匹配、与原始行不一致的记录单列复核。迁移校验创建动作、申请人及原始载荷，按旧版 Trim 规则清理首尾空白后再比较。仅唯一匹配的行清除历史前缀，同时刷新 `RowVersion` 和 `UpdatedAtUtc`，旧编辑页面需重新加载。
+
+若标记丢失或归属不明，核对申请人和导入动作执行人名下所有未成功的 `ExpenseImport` 任务（包括 `Failed`，仍可手动重试）。存在重放风险时迁移报错并回滚。按错误中的费用 ID 和原因复核，不要改任务状态绕过检查。其余无法核对的行保留原文，检查迁移告警和预检清单。
+
+若计划降级，先列出恢复旧标记后超长的记录。只要查询返回行，`Down()` 就会在改写前阻断，报告总数和示例 ID，不会自动截断：
+
+```sql
+SELECT "Id", "ImportJobId", "ImportRowNumber"
+FROM expense_requests
+WHERE "ImportJobId" IS NOT NULL
+  AND length('[IMP:' || replace("ImportJobId"::text, '-', '') || ':' ||
+             "ImportRowNumber"::text || '] ' || "Reason") > 1000;
+```
+
+在隔离库先演练升级并比对金额、数量、事由、动作与审计。停写期间可恢复备份；如果已有新写入，应暂停导入并前向修复，不能直接降级或覆盖数据库。API 和 Worker 一起升级到 .NET 10。
+
 ### 2.1 独立迁移发布步骤
 生产环境**严禁**在应用启动时自动调用 `Database.Migrate()`。标准发布流程：
 1. 发布审批人确认变更单与测试环境升级验证结果（含旧/新版本短时共存验证）。
@@ -70,7 +104,7 @@
 | HTTP 5xx 错误率 | `http.request.method`, `http.route`, `status_class=5xx` | 5xx 比例 > 1% 持续 3 分钟 | 值班 SRE / 后端负责人 | 1) 通过 `traceId` 检索服务端结构化日志堆栈；2) 排查是否近期发布引入，必要时触发回滚 |
 | `/health/live` 存活探针 | 实例维度 | 连续 3 次失败 | 容器编排自动重启 + SRE | 检查容器 OOM、死锁或启动配置 Fail-Fast 日志 |
 | `/health/ready` 就绪探针 | 实例维度（含 PostgreSQL + 私有存储检查） | 持续 > 1 分钟非 200 | 值班 SRE / DBA | 1) 摘除不健康实例流量；2) 分别排查 PostgreSQL 连通性与私有存储挂载/磁盘余量 |
-| 后台任务失败计数 | `job.type` | 15 分钟内失败数 >= 5 或失败率 > 10% | 后端负责人 / SRE | 查询 `jobs` 表 `error_message` 与对应 `traceId`，确认权限变更、存储空间或 CSV 格式问题 |
+| 后台任务失败计数 `jobs.failed` | `job.type` | 15 分钟内失败数 >= 5 或失败率 > 10% | 后端负责人 / SRE | 包含最后一次租约超时回收。查询 `jobs."ErrorMessage"`，区分超时、导出上限和执行异常 |
 | 后台任务队列积压量 | `job.type` | 待处理任务 > 100 或最老任务等待 > 10 分钟 | 值班 SRE | 检查 `JobWorkerService` 租约是否卡死、DB 压力与导出行数配额 |
 
 ---

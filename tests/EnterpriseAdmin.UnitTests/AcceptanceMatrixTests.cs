@@ -24,7 +24,7 @@ public sealed class AcceptanceMatrixTests
             .Options);
 
     [Fact]
-    public async Task Section12_Assertion1_And_2_And_3_ScopeIsolation_Finance403_Concurrent409()
+    public async Task Section12_Assertion1_And_2_And_3_ScopeIsolation_Finance403_StaleVersion409()
     {
         await using var db = CreateDb();
         var utcNow = DateTime.UtcNow;
@@ -99,7 +99,7 @@ public sealed class AcceptanceMatrixTests
         Assert.Equal(403, finApproveB1.StatusCode);
         Assert.Equal(ExpenseStatus.PendingApproval, (await db.ExpenseRequests.FindAsync(b1.Id))!.Status);
 
-        // Assertion 3: Two managers concurrently approve A1 -> one succeeds, one gets 409, only 1 Approved action
+        // Assertion 3: Two managers sequentially approve A1 -> one succeeds, one gets 409, only 1 Approved action
         var initialVer = a1.RowVersion.ToString();
         var approved = await service.ApproveAsync(mgrA1.Id, a1.Id, new ExpenseActionRequest(initialVer), "t3", CancellationToken.None);
         Assert.Equal("Approved", approved.Status);
@@ -159,50 +159,5 @@ public sealed class AcceptanceMatrixTests
         var disabledEx = await Assert.ThrowsAsync<ApiException>(() =>
             authScope.GetCurrentUserContextAsync(finance.Id, CancellationToken.None));
         Assert.Equal(401, disabledEx.StatusCode);
-    }
-
-    [Fact]
-    public async Task Section12_Assertion6_ImportDeduplicationPreventsDuplicateDraftsOnRetry()
-    {
-        await using var db = CreateDb();
-        var utcNow = DateTime.UtcNow;
-        var userId = Guid.NewGuid();
-        var deptId = Guid.NewGuid();
-        var jobId = Guid.NewGuid();
-
-        var rows = new[]
-        {
-            (RowNumber: 1, Amount: 100.00m, Currency: "CNY", Reason: "差旅交通"),
-            (RowNumber: 2, Amount: 200.00m, Currency: "CNY", Reason: "办公用品")
-        };
-
-        // Simulate two worker executions (initial run + retry after crash)
-        for (var attempt = 0; attempt < 2; attempt++)
-        {
-            foreach (var row in rows)
-            {
-                var fullReason = $"[IMP:{jobId:N}:{row.RowNumber}] {row.Reason}";
-                var exists = await db.ExpenseRequests.AnyAsync(e => e.ApplicantId == userId && e.Reason == fullReason);
-                if (!exists)
-                {
-                    db.ExpenseRequests.Add(new ExpenseRequest
-                    {
-                        Id = Guid.NewGuid(),
-                        ApplicantId = userId,
-                        DepartmentIdSnapshot = deptId,
-                        Amount = row.Amount,
-                        Currency = row.Currency,
-                        Reason = fullReason,
-                        Status = ExpenseStatus.Draft,
-                        RowVersion = Guid.NewGuid(),
-                        CreatedAtUtc = utcNow,
-                        UpdatedAtUtc = utcNow
-                    });
-                }
-            }
-            await db.SaveChangesAsync();
-        }
-
-        Assert.Equal(2, await db.ExpenseRequests.CountAsync(e => e.ApplicantId == userId && e.Status == ExpenseStatus.Draft));
     }
 }

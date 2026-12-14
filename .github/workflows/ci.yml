@@ -1,11 +1,10 @@
 # ==============================================================================
 # Enterprise Admin Framework — CI Workflow (Batch C Complete)
 # 说明：
-# 1. backend-build-and-test: .NET 9.0.x 还原/编译/单元测试 + PostgreSQL 16 集成测试。
+# 1. backend-build-and-test: .NET 10.0.x 还原/编译/单元测试 + PostgreSQL 16 集成测试。
 # 2. frontend-check-and-build: 锁文件安装 (npm ci)、Lint (如已配置)、严格类型检查与生产构建。
 # 3. security-gates: NuGet 漏洞扫描、npm 高危漏洞审计与机密扫描阻断门禁。
 # 4. e2e-playwright: 启动 PostgreSQL 16、应用服务并运行 Playwright 核心业务与隔离回归测试。
-# 注：升级 .NET 10 LTS 后将 dotnet-version 切换为 "10.0.x"。
 # ==============================================================================
 
 name: CI
@@ -49,7 +48,7 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Restore NuGet dependencies
         run: dotnet restore EnterpriseAdmin.sln
@@ -62,15 +61,19 @@ jobs:
 
       - name: Apply EF Core migrations to test PostgreSQL
         env:
+          ASPNETCORE_ENVIRONMENT: Development
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_test;Username=ea_ci_user;Password=ea_ci_test_password
         run: |
           dotnet tool restore
-          dotnet ef database update --project src/server/EnterpriseAdmin.Api
+          dotnet ef migrations has-pending-model-changes --project src/server/EnterpriseAdmin.Api -c AppDbContext --configuration Release --no-build
+          dotnet ef database update --project src/server/EnterpriseAdmin.Api --configuration Release --no-build
 
       - name: Run Integration Tests (PostgreSQL)
         env:
           TEST_POSTGRES_CONNECTION: Host=127.0.0.1;Port=5432;Database=enterprise_admin_test;Username=ea_ci_user;Password=ea_ci_test_password
-        run: dotnet test tests/EnterpriseAdmin.IntegrationTests/EnterpriseAdmin.IntegrationTests.csproj -c Release --no-build --verbosity normal
+        run: |
+          : "${TEST_POSTGRES_CONNECTION:?Missing integration database}"
+          dotnet test tests/EnterpriseAdmin.IntegrationTests/EnterpriseAdmin.IntegrationTests.csproj -c Release --no-build --verbosity normal
 
   frontend-check-and-build:
     name: Frontend (Lint, Typecheck & Build)
@@ -119,7 +122,7 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Scan NuGet packages for known vulnerabilities
         run: |
@@ -168,7 +171,7 @@ jobs:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -187,6 +190,7 @@ jobs:
         env:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5000
+          OpenApi__Enabled: 'true'
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_e2e;Username=ea_e2e_user;Password=ea_e2e_test_password
           SEED_DEFAULT_PASSWORD: ChangeMe!Dev123
         run: |
@@ -203,6 +207,13 @@ jobs:
           done
           echo "::error::API failed to become ready within 60s"
           exit 1
+
+      - name: Check live OpenAPI contract
+        working-directory: src/web
+        run: |
+          npm run api:generate -- http://127.0.0.1:5000/openapi/v1.json
+          npm run typecheck
+          git diff --exit-code -- openapi.json src/api/openapi.generated.ts
 
       - name: Install Playwright & run E2E suite
         working-directory: tests/e2e

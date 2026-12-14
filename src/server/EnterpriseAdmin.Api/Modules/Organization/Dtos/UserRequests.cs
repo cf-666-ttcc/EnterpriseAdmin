@@ -1,0 +1,22 @@
+using System.ComponentModel.DataAnnotations;
+using EnterpriseAdmin.Api.Common.Models;
+
+namespace EnterpriseAdmin.Api.Modules.Organization.Dtos;
+
+public sealed record CreateUserRequest(
+    [Required(ErrorMessage = "用户名不能为空")] [MaxLength(64)] string UserName,
+    [Required(ErrorMessage = "显示名称不能为空")] [MaxLength(100)] string DisplayName,
+    [Required(ErrorMessage = "邮箱不能为空")] [EmailAddress] [MaxLength(256)] string Email,
+    [Required(ErrorMessage = "初始密码不能为空")] [MinLength(8)] [MaxLength(128)] string InitialPassword,
+    Guid? DepartmentId,
+    IReadOnlyList<string>? Roles = null,
+    IReadOnlyList<Guid>? RoleIds = null);
+
+public sealed record UpdateUserRequest(
+    [MaxLength(100)] string? DisplayName,
+    [EmailAddress] [MaxLength(256)] string? Email,
+    Optional<Guid?> DepartmentId);
+
+public sealed record AssignUserRolesRequest(
+    IReadOnlyList<string>? Roles = null,
+    IReadOnlyList<Guid>? RoleIds = null);

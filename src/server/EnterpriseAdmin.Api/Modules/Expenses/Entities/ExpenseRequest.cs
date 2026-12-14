@@ -22,6 +22,8 @@ public sealed class ExpenseRequest : IConcurrencyConflictEntity
     public decimal Amount { get; set; }
     public string Currency { get; set; } = "CNY";
     public string Reason { get; set; } = string.Empty;
+    public Guid? ImportJobId { get; set; }
+    public int? ImportRowNumber { get; set; }
     public ExpenseStatus Status { get; set; } = ExpenseStatus.Draft;
     public Guid RowVersion { get; set; } = Guid.NewGuid();
     public DateTime CreatedAtUtc { get; set; }

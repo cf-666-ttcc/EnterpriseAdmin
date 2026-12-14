@@ -142,6 +142,12 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.Property<Guid>("DepartmentIdSnapshot")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ImportJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ImportRowNumber")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -170,9 +176,16 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.HasIndex("Currency", "Status");
 
+                    b.HasIndex("ImportJobId", "ImportRowNumber")
+                        .IsUnique()
+                        .HasFilter("\"ImportJobId\" IS NOT NULL");
+
                     b.HasIndex("Status", "DepartmentIdSnapshot", "CreatedAtUtc");
 
-                    b.ToTable("expense_requests", (string)null);
+                    b.ToTable("expense_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_expense_requests_import_source", "(\"ImportJobId\" IS NULL AND \"ImportRowNumber\" IS NULL) OR (\"ImportJobId\" IS NOT NULL AND \"ImportRowNumber\" IS NOT NULL AND \"ImportRowNumber\" > 0)");
+                        });
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob", b =>

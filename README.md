@@ -13,7 +13,7 @@
 | **安全与授权** | 同源 `HttpOnly` Cookie + CSRF 防护、按操作计算的数据范围（`Self`/`Department`/`SpecificDepartments`/`Company`） | 默认拒绝；先判操作权限（403），再按操作过滤数据范围（超范围返回 404）；禁止自审 |
 | **数据规范** | UTC 存储时间、金额 `decimal`/`numeric(18,2)`、乐观并发 `RowVersion` | API 金额以十进制字符串传递，禁用浮点；分页默认 20 最大 100，排序白名单 + 稳定次级排序 |
 
-> **SDK 版本说明**：项目目标规范为 `.NET 10 LTS`（`net10.0`）。当前开发机已安装 `.NET SDK 9.0.300`（Node `v24.8.0` / npm `11.6.0`），因此当前工程文件目标框架暂定为 `net9.0`；代码与依赖均与 `.NET 10 LTS` 对齐，升级至 `.NET 10 SDK` 后将各 `.csproj` 的 `<TargetFramework>` 调整为 `net10.0` 即可平滑升级。
+> API、单测和集成测试统一使用 `.NET 10 LTS`（`net10.0`）。`global.json` 选择本机最新的稳定 10.0 SDK。EF 工具由仓库清单锁定，执行 `dotnet tool restore` 恢复。
 
 ### 功能模块总览（Batch A + Batch B）
 - **认证与账号安全（任务 01）**：ASP.NET Core Identity、同源 `HttpOnly` Cookie、全写操作 CSRF 校验（含登录/退出）、登录节流与失败锁定、改密撤销旧会话。
@@ -60,7 +60,7 @@
 ## 3. 本地开发快速启动
 
 ### 前置依赖
-- `.NET SDK 9.0+`（目标升级 `.NET 10 LTS`）
+- `.NET SDK 10.0.x`
 - `Node.js 22+`（本机验证版本 `v24.8.0` / `npm 11.6.0`）
 - `Docker` 与 `Docker Compose`（或本地已安装的 `PostgreSQL 16+`）
 
@@ -118,8 +118,12 @@ npm run dev
 dotnet build EnterpriseAdmin.sln
 dotnet test EnterpriseAdmin.sln
 
-# 真实 PostgreSQL 集成测试（需提供测试库连接串）
-$env:TEST_POSTGRES_CONNECTION="Host=localhost;Port=5432;Database=enterprise_admin_test;Username=postgres;Password=postgres"
+# 使用可创建 schema 的专用 PostgreSQL 16 测试库。未配置时本地跳过，CI 失败。
+if ([string]::IsNullOrWhiteSpace($env:TEST_POSTGRES_CONNECTION)) { throw '请配置隔离测试库' }
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:ConnectionStrings__DefaultConnection = $env:TEST_POSTGRES_CONNECTION
+dotnet tool restore
+dotnet ef database update --project src/server/EnterpriseAdmin.Api
 dotnet test tests/EnterpriseAdmin.IntegrationTests/EnterpriseAdmin.IntegrationTests.csproj
 
 # 前端类型检查、Lint 与生产构建
@@ -145,7 +149,9 @@ docker build -f deploy/Dockerfile -t enterprise-admin:local .
 
 ## 6. 当前环境验证状态
 
-完整逐项评级与上线前遗漏检查见 [docs/test-and-release-report.md](docs/test-and-release-report.md)。
+2026-12-14 复验：.NET 10 Release 构建无警告，单测 76/76、PostgreSQL 16 集成测试 13/13、Playwright 本机 Chrome 5/5。Docker 构建在解析 `node:24-alpine` 时失败。详见 [验收报告](docs/test-and-release-report.md)。
+
+以下为早期 Batch A/B/C 历史记录，不代表当前环境。
 
 | 验证项目 | 状态 | 说明 |
 | :--- | :--- | :--- |

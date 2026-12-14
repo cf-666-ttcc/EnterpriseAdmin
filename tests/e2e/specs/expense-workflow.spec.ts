@@ -40,15 +40,18 @@ test.describe('核心费用申请端到端闭环 (Batch C)', () => {
     await page.getByPlaceholder('例如：1280.50').fill('268.50');
     await page.getByPlaceholder('请详细说明费用用途、发生时间与关联项目').fill(uniqueReason);
     await page.getByRole('button', { name: '保存草稿' }).click();
-    await expect(page.getByText(uniqueReason)).toBeVisible();
+    await expect(page.getByRole('cell', { name: uniqueReason })).toBeVisible();
 
     // 进入详情页提交审批
     const row = page.locator('tr', { hasText: uniqueReason });
     await row.getByRole('link', { name: '详情' }).click();
-    await expect(page.getByText('草稿')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '费用申请详情' })).toBeVisible();
+    const expenseId = new URL(page.url()).pathname.split('/').at(-1)!;
+    const details = page.locator('.ant-descriptions');
+    await expect(details.getByText('草稿', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '提交审批' }).click();
     await page.getByRole('button', { name: '确认提交' }).click();
-    await expect(page.getByText('待审批')).toBeVisible();
+    await expect(details.getByText('待审批', { exact: true })).toBeVisible();
     await logout(page);
 
     // 2. A 部门主管登录并审批通过
@@ -56,18 +59,18 @@ test.describe('核心费用申请端到端闭环 (Batch C)', () => {
     await page.goto('/expenses/pending');
     const pendingRow = page.locator('tr', { hasText: uniqueReason });
     await expect(pendingRow).toBeVisible();
-    await pendingRow.getByRole('button', { name: '通过' }).click();
-    await page.getByRole('button', { name: '通 过' }).click();
+    await pendingRow.getByRole('button', { name: /通\s*过/ }).click();
+    await page.locator('.ant-popconfirm').getByRole('button', { name: /通\s*过/ }).click();
     await expect(page.getByText('已审批通过')).toBeVisible();
     await logout(page);
 
     // 3. 财务登录查看并触发 CSV 导出
     await loginAs(page, ACCOUNTS.finance, E2E_PASSWORD);
     await page.goto('/expenses');
-    await expect(page.getByText(uniqueReason)).toBeVisible();
+    await expect(page.getByRole('cell', { name: uniqueReason })).toBeVisible();
     await page.getByRole('button', { name: '导出 CSV' }).click();
     await expect(page).toHaveURL(/\/jobs$/);
-    await expect(page.getByText('任务中心')).toBeVisible();
+    await expect(page.getByRole('heading', { name: '任务中心' })).toBeVisible();
     await logout(page);
 
     // 4. 审计员登录查询审计日志
@@ -76,6 +79,8 @@ test.describe('核心费用申请端到端闭环 (Batch C)', () => {
     await expect(page.getByText('审计日志（只读）')).toBeVisible();
     await page.getByPlaceholder('按动作过滤（如 expenses.approve）').fill('expenses.approve');
     await page.getByPlaceholder('按动作过滤（如 expenses.approve）').press('Enter');
-    await expect(page.locator('tbody tr').first()).toBeVisible();
+    const approval = page.getByRole('row').filter({ hasText: `ExpenseRequest #${expenseId.slice(0, 8)}` });
+    await expect(approval.getByRole('cell', { name: 'expenses.approve' })).toBeVisible();
+    await expect(approval.getByRole('cell', { name: 'Success' })).toBeVisible();
   });
 });

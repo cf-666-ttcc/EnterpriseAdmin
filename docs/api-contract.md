@@ -122,6 +122,7 @@
 ## 5. OpenAPI 与破坏性变更版本策略
 
 1. **OpenAPI 契约导出**：
+   - 从仓库根目录执行 `npm --prefix src/web run api:generate -- http://localhost:5010/openapi/v1.json`。脚本去除环境相关的根级 `servers`，同时更新 `src/web/openapi.json` 和 `src/web/src/api/openapi.generated.ts`。CI 使用同源 E2E API 重新生成、执行 `typecheck` 并校验两份文件的 Git 差异；仅从快照生成不能验证后端是否发生变化。
    - 开发环境访问 `GET /openapi/v1.json` 获取完整 OpenAPI 3.x 文档（包含 DTO Schema、分页结构、枚举及标准错误响应）；生产环境默认关闭（`OpenApi__Enabled=false`）或仅限受权内部访问。
    - 前端 TypeScript 契约类型（`src/web/src/api/types.ts`）必须与 OpenAPI 定义保持严格同步，禁止返回未经裁剪的 EF Core 实体。
 2. **非破坏性变更（可留在 `/api/v1`）**：

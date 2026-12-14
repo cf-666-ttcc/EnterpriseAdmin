@@ -219,8 +219,14 @@ public sealed class ExpensesController : ControllerBase
             }
         }
 
+        var rowNumbers = new HashSet<int>();
         foreach (var row in rows)
         {
+            if (!rowNumbers.Add(row.RowNumber))
+            {
+                throw ApiException.BadRequest("INVALID_IMPORT_ROW", $"导入行号重复：{row.RowNumber}");
+            }
+
             if (row.RowNumber <= 0)
             {
                 throw ApiException.BadRequest("INVALID_IMPORT_ROW", "导入行号必须大于 0");

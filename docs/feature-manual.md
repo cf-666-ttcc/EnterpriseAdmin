@@ -10,7 +10,7 @@
 
 | 层次 | 技术栈与关键选型 | 说明 |
 | :--- | :--- | :--- |
-| **后端 API** | ASP.NET Core Web API（`net9.0`，预留 `net10.0` 升级路径）、EF Core 9 + Npgsql、ASP.NET Core Identity、OpenAPI | 模块化单体，统一 `/api/v1` 前缀，无全局成功信封，错误统一 `application/problem+json` |
+| **后端 API** | ASP.NET Core 10 Web API、EF Core 10 + Npgsql、ASP.NET Core Identity、OpenAPI | 模块化单体，统一 `/api/v1` 前缀，无全局成功信封，错误统一 `application/problem+json` |
 | **数据库** | PostgreSQL 16（EF Core 迁移管理） | UTC 时间存储，金额采用 `decimal(18,2)` / API 十进制字符串传递 |
 | **前端应用** | React、TypeScript（`strict: true`）、Vite、React Router、TanStack Query、Ant Design 5 | 开发期由 Vite 代理 `/api` 与 `/health` 至 `http://localhost:5010`，生产同源提供静态资源与 API |
 | **测试体系** | xUnit（单元测试 + 真实 PostgreSQL 集成测试）、Playwright（E2E 套件） | 覆盖状态机、权限与数据范围组合、并发冲突、租约恢复与正反向业务链路 |
@@ -73,9 +73,10 @@
 
 ### 2.7 私有文件、后台任务与导入导出（任务 07）
 - **私有文件存储**：通过 `IFileStorage` 抽象（本地开发使用私有目录 `LocalFileStorage`），以 GUID 作为物理对象键（不使用原文件名），校验大小与扩展名，下载时实时复核业务授权。
-- **PostgreSQL 持久化任务队列 + 后台 Worker**：`JobWorkerService` 实现租约领取、超时恢复与退避重试。
+- **PostgreSQL 持久化任务队列 + 后台 Worker**：租约到期时，尚有执行次数的任务可重新领取；最后一次超时会转为失败，允许手动重试，旧 Worker 不能再提交结果。
 - **费用 CSV 导出**：`POST /api/v1/expenses/exports` 返回 `202` 入队，内置 CSV 公式注入防护（对 `=`、`+`、`-`、`@` 等前缀安全转义）；执行时与下载结果时均复核当前权限，撤权后原结果不可下载。
-- **费用草稿导入**：`POST /api/v1/expenses/imports` 仅允许在本人范围内创建草稿（禁止导入已审批状态），支持批次与行级去重。
+- **导出上限**：筛选结果超过 `Exports:MaxRows`（默认 50000，有效范围 100 至 50000）时任务直接失败，不生成部分文件、不自动重试。缩小筛选范围后新建导出。
+- **费用草稿导入**：`POST /api/v1/expenses/imports` 仅创建本人草稿。批内行号须为不重复的正整数。按任务 ID 和行号去重，不在事由里写入标记，重试保留人工修改。
 - **任务中心（`/jobs`）**：展示当前用户提交的异步任务状态、进度、尝试次数，支持失败重试与结果文件下载。
 
 ### 2.8 数据字典、系统参数与站内通知（任务 08）
@@ -140,6 +141,8 @@ npm run build
 ---
 
 ## 5. 已执行的验证记录
+
+2026-12-14 的 .NET 10、PostgreSQL 16 和浏览器复验结果见[验收报告](test-and-release-report.md)。下表为升级前历史记录。
 
 | 验证类别 | 覆盖内容 | 结果 |
 | :--- | :--- | :---: |

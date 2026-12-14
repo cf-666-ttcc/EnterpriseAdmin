@@ -1,8 +1,9 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
-using EnterpriseAdmin.Api.Modules.Organization.Controllers;
+using EnterpriseAdmin.Api.Modules.Organization.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Controllers;
+using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
+using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 
@@ -15,7 +16,7 @@ public sealed class BatchBUnitTests
     {
         var adminId = Guid.NewGuid();
         var ex = Assert.Throws<ApiException>(() =>
-            UsersController.EnsureNotLastActiveAdmin(adminId, [adminId]));
+            UserWriteService.EnsureNotLastActiveAdmin(adminId, [adminId]));
 
         Assert.Equal(409, ex.StatusCode);
         Assert.Equal("LAST_SYSTEM_ADMIN_PROTECTED", ex.Code);
@@ -26,14 +27,14 @@ public sealed class BatchBUnitTests
     {
         var admin1 = Guid.NewGuid();
         var admin2 = Guid.NewGuid();
-        UsersController.EnsureNotLastActiveAdmin(admin1, [admin1, admin2]);
+        UserWriteService.EnsureNotLastActiveAdmin(admin1, [admin1, admin2]);
     }
 
     [Fact]
     public void RoleDelegation_NonSysAdminCannotGrantSystemAdminRole()
     {
         var ex = Assert.Throws<ApiException>(() =>
-            UsersController.EnsureCanDelegateRoles(["DeptManager"], ["SystemAdmin"]));
+            UserWriteService.EnsureCanDelegateRoles(["DeptManager"], ["SystemAdmin"]));
 
         Assert.Equal(403, ex.StatusCode);
         Assert.Equal("ROLE_DELEGATION_FORBIDDEN", ex.Code);
@@ -43,7 +44,7 @@ public sealed class BatchBUnitTests
     public void RoleGrantValidation_RejectsUnregisteredPermissionCode()
     {
         var ex = Assert.Throws<ApiException>(() =>
-            PermissionsController.ValidateGrantInputs([new RoleGrantInput("fake.permission", "Company")]));
+            RoleGrantService.ValidateGrantInputs([new RoleGrantInput("fake.permission", "Company")]));
 
         Assert.Equal(400, ex.StatusCode);
         Assert.Equal("INVALID_PERMISSION_CODE", ex.Code);
