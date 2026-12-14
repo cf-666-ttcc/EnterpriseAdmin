@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, 'src'),
+      '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
   server: {
@@ -28,22 +28,5 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
     chunkSizeWarningLimit: 1200,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (!id.includes('node_modules')) return undefined;
-          if (id.includes('react-router') || id.includes('react-dom') || /node_modules[\\/]react[\\/]/.test(id)) {
-            return 'vendor-react';
-          }
-          if (id.includes('@tanstack/react-query')) {
-            return 'vendor-query';
-          }
-          if (id.includes('dayjs')) {
-            return 'vendor-dayjs';
-          }
-          return undefined;
-        },
-      },
-    },
   },
 });
