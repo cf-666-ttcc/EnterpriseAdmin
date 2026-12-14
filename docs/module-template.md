@@ -130,3 +130,38 @@ var entity = await _scopeService.ApplyScope(_db.PurchaseRequests, approveScope, 
 if (entity is null) return NotFound(); // 超出审批范围统一返回 404
 if (entity.ApplicantId == currentUserId) return Problem(statusCode: 403, code: "PURCHASE_SELF_APPROVAL_FORBIDDEN");
 ```
+
+---
+
+## 4. 实操参考样板：「资产台账（Assets）」模块
+
+仓库已内置最小样板模块 **Assets（资产台账）**，用于验证新增业务模块**无需改动 Identity、数据范围核心、主布局或授权核心**，仅在规定位置注册即可完成接入（默认不在生产菜单中开启）。
+
+### 4.1 新增文件清单
+- 后端实体：`src/server/EnterpriseAdmin.Api/Modules/Assets/Entities/AssetItem.cs`
+- 后端 DTO：`src/server/EnterpriseAdmin.Api/Modules/Assets/Dtos/AssetDtos.cs`
+- 后端控制器：`src/server/EnterpriseAdmin.Api/Modules/Assets/Controllers/AssetsController.cs`（分页列表、详情、新建、编辑、停用；复用 `IAuthorizationScopeService`、`IAuditWriter`、`RowVersion` 并发与 `ApiException` ProblemDetails）
+- 数据库迁移：`src/server/EnterpriseAdmin.Api/Migrations/*_AddAssetsModule.cs`
+- 前端 API：`src/web/src/api/assets.ts`
+- 前端页面：`src/web/src/features/assets/AssetListPage.tsx`
+- 单元测试：`tests/EnterpriseAdmin.UnitTests/AssetsModuleTests.cs`（覆盖缺权限 403、跨部门读允许/跨部门改 404、乐观并发 409、停用与同事务审计、默认不在生产菜单开启）
+
+### 4.2 规定注册点（共 4 处，不改平台核心）
+1. **权限目录**：`src/server/EnterpriseAdmin.Api/Modules/Permissions/PermissionCatalog.cs` 注册 `assets.read`、`assets.manage`。
+2. **模块清单**：`src/server/EnterpriseAdmin.Api/Modules/ModuleManifest.cs` 在 `ModuleCatalog.All` 注册 `"assets"` 模块及默认菜单/按钮（样板设置 `EnabledInProductionMenuByDefault: false`）。
+3. **DbContext**：`src/server/EnterpriseAdmin.Api/Data/AppDbContext.cs` 注册 `DbSet<AssetItem> Assets` 与表约束。
+4. **前端路由与组件注册表**：`src/web/src/app/routes.tsx` 在 `REGISTERED_COMPONENT_KEYS` 与 `<Routes>` 中注册 `AssetListPage` 与 `/assets`。
+
+### 4.3 迁移、契约生成与验证命令
+```powershell
+# 1. 生成迁移并检查无遗漏模型变更
+dotnet ef migrations add Add<ModuleName> --project src/server/EnterpriseAdmin.Api --configuration Release
+dotnet ef migrations has-pending-model-changes --project src/server/EnterpriseAdmin.Api -c AppDbContext --configuration Release
+
+# 2. 运行全量单元测试（自动执行 ModuleManifestValidator 跨端校验 + 权限/范围/并发测试）
+dotnet test -c Release tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj --no-restore
+
+# 3. 实时 OpenAPI 契约生成与前端类型检查（启动 API 后）
+npm --prefix src/web run api:generate -- http://127.0.0.1:5000/openapi/v1.json
+npm --prefix src/web run typecheck
+```

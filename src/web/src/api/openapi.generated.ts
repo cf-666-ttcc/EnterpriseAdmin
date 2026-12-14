@@ -2099,6 +2099,188 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    keyword?: string;
+                    isActive?: boolean;
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfAssetSummaryDto"];
+                        "application/json": components["schemas"]["PagedResultOfAssetSummaryDto"];
+                        "text/json": components["schemas"]["PagedResultOfAssetSummaryDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAssetRequest"];
+                    "text/json": components["schemas"]["CreateAssetRequest"];
+                    "application/*+json": components["schemas"]["CreateAssetRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AssetDetailDto"];
+                        "application/json": components["schemas"]["AssetDetailDto"];
+                        "text/json": components["schemas"]["AssetDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AssetDetailDto"];
+                        "application/json": components["schemas"]["AssetDetailDto"];
+                        "text/json": components["schemas"]["AssetDetailDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAssetRequest"];
+                    "text/json": components["schemas"]["UpdateAssetRequest"];
+                    "application/*+json": components["schemas"]["UpdateAssetRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AssetDetailDto"];
+                        "application/json": components["schemas"]["AssetDetailDto"];
+                        "text/json": components["schemas"]["AssetDetailDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{id}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DeactivateAssetRequest"];
+                    "text/json": components["schemas"]["DeactivateAssetRequest"];
+                    "application/*+json": components["schemas"]["DeactivateAssetRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AssetDetailDto"];
+                        "application/json": components["schemas"]["AssetDetailDto"];
+                        "text/json": components["schemas"]["AssetDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2112,6 +2294,43 @@ export interface components {
             componentKey: null | string;
             parentTitles: string[];
             isVisible: boolean;
+        };
+        AssetDetailDto: {
+            /** Format: uuid */
+            id: string;
+            assetCode: string;
+            name: string;
+            category: string;
+            /** Format: uuid */
+            departmentId: string;
+            departmentName: string;
+            /** Format: uuid */
+            ownerUserId: string;
+            isActive: boolean;
+            notes: null | string;
+            /** Format: uuid */
+            rowVersion: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+        };
+        AssetSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            assetCode: string;
+            name: string;
+            category: string;
+            /** Format: uuid */
+            departmentId: string;
+            departmentName: string;
+            /** Format: uuid */
+            ownerUserId: string;
+            isActive: boolean;
+            /** Format: uuid */
+            rowVersion: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
         };
         AssignUserRolesRequest: {
             roles?: null | string[];
@@ -2154,6 +2373,14 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
+        };
+        CreateAssetRequest: {
+            assetCode: string;
+            name: string;
+            category: string;
+            /** Format: uuid */
+            departmentId: null | string;
+            notes: null | string;
         };
         CreateDepartmentRequest: {
             name: string;
@@ -2254,6 +2481,11 @@ export interface components {
             /** Format: int32 */
             visibleTotalCount: number;
             visibleTotalAmountCny: string;
+        };
+        DeactivateAssetRequest: {
+            /** Format: uuid */
+            rowVersion: string;
+            reason: null | string;
         };
         DepartmentNodeDto: {
             /** Format: uuid */
@@ -2385,6 +2617,15 @@ export interface components {
         };
         OptionalOfGuid: unknown;
         OptionalOfstring: unknown;
+        PagedResultOfAssetSummaryDto: {
+            items: components["schemas"]["AssetSummaryDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+        };
         PagedResultOfAuditEventDto: {
             items: components["schemas"]["AuditEventDto"][];
             /** Format: int32 */
@@ -2481,6 +2722,13 @@ export interface components {
         UnreadCountDto: {
             /** Format: int32 */
             count: number;
+        };
+        UpdateAssetRequest: {
+            name: string;
+            category: string;
+            notes: null | string;
+            /** Format: uuid */
+            rowVersion: string;
         };
         UpdateDepartmentRequest: {
             name: null | string;

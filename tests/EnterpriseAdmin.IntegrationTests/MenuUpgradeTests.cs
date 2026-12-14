@@ -76,4 +76,82 @@ public sealed class MenuUpgradeTests
         Assert.Equal(HttpStatusCode.OK, (await empClient.GetAsync("/api/v1/expenses")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await empClient.GetAsync("/api/v1/roles")).StatusCode);
     }
+
+    [PostgresFact]
+    public async Task ProductionMenuInitializer_UpgradesHalfInitializedPublicDashboardOnlyState_RestoresAdminRoutes()
+    {
+        await using var app = new PostgresApp();
+        await using (var db = app.CreateDb())
+        {
+            // Simulate half-initialized state: only public dashboard exists, no role_menus bindings
+            await db.RoleMenus.ExecuteDeleteAsync();
+            await db.MenuItems.ExecuteDeleteAsync();
+
+            var utcNow = DateTime.UtcNow;
+            db.MenuItems.Add(new MenuItem
+            {
+                Id = Guid.NewGuid(),
+                Type = MenuType.Menu,
+                Code = "menu.dashboard",
+                Title = "工作台",
+                Path = "/",
+                ComponentKey = "DashboardPage",
+                IsVisible = true,
+                IsActive = true,
+                IsPublic = true,
+                SortOrder = 10,
+                RowVersion = Guid.NewGuid(),
+                CreatedAtUtc = utcNow,
+                UpdatedAtUtc = utcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using (var scope = app.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<IMenuAuthorizationService>().InvalidateMenuCache();
+        }
+
+        // Before initialization: sysadmin only sees "/" and loses /permissions/roles
+        using (var adminBefore = await app.LoginAsync("sysadmin"))
+        {
+            var meBefore = await adminBefore.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
+            var routesBefore = meBefore.GetProperty("accessibleRoutes").EnumerateArray()
+                .Select(r => r.GetProperty("path").GetString())
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Contains("/", routesBefore);
+            Assert.DoesNotContain("/permissions/roles", routesBefore);
+        }
+
+        // Preview then apply production menu initializer
+        await using (var db = app.CreateDb())
+        {
+            var preview = await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, DateTime.UtcNow, preview: true);
+            Assert.False(preview.HasConflicts);
+            Assert.True(preview.MenusCreated > 0);
+            Assert.True(preview.RoleMenusCreated > 0);
+
+            var applied = await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, DateTime.UtcNow, preview: false);
+            Assert.False(applied.HasConflicts);
+            Assert.Equal(preview.MenusCreated, applied.MenusCreated);
+            Assert.Equal(preview.RoleMenusCreated, applied.RoleMenusCreated);
+        }
+
+        using (var scope = app.Services.CreateScope())
+        {
+            scope.ServiceProvider.GetRequiredService<IMenuAuthorizationService>().InvalidateMenuCache();
+        }
+
+        // After initialization: sysadmin regains /permissions/roles and /permissions/menus without gaining /expenses
+        using (var adminAfter = await app.LoginAsync("sysadmin"))
+        {
+            var meAfter = await adminAfter.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
+            var routesAfter = meAfter.GetProperty("accessibleRoutes").EnumerateArray()
+                .Select(r => r.GetProperty("path").GetString())
+                .ToHashSet(StringComparer.Ordinal);
+            Assert.Contains("/permissions/roles", routesAfter);
+            Assert.Contains("/permissions/menus", routesAfter);
+            Assert.DoesNotContain("/expenses", routesAfter);
+        }
+    }
 }

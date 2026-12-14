@@ -23,19 +23,49 @@
 
 ## 2. 数据库迁移、发布与回退策略
 
-### 动态菜单与角色绑定生产初始化
+### 首次生产管理员一次性引导（仅空库首次部署）
 
-`20261213142229_AddMenusAndRoleMenus` 仅创建 `menus` 和 `role_menus` 表与索引。生产环境**严禁**执行开发种子命令 `--seed`（会创建演示账号与测试数据），必须在执行 EF 迁移后、应用切流前执行独立的幂等菜单初始化命令：
+生产环境**严禁**执行开发种子命令 `--seed`（会创建演示账号与测试数据）。若目标库尚无任何 `SystemAdmin` 用户，可在完成 EF 迁移后执行一次性引导命令创建根部门、`SystemAdmin` 角色（含标准 SoD 权限）与唯一初始管理员账号：
 
 ```bash
+BOOTSTRAP_ADMIN_USERNAME=admin \
+BOOTSTRAP_ADMIN_PASSWORD='<StrongPassword!>' \
+dotnet EnterpriseAdmin.Api.dll --bootstrap-admin
+```
+
+- **一次性保护**：一旦库中已存在任意 `SystemAdmin` 角色成员，`--bootstrap-admin` 将拒绝执行并返回退出码 `1`。
+- **职责隔离**：该命令不初始化菜单，也不创建演示账号或业务数据；菜单与角色绑定由下方 `--init-menus` 独立负责。
+
+### 动态菜单与角色绑定生产初始化
+
+`20261213142229_AddMenusAndRoleMenus` 仅创建 `menus` 和 `role_menus` 表与索引。在执行 EF 迁移后、应用切流前，先预览差异，确认无冲突后再执行幂等应用：
+
+```bash
+# 1. 只读预览差异与冲突检查（不写库；若存在冲突返回退出码 1）
+dotnet EnterpriseAdmin.Api.dll --init-menus --preview
+
+# 2. 应用变更（单事务提交；若存在冲突则中止且不留下半套数据）
 dotnet EnterpriseAdmin.Api.dll --init-menus
 # 或在源码环境：
+dotnet run --project src/server/EnterpriseAdmin.Api -- --init-menus --preview
 dotnet run --project src/server/EnterpriseAdmin.Api -- --init-menus
 ```
 
-- **执行边界**：命令在单事务内幂等补齐系统菜单目录与经审核的内置角色绑定（`SystemAdmin`、`Employee`、`DeptManager`、`Finance`、`Auditor`），**不创建账号、不创建角色、不扩大自定义角色权限**，重复执行不会产生重复授权。
+- **执行边界**：命令在单事务内仅新增缺失的系统菜单目录与经审核的内置角色绑定（`SystemAdmin`、`Employee`、`DeptManager`、`Finance`、`Auditor`），**保留管理员修改过的菜单名称、排序、启停状态与自定义角色绑定**，**不创建账号、不创建角色、不扩大现有角色 API 权限**，重复执行无新增与重复授权。
+- **冲突保护**：若检测到同 `Code` 类型不一致、不同 `Code` 占用同一路由 `Path` 或父节点为按钮等冲突，命令将报错并以退出码 `1` 中止，不静默覆盖也不留下半套数据。
 - **严禁半初始化发布**：前端 `MenuRouteGuard` 一旦检测到用户拥有任意动态路由（例如仅存在公开工作台 `/`），便不再回退到旧的路由权限判断。因此菜单目录与角色绑定必须随 `--init-menus` 一起落地，避免管理员或业务角色被锁出。
-- **多副本缓存刷新**：若在已有运行中实例的情况下补充执行 `--init-menus`，须滚动重启应用实例或等待内存缓存过期，并分别用管理员与受限角色核验菜单、按钮、直链页面访问与 API 403/200 行为。
+- **多副本缓存刷新**：若在已有运行中实例的情况下补充执行 `--init-menus`，须滚动重启应用实例（刷新内存菜单缓存）并让前端刷新导航后，再分别用管理员与受限角色核验菜单、按钮、直链页面访问与 API 403/200 行为。
+
+### 生产镜像构建、发布演练与回退策略
+
+- **标准发布顺序**（不跑 `--seed`，同一镜像从预发布晋级生产）：
+  1. 备份数据库与私有文件/Data Protection 密钥目录；
+  2. 执行 EF Core 迁移（失败即中止，**不切流**）；
+  3. 空库首次部署时执行 `--bootstrap-admin`；
+  4. 执行 `--init-menus --preview` 确认无冲突后执行 `--init-menus`；
+  5. 启动/滚动更新成品镜像并验证 `/health/live`、`/health/ready`、SPA 深链、登录与菜单。
+- **自动化验证脚本**：[verify-production-image.sh](file:///d:/Demo/EnterpriseAdmin/deploy/verify-production-image.sh) 已接入 `.github/workflows/ci.yml` 的 `production-image-drill` 任务，覆盖非 root 运行、Data Protection 密钥持久化重启存活、私有文件不公开、SPA 深链刷新、API 401/403 JSON 错误、Cookie/CSRF、SystemAdmin 菜单与 `pg_dump`/文件备份演练。
+- **镜像回退约束**：仅当确认旧镜像与当前数据库结构向前兼容时才回退镜像版本，**严禁在生产环境盲跑 `dotnet ef database update <OldMigration>`（Down 迁移）**；若发生破坏性结构故障，按备份恢复旧库与私有文件。
 
 ### .NET 10 费用导入来源迁移
 

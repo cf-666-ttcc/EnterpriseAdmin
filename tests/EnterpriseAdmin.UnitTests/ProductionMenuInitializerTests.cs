@@ -143,4 +143,116 @@ public sealed class ProductionMenuInitializerTests
         Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/permissions/roles");
         Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/audit");
     }
+
+    [Fact]
+    public async Task PreviewMode_ReportsPlannedAdditionsWithoutWritingDatabase()
+    {
+        await using var db = CreateDb();
+        var utcNow = new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Utc);
+
+        db.Roles.Add(new ApplicationRole { Id = Guid.NewGuid(), Name = "SystemAdmin", NormalizedName = "SYSTEMADMIN", IsSystemProtected = true });
+        await db.SaveChangesAsync();
+
+        var preview = await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow, preview: true);
+        Assert.True(preview.IsPreview);
+        Assert.False(preview.HasConflicts);
+        Assert.True(preview.MenusCreated > 0);
+        Assert.True(preview.RoleMenusCreated > 0);
+        Assert.Contains("SYSTEMADMIN", preview.MatchedRoles);
+
+        // Preview must not write anything
+        Assert.Empty(await db.MenuItems.ToListAsync());
+        Assert.Empty(await db.RoleMenus.ToListAsync());
+
+        // Subsequent real apply writes exact same counts
+        var applied = await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow, preview: false);
+        Assert.False(applied.IsPreview);
+        Assert.Equal(preview.MenusCreated, applied.MenusCreated);
+        Assert.Equal(preview.RoleMenusCreated, applied.RoleMenusCreated);
+    }
+
+    [Fact]
+    public async Task Apply_PreservesAdminCustomizations_TitleSortOrderAndIsActive()
+    {
+        await using var db = CreateDb();
+        var utcNow = new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Utc);
+
+        await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
+
+        var expensesMenu = await db.MenuItems.SingleAsync(m => m.Code == "menu.expenses");
+        expensesMenu.Title = "自定义费用入口";
+        expensesMenu.SortOrder = 999;
+        expensesMenu.IsActive = false;
+        await db.SaveChangesAsync();
+
+        var rerun = await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow.AddMinutes(5));
+        Assert.False(rerun.HasConflicts);
+        Assert.Equal(0, rerun.MenusCreated);
+        Assert.Equal(0, rerun.RoleMenusCreated);
+
+        var reloaded = await db.MenuItems.AsNoTracking().SingleAsync(m => m.Code == "menu.expenses");
+        Assert.Equal("自定义费用入口", reloaded.Title);
+        Assert.Equal(999, reloaded.SortOrder);
+        Assert.False(reloaded.IsActive);
+    }
+
+    [Fact]
+    public async Task Conflicts_TypeMismatchOrOccupiedPath_AbortWithoutPartialWrites()
+    {
+        // Case 1: Existing code has mismatched MenuType
+        await using (var db = CreateDb())
+        {
+            var utcNow = new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Utc);
+            db.MenuItems.Add(new MenuItem
+            {
+                Id = Guid.NewGuid(),
+                Type = MenuType.Button, // Conflicts with system MenuType.Menu
+                Code = "menu.dashboard",
+                Title = "错误类型的工作台",
+                IsVisible = false,
+                IsActive = true,
+                SortOrder = 1,
+                RowVersion = Guid.NewGuid(),
+                CreatedAtUtc = utcNow,
+                UpdatedAtUtc = utcNow
+            });
+            await db.SaveChangesAsync();
+
+            var result = await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
+            Assert.True(result.HasConflicts);
+            Assert.Contains(result.Conflicts, c => c.Code == "menu.dashboard");
+            Assert.Equal(0, result.MenusCreated);
+            Assert.Equal(0, result.RoleMenusCreated);
+            // Must not leave partial menu rows behind
+            Assert.Single(await db.MenuItems.ToListAsync());
+        }
+
+        // Case 2: Another code already occupies a system route path
+        await using (var db = CreateDb())
+        {
+            var utcNow = new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Utc);
+            db.MenuItems.Add(new MenuItem
+            {
+                Id = Guid.NewGuid(),
+                Type = MenuType.Menu,
+                Code = "custom.roles_override",
+                Title = "自定义角色路由",
+                Path = "/permissions/roles",
+                IsVisible = true,
+                IsActive = true,
+                SortOrder = 1,
+                RowVersion = Guid.NewGuid(),
+                CreatedAtUtc = utcNow,
+                UpdatedAtUtc = utcNow
+            });
+            await db.SaveChangesAsync();
+
+            var result = await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
+            Assert.True(result.HasConflicts);
+            Assert.Contains(result.Conflicts, c => c.Code == "menu.roles");
+            Assert.Equal(0, result.MenusCreated);
+            Assert.Equal(0, result.RoleMenusCreated);
+            Assert.Single(await db.MenuItems.ToListAsync());
+        }
+    }
 }

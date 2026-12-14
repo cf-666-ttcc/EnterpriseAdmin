@@ -35,6 +35,9 @@ public static class PermissionCatalog
     public const string DictionariesManage = "dictionaries.manage";
     public const string SettingsManage = "settings.manage";
 
+    public const string AssetsRead = "assets.read";
+    public const string AssetsManage = "assets.manage";
+
     public static readonly IReadOnlyList<PermissionDefinition> All =
     [
         new(ExpensesRead, "expenses", "read", "查看费用申请", true),
@@ -52,6 +55,8 @@ public static class PermissionCatalog
         new(MenusManage, "menus", "manage", "管理菜单与按钮配置", false),
         new(DictionariesManage, "dictionaries", "manage", "管理数据字典", false),
         new(SettingsManage, "settings", "manage", "管理系统参数", false),
+        new(AssetsRead, "assets", "read", "查看资产台账", true),
+        new(AssetsManage, "assets", "manage", "管理资产台账", true),
     ];
 
     public static readonly IReadOnlyDictionary<string, PermissionDefinition> ByCode =

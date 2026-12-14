@@ -10,7 +10,8 @@
 # ------------------------------------------------------------------------------
 # Stage 1: 构建前端静态产物 (React + TypeScript + Vite)
 # ------------------------------------------------------------------------------
-FROM node:24-alpine AS web-build
+ARG NODE_IMAGE=node:24-alpine
+FROM ${NODE_IMAGE} AS web-build
 WORKDIR /src/web
 
 # 优先复制包声明与锁文件以利用层缓存，并从锁文件确定性安装

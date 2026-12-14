@@ -50,6 +50,30 @@ const SettingsPage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import('@/features/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
 );
+const AssetListPage = lazy(() =>
+  import('@/features/assets/AssetListPage').then((m) => ({ default: m.AssetListPage })),
+);
+
+/**
+ * Authoritative list of frontend page ComponentKeys bound to delivered routes.
+ * Verified in CI against backend ModuleCatalog manifests.
+ */
+export const REGISTERED_COMPONENT_KEYS = [
+  'DashboardPage',
+  'ExpenseListPage',
+  'ExpenseDetailPage',
+  'PendingApprovalPage',
+  'DepartmentsPage',
+  'UsersPage',
+  'RolesPage',
+  'MenusPage',
+  'AuditLogPage',
+  'JobsPage',
+  'DictionariesPage',
+  'SettingsPage',
+  'NotificationsPage',
+  'AssetListPage',
+] as const;
 
 const PageLoadingFallback: React.FC = () => (
   <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '64px 0' }}>
@@ -232,6 +256,14 @@ export const AppRoutes: React.FC = () => {
             element={
               <MenuRouteGuard path="/audit" fallbackPermissions={['audit.read']}>
                 <AuditLogPage />
+              </MenuRouteGuard>
+            }
+          />
+          <Route
+            path="assets"
+            element={
+              <MenuRouteGuard path="/assets" fallbackPermissions={['assets.read']}>
+                <AssetListPage />
               </MenuRouteGuard>
             }
           />

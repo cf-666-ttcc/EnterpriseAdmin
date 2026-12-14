@@ -26,10 +26,33 @@ builder.Services
 
 var app = builder.Build();
 
-// Explicit CLI production menu initializer (idempotent, safe for Production): `dotnet run -- --init-menus`
+// Explicit CLI one-time production admin bootstrap: `dotnet EnterpriseAdmin.Api.dll --bootstrap-admin`
+if (args.Contains("--bootstrap-admin", StringComparer.OrdinalIgnoreCase))
+{
+    var bootstrapResult = await ProductionAdminBootstrap.RunFromConfigurationAsync(
+        app.Services,
+        app.Configuration,
+        app.Logger);
+    if (!bootstrapResult.Succeeded)
+    {
+        Environment.ExitCode = 1;
+    }
+
+    return;
+}
+
+// Explicit CLI production menu initializer (idempotent, safe for Production):
+// `dotnet EnterpriseAdmin.Api.dll --init-menus [--preview|--dry-run]`
 if (args.Contains("--init-menus", StringComparer.OrdinalIgnoreCase))
 {
-    await ProductionMenuInitializer.RunAsync(app.Services, app.Logger);
+    var preview = args.Contains("--preview", StringComparer.OrdinalIgnoreCase)
+        || args.Contains("--dry-run", StringComparer.OrdinalIgnoreCase);
+    var initResult = await ProductionMenuInitializer.RunAsync(app.Services, app.Logger, preview);
+    if (initResult.HasConflicts)
+    {
+        Environment.ExitCode = 1;
+    }
+
     return;
 }
 
