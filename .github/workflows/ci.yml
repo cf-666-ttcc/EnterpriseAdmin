@@ -194,6 +194,7 @@ jobs:
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_e2e;Username=ea_e2e_user;Password=ea_e2e_test_password
           SEED_DEFAULT_PASSWORD: ChangeMe!Dev123
         run: |
+          dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
           dotnet tool restore
           dotnet ef database update --project src/server/EnterpriseAdmin.Api
           dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api -- --seed
