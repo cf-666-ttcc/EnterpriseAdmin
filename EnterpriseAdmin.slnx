@@ -1,0 +1,13 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/src/" />
+  <Folder Name="/src/server/">
+    <Project Path="src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj" />
+    <Project Path="tests/EnterpriseAdmin.IntegrationTests/EnterpriseAdmin.IntegrationTests.csproj" />
+    <Project Path="tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj" />
+  </Folder>
+</Solution>

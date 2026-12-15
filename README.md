@@ -119,8 +119,8 @@ npm run dev
 
 ```powershell
 # 后端构建与单元测试
-dotnet build EnterpriseAdmin.sln
-dotnet test EnterpriseAdmin.sln
+dotnet build EnterpriseAdmin.slnx
+dotnet test EnterpriseAdmin.slnx
 
 # 使用可创建 schema 的专用 PostgreSQL 16 测试库。未配置时本地跳过，CI 失败。
 if ([string]::IsNullOrWhiteSpace($env:TEST_POSTGRES_CONNECTION)) { throw '请配置隔离测试库' }

@@ -27,7 +27,7 @@ RUN npm run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
 WORKDIR /src
 
-COPY EnterpriseAdmin.sln ./
+COPY EnterpriseAdmin.slnx ./
 COPY src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj src/server/EnterpriseAdmin.Api/
 RUN dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
 

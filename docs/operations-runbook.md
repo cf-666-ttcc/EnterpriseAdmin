@@ -179,7 +179,7 @@ WHERE "ImportJobId" IS NOT NULL
 ## 6. 安全发布门禁与例外审批政策
 
 1. **CI 自动阻断门禁**（已配置于 `.github/workflows/ci.yml`）：
-   - 依赖锁定与漏洞扫描：`dotnet list EnterpriseAdmin.sln package --vulnerable --include-transitive`（发现高危/严重漏洞阻断）、`npm audit --audit-level=high`。
+   - 依赖锁定与漏洞扫描：`dotnet list EnterpriseAdmin.slnx package --vulnerable --include-transitive`（发现高危/严重漏洞阻断）、`npm audit --audit-level=high`。
    - 机密扫描：阻断私钥、硬编码数据库密码、真实令牌提交入库。
    - 容器镜像扫描（发布流水线）：Trivy / Grype 扫描 `CRITICAL`/`HIGH` 漏洞。
 2. **例外审批规则**：

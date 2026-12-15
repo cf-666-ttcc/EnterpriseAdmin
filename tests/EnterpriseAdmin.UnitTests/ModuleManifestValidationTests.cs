@@ -82,7 +82,7 @@ public sealed class ModuleManifestValidationTests
     public void PlatformModules_DoNotReferenceExpenseOrAssetImplementations()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EnterpriseAdmin.sln")))
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "EnterpriseAdmin.slnx")))
         {
             directory = directory.Parent;
         }

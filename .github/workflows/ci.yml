@@ -51,10 +51,10 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Restore NuGet dependencies
-        run: dotnet restore EnterpriseAdmin.sln
+        run: dotnet restore EnterpriseAdmin.slnx
 
       - name: Build solution
-        run: dotnet build EnterpriseAdmin.sln -c Release --no-restore
+        run: dotnet build EnterpriseAdmin.slnx -c Release --no-restore
 
       - name: Run Unit Tests
         run: dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj -c Release --no-build --verbosity normal
@@ -126,8 +126,8 @@ jobs:
 
       - name: Scan NuGet packages for known vulnerabilities
         run: |
-          dotnet restore EnterpriseAdmin.sln
-          VULN_OUTPUT=$(dotnet list EnterpriseAdmin.sln package --vulnerable --include-transitive)
+          dotnet restore EnterpriseAdmin.slnx
+          VULN_OUTPUT=$(dotnet list EnterpriseAdmin.slnx package --vulnerable --include-transitive)
           echo "$VULN_OUTPUT"
           if echo "$VULN_OUTPUT" | grep -E "^\s*>\s+" > /dev/null; then
             echo "::error::Vulnerable NuGet packages detected. Remediate or obtain time-bound security exception."
