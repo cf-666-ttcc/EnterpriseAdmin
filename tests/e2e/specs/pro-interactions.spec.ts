@@ -102,3 +102,145 @@ test('修改密码校验一致性，显示字段错误并在成功后退出', as
   await submit.click();
   await expect(page).toHaveURL('/login');
 });
+
+test('布局与主题设置支持切换、刷新恢复、账号隔离、恢复默认及键盘关闭', async ({ page }) => {
+  let activeUser = {
+    id: 'user-1',
+    userName: 'user1',
+    displayName: '用户一',
+  };
+
+  await page.route('**/api/v1/auth/me', (route) =>
+    route.fulfill({
+      json: {
+        ...activeUser,
+        roles: ['Employee'],
+        menus: [
+          {
+            code: 'menu.dashboard',
+            type: 'Menu',
+            title: '工作台',
+            path: '/',
+            icon: 'DashboardOutlined',
+            children: [],
+          },
+          {
+            code: 'dir.expenses',
+            type: 'Directory',
+            title: '费用管理',
+            path: null,
+            icon: 'AccountBookOutlined',
+            children: [
+              {
+                code: 'menu.expenses',
+                type: 'Menu',
+                title: '费用申请',
+                path: '/expenses',
+                icon: 'FileTextOutlined',
+                children: [],
+              },
+            ],
+          },
+        ],
+        permissions: ['expenses.read', 'expenses.create'],
+        buttonCodes: ['btn.expenses.create'],
+        accessibleRoutes: [
+          { path: '/', title: '工作台', parentTitles: [], code: 'menu.dashboard' },
+          { path: '/expenses', title: '费用申请', parentTitles: ['费用管理'], code: 'menu.expenses' },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/dashboard/summary', (route) =>
+    route.fulfill({
+      json: {
+        pendingApprovalCount: 0,
+        myDraftCount: 0,
+        myPendingCount: 0,
+        myApprovedCount: 0,
+        visibleTotalCount: 0,
+        visibleTotalAmountCny: '0.00',
+      },
+    }),
+  );
+  await page.route('**/api/v1/auth/logout', (route) => route.fulfill({ status: 204 }));
+
+  await page.goto('/expenses');
+  await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'mix');
+
+  // Open official SettingDrawer via right-side gear handle
+  const handle = page.locator('.ant-pro-setting-drawer-handle');
+  await expect(handle).toBeVisible();
+  await handle.click();
+
+  const drawer = page.getByRole('dialog', { name: '布局与主题设置' });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('heading', { name: '整体风格设置' })).toBeVisible();
+  await expect(drawer.getByRole('heading', { name: '导航模式' })).toBeVisible();
+
+  // Unsafe/ineffective switches must not be exposed
+  await expect(drawer.locator('.regional-header')).toBeHidden();
+  await expect(drawer.locator('.regional-menu')).toBeHidden();
+  await expect(drawer.locator('.fixed-header')).toBeHidden();
+
+  // Switch to dark theme + green primary + top layout
+  await drawer.locator('.ant-pro-setting-drawer-block-checkbox-item-realDark').click();
+  await drawer.locator('.ant-pro-setting-drawer-theme-color-block').nth(6).click();
+  await drawer.locator('.ant-pro-setting-drawer-block-checkbox-item-top').click();
+
+  await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
+  await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'top');
+  await expect(page.locator('.ant-pro-layout-top')).toBeVisible();
+  await expect(drawer.locator('.fixed-header')).toBeVisible();
+  await expect(drawer.locator('.fix-siderbar')).toBeHidden();
+  await expect(drawer.locator('.split-menus')).toBeHidden();
+
+  // Close drawer with Escape keyboard shortcut and verify dynamic menu navigation still works
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await page.getByRole('menuitem', { name: /工作台/ }).click();
+  await expect(page).toHaveURL('/');
+
+  // Reload page -> preferences persist for user-1 (and URL stays clean)
+  await page.reload();
+  expect(page.url()).not.toContain('navTheme=');
+  await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
+  await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'top');
+
+  // Switching to user-2 does not inherit user-1 preferences
+  activeUser = { id: 'user-2', userName: 'user2', displayName: '用户二' };
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'mix');
+
+  // Switch back to user-1, verify mobile handle doesn't overlap primary action button, then reset defaults
+  activeUser = { id: 'user-1', userName: 'user1', displayName: '用户一' };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/expenses');
+  await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
+
+  const createBtnBox = await page.getByRole('button', { name: '新建申请' }).boundingBox();
+  const handleBox = await handle.boundingBox();
+  expect(createBtnBox).not.toBeNull();
+  expect(handleBox).not.toBeNull();
+  const overlaps =
+    handleBox!.x < createBtnBox!.x + createBtnBox!.width &&
+    handleBox!.x + handleBox!.width > createBtnBox!.x &&
+    handleBox!.y < createBtnBox!.y + createBtnBox!.height &&
+    handleBox!.y + handleBox!.height > createBtnBox!.y;
+  expect(overlaps).toBe(false);
+
+  await handle.click();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole('button', { name: /恢复默认/ }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'mix');
+
+  // Logout -> /login hides setting handle
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: '账户菜单' }).click();
+  await page.getByRole('menuitem', { name: '退出登录' }).click();
+  await expect(page).toHaveURL('/login');
+  await expect(handle).toHaveCount(0);
+});

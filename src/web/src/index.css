@@ -109,7 +109,60 @@ body,
   flex: 1;
 }
 
+/* Dark theme adjustments for custom surface classes */
+:root[data-nav-theme='realDark'],
+:root[data-nav-theme='realDark'] body,
+:root[data-nav-theme='realDark'] #root {
+  background-color: #000000;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+:root[data-nav-theme='realDark'] .filter-bar {
+  background: #141414;
+}
+
+:root[data-nav-theme='realDark'] .expense-summary {
+  background: linear-gradient(110deg, #141414 35%, #111d2c);
+}
+
+:root[data-nav-theme='realDark'] .dashboard-link,
+:root[data-nav-theme='realDark'] .dashboard-group {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+:root[data-nav-theme='realDark'] .dashboard-link + .dashboard-link,
+:root[data-nav-theme='realDark'] .dashboard-group + .dashboard-group {
+  border-top-color: #303030;
+}
+
+/* Keep the official SettingDrawer handle reachable above tables, and hide unsafe/ineffective switches per layout */
+.ant-pro-setting-drawer-handle {
+  z-index: 90 !important;
+  box-shadow: -2px 0 8px rgba(0, 0, 0, 0.15);
+}
+
+.ant-pro-setting-drawer-list .ant-list-item:has(.regional-header),
+.ant-pro-setting-drawer-list .ant-list-item:has(.regional-menu),
+.ant-pro-setting-drawer-list .ant-list-item:has(.fix-siderbar[disabled]),
+.ant-pro-setting-drawer-list .ant-list-item:has(.split-menus[disabled]) {
+  display: none;
+}
+
+:root[data-pro-layout='side'] .ant-pro-setting-drawer-list .ant-list-item:has(.content-width),
+:root[data-pro-layout='side'] .ant-pro-setting-drawer-list .ant-list-item:has(.fixed-header),
+:root[data-pro-layout='mix'] .ant-pro-setting-drawer-list .ant-list-item:has(.fixed-header) {
+  display: none;
+}
+
 @media (max-width: 767px) {
+  .ant-pro-setting-drawer-handle {
+    inset-block-start: auto !important;
+    inset-block-end: 20px !important;
+    width: 40px !important;
+    height: 40px !important;
+    opacity: 0.92;
+  }
+
   .account-name {
     display: none;
   }

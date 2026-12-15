@@ -7,6 +7,7 @@ import { clearCsrfToken, configureApiClient } from '@/api/client';
 import type { AccessibleRouteDto, CurrentUser, UserMenuNodeDto } from '@/api/types';
 import type { LoginInput } from '@/features/auth/types';
 import { findAccessibleRoute } from '@/shared/navigation';
+import { useLayoutSettings } from './LayoutSettingsContext';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -35,30 +36,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const { message, notification } = AntdApp.useApp();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { bindUser } = useLayoutSettings();
   // Deduplicates concurrent 401 redirects/toasts when multiple queries fail simultaneously
   const unauthorizedHandledRef = useRef(false);
 
   const clearSessionState = useCallback(() => {
+    bindUser(null);
     setUser(null);
     setStatus('unauthenticated');
     clearCsrfToken();
     void queryClient.cancelQueries();
     queryClient.clear();
-  }, [queryClient]);
+  }, [bindUser, queryClient]);
 
   const refreshUser = useCallback(async (): Promise<CurrentUser | null> => {
     try {
       const me = await authApi.me();
       unauthorizedHandledRef.current = false;
+      bindUser(me.id);
       setUser(me);
       setStatus('authenticated');
       return me;
     } catch {
+      bindUser(null);
       setUser(null);
       setStatus('unauthenticated');
       return null;
     }
-  }, []);
+  }, [bindUser]);
 
   useEffect(() => {
     configureApiClient({
@@ -121,11 +126,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .then((me) => {
         if (!active) return;
         unauthorizedHandledRef.current = false;
+        bindUser(me.id);
         setUser(me);
         setStatus('authenticated');
       })
       .catch(() => {
         if (!active) return;
+        bindUser(null);
         setUser(null);
         setStatus('unauthenticated');
       });
@@ -134,7 +141,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       active = false;
       controller.abort();
     };
-  }, []);
+  }, [bindUser]);
 
   const login = useCallback(
     async (input: LoginInput): Promise<CurrentUser> => {
@@ -142,11 +149,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       queryClient.clear();
       const me = await authApi.login(input);
       unauthorizedHandledRef.current = false;
+      bindUser(me.id);
       setUser(me);
       setStatus('authenticated');
       return me;
     },
-    [queryClient],
+    [bindUser, queryClient],
   );
 
   const logout = useCallback(async () => {

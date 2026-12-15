@@ -1,5 +1,5 @@
 import React from 'react';
-import { App as AntdApp, ConfigProvider } from 'antd';
+import { App as AntdApp, ConfigProvider, theme as antdTheme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter } from 'react-router-dom';
@@ -9,18 +9,23 @@ import { queryClient } from './queryClient';
 import { ErrorBoundary } from './ErrorBoundary';
 import { AuthProvider } from './AuthContext';
 import { AppRoutes } from './routes';
+import { LayoutSettingsProvider, useLayoutSettings } from './LayoutSettingsContext';
 
 dayjs.locale('zh-cn');
 
-export const App: React.FC = () => {
+const AppThemeShell: React.FC = () => {
+  const { settings } = useLayoutSettings();
+  const isDark = settings.navTheme === 'realDark';
+
   return (
     <ConfigProvider
       locale={zhCN}
       theme={{
+        algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
-          colorPrimary: '#1890ff',
+          colorPrimary: settings.colorPrimary,
           borderRadius: 6,
-          colorBgLayout: '#f5f5f5',
+          ...(isDark ? {} : { colorBgLayout: '#f5f5f5' }),
           fontFamily: 'inherit',
         },
       }}
@@ -37,5 +42,13 @@ export const App: React.FC = () => {
         </ErrorBoundary>
       </AntdApp>
     </ConfigProvider>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <LayoutSettingsProvider>
+      <AppThemeShell />
+    </LayoutSettingsProvider>
   );
 };
