@@ -56,7 +56,7 @@ jobs:
       - name: Build solution
         run: dotnet build EnterpriseAdmin.slnx -c Release --no-restore
 
-      - name: Run Unit Tests
+      - name: Run Unit Tests and NetArchTest module boundaries
         run: dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj -c Release --no-build --verbosity normal
 
       - name: Apply EF Core migrations to test PostgreSQL
@@ -104,6 +104,41 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+  openapi-contract:
+    name: OpenAPI Contract (Build-Time, No DB)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Generate OpenAPI document at build time
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          OpenApi__Enabled: "true"
+        run: |
+          dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
+          dotnet build src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj -c Release --no-restore -p:OpenApiGenerateDocumentsOnBuild=true
+
+      - name: Verify OpenAPI snapshot and generated TypeScript types
+        working-directory: src/web
+        run: |
+          npm ci
+          npm run api:generate -- ../server/EnterpriseAdmin.Api/obj/openapi/EnterpriseAdmin.Api.json
+          npm run typecheck
+          git diff --exit-code -- openapi.json src/api/openapi.generated.ts
 
   security-gates:
     name: Security Gates (Vulnerabilities & Secrets)
@@ -213,13 +248,6 @@ jobs:
           done
           echo "::error::API failed to become ready within 60s"
           exit 1
-
-      - name: Check live OpenAPI contract
-        working-directory: src/web
-        run: |
-          npm run api:generate -- http://127.0.0.1:5000/openapi/v1.json
-          npm run typecheck
-          git diff --exit-code -- openapi.json src/api/openapi.generated.ts
 
       - name: Install Playwright & run E2E suite
         working-directory: tests/e2e

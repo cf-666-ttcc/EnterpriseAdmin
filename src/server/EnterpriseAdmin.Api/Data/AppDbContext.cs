@@ -26,7 +26,9 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
     public DbSet<ExpenseAction> ExpenseActions => Set<ExpenseAction>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<BackgroundJob> Jobs => Set<BackgroundJob>();
+    internal DbSet<JobReceipt> JobReceipts => Set<JobReceipt>();
     public DbSet<DictionaryType> DictionaryTypes => Set<DictionaryType>();
     public DbSet<DictionaryItem> DictionaryItems => Set<DictionaryItem>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();

@@ -4,7 +4,8 @@ using EnterpriseAdmin.Api.Common.Observability;
 namespace EnterpriseAdmin.Api.Common.Middleware;
 
 /// <summary>
-/// Records low-cardinality HTTP latency and error metrics after exception handling produces the final status code.
+/// Records low-cardinality HTTP latency and error metrics using canonical route templates
+/// after exception handling produces the final status code.
 /// </summary>
 public sealed class RequestMetricsMiddleware
 {
@@ -19,20 +20,31 @@ public sealed class RequestMetricsMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var sw = Stopwatch.StartNew();
+        var startTimestamp = Stopwatch.GetTimestamp();
         try
         {
             await _next(context);
         }
         finally
         {
-            sw.Stop();
-            var route = context.GetEndpoint()?.DisplayName ?? "unmatched";
+            var elapsedMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
+            var route = ResolveRouteTemplate(context.GetEndpoint());
             _metrics.RecordHttpRequest(
                 context.Request.Method,
                 route,
                 context.Response.StatusCode,
-                sw.Elapsed.TotalMilliseconds);
+                elapsedMs);
         }
+    }
+
+    public static string ResolveRouteTemplate(Endpoint? endpoint)
+    {
+        if (endpoint is RouteEndpoint routeEndpoint && !string.IsNullOrWhiteSpace(routeEndpoint.RoutePattern.RawText))
+        {
+            var raw = routeEndpoint.RoutePattern.RawText.Trim();
+            return raw.StartsWith('/') ? raw : "/" + raw;
+        }
+
+        return endpoint?.DisplayName ?? "unmatched";
     }
 }

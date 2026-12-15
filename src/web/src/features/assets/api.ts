@@ -1,43 +1,12 @@
 import { apiRequest } from '@/api/client';
 import type { PagedResult } from '@/api/types';
+import type { components } from '@/api/openapi.generated';
 
-export interface AssetSummaryDto {
-  id: string;
-  assetCode: string;
-  name: string;
-  category: string;
-  departmentId: string;
-  departmentName: string;
-  ownerUserId: string;
-  isActive: boolean;
-  rowVersion: string;
-  updatedAtUtc: string;
-}
-
-export interface AssetDetailDto extends AssetSummaryDto {
-  notes: string | null;
-  createdAtUtc: string;
-}
-
-export interface CreateAssetRequest {
-  assetCode: string;
-  name: string;
-  category: string;
-  departmentId: string | null;
-  notes: string | null;
-}
-
-export interface UpdateAssetRequest {
-  name: string;
-  category: string;
-  notes: string | null;
-  rowVersion: string;
-}
-
-export interface DeactivateAssetRequest {
-  rowVersion: string;
-  reason: string | null;
-}
+export type AssetSummaryDto = components['schemas']['AssetSummaryDto'];
+export type AssetDetailDto = components['schemas']['AssetDetailDto'];
+export type CreateAssetRequest = components['schemas']['CreateAssetRequest'];
+export type UpdateAssetRequest = components['schemas']['UpdateAssetRequest'];
+export type DeactivateAssetRequest = components['schemas']['DeactivateAssetRequest'];
 
 export const assetsApi = {
   list: (params: { keyword?: string; isActive?: boolean; page?: number; pageSize?: number } = {}) => {

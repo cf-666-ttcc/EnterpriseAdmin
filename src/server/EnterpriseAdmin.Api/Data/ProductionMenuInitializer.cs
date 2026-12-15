@@ -10,7 +10,7 @@ namespace EnterpriseAdmin.Api.Data;
 /// Supports read-only diff preview (`--preview` / `--dry-run`) and conflict detection before writing.
 /// Never creates demo accounts, departments, sample expenses, or custom role grants.
 /// </summary>
-public static class ProductionMenuInitializer
+public static partial class ProductionMenuInitializer
 {
     public sealed record MenuConflict(string Code, string Reason);
 
@@ -47,40 +47,10 @@ public static class ProductionMenuInitializer
     private static IReadOnlyList<ModuleMenuSpec> SystemMenuSpecs => ModuleCatalog.ProductionDefaultMenus;
 
     private static readonly IReadOnlyDictionary<string, string[]> BuiltInRoleMenuCodes =
-        new Dictionary<string, string[]>(StringComparer.Ordinal)
-        {
-            // SystemAdmin: Org + Permissions + System (no Expenses, no Audit -> strict SoD)
-            ["SYSTEMADMIN"] =
-            [
-                "dir.organization", "menu.departments", "btn.departments.create", "btn.departments.edit", "btn.departments.toggle",
-                "menu.users", "btn.users.create", "btn.users.edit", "btn.users.assign_roles", "btn.users.toggle",
-                "dir.permissions", "menu.roles", "btn.roles.create", "btn.roles.edit", "btn.roles.grant",
-                "menu.menus", "btn.menus.create", "btn.menus.edit", "btn.menus.delete",
-                "dir.system", "menu.dictionaries", "btn.dictionaries.manage", "menu.settings", "btn.settings.save"
-            ],
-            // Employee: Expenses read & create buttons
-            ["EMPLOYEE"] =
-            [
-                "dir.expenses", "menu.expenses", "menu.expenses.detail",
-                "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.copy"
-            ],
-            // DeptManager: Expenses read/create + Pending Approval + Departments read
-            ["DEPTMANAGER"] =
-            [
-                "dir.expenses", "menu.expenses", "menu.expenses.detail",
-                "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.copy",
-                "menu.expenses.pending", "btn.expenses.approve", "btn.expenses.reject",
-                "dir.organization", "menu.departments"
-            ],
-            // Finance: Expenses read/export + Departments read
-            ["FINANCE"] =
-            [
-                "dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.export",
-                "dir.organization", "menu.departments"
-            ],
-            // Auditor: Audit read only
-            ["AUDITOR"] = ["menu.audit"]
-        };
+        ModuleCatalog.All.Where(m => m.BuiltInRoleMenus is not null)
+            .SelectMany(m => m.BuiltInRoleMenus!)
+            .GroupBy(pair => pair.Key, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.SelectMany(pair => pair.Value).ToArray(), StringComparer.Ordinal);
 
     public static async Task<InitResult> RunAsync(
         IServiceProvider services,
@@ -91,36 +61,31 @@ public static class ProductionMenuInitializer
         using var scope = services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var result = await EnsureMenusAndBuiltInRoleBindingsAsync(db, DateTime.UtcNow, preview, ct);
+        var timeProvider = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+        var result = await EnsureMenusAndBuiltInRoleBindingsAsync(db, timeProvider.GetUtcNow().UtcDateTime, preview, ct);
 
         if (result.HasConflicts)
         {
             foreach (var conflict in result.Conflicts)
             {
-                logger.LogError("Menu initialization conflict [{Code}]: {Reason}", conflict.Code, conflict.Reason);
+                LogMenuConflict(logger, conflict.Code, conflict.Reason);
             }
 
-            logger.LogError(
-                "Production menu initialization aborted due to {ConflictCount} conflict(s). No changes were applied.",
-                result.Conflicts.Count);
+            LogMenuInitAborted(logger, result.Conflicts.Count);
             return result;
         }
 
-        if (preview)
+        if (logger.IsEnabled(LogLevel.Information))
         {
-            logger.LogInformation(
-                "Production menu initialization PREVIEW (no changes applied): MenusToCreate={MenusCreated}, RoleMenusToCreate={RoleMenusCreated}, MatchedRoles={MatchedRoles}.",
-                result.MenusCreated,
-                result.RoleMenusCreated,
-                string.Join(",", result.MatchedRoles));
-        }
-        else
-        {
-            logger.LogInformation(
-                "Production menu initialization completed idempotently: MenusCreated={MenusCreated}, RoleMenusCreated={RoleMenusCreated}, MatchedRoles={MatchedRoles}.",
-                result.MenusCreated,
-                result.RoleMenusCreated,
-                string.Join(",", result.MatchedRoles));
+            var matchedRoles = string.Join(",", result.MatchedRoles);
+            if (preview)
+            {
+                LogMenuInitPreview(logger, result.MenusCreated, result.RoleMenusCreated, matchedRoles);
+            }
+            else
+            {
+                LogMenuInitCompleted(logger, result.MenusCreated, result.RoleMenusCreated, matchedRoles);
+            }
         }
 
         return result;
@@ -269,7 +234,7 @@ public static class ProductionMenuInitializer
 
             var node = new MenuItem
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(),
                 ParentId = parentId,
                 Type = spec.Type,
                 Code = spec.Code,
@@ -321,7 +286,7 @@ public static class ProductionMenuInitializer
             {
                 db.RoleMenus.Add(new RoleMenu
                 {
-                    Id = Guid.NewGuid(),
+                    Id = Guid.CreateVersion7(),
                     RoleId = roleId,
                     MenuItemId = node.Id
                 });
@@ -338,4 +303,16 @@ public static class ProductionMenuInitializer
 
         return new InitResult(menusCreated, roleMenusCreated, plan.MatchedRoles, plan.Conflicts, IsPreview: false);
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Menu initialization conflict [{Code}]: {Reason}")]
+    private static partial void LogMenuConflict(ILogger logger, string code, string reason);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Production menu initialization aborted due to {ConflictCount} conflict(s). No changes were applied.")]
+    private static partial void LogMenuInitAborted(ILogger logger, int conflictCount);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Production menu initialization PREVIEW (no changes applied): MenusToCreate={MenusCreated}, RoleMenusToCreate={RoleMenusCreated}, MatchedRoles={MatchedRoles}.")]
+    private static partial void LogMenuInitPreview(ILogger logger, int menusCreated, int roleMenusCreated, string matchedRoles);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Production menu initialization completed idempotently: MenusCreated={MenusCreated}, RoleMenusToCreate={RoleMenusCreated}, MatchedRoles={MatchedRoles}.")]
+    private static partial void LogMenuInitCompleted(ILogger logger, int menusCreated, int roleMenusCreated, string matchedRoles);
 }

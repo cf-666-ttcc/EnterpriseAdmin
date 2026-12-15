@@ -1,13 +1,96 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules.System.Controllers;
+using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.IntegrationTests;
 
 public sealed class PostgresIntegrationTests
 {
+    [PostgresFact]
+    public async Task PermissionDenied_WritesOneImmediateAuditWithActorAndTrace()
+    {
+        await using var app = new PostgresApp();
+        using var client = await app.LoginAsync("emp.a");
+        await using var db = app.CreateDb();
+        var employee = await db.Users.SingleAsync(u => u.UserName == "emp.a");
+        var response = await client.GetAsync("/api/v1/audit-events");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("PERMISSION_DENIED", problem.GetProperty("code").GetString());
+        var trace = problem.GetProperty("traceId").GetString();
+        var audit = Assert.Single(await db.AuditEvents.Where(a => a.TraceId == trace).ToListAsync());
+        Assert.Equal(employee.Id, audit.ActorId);
+        Assert.Equal(employee.DisplayName, audit.ActorName);
+        Assert.Equal("Denied", audit.Outcome);
+        Assert.Equal("security.permission_denied", audit.Action);
+        Assert.Equal("/api/v1/audit-events", audit.ResourceId);
+        var metadata = JsonSerializer.Deserialize<JsonElement>(audit.MetadataJson!);
+        Assert.Equal("PERMISSION_DENIED", metadata.GetProperty("failureCode").GetString());
+    }
+
+    [PostgresFact]
+    public async Task SelfApprovalDenied_KeepsSingleBusinessAudit()
+    {
+        await using var app = new PostgresApp();
+        using var client = await app.LoginAsync("mgr.a");
+        await using var db = app.CreateDb();
+        var manager = await db.Users.SingleAsync(u => u.UserName == "mgr.a");
+        var expense = new ExpenseRequest
+        {
+            ApplicantId = manager.Id, DepartmentIdSnapshot = manager.DepartmentId!.Value,
+            Status = ExpenseStatus.PendingApproval, Amount = 10, Reason = "Self approval",
+            CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow
+        };
+        db.ExpenseRequests.Add(expense);
+        await db.SaveChangesAsync();
+        var response = await client.PostAsJsonAsync($"/api/v1/expenses/{expense.Id}/approve", new { expense.RowVersion });
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("EXPENSE_SELF_APPROVAL_FORBIDDEN", problem.GetProperty("code").GetString());
+        var trace = problem.GetProperty("traceId").GetString();
+        var audit = Assert.Single(await db.AuditEvents.Where(a => a.TraceId == trace).ToListAsync());
+        Assert.Equal("expenses.approve", audit.Action);
+        Assert.Equal(expense.Id.ToString(), audit.ResourceId);
+        Assert.Equal("Denied", audit.Outcome);
+    }
+
+    [PostgresFact]
+    public async Task NotificationCursor_ReturnsEveryIdOnceWhenTimestampsTie()
+    {
+        await using var app = new PostgresApp();
+        using var client = await app.LoginAsync("emp.a");
+        await using var db = app.CreateDb();
+        var userId = await db.Users.Where(u => u.UserName == "emp.a").Select(u => u.Id).SingleAsync();
+        var now = DateTime.UtcNow;
+        var rows = Enumerable.Range(0, 5).Select(i => new Notification
+        {
+            Id = Guid.NewGuid(), Title = "Tied", RecipientId = userId, EventKey = $"tied-{i}", CreatedAtUtc = now
+        }).ToList();
+        db.Notifications.AddRange(rows);
+        await db.SaveChangesAsync();
+        const string url = "/api/v1/notifications?pageSize=2";
+        var first = (await client.GetFromJsonAsync<PagedResult<NotificationDto>>(url))!;
+        Assert.Equal(2, first.Items.Count);
+        Assert.NotNull(first.NextCursor);
+        var second = (await client.GetFromJsonAsync<PagedResult<NotificationDto>>($"{url}&cursor={first.NextCursor}"))!;
+        Assert.Equal(2, second.Items.Count);
+        Assert.NotNull(second.NextCursor);
+        var last = (await client.GetFromJsonAsync<PagedResult<NotificationDto>>($"{url}&cursor={second.NextCursor}"))!;
+        Assert.Single(last.Items);
+        Assert.Null(last.NextCursor);
+        var actual = first.Items.Concat(second.Items).Concat(last.Items).Select(n => n.Id);
+        Assert.Equal(rows.Select(n => n.Id).OrderDescending(), actual);
+    }
+
     [PostgresFact]
     public async Task Database_CanConnectAndHasNoPendingMigrations()
     {
@@ -44,7 +127,7 @@ public sealed class PostgresIntegrationTests
         db.Jobs.Add(stuckJob);
         await db.SaveChangesAsync();
 
-        var claimed = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
+        var claimed = await JobProcessor.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
         Assert.NotNull(claimed);
         Assert.Equal(stuckJob.Id, claimed.Id);
         Assert.Equal(BackgroundJobStatus.Running, claimed.Status);
@@ -71,7 +154,7 @@ public sealed class PostgresIntegrationTests
         {
             await using var db = isolated.CreateDb();
             using var metrics = new AppMetrics();
-            Assert.Null(await JobWorkerService.TryClaimNextJobAsync(db, now, metrics, default));
+            Assert.Null(await JobProcessor.TryClaimNextJobAsync(db, now, metrics, default));
             Assert.Empty(await db.Jobs.ToListAsync());
         }
         await sentinelDb.Entry(sentinel).ReloadAsync();

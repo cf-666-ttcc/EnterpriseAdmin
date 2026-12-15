@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Common.Models;
+using System.Text;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
@@ -25,8 +27,10 @@ internal sealed class ExpenseExportHandler(
     AppDbContext db,
     IAuthorizationScopeService authScope,
     IAuditWriter auditWriter,
-    IOptions<ExportsOptions> options) : IJobHandler, IJobResultAccess
+    IOptions<ExportsOptions> options,
+    TimeProvider? timeProvider = null) : IJobHandler, IJobResultAccess
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     public const string JobType = "ExpenseExport";
 
     public async Task AuthorizeRetryAsync(BackgroundJob job, CancellationToken ct)
@@ -95,13 +99,13 @@ internal sealed class ExpenseExportHandler(
 
         if (!string.IsNullOrWhiteSpace(exportPayload?.Keyword))
         {
-            var kw = exportPayload.Keyword.Trim();
-            query = query.Where(e => e.Reason.Contains(kw) || e.Applicant.DisplayName.Contains(kw));
+            var kw = SearchPattern.ContainsLiteral(exportPayload.Keyword.Trim());
+            query = query.Where(e => EF.Functions.ILike(e.Reason, kw, "!") || EF.Functions.ILike(e.Applicant.DisplayName, kw, "!"));
         }
 
         var maxRows = options.Value.MaxRows;
         // Project only required columns (never pull sensitive ApplicationUser columns like PasswordHash)
-        var items = await query
+        var items = query
             .OrderByDescending(e => e.CreatedAtUtc)
             .ThenByDescending(e => e.Id)
             .Take(maxRows + 1)
@@ -116,36 +120,36 @@ internal sealed class ExpenseExportHandler(
                 e.Reason,
                 e.CreatedAtUtc
             })
-            .ToListAsync(ct);
+            .AsAsyncEnumerable();
 
-        if (items.Count > maxRows)
+        var content = new FileStream(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.tmp"),
+            FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 81920,
+            FileOptions.Asynchronous | FileOptions.SequentialScan | FileOptions.DeleteOnClose);
+        try
         {
-            throw new PermanentJobException($"导出结果超过 {maxRows} 行，请缩小筛选范围后重新导出。");
-        }
-
-        IEnumerable<string> GenerateRows()
-        {
-            yield return CsvSecurityHelper.BuildRow("ID", "申请人", "部门", "金额", "币种", "状态", "事由", "创建时间(UTC)");
-            foreach (var e in items)
+            await using var writer = new StreamWriter(content, new UTF8Encoding(true), 16384, leaveOpen: true) { NewLine = "\r\n" };
+            await writer.WriteLineAsync(CsvSecurityHelper.BuildRow("ID", "申请人", "部门", "金额", "币种", "状态", "事由", "创建时间(UTC)"));
+            var count = 0;
+            await foreach (var e in items.WithCancellation(ct))
             {
-                yield return CsvSecurityHelper.BuildRow(
-                    e.Id.ToString(),
-                    e.ApplicantName,
-                    e.DepartmentName,
-                    MoneyValidator.FormatAmount(e.Amount),
-                    e.Currency,
-                    e.Status.ToString(),
-                    e.Reason,
-                    e.CreatedAtUtc.ToString("O"));
+                if (++count > maxRows)
+                    throw new PermanentJobException($"导出结果超过 {maxRows} 行，请缩小筛选范围后重新导出。");
+                var line = CsvSecurityHelper.BuildRow(e.Id.ToString(), e.ApplicantName, e.DepartmentName,
+                    MoneyValidator.FormatAmount(e.Amount), e.Currency, e.Status.ToString(), e.Reason, e.CreatedAtUtc.ToString("O"));
+                await writer.WriteLineAsync(line.AsMemory(), ct);
             }
+            await writer.FlushAsync(ct);
+            content.Position = 0;
+            var fileId = Guid.CreateVersion7();
+            var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
+            auditWriter.Stage(job.OwnerId, ctx.DisplayName, ExpensesModule.Export, "BackgroundJob", job.Id.ToString(), "Success", auditTraceId,
+                new Dictionary<string, object?> { ["fileId"] = fileId, ["jobType"] = job.JobType });
+            return new JobFile(fileId, $"expenses-export-{_timeProvider.GetUtcNow().UtcDateTime:yyyyMMddHHmmss}.csv", "text/csv; charset=utf-8", content);
         }
-
-        var fileId = Guid.NewGuid();
-        auditWriter.Stage(job.OwnerId, ctx.DisplayName, ExpensesModule.Export, "BackgroundJob", job.Id.ToString(), "Success", job.Id.ToString(),
-            new Dictionary<string, object?> { ["fileId"] = fileId, ["jobType"] = job.JobType });
-        var content = new MemoryStream();
-        CsvSecurityHelper.WriteUtf8Csv(content, GenerateRows());
-        content.Position = 0;
-        return new JobFile(fileId, $"expenses-export-{DateTime.UtcNow:yyyyMMddHHmmss}.csv", "text/csv; charset=utf-8", content);
+        catch
+        {
+            await content.DisposeAsync();
+            throw;
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
+using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -32,6 +33,8 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
     private readonly string _schema = $"suite_{Guid.NewGuid():N}";
     private readonly string _password = $"Test1!{Guid.NewGuid():N}";
     private bool _schemaCreated;
+    private int _commandCount;
+    internal int CommandCount => Volatile.Read(ref _commandCount);
     internal static string TestConnection => Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION")
         ?? throw new InvalidOperationException("TEST_POSTGRES_CONNECTION is required in CI.");
     private string ConnectionString => new NpgsqlConnectionStringBuilder(TestConnection)
@@ -52,9 +55,24 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             // Tests explicitly advance one job at a time.
             services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
                 && s.ImplementationType == typeof(JobWorkerService)));
-            services.AddSingleton<JobWorkerService>();
+            services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
+                && s.ImplementationType == typeof(OutboxDispatcherService)));
+            services.AddSingleton<OutboxDispatcherService>();
             var barrier = new ApprovalBarrier();
-            services.AddDbContext<AppDbContext>(options => options.UseNpgsql(ConnectionString).AddInterceptors(barrier));
+            var dbDescriptors = services
+                .Where(s => s.ServiceType == typeof(AppDbContext)
+                    || s.ServiceType == typeof(DbContextOptions<AppDbContext>)
+                    || s.ServiceType == typeof(DbContextOptions)
+                    || (s.ServiceType.IsGenericType
+                        && s.ServiceType.GenericTypeArguments.Contains(typeof(AppDbContext))))
+                .ToList();
+            foreach (var descriptor in dbDescriptors)
+            {
+                services.Remove(descriptor);
+            }
+            services.AddDbContext<AppDbContext>((sp, options) => options.UseNpgsql(ConnectionString)
+                .LogTo((eventId, _) => eventId == RelationalEventId.CommandExecuted, _ => Interlocked.Increment(ref _commandCount))
+                .AddInterceptors(sp.GetRequiredService<AuthCommitInterceptor>(), sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(), barrier));
         });
     }
 
@@ -97,7 +115,8 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
     public AppDbContext CreateDb()
     {
         _ = Services; // Start the test host and initialize its schema before opening a separate context.
-        return new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).Options);
+        return new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString)
+            .AddInterceptors(Services.GetRequiredService<AuthCommitInterceptor>(), Services.GetRequiredService<AuditingAndConcurrencyInterceptor>()).Options);
     }
 
     public async Task<HttpClient> LoginAsync(string userName)

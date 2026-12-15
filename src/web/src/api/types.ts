@@ -12,13 +12,14 @@ export interface ProblemDetails {
 }
 
 /**
- * Paginated response contract: { items, page, pageSize, total }.
+ * Cursor-enabled endpoints return nextCursor while more results are available.
  */
 export interface PagedResult<T> {
   items: T[];
   page: number;
   pageSize: number;
   total: number;
+  nextCursor?: string | null;
 }
 
 export type MenuNodeType = 'Directory' | 'Menu' | 'Button';

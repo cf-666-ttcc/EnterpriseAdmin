@@ -35,6 +35,17 @@ public static class OrganizationModule
             new("btn.users.assign_roles", MenuType.Button, "分配角色", "menu.users", null, null, null, UsersManage, 30),
             new("btn.users.toggle", MenuType.Button, "启停账号", "menu.users", null, null, null, UsersManage, 40),
         ],
-        RegisterServices: services => services.AddScoped<UserWriteService>(),
-        ConfigureModel: model => model.ApplyConfiguration(new DepartmentConfiguration()));
+        RegisterServices: services =>
+        {
+            services.AddScoped<UserWriteService>();
+            services.AddScoped<DepartmentService>();
+        },
+        ConfigureModel: model => model.ApplyConfiguration(new DepartmentConfiguration()),
+        BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["SYSTEMADMIN"] = ["dir.organization", "menu.departments", "btn.departments.create", "btn.departments.edit", "btn.departments.toggle", "menu.users", "btn.users.create", "btn.users.edit", "btn.users.assign_roles", "btn.users.toggle"],
+            ["DEPTMANAGER"] = ["dir.organization", "menu.departments"],
+            ["FINANCE"] = ["dir.organization", "menu.departments"]
+        },
+        AuditMetadataKeys: ["userName", "targetUserId", "roleName"]);
 }

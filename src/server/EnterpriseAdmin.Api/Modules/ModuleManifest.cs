@@ -40,7 +40,9 @@ public sealed record ModuleManifest(
     IReadOnlyList<PermissionDefinition> Permissions,
     IReadOnlyList<ModuleMenuSpec> Menus,
     Action<IServiceCollection>? RegisterServices = null,
-    Action<ModelBuilder>? ConfigureModel = null);
+    Action<ModelBuilder>? ConfigureModel = null,
+    IReadOnlyCollection<string>? AuditMetadataKeys = null,
+    IReadOnlyDictionary<string, string[]>? BuiltInRoleMenus = null);
 
 public sealed record ManifestValidationError(string Rule, string Target, string Message);
 
@@ -94,6 +96,7 @@ public static class ModuleManifestValidator
 
         foreach (var manifest in manifests)
         {
+            errors.AddRange(SodPolicyValidator.Validate(manifest));
             if (string.IsNullOrWhiteSpace(manifest.Key))
             {
                 errors.Add(new("MODULE_KEY_EMPTY", manifest.DisplayName, "Module Key must not be empty."));

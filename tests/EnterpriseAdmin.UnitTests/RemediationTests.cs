@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Organization.Services;
 using System.Security.Claims;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
@@ -105,7 +106,7 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var controller = new DepartmentsController(db, new AuthorizationScopeService(db), new AuditWriter(db));
+        var controller = new DepartmentsController(new DepartmentService(db, new AuthorizationScopeService(db), new AuditWriter(db)));
 
         // 1. DeptManager only sees Dept A in tree
         controller.ControllerContext = CreateControllerContext(mgrA.Id, mgrA.UserName!);
@@ -117,7 +118,8 @@ public sealed class RemediationTests
 
         // 2. PATCH department toggling IsActive without ParentId preserves existing ParentId (HQ)
         controller.ControllerContext = CreateControllerContext(admin.Id, admin.UserName!);
-        var patchBody = JsonSerializer.Deserialize<UpdateDepartmentRequest>("{\"isActive\":false}", CamelCaseJson)!;
+        var patchBody = JsonSerializer.Deserialize<UpdateDepartmentRequest>(
+            $$"""{"isActive":false,"rowVersion":"{{deptB.RowVersion}}"}""", CamelCaseJson)!;
         var patchResult = await controller.Update(deptB.Id, patchBody, CancellationToken.None);
         var okUpdated = Assert.IsType<OkObjectResult>(patchResult.Result);
         var updatedDto = Assert.IsType<DepartmentNodeDto>(okUpdated.Value);
@@ -144,7 +146,7 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db));
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
         var created = await service.CreateAsync(user.Id, new CreateExpenseRequest("100.00", "CNY", "初始事由"), "trace-create", CancellationToken.None);
         var updated = await service.UpdateAsync(user.Id, created.Id, new UpdateExpenseRequest("250.00", "CNY", "更新后的事由", created.RowVersion), "trace-update", CancellationToken.None);
 
@@ -186,18 +188,18 @@ public sealed class RemediationTests
         db.Jobs.AddRange(backedOffJob, expiredRunningJob);
         await db.SaveChangesAsync();
 
-        var claimed = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
+        var claimed = await JobProcessor.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
         Assert.NotNull(claimed);
         Assert.Equal(expiredRunningJob.Id, claimed!.Id);
         Assert.Equal(BackgroundJobStatus.Running, claimed.Status);
         Assert.Equal(2, claimed.Attempts);
 
         // Backed-off pending job is not eligible yet
-        var none = await JobWorkerService.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
+        var none = await JobProcessor.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
         Assert.Null(none);
 
         // After backoff expires, it becomes claimable
-        var claimedLater = await JobWorkerService.TryClaimNextJobAsync(db, utcNow.AddSeconds(31), metrics, CancellationToken.None);
+        var claimedLater = await JobProcessor.TryClaimNextJobAsync(db, utcNow.AddSeconds(31), metrics, CancellationToken.None);
         Assert.NotNull(claimedLater);
         Assert.Equal(backedOffJob.Id, claimedLater!.Id);
     }
@@ -242,10 +244,17 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db));
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
         var draft = await service.CreateAsync(empA.Id, new CreateExpenseRequest("500.00", "CNY", "差旅"), "t1", CancellationToken.None);
         await service.SubmitAsync(empA.Id, draft.Id, new ExpenseActionRequest(draft.RowVersion), "t2", CancellationToken.None);
 
+        Assert.Empty(await db.Notifications.ToListAsync());
+        var message = await db.OutboxMessages.SingleAsync();
+        var handler = new ExpenseSubmittedHandler(db, new AuthorizationScopeService(db), new NotificationWriter(db));
+        await handler.HandleAsync(message.PayloadJson, message.CreatedAtUtc, CancellationToken.None);
+        await db.SaveChangesAsync();
+        await handler.HandleAsync(message.PayloadJson, message.CreatedAtUtc, CancellationToken.None);
+        await db.SaveChangesAsync();
         var notifications = await db.Notifications.ToListAsync();
         Assert.Single(notifications);
         Assert.Equal(mgrA.Id, notifications[0].RecipientId);

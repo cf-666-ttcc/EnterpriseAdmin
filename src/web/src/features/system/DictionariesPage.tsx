@@ -89,22 +89,23 @@ export const DictionariesPage: React.FC = () => {
   const saveItemMutation = useMutation({
     mutationFn: ({
       typeCode,
-      editingItemId,
+      item,
       vals,
     }: {
       typeCode: string;
-      editingItemId?: string;
+      item: DictionaryItemDto | null;
       vals: ItemFormValues;
     }) =>
-      editingItemId
-        ? systemApi.updateDictionaryItem(typeCode, editingItemId, {
+      item
+        ? systemApi.updateDictionaryItem(typeCode, item.id, {
+            rowVersion: item.rowVersion,
             label: vals.label,
             sortOrder: vals.sortOrder,
             isActive: vals.isActive,
           })
         : systemApi.createDictionaryItem(typeCode, vals),
     onSuccess: async (_, variables) => {
-      message.success(variables.editingItemId ? '字典项已更新' : '字典项已新增');
+      message.success(variables.item ? '字典项已更新' : '字典项已新增');
       setItemModalOpen(false);
       setEditingItem(null);
       itemForm.resetFields();
@@ -290,7 +291,7 @@ export const DictionariesPage: React.FC = () => {
             if (!activeType) throw new Error('请选择字典类型');
             saveItemMutation.mutate({
               typeCode: activeType.code,
-              editingItemId: editingItem?.id,
+              item: editingItem,
               vals,
             });
           }}

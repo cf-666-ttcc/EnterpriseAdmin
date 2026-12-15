@@ -34,6 +34,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** @description 所需权限（任一） dictionaries.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -118,6 +119,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） dictionaries.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -167,6 +169,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** @description 所需权限（任一） dictionaries.manage。数据范围按具体操作校验。 */
         patch: {
             parameters: {
                 query?: never;
@@ -213,6 +216,7 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     unreadOnly?: boolean;
+                    cursor?: string;
                 };
                 header?: never;
                 path?: never;
@@ -347,6 +351,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** @description 所需权限（任一） settings.manage。数据范围按具体操作校验。 */
         patch: {
             parameters: {
                 query?: never;
@@ -384,6 +389,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） menus.read, roles.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -423,6 +429,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） menus.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -467,6 +474,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** @description 所需权限（任一） menus.manage。数据范围按具体操作校验。 */
         delete: {
             parameters: {
                 query?: never;
@@ -489,6 +497,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
+        /** @description 所需权限（任一） menus.manage。数据范围按具体操作校验。 */
         patch: {
             parameters: {
                 query?: never;
@@ -528,6 +537,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） roles.read, menus.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -565,6 +575,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） roles.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -588,6 +599,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -629,6 +641,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） roles.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -658,6 +671,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
         patch: {
             parameters: {
                 query?: never;
@@ -698,6 +712,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
         put: {
             parameters: {
                 query?: never;
@@ -742,6 +757,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） departments.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -781,6 +797,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） departments.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -828,6 +845,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** @description 所需权限（任一） departments.manage。数据范围按具体操作校验。 */
         patch: {
             parameters: {
                 query?: never;
@@ -867,6 +885,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） users.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
@@ -896,6 +915,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -937,6 +957,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） users.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -966,6 +987,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
         patch: {
             parameters: {
                 query?: never;
@@ -1007,6 +1029,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -1042,6 +1065,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -1076,6 +1100,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
         put: {
             parameters: {
                 query?: never;
@@ -1203,6 +1228,7 @@ export interface paths {
                 query?: {
                     page?: number;
                     pageSize?: number;
+                    cursor?: string;
                 };
                 header?: never;
                 path?: never;
@@ -1388,6 +1414,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） expenses.read, expenses.approve。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
@@ -1420,6 +1447,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** @description 所需权限（任一） expenses.create。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -1461,6 +1489,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） expenses.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -1490,6 +1519,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /** @description 所需权限（任一） expenses.create。数据范围按具体操作校验。 */
         patch: {
             parameters: {
                 query?: never;
@@ -1529,6 +1559,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） expenses.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -1570,6 +1601,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） expenses.create。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -1615,6 +1647,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） expenses.approve。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -1660,6 +1693,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） expenses.approve。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -1705,6 +1739,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） expenses.create。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -1750,6 +1785,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） expenses.export。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -1793,6 +1829,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） expenses.create。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -2023,6 +2060,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
@@ -2032,6 +2070,7 @@ export interface paths {
                     traceId?: string;
                     fromUtc?: string;
                     toUtc?: string;
+                    cursor?: string;
                 };
                 header?: never;
                 path?: never;
@@ -2067,6 +2106,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -2106,6 +2146,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） assets.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
@@ -2134,6 +2175,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** @description 所需权限（任一） assets.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -2175,6 +2217,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） assets.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -2199,6 +2242,7 @@ export interface paths {
                 };
             };
         };
+        /** @description 所需权限（任一） assets.manage。数据范围按具体操作校验。 */
         put: {
             parameters: {
                 query?: never;
@@ -2245,6 +2289,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） assets.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -2308,7 +2353,6 @@ export interface components {
             ownerUserId: string;
             isActive: boolean;
             notes: null | string;
-            /** Format: uuid */
             rowVersion: string;
             /** Format: date-time */
             createdAtUtc: string;
@@ -2327,7 +2371,6 @@ export interface components {
             /** Format: uuid */
             ownerUserId: string;
             isActive: boolean;
-            /** Format: uuid */
             rowVersion: string;
             /** Format: date-time */
             updatedAtUtc: string;
@@ -2483,7 +2526,6 @@ export interface components {
             visibleTotalAmountCny: string;
         };
         DeactivateAssetRequest: {
-            /** Format: uuid */
             rowVersion: string;
             reason: null | string;
         };
@@ -2498,6 +2540,7 @@ export interface components {
             /** Format: int32 */
             sortOrder: number;
             children: components["schemas"]["DepartmentNodeDto"][];
+            rowVersion: string;
         };
         DictionaryItemDto: {
             /** Format: uuid */
@@ -2507,6 +2550,7 @@ export interface components {
             /** Format: int32 */
             sortOrder: number;
             isActive: boolean;
+            rowVersion: string;
         };
         DictionaryTypeDto: {
             /** Format: uuid */
@@ -2625,6 +2669,7 @@ export interface components {
             pageSize: number;
             /** Format: int32 */
             total: number;
+            nextCursor?: null | string;
         };
         PagedResultOfAuditEventDto: {
             items: components["schemas"]["AuditEventDto"][];
@@ -2634,6 +2679,7 @@ export interface components {
             pageSize: number;
             /** Format: int32 */
             total: number;
+            nextCursor?: null | string;
         };
         PagedResultOfBackgroundJobDto: {
             items: components["schemas"]["BackgroundJobDto"][];
@@ -2643,6 +2689,7 @@ export interface components {
             pageSize: number;
             /** Format: int32 */
             total: number;
+            nextCursor?: null | string;
         };
         PagedResultOfExpenseRequestDto: {
             items: components["schemas"]["ExpenseRequestDto"][];
@@ -2652,6 +2699,7 @@ export interface components {
             pageSize: number;
             /** Format: int32 */
             total: number;
+            nextCursor?: null | string;
         };
         PagedResultOfNotificationDto: {
             items: components["schemas"]["NotificationDto"][];
@@ -2661,6 +2709,7 @@ export interface components {
             pageSize: number;
             /** Format: int32 */
             total: number;
+            nextCursor?: null | string;
         };
         PagedResultOfUserSummaryDto: {
             items: components["schemas"]["UserSummaryDto"][];
@@ -2670,6 +2719,7 @@ export interface components {
             pageSize: number;
             /** Format: int32 */
             total: number;
+            nextCursor?: null | string;
         };
         PermissionDefinition: {
             code: string;
@@ -2718,6 +2768,7 @@ export interface components {
             description: string;
             /** Format: date-time */
             updatedAtUtc: null | string;
+            rowVersion: null | string;
         };
         UnreadCountDto: {
             /** Format: int32 */
@@ -2727,7 +2778,6 @@ export interface components {
             name: string;
             category: string;
             notes: null | string;
-            /** Format: uuid */
             rowVersion: string;
         };
         UpdateDepartmentRequest: {
@@ -2736,12 +2786,14 @@ export interface components {
             isActive: null | boolean;
             /** Format: int32 */
             sortOrder: null | number;
+            rowVersion: string;
         };
         UpdateDictionaryItemRequest: {
             label: null | string;
             /** Format: int32 */
             sortOrder: null | number;
             isActive: null | boolean;
+            rowVersion: string;
         };
         UpdateExpenseRequest: {
             amount: string;
@@ -2776,6 +2828,9 @@ export interface components {
         };
         UpdateSettingsRequest: {
             settings: null | {
+                [key: string]: string;
+            };
+            rowVersions?: null | {
                 [key: string]: string;
             };
         };

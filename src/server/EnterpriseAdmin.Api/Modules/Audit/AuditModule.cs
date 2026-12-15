@@ -21,5 +21,10 @@ public static class AuditModule
             new("menu.audit", MenuType.Menu, "审计日志", null, "/audit", "AuditLogPage", "FileSearchOutlined", Read, 60),
         ],
         RegisterServices: services => services.AddScoped<IAuditWriter, AuditWriter>(),
-        ConfigureModel: model => model.ApplyConfiguration(new AuditEventConfiguration()));
+        ConfigureModel: model => model.ApplyConfiguration(new AuditEventConfiguration()),
+        BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["AUDITOR"] = ["menu.audit"]
+        },
+        AuditMetadataKeys: ["failureCode", "reason", "departmentId"]);
 }

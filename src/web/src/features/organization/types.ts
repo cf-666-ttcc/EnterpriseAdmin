@@ -5,6 +5,7 @@ export interface DepartmentNode {
   parentId?: string | null;
   isActive: boolean;
   sortOrder: number;
+  rowVersion: string;
   children: DepartmentNode[];
 }
 
@@ -16,6 +17,7 @@ export interface CreateDepartmentInput {
 }
 
 export interface UpdateDepartmentInput {
+  rowVersion: string;
   name?: string;
   parentId?: string | null;
   isActive?: boolean;

@@ -25,6 +25,11 @@ public enum BackgroundJobStatus
     Failed = 3
 }
 
+// A completed keyed job keeps its identity and status without retaining the submitted rows.
+internal sealed record JobReceipt(
+    Guid Id, Guid OwnerId, string JobType, string DeduplicationKey,
+    int Attempts, int MaxAttempts, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
+
 public sealed class BackgroundJob : IConcurrencyConflictEntity
 {
     public Guid Id { get; set; }
@@ -37,6 +42,8 @@ public sealed class BackgroundJob : IConcurrencyConflictEntity
     public DateTime? LeaseUntilUtc { get; set; }
     public string? DeduplicationKey { get; set; }
     public string? PayloadJson { get; set; }
+    public string? TraceParent { get; set; }
+    public string? CorrelationId { get; set; }
     public Guid? ResultFileId { get; set; }
     public string? ErrorMessage { get; set; }
     public Guid RowVersion { get; set; } = Guid.NewGuid();

@@ -25,6 +25,10 @@
    - 排序参数仅接受**服务端白名单**（如 `createdAt`、`amount`、`status`），禁止前端传入任意列名；所有分页查询必须附加**稳定次级排序**（如 `Id`）防止翻页漂移。
    - 分页、计数（`total`）与排序必须在**服务端数据范围过滤之后**执行。
 
+5. **更新版本**。部门和字典项的 `PATCH` 请求必须携带读取时的 `rowVersion`。更新系统参数时，每个已有键都要提供对应的 `rowVersions[key]`。缺少必填版本返回 `400`，版本不匹配返回 `409`，整批更改均不保存。尚未写入数据库的默认参数首次保存时可以省略版本或传 `null`。若其他用户已经创建该键，旧的 `null` 版本将返回 `409`。
+
+6. **费用批次重提**。同一用户以相同的非空 `batchKey` 重提有效批次时，系统返回已有的排队中、运行中或成功任务。成功任务清理后，原 `jobId` 和 `statusUrl` 仍有效。失败批次可以重新提交，已有替代任务时禁止重试原失败任务。
+
 ---
 
 ## 2. 错误响应契约（`application/problem+json`，任务 00.2）
@@ -80,6 +84,7 @@
 | `AUTH_UNAUTHORIZED` | 401 | 未认证或会话已失效 |
 | `CSRF_INVALID` | 403 | 缺失或无效的 `X-CSRF-TOKEN` |
 | `FORBIDDEN` | 403 | 缺少操作权限 |
+| `PERMISSION_DENIED` | 403 | 权限校验未通过，拒绝审计按请求独立保存一次 |
 | `NOT_FOUND` | 404 | 资源不存在或不在当前数据范围内 |
 | `EXPENSE_INVALID_STATE` | 409 | 费用单据当前状态不允许执行目标操作（含终态不可修改） |
 | `EXPENSE_VERSION_CONFLICT` | 409 | 并发修改或双主管同时审批导致的版本冲突 |
@@ -90,6 +95,8 @@
 | `ROLE_DELEGATION_FORBIDDEN` | 403 | 尝试分配超出当前用户可委派清单的角色 |
 | `SYSTEM_ROLE_PROTECTED` | 403 | 受保护系统角色禁止普通管理员修改 |
 | `ROLE_VERSION_CONFLICT` | 409 | 角色授权并发修改冲突 |
+| `DEPARTMENT_VERSION_CONFLICT` / `DICTIONARY_ITEM_VERSION_CONFLICT` / `SETTING_VERSION_CONFLICT` | 409 | 部门、字典项或系统参数版本已变更 |
+| `JOB_BATCH_EXISTS` | 409 | 同一批次已有活动任务或成功记录 |
 | `EXPORT_PERMISSION_REVOKED` | 403 | 导出权限已被收回或范围缩小，拒绝下载历史结果文件 |
 | `FILE_INVALID` / `PAYLOAD_TOO_LARGE` | 400 / 413 | 文件扩展名、内容或大小不合规 |
 | `RATE_LIMIT_EXCEEDED` | 429 | 请求频率超限 |

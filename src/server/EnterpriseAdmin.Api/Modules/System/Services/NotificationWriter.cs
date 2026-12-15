@@ -10,7 +10,7 @@ public sealed class NotificationWriter(AppDbContext db)
     {
         db.Notifications.Add(new Notification
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             RecipientId = recipientId,
             Title = title,
             LinkUrl = linkUrl,

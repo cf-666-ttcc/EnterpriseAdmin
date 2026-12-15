@@ -51,8 +51,8 @@ public sealed class ExpenseQueries(AppDbContext db, IAuthorizationScopeService a
 
         if (!string.IsNullOrWhiteSpace(queryParams.Keyword))
         {
-            var kw = queryParams.Keyword.Trim();
-            query = query.Where(e => e.Reason.Contains(kw) || e.Applicant.DisplayName.Contains(kw));
+            var kw = SearchPattern.ContainsLiteral(queryParams.Keyword.Trim());
+            query = query.Where(e => EF.Functions.ILike(e.Reason, kw, "!") || EF.Functions.ILike(e.Applicant.DisplayName, kw, "!"));
         }
 
         var total = await query.CountAsync(ct);

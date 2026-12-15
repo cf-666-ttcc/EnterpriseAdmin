@@ -22,20 +22,27 @@ public sealed record AuditEventDto(
     DateTime CreatedAtUtc);
 
 [ApiController]
-[Route("api/v1/audit-events")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/audit-events")]
 [Authorize]
 public sealed class AuditEventsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
+    private readonly TimeProvider _timeProvider;
 
-    public AuditEventsController(AppDbContext dbContext, IAuthorizationScopeService authScope)
+    public AuditEventsController(
+        AppDbContext dbContext,
+        IAuthorizationScopeService authScope,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet]
+    [RequirePermission(AuditModule.Read)]
     public async Task<ActionResult<PagedResult<AuditEventDto>>> List(
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
@@ -43,7 +50,8 @@ public sealed class AuditEventsController : ControllerBase
         [FromQuery] string? traceId,
         [FromQuery] DateTime? fromUtc,
         [FromQuery] DateTime? toUtc,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] string? cursor = null)
     {
         var userId = User.GetRequiredUserId();
         await _authScope.RequirePermissionAndScopeAsync(userId, AuditModule.Read, ct);
@@ -63,7 +71,7 @@ public sealed class AuditEventsController : ControllerBase
                 throw ApiException.BadRequest("AUDIT_RANGE_TOO_LARGE", "审计查询时间范围不能超过 90 天");
             }
         }
-        else if (normalizedFrom.HasValue && (DateTime.UtcNow - normalizedFrom.Value).TotalDays > 90)
+        else if (normalizedFrom.HasValue && (_timeProvider.GetUtcNow().UtcDateTime - normalizedFrom.Value).TotalDays > 90)
         {
             throw ApiException.BadRequest("AUDIT_RANGE_TOO_LARGE", "单侧时间范围不能早于 90 天前，请同时指定结束时间");
         }
@@ -73,8 +81,8 @@ public sealed class AuditEventsController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(action))
         {
-            var act = action.Trim();
-            query = query.Where(a => a.Action.Contains(act));
+            var act = SearchPattern.ContainsLiteral(action.Trim());
+            query = query.Where(a => EF.Functions.ILike(a.Action, act, "!"));
         }
 
         if (!string.IsNullOrWhiteSpace(traceId))
@@ -93,21 +101,18 @@ public sealed class AuditEventsController : ControllerBase
             query = query.Where(a => a.CreatedAtUtc <= normalizedTo.Value);
         }
 
-        var total = await query.CountAsync(ct);
-        var items = await query
-            .OrderByDescending(a => a.CreatedAtUtc)
-            .ThenByDescending(a => a.Id)
-            .Skip((p - 1) * ps)
-            .Take(ps)
+        var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
+        var items = await window.Query
             .Select(a => new AuditEventDto(
                 a.Id, a.ActorId, a.ActorName, a.Action, a.ResourceType, a.ResourceId,
                 a.Outcome, a.TraceId, a.MetadataJson, a.CreatedAtUtc))
             .ToListAsync(ct);
 
-        return Ok(new PagedResult<AuditEventDto>(items, p, ps, total));
+        return Ok(window.Result(items, x => (x.CreatedAtUtc, x.Id)));
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission(AuditModule.Read)]
     public async Task<ActionResult<AuditEventDto>> GetById(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();

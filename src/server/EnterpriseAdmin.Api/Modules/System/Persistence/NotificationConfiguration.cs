@@ -14,6 +14,7 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         entity.Property(n => n.LinkUrl).HasMaxLength(300);
         entity.Property(n => n.EventKey).HasMaxLength(128);
         entity.HasIndex(n => new { n.RecipientId, n.IsRead, n.CreatedAtUtc });
+        entity.HasIndex(n => new { n.RecipientId, n.CreatedAtUtc, n.Id });
         entity.HasIndex(n => new { n.RecipientId, n.EventKey }).IsUnique();
     }
 }

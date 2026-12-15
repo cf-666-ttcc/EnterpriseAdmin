@@ -1,3 +1,6 @@
+using Asp.Versioning;
+using EnterpriseAdmin.Api.Common.Security;
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Claims;
@@ -12,9 +15,13 @@ using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -30,10 +37,32 @@ public static class ServiceCollectionExtensions
         IConfiguration configuration,
         IHostEnvironment environment)
     {
-        services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
-        services.Configure<LimitsOptions>(configuration.GetSection(LimitsOptions.SectionName));
-        services.Configure<RateLimitingOptions>(configuration.GetSection(RateLimitingOptions.SectionName));
-        services.Configure<StorageOptions>(configuration.GetSection(StorageOptions.SectionName));
+        services.AddSingleton(TimeProvider.System);
+
+        services.AddOptions<AuthOptions>()
+            .BindConfiguration(AuthOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<LimitsOptions>()
+            .BindConfiguration(LimitsOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<RateLimitingOptions>()
+            .BindConfiguration(RateLimitingOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<StorageOptions>()
+            .BindConfiguration(StorageOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<ObservabilityOptions>()
+            .BindConfiguration(ObservabilityOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<TimeoutsOptions>()
+            .BindConfiguration(TimeoutsOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? (environment.IsDevelopment()
@@ -60,20 +89,53 @@ public static class ServiceCollectionExtensions
                 .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysDir));
         }
 
-        services.AddMemoryCache();
-        services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+        var memoryMb = configuration.GetValue("Cache:MemorySizeLimitMb", 128);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(memoryMb);
+        services.AddMemoryCache(options => options.SizeLimit = memoryMb * 1024L * 1024);
+        services.AddHybridCache(options => options.DefaultEntryOptions = new HybridCacheEntryOptions
+        {
+            LocalCacheExpiration = TimeSpan.FromMinutes(5),
+            Flags = HybridCacheEntryFlags.DisableDistributedCache
+        });
+        services.AddSingleton<AuthCache>();
+        services.AddSingleton<IAuthCacheInvalidator>(sp => sp.GetRequiredService<AuthCache>());
+        services.AddSingleton<AuthCommitInterceptor>();
+        services.AddSingleton<AuditingAndConcurrencyInterceptor>();
+        services.AddDbContextPool<AppDbContext>((sp, options) =>
+            options.UseNpgsql(connectionString, npgsql => npgsql.CommandTimeout(30))
+                .AddInterceptors(sp.GetRequiredService<AuthCommitInterceptor>(), sp.GetRequiredService<AuditingAndConcurrencyInterceptor>()));
 
         AddIdentityAndAuth(services, configuration, environment);
         AddControllersAndValidation(services);
         AddRateLimitingPolicies(services, configuration);
         AddForwardedHeadersConfig(services, configuration);
+        AddRequestTimeoutsPolicy(services, configuration);
+        services.AddEnterpriseAdminObservability(configuration);
 
         services.AddProblemDetails();
         services.AddExceptionHandler<GlobalExceptionHandler>();
         // Describe JSON numbers as written, without changing MVC's input parsing.
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
-        services.AddOpenApi();
+        services.AddApiVersioning(options =>
+        {
+            options.ApiVersionReader = new UrlSegmentApiVersionReader();
+            options.ReportApiVersions = true;
+        }).AddMvc().AddApiExplorer(options =>
+        {
+            options.GroupNameFormat = "'v'VVV";
+            options.SubstituteApiVersionInUrl = true;
+        });
+        services.AddOpenApi("v1", options => options.AddOperationTransformer((operation, context, _) =>
+        {
+            var requirement = context.Description.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>().SingleOrDefault();
+            if (requirement is not null)
+            {
+                operation.Description = $"所需权限（任一） {string.Join(", ", requirement.Codes)}。数据范围按具体操作校验。";
+            }
+            return Task.CompletedTask;
+        }));
 
+        services.AddSingleton<FileStorageHealthCheck>();
         services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
             .AddCheck<DatabaseReadinessHealthCheck>("postgres", tags: ["ready"])
@@ -134,6 +196,8 @@ public static class ServiceCollectionExtensions
             .AddEntityFrameworkStores<AppDbContext>()
             .AddDefaultTokenProviders();
 
+        services.AddAuthentication().AddEnterpriseSignOn(configuration);
+
         services.ConfigureApplicationCookie(options =>
         {
             options.Cookie.Name = environment.IsDevelopment()
@@ -159,8 +223,9 @@ public static class ServiceCollectionExtensions
                 }
 
                 // Enforce absolute session timeout regardless of sliding expiration activity
+                var nowUtc = ctx.HttpContext.RequestServices.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow;
                 if (ctx.Properties.IssuedUtc.HasValue
-                    && DateTimeOffset.UtcNow - ctx.Properties.IssuedUtc.Value > TimeSpan.FromHours(absoluteTimeoutHours))
+                    && nowUtc - ctx.Properties.IssuedUtc.Value > TimeSpan.FromHours(absoluteTimeoutHours))
                 {
                     ctx.RejectPrincipal();
                     await ctx.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
@@ -184,10 +249,7 @@ public static class ServiceCollectionExtensions
         });
 
         // Immediate security stamp validation for revoked sessions / disabled accounts
-        services.Configure<SecurityStampValidatorOptions>(options =>
-        {
-            options.ValidationInterval = TimeSpan.Zero;
-        });
+        services.AddScoped<ISecurityStampValidator, CachedSecurityStampValidator>();
 
         services.AddAntiforgery(options =>
         {
@@ -266,7 +328,7 @@ public static class ServiceCollectionExtensions
             {
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 {
-                    context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+                    context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
                 }
                 var problem = GlobalExceptionHandler.CreateProblem(
                     StatusCodes.Status429TooManyRequests,
@@ -281,53 +343,63 @@ public static class ServiceCollectionExtensions
                     ? $"user:{httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? httpContext.User.Identity.Name ?? "auth"}"
                     : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
 
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName is "export" or "import"
+                    ? RateLimitPartition.GetConcurrencyLimiter("heavy", _ => new ConcurrencyLimiterOptions { PermitLimit = rl.HeavyConcurrency })
+                    : RateLimitPartition.GetNoLimiter("regular"));
+
             options.AddPolicy("login", httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
+                RateLimitPartition.GetSlidingWindowLimiter(
                     partitionKey: $"login:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
-                    factory: _ => new FixedWindowRateLimiterOptions
+                    factory: _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = loginPermit,
                         Window = loginWindow,
+                        SegmentsPerWindow = 6,
                         QueueLimit = 0
                     }));
 
             options.AddPolicy("export", httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
+                RateLimitPartition.GetSlidingWindowLimiter(
                     partitionKey: $"export:{ResolveUserOrIpPartition(httpContext)}",
-                    factory: _ => new FixedWindowRateLimiterOptions
+                    factory: _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = exportPermit,
                         Window = exportWindow,
+                        SegmentsPerWindow = 6,
                         QueueLimit = 0
                     }));
 
             options.AddPolicy("import", httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
+                RateLimitPartition.GetSlidingWindowLimiter(
                     partitionKey: $"import:{ResolveUserOrIpPartition(httpContext)}",
-                    factory: _ => new FixedWindowRateLimiterOptions
+                    factory: _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = importPermit,
                         Window = importWindow,
+                        SegmentsPerWindow = 6,
                         QueueLimit = 0
                     }));
 
             options.AddPolicy("api", httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
+                RateLimitPartition.GetSlidingWindowLimiter(
                     partitionKey: $"api:{ResolveUserOrIpPartition(httpContext)}",
-                    factory: _ => new FixedWindowRateLimiterOptions
+                    factory: _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = apiPermit,
                         Window = apiWindow,
+                        SegmentsPerWindow = 6,
                         QueueLimit = 0
                     }));
 
             options.AddPolicy("health", httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
+                RateLimitPartition.GetSlidingWindowLimiter(
                     partitionKey: $"health:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
-                    factory: _ => new FixedWindowRateLimiterOptions
+                    factory: _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = 60,
                         Window = TimeSpan.FromMinutes(1),
+                        SegmentsPerWindow = 6,
                         QueueLimit = 0
                     }));
         });
@@ -382,6 +454,21 @@ public static class ServiceCollectionExtensions
                     }
                 }
             }
+        });
+    }
+
+    private static void AddRequestTimeoutsPolicy(IServiceCollection services, IConfiguration configuration)
+    {
+        var timeouts = configuration.GetSection(TimeoutsOptions.SectionName).Get<TimeoutsOptions>() ?? new TimeoutsOptions();
+        var defaultTimeout = TimeSpan.FromSeconds(Math.Clamp(timeouts.DefaultSeconds, 1, 300));
+
+        services.AddRequestTimeouts(options =>
+        {
+            options.DefaultPolicy = new RequestTimeoutPolicy
+            {
+                Timeout = defaultTimeout,
+                TimeoutStatusCode = StatusCodes.Status504GatewayTimeout
+            };
         });
     }
 

@@ -24,7 +24,8 @@ public sealed record EnqueueExpenseImportRequest(
     IReadOnlyList<ExpenseImportRowPayload>? Rows = null);
 
 [ApiController]
-[Route("api/v1/expenses")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/expenses")]
 [Authorize]
 public sealed class ExpensesController : ControllerBase
 {
@@ -46,6 +47,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePermission(ExpensesModule.Read, ExpensesModule.Approve)]
     public async Task<ActionResult<PagedResult<ExpenseRequestDto>>> List(
         [FromQuery] ExpenseListQuery query,
         CancellationToken ct)
@@ -55,6 +57,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission(ExpensesModule.Read)]
     public async Task<ActionResult<ExpenseRequestDto>> GetById(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
@@ -62,6 +65,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpGet("{id:guid}/timeline")]
+    [RequirePermission(ExpensesModule.Read)]
     public async Task<ActionResult<IReadOnlyList<ExpenseActionDto>>> GetTimeline(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
@@ -69,6 +73,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission(ExpensesModule.Create)]
     public async Task<ActionResult<ExpenseRequestDto>> Create(
         [FromBody] CreateExpenseRequest request,
         CancellationToken ct)
@@ -79,6 +84,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPatch("{id:guid}")]
+    [RequirePermission(ExpensesModule.Create)]
     public async Task<ActionResult<ExpenseRequestDto>> Update(
         Guid id,
         [FromBody] UpdateExpenseRequest request,
@@ -89,6 +95,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/submit")]
+    [RequirePermission(ExpensesModule.Create)]
     public async Task<ActionResult<ExpenseRequestDto>> Submit(
         Guid id,
         [FromBody] ExpenseActionRequest request,
@@ -99,6 +106,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/approve")]
+    [RequirePermission(ExpensesModule.Approve)]
     public async Task<ActionResult<ExpenseRequestDto>> Approve(
         Guid id,
         [FromBody] ExpenseActionRequest request,
@@ -109,6 +117,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/reject")]
+    [RequirePermission(ExpensesModule.Approve)]
     public async Task<ActionResult<ExpenseRequestDto>> Reject(
         Guid id,
         [FromBody] ExpenseActionRequest request,
@@ -119,6 +128,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPost("{id:guid}/withdraw")]
+    [RequirePermission(ExpensesModule.Create)]
     public async Task<ActionResult<ExpenseRequestDto>> Withdraw(
         Guid id,
         [FromBody] ExpenseActionRequest request,
@@ -129,6 +139,7 @@ public sealed class ExpensesController : ControllerBase
     }
 
     [HttpPost("exports")]
+    [RequirePermission(ExpensesModule.Export)]
     [EnableRateLimiting("export")]
     public async Task<ActionResult<EnqueuedJobResponse>> EnqueueExport(
         [FromBody] EnqueueExpenseExportRequest? request,
@@ -155,11 +166,12 @@ public sealed class ExpensesController : ControllerBase
             request?.Keyword,
             effective.ToSnapshot());
 
-        var id = await _jobs.EnqueueAsync(userId, ExpenseExportHandler.JobType, payload, null, ct);
+        var id = await _jobs.EnqueueAsync(userId, ExpenseExportHandler.JobType, payload, null, ct, HttpContext.TraceIdentifier);
         return AcceptedJob(id);
     }
 
     [HttpPost("imports")]
+    [RequirePermission(ExpensesModule.Create)]
     [EnableRateLimiting("import")]
     public async Task<ActionResult<EnqueuedJobResponse>> EnqueueImport(
         [FromBody] EnqueueExpenseImportRequest? request,
@@ -180,17 +192,9 @@ public sealed class ExpensesController : ControllerBase
         }
 
         var dedupKey = string.IsNullOrWhiteSpace(request?.BatchKey) ? null : request.BatchKey.Trim();
-        if (dedupKey is not null)
+        if (dedupKey is { Length: > 128 })
         {
-            if (dedupKey.Length > 128)
-            {
-                throw ApiException.BadRequest("INVALID_BATCH_KEY", "批次去重键长度不能超过 128 个字符");
-            }
-
-            if (await _jobs.FindExistingAsync(userId, ExpenseImportHandler.JobType, dedupKey, ct) is Guid existingId)
-            {
-                return AcceptedJob(existingId);
-            }
+            throw ApiException.BadRequest("INVALID_BATCH_KEY", "批次去重键长度不能超过 128 个字符");
         }
 
         var rowNumbers = new HashSet<int>();
@@ -226,7 +230,7 @@ public sealed class ExpensesController : ControllerBase
             MoneyValidator.ValidateCurrency(row.Currency, $"row[{row.RowNumber}].currency");
         }
 
-        var id = await _jobs.EnqueueAsync(userId, ExpenseImportHandler.JobType, rows, dedupKey, ct);
+        var id = await _jobs.EnqueueAsync(userId, ExpenseImportHandler.JobType, rows, dedupKey, ct, HttpContext.TraceIdentifier);
         return AcceptedJob(id);
     }
 

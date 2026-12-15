@@ -24,60 +24,64 @@ public sealed record BackgroundJobDto(
     DateTime UpdatedAtUtc);
 
 [ApiController]
-[Route("api/v1/jobs")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/jobs")]
 [Authorize]
 public sealed class JobsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
     private readonly IFileStorage _fileStorage;
     private readonly IAuditWriter _auditWriter;
+    private readonly TimeProvider _timeProvider;
 
     public JobsController(
         AppDbContext dbContext,
         IFileStorage fileStorage,
-        IAuditWriter auditWriter)
+        IAuditWriter auditWriter,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _fileStorage = fileStorage;
         _auditWriter = auditWriter;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<BackgroundJobDto>>> List(
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] string? cursor = null)
     {
         var userId = User.GetRequiredUserId();
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
 
         var query = _dbContext.Jobs.AsNoTracking().Where(j => j.OwnerId == userId);
-        var total = await query.CountAsync(ct);
-        var items = await query
-            .OrderByDescending(j => j.CreatedAtUtc)
-            .ThenByDescending(j => j.Id)
-            .Skip((p - 1) * ps)
-            .Take(ps)
+        var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
+        var items = await window.Query
             .Select(j => new BackgroundJobDto(
                 j.Id, j.JobType, j.Status.ToString(), j.Progress, j.Attempts, j.MaxAttempts,
                 j.ResultFileId, j.ErrorMessage, j.CreatedAtUtc, j.UpdatedAtUtc))
             .ToListAsync(ct);
 
-        return Ok(new PagedResult<BackgroundJobDto>(items, p, ps, total));
+        return Ok(window.Result(items, x => (x.CreatedAtUtc, x.Id)));
     }
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<BackgroundJobDto>> GetById(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var j = await _dbContext.Jobs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct)
-            ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
+        var j = await _dbContext.Jobs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct);
+        if (j is not null) return Ok(MapJob(j));
 
-        return Ok(MapJob(j));
+        var receipt = await _dbContext.JobReceipts.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id && r.OwnerId == userId, ct)
+            ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
+        return Ok(new BackgroundJobDto(receipt.Id, receipt.JobType, nameof(BackgroundJobStatus.Succeeded), 100,
+            receipt.Attempts, receipt.MaxAttempts, null, null, receipt.CreatedAtUtc, receipt.UpdatedAtUtc));
     }
 
     [HttpPost("{id:guid}/retry")]
-    public async Task<ActionResult<BackgroundJobDto>> Retry(Guid id, CancellationToken ct)
+    public async Task<ActionResult<BackgroundJobDto>> Retry(Guid id, [FromServices] JobQueue queue, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
         var job = await _dbContext.Jobs.FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct)
@@ -92,6 +96,9 @@ public sealed class JobsController : ControllerBase
             ?? throw ApiException.Conflict("JOB_TYPE_UNSUPPORTED", "未注册的任务类型无法重试");
         await handler.AuthorizeRetryAsync(job, ct);
 
+        if (job.DeduplicationKey is { } key && await queue.FindExistingAsync(userId, job.JobType, key, ct) is not null)
+            throw ApiException.Conflict("JOB_BATCH_EXISTS", "该批次已提交或已完成，不能重复执行");
+
         job.Status = BackgroundJobStatus.Pending;
         job.Progress = 0;
         job.Attempts = 0;
@@ -99,8 +106,9 @@ public sealed class JobsController : ControllerBase
         job.ResultFileId = null;
         job.ErrorMessage = null;
         job.RowVersion = Guid.NewGuid();
-        job.UpdatedAtUtc = DateTime.UtcNow;
+        job.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         await _dbContext.SaveChangesAsync(ct);
+        HttpContext.RequestServices.GetRequiredService<IJobWakeupSignal>().Notify(job.JobType);
 
         return Ok(MapJob(job));
     }
@@ -127,7 +135,7 @@ public sealed class JobsController : ControllerBase
             ?? throw ApiException.NotFound("FILE_NOT_FOUND", "结果文件不存在");
 
         if (!string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
-            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= DateTime.UtcNow))
+            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= _timeProvider.GetUtcNow().UtcDateTime))
         {
             throw ApiException.NotFound("FILE_EXPIRED", "导出结果文件已过期，请重新发起导出");
         }

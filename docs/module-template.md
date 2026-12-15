@@ -141,3 +141,10 @@ npm --prefix src/web run build
 ```
 
 `check:modules` 用 Vite 加载实际页面，逐项核对路径、组件键、权限与任务名称，并检查静态路由和参数路由的匹配优先级。接口变更另按 CI 的实时 OpenAPI 步骤更新契约。数据库测试及浏览器测试使用专用测试库，详见 README。
+
+## 跨模块 Contracts
+
+- 模块对外事件与调用接口放在 `Modules/<Module>/Contracts/`。事件使用不可变 record 和带版本号的稳定名称，载荷只包含处理所需的标识与快照。消费方通过 DI 注册处理器，禁止直接引用其他业务模块的 Controller、实体或写入服务。
+- Controller 负责路由、权限声明与 HTTP 响应。Service 负责操作范围和事务，Query 负责只读投影。编辑端回传上一次读取的字符串 rowVersion，收到 409 后刷新。
+- 实体、领域、服务和持久化层不得依赖 MVC，DTO 不得依赖 EF Core。新增业务模块应扩充 ArchitectureTests 中的模块隔离用例。CI 随单元测试执行这些规则。
+- 在 ModuleManifest 声明内置角色菜单。菜单控制展示，PermissionCatalog 决定授权，范围校验仍须落在操作层。

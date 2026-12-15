@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Jobs;
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -35,6 +36,43 @@ public sealed class ImportMigrationTests
             Reason = "批量导入创建草稿", CreatedAtUtc = Created
         }]
     };
+
+    [PostgresFact]
+    public async Task JobReceipts_ArchivesExistingKeysOnlyAndRestoresThemOnDowngrade()
+    {
+        const string beforeReceipts = "20261215050658_AddConcurrencyAndOutbox";
+        await using var app = new PostgresApp();
+        await using var db = app.CreateDb();
+        await db.Database.MigrateAsync(beforeReceipts);
+        var owner = await db.Users.SingleAsync(u => u.UserName == "emp.a");
+        var keyed = Import(owner, new ExpenseImportRowPayload(1, "12", "CNY", "Old batch"));
+        keyed.DeduplicationKey = "before-upgrade";
+        var unkeyed = Import(owner);
+        var file = new StoredFile { Id = Guid.NewGuid(), OwnerId = owner.Id, StorageKey = "active", CreatedAtUtc = Created };
+        var active = new BackgroundJob
+        {
+            JobType = "ExpenseExport", OwnerId = owner.Id, Status = BackgroundJobStatus.Succeeded,
+            ResultFileId = file.Id, CreatedAtUtc = Created, UpdatedAtUtc = Created
+        };
+        db.AddRange(keyed, unkeyed, file, active);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.Database.MigrateAsync();
+
+        var now = Created.AddDays(31);
+        await JobWorkerService.ApplyRetentionAsync(db, new RetentionOptions(), now, default);
+        await JobWorkerService.ApplyRetentionAsync(db, new RetentionOptions(), now, default);
+        Assert.Equal(active.Id, await db.Jobs.Select(j => j.Id).SingleAsync());
+        var receipt = await db.JobReceipts.AsNoTracking().SingleAsync();
+        Assert.Equal(keyed.Id, receipt.Id);
+        Assert.Equal(keyed.DeduplicationKey, receipt.DeduplicationKey);
+
+        await db.Database.MigrateAsync(beforeReceipts);
+        var restored = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == keyed.Id);
+        Assert.Equal(BackgroundJobStatus.Succeeded, restored.Status);
+        Assert.Equal(keyed.DeduplicationKey, restored.DeduplicationKey);
+        Assert.Null(restored.PayloadJson);
+    }
 
     [PostgresFact]
     public async Task Upgrade_OnlyBackfillsVerifiedRowsAndInvalidatesOldEditors()

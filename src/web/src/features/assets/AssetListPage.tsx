@@ -87,6 +87,9 @@ export const AssetListPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: assetsKeys.detail(variables.id) });
     },
     onError: (err: unknown) => {
+      if (err instanceof ApiError && err.code === 'ASSET_VERSION_CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: assetsKeys.all });
+      }
       message.error(err instanceof ApiError ? err.message : '更新资产失败');
     },
   });
@@ -100,6 +103,9 @@ export const AssetListPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: assetsKeys.detail(record.id) });
     },
     onError: (err: unknown) => {
+      if (err instanceof ApiError && err.code === 'ASSET_VERSION_CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: assetsKeys.all });
+      }
       message.error(err instanceof ApiError ? err.message : '停用资产失败');
     },
   });

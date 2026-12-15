@@ -11,8 +11,10 @@ namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
 public sealed class RoleGrantService(
     AppDbContext dbContext,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter)
+    IAuditWriter auditWriter,
+    TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     public async Task<RoleSummaryDto> UpdateAsync(
         Guid userId, Guid id, UpdateRoleGrantsRequest request, string traceId, CancellationToken ct)
     {
@@ -105,7 +107,7 @@ public sealed class RoleGrantService(
             {
                 dbContext.RolePermissionGrants.Add(new RolePermissionGrant
                 {
-                    Id = Guid.NewGuid(),
+                    Id = Guid.CreateVersion7(),
                     RoleId = role.Id,
                     PermissionCode = grant.PermissionCode,
                     ScopeType = scopeType,
@@ -133,7 +135,7 @@ public sealed class RoleGrantService(
                 {
                     dbContext.RoleMenus.Add(new RoleMenu
                     {
-                        Id = Guid.NewGuid(),
+                        Id = Guid.CreateVersion7(),
                         RoleId = role.Id,
                         MenuItemId = menuId
                     });
@@ -141,7 +143,7 @@ public sealed class RoleGrantService(
             }
         }
 
-        role.UpdatedAtUtc = DateTime.UtcNow;
+        role.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         role.RowVersion = Guid.NewGuid();
         auditWriter.Stage(userId, actor.DisplayName, "roles.update_grants", "Role", role.Id.ToString(), "Success", traceId,
             new Dictionary<string, object?>

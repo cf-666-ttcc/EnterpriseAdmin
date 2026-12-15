@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -8,6 +9,7 @@ namespace EnterpriseAdmin.Api.Common.Models;
 /// value including null (IsSpecified = true) for safe HTTP PATCH semantics.
 /// </summary>
 [JsonConverter(typeof(OptionalJsonConverterFactory))]
+[SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "Intentional HTTP PATCH wrapper type name in C#-only API.")]
 public readonly struct Optional<T>
 {
     public bool IsSpecified { get; }
@@ -19,6 +21,7 @@ public readonly struct Optional<T>
         Value = value;
     }
 
+    [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "Factory property Optional<T>.Unspecified improves PATCH call-site clarity.")]
     public static Optional<T> Unspecified => default;
 
     public static implicit operator Optional<T>(T? value) => new(value);

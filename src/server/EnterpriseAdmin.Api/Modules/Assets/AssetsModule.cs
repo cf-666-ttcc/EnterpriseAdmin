@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Assets.Services;
 using EnterpriseAdmin.Api.Modules.Assets.Persistence;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -24,5 +25,7 @@ public static class AssetsModule
             new("btn.assets.edit", MenuType.Button, "编辑资产", "menu.assets", null, null, null, Manage, 20, EnabledInProductionMenuByDefault: false),
             new("btn.assets.deactivate", MenuType.Button, "停用资产", "menu.assets", null, null, null, Manage, 30, EnabledInProductionMenuByDefault: false),
         ],
-        ConfigureModel: model => model.ApplyConfiguration(new AssetItemConfiguration()));
+        RegisterServices: services => services.AddScoped<AssetService>(),
+        ConfigureModel: model => model.ApplyConfiguration(new AssetItemConfiguration()),
+        AuditMetadataKeys: ["assetCode"]);
 }

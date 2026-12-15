@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Modules.Expenses.Contracts;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
@@ -26,18 +28,24 @@ public sealed class ExpenseService : IExpenseService
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
+    private readonly IOutboxWriter _outbox;
     private readonly NotificationWriter _notifications;
+    private readonly TimeProvider _timeProvider;
 
     public ExpenseService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
-        NotificationWriter notifications)
+        NotificationWriter notifications,
+        IOutboxWriter outbox,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
         _notifications = notifications;
+        _outbox = outbox;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<ExpenseRequestDto> CreateAsync(
@@ -56,11 +64,11 @@ public sealed class ExpenseService : IExpenseService
         var amount = MoneyValidator.ParseAndValidateAmount(request.Amount);
         var currency = MoneyValidator.ValidateCurrency(request.Currency);
         var reason = request.Reason.Trim();
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
         var entity = new ExpenseRequest
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ApplicantId = currentUserId,
             DepartmentIdSnapshot = userContext.DepartmentId.Value,
             Amount = amount,
@@ -75,7 +83,7 @@ public sealed class ExpenseService : IExpenseService
         _dbContext.ExpenseRequests.Add(entity);
         _dbContext.ExpenseActions.Add(new ExpenseAction
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ExpenseRequestId = entity.Id,
             Action = "Created",
             ActorId = currentUserId,
@@ -129,7 +137,7 @@ public sealed class ExpenseService : IExpenseService
         expense.Amount = MoneyValidator.ParseAndValidateAmount(request.Amount);
         expense.Currency = MoneyValidator.ValidateCurrency(request.Currency);
         expense.Reason = request.Reason.Trim();
-        expense.UpdatedAtUtc = DateTime.UtcNow;
+        expense.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         expense.RowVersion = Guid.NewGuid();
 
         _auditWriter.Stage(
@@ -176,12 +184,12 @@ public sealed class ExpenseService : IExpenseService
         }
 
         var fromStatus = expense.Status.ToString();
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         ExpenseStateMachine.Submit(expense, currentUserId, userContext.DepartmentId.Value, request.RowVersion, utcNow);
 
         _dbContext.ExpenseActions.Add(new ExpenseAction
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ExpenseRequestId = expense.Id,
             Action = "Submitted",
             ActorId = currentUserId,
@@ -204,27 +212,12 @@ public sealed class ExpenseService : IExpenseService
                 ["departmentId"] = expense.DepartmentIdSnapshot
             });
 
-        await StageApproverNotificationsAsync(expense, userContext, utcNow, ct);
-
+        var title = $"{userContext.DisplayName} 提交了 {MoneyValidator.FormatAmount(expense.Amount)} {expense.Currency} 的费用申请待您审批";
+        _outbox.Stage(ExpenseSubmitted.EventType, new ExpenseSubmitted(expense.Id, expense.RowVersion,
+            expense.ApplicantId, expense.DepartmentIdSnapshot, title), utcNow);
         await _dbContext.SaveChangesAsync(ct);
+        _outbox.NotifyCommitted();
         return MapToDto(expense, userContext.DisplayName, userContext.DepartmentName ?? expense.DepartmentSnapshot?.Name ?? string.Empty);
-    }
-
-    private async Task StageApproverNotificationsAsync(
-        ExpenseRequest expense,
-        UserAuthContext submitter,
-        DateTime utcNow,
-        CancellationToken ct)
-    {
-        var recipients = await _authScope.FindAuthorizedUsersAsync(
-            ExpensesModule.Approve, expense.ApplicantId, expense.DepartmentIdSnapshot, submitter.AllDepartments, ct);
-        var amount = MoneyValidator.FormatAmount(expense.Amount);
-        var title = $"{submitter.DisplayName} 提交了 {amount} {expense.Currency} 的费用申请待您审批";
-        var eventKey = $"expense-submitted-{expense.Id}-{expense.RowVersion:N}";
-        foreach (var approverId in recipients.Where(id => id != expense.ApplicantId))
-        {
-            _notifications.Stage(approverId, title, $"/expenses/{expense.Id}", eventKey, utcNow);
-        }
     }
 
     public async Task<ExpenseRequestDto> ApproveAsync(
@@ -247,12 +240,29 @@ public sealed class ExpenseService : IExpenseService
         }
 
         var fromStatus = expense.Status.ToString();
-        var utcNow = DateTime.UtcNow;
-        ExpenseStateMachine.Approve(expense, currentUserId, request.RowVersion, utcNow);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        try
+        {
+            ExpenseStateMachine.Approve(expense, currentUserId, request.RowVersion, utcNow);
+        }
+        catch (ApiException ex) when (ex.Code == "EXPENSE_SELF_APPROVAL_FORBIDDEN")
+        {
+            await _auditWriter.WriteImmediateAsync(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.approve",
+                "ExpenseRequest",
+                expense.Id.ToString(),
+                "Denied",
+                traceId,
+                new Dictionary<string, object?> { ["failureCode"] = ex.Code, ["departmentId"] = expense.DepartmentIdSnapshot },
+                ct);
+            throw;
+        }
 
         _dbContext.ExpenseActions.Add(new ExpenseAction
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ExpenseRequestId = expense.Id,
             Action = "Approved",
             ActorId = currentUserId,
@@ -303,12 +313,29 @@ public sealed class ExpenseService : IExpenseService
         }
 
         var fromStatus = expense.Status.ToString();
-        var utcNow = DateTime.UtcNow;
-        ExpenseStateMachine.Reject(expense, currentUserId, request.Reason, request.RowVersion, utcNow);
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        try
+        {
+            ExpenseStateMachine.Reject(expense, currentUserId, request.Reason, request.RowVersion, utcNow);
+        }
+        catch (ApiException ex) when (ex.Code == "EXPENSE_SELF_APPROVAL_FORBIDDEN")
+        {
+            await _auditWriter.WriteImmediateAsync(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.reject",
+                "ExpenseRequest",
+                expense.Id.ToString(),
+                "Denied",
+                traceId,
+                new Dictionary<string, object?> { ["failureCode"] = ex.Code, ["departmentId"] = expense.DepartmentIdSnapshot },
+                ct);
+            throw;
+        }
 
         _dbContext.ExpenseActions.Add(new ExpenseAction
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ExpenseRequestId = expense.Id,
             Action = "Rejected",
             ActorId = currentUserId,
@@ -365,12 +392,12 @@ public sealed class ExpenseService : IExpenseService
         }
 
         var fromStatus = expense.Status.ToString();
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         ExpenseStateMachine.Withdraw(expense, currentUserId, request.RowVersion, utcNow);
 
         _dbContext.ExpenseActions.Add(new ExpenseAction
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ExpenseRequestId = expense.Id,
             Action = "Withdrawn",
             ActorId = currentUserId,

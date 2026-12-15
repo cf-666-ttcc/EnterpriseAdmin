@@ -1,0 +1,161 @@
+using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Entities;
+using Microsoft.EntityFrameworkCore;
+
+using EnterpriseAdmin.Api.Modules.System.Dtos;
+
+namespace EnterpriseAdmin.Api.Modules.System.Services;
+
+public sealed class DictionaryService
+{
+    private readonly AppDbContext _dbContext;
+    private readonly IAuthorizationScopeService _authScope;
+    private readonly IAuditWriter _auditWriter;
+    private readonly TimeProvider _timeProvider;
+
+    public DictionaryService(
+        AppDbContext dbContext,
+        IAuthorizationScopeService authScope,
+        IAuditWriter auditWriter,
+        TimeProvider? timeProvider = null)
+    {
+        _dbContext = dbContext;
+        _authScope = authScope;
+        _auditWriter = auditWriter;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public async Task<IReadOnlyList<DictionaryTypeDto>> ListAsync(CancellationToken ct)
+    {
+        var types = await _dbContext.DictionaryTypes
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(t => t.Items)
+            .OrderBy(t => t.Code)
+            .ToListAsync(ct);
+
+        return types.Select(MapType).ToList();
+    }
+
+    public async Task<DictionaryTypeDto> GetByCodeAsync(string code, bool includeInactive = false, CancellationToken ct = default)
+    {
+        var dto = await _dbContext.DictionaryTypes
+            .AsNoTracking()
+            .Where(t => t.Code == code && (includeInactive || t.IsActive))
+            .Select(t => new DictionaryTypeDto(
+                t.Id,
+                t.Code,
+                t.Name,
+                t.Description,
+                t.IsActive,
+                t.Items
+                    .Where(i => includeInactive || i.IsActive)
+                    .OrderBy(i => i.SortOrder)
+                    .ThenBy(i => i.Value)
+                    .Select(i => new DictionaryItemDto(i.Id, i.Value, i.Label, i.SortOrder, i.IsActive, i.RowVersion.ToString()))
+                    .ToList()))
+            .FirstOrDefaultAsync(ct)
+            ?? throw ApiException.NotFound("DICTIONARY_NOT_FOUND", "字典不存在");
+
+        return dto;
+    }
+
+    public async Task<DictionaryTypeDto> CreateAsync(Guid userId, string traceId, CreateDictionaryRequest request, CancellationToken ct)
+    {
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
+
+        var code = request.Code.Trim();
+        if (await _dbContext.DictionaryTypes.AnyAsync(t => t.Code == code, ct))
+        {
+            throw ApiException.Conflict("DICTIONARY_CODE_EXISTS", "字典编码已存在");
+        }
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var entity = new DictionaryType
+        {
+            Id = Guid.CreateVersion7(),
+            Code = code,
+            Name = request.Name.Trim(),
+            Description = request.Description?.Trim(),
+            IsActive = true,
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow
+        };
+        _dbContext.DictionaryTypes.Add(entity);
+        _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.create", "DictionaryType", entity.Code, "Success", traceId);
+        await _dbContext.SaveChangesAsync(ct);
+
+        return MapType(entity);
+    }
+
+    public async Task<DictionaryItemDto> AddItemAsync(Guid userId, string traceId, string code, CreateDictionaryItemRequest request, CancellationToken ct)
+    {
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
+
+        var type = await _dbContext.DictionaryTypes.FirstOrDefaultAsync(t => t.Code == code, ct)
+            ?? throw ApiException.NotFound("DICTIONARY_NOT_FOUND", "字典不存在");
+
+        var val = request.Value.Trim();
+        if (await _dbContext.DictionaryItems.AnyAsync(i => i.DictionaryTypeId == type.Id && i.Value == val, ct))
+        {
+            throw ApiException.Conflict("DICTIONARY_ITEM_EXISTS", "字典项值已存在");
+        }
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var item = new DictionaryItem
+        {
+            Id = Guid.CreateVersion7(),
+            DictionaryTypeId = type.Id,
+            Value = val,
+            Label = request.Label.Trim(),
+            SortOrder = request.SortOrder,
+            IsActive = request.IsActive,
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow
+        };
+        _dbContext.DictionaryItems.Add(item);
+        _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.add_item", "DictionaryItem", $"{code}:{item.Value}", "Success", traceId);
+        await _dbContext.SaveChangesAsync(ct);
+
+        return new DictionaryItemDto(item.Id, item.Value, item.Label, item.SortOrder, item.IsActive, item.RowVersion.ToString());
+    }
+
+    public async Task<DictionaryItemDto> UpdateItemAsync(Guid userId, string traceId,
+        string code, Guid itemId, UpdateDictionaryItemRequest request, CancellationToken ct)
+    {
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
+
+        var item = await _dbContext.DictionaryItems
+            .Include(i => i.DictionaryType)
+            .FirstOrDefaultAsync(i => i.Id == itemId && i.DictionaryType.Code == code, ct)
+            ?? throw ApiException.NotFound("DICTIONARY_ITEM_NOT_FOUND", "字典项不存在");
+
+        item.CheckVersion(request.RowVersion);
+        if (!string.IsNullOrWhiteSpace(request.Label))
+        {
+            item.Label = request.Label.Trim();
+        }
+        if (request.SortOrder.HasValue)
+        {
+            item.SortOrder = request.SortOrder.Value;
+        }
+        if (request.IsActive.HasValue)
+        {
+            item.IsActive = request.IsActive.Value;
+        }
+        item.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.update_item", "DictionaryItem", $"{code}:{item.Value}", "Success", traceId);
+        await _dbContext.SaveChangesAsync(ct);
+
+        return new DictionaryItemDto(item.Id, item.Value, item.Label, item.SortOrder, item.IsActive, item.RowVersion.ToString());
+    }
+
+    private static DictionaryTypeDto MapType(DictionaryType t) => new(
+        t.Id, t.Code, t.Name, t.Description, t.IsActive,
+        t.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.Value)
+            .Select(i => new DictionaryItemDto(i.Id, i.Value, i.Label, i.SortOrder, i.IsActive, i.RowVersion.ToString()))
+            .ToList());
+}

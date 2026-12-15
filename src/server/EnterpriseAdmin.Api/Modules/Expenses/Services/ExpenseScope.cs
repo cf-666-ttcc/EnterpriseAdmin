@@ -33,48 +33,6 @@ internal static class ExpenseScope
     public static IQueryable<ExpenseRequest> Apply(
         IQueryable<ExpenseRequest> query,
         Guid currentUserId,
-        EffectiveDataScope scope)
-    {
-        if (!scope.HasPermission)
-        {
-            return query.Where(_ => false);
-        }
-
-        if (scope.IsCompanyWide)
-        {
-            return query;
-        }
-
-        var deptIds = scope.AllowedDepartmentIds.ToList();
-        var selfRestrictedDeptIds = scope.SelfRestrictedDepartmentIds?.ToList();
-
-        if (deptIds.Count > 0 && scope.IncludeSelf)
-        {
-            if (selfRestrictedDeptIds is { Count: > 0 })
-            {
-                return query.Where(e =>
-                    deptIds.Contains(e.DepartmentIdSnapshot)
-                    || (e.ApplicantId == currentUserId && selfRestrictedDeptIds.Contains(e.DepartmentIdSnapshot)));
-            }
-
-            return query.Where(e => deptIds.Contains(e.DepartmentIdSnapshot) || e.ApplicantId == currentUserId);
-        }
-
-        if (deptIds.Count > 0)
-        {
-            return query.Where(e => deptIds.Contains(e.DepartmentIdSnapshot));
-        }
-
-        if (scope.IncludeSelf)
-        {
-            if (selfRestrictedDeptIds is { Count: > 0 })
-            {
-                return query.Where(e => e.ApplicantId == currentUserId && selfRestrictedDeptIds.Contains(e.DepartmentIdSnapshot));
-            }
-
-            return query.Where(e => e.ApplicantId == currentUserId);
-        }
-
-        return query.Where(_ => false);
-    }
+        EffectiveDataScope scope) =>
+        query.ApplyDataScope(currentUserId, scope, e => e.ApplicantId, e => e.DepartmentIdSnapshot);
 }

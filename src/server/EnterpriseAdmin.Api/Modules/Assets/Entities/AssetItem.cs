@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Assets.Entities;
@@ -6,8 +7,12 @@ namespace EnterpriseAdmin.Api.Modules.Assets.Entities;
 /// Reference sample entity for the "Assets" (资产台账) onboarding template module.
 /// Demonstrates per-operation data scope isolation, optimistic concurrency (RowVersion), and transactional audit.
 /// </summary>
-public sealed class AssetItem
+public sealed class AssetItem : IConcurrencyConflictEntity
 {
+    public string ConcurrencyErrorCode => "ASSET_VERSION_CONFLICT";
+    public string ConcurrencyErrorTitle => "资产已变更";
+    public string ConcurrencyErrorDetail => "数据已被其他人修改，请刷新后重试。";
+
     public Guid Id { get; set; }
     public string AssetCode { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;

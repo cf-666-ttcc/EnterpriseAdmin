@@ -14,7 +14,8 @@ using Microsoft.EntityFrameworkCore;
 namespace EnterpriseAdmin.Api.Modules.Organization.Controllers;
 
 [ApiController]
-[Route("api/v1/users")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/users")]
 [Authorize]
 public sealed class UsersController : ControllerBase
 {
@@ -36,6 +37,7 @@ public sealed class UsersController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePermission(OrganizationModule.UsersRead)]
     public async Task<ActionResult<PagedResult<UserSummaryDto>>> List(
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
@@ -65,8 +67,8 @@ public sealed class UsersController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {
-            var kw = keyword.Trim();
-            query = query.Where(u => (u.UserName != null && u.UserName.Contains(kw)) || u.DisplayName.Contains(kw));
+            var kw = SearchPattern.ContainsLiteral(keyword.Trim());
+            query = query.Where(u => (u.UserName != null && EF.Functions.ILike(u.UserName, kw, "!")) || EF.Functions.ILike(u.DisplayName, kw, "!"));
         }
 
         var total = await query.CountAsync(ct);
@@ -119,6 +121,7 @@ public sealed class UsersController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePermission(OrganizationModule.UsersRead)]
     public async Task<ActionResult<UserSummaryDto>> GetById(Guid id, CancellationToken ct)
     {
         var currentUserId = User.GetRequiredUserId();
@@ -139,6 +142,7 @@ public sealed class UsersController : ControllerBase
     }
 
     [HttpPost]
+    [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<ActionResult<UserSummaryDto>> Create([FromBody] CreateUserRequest request, CancellationToken ct)
     {
         var created = await _writes.CreateAsync(User.GetRequiredUserId(), request, HttpContext.TraceIdentifier, ct);
@@ -146,12 +150,14 @@ public sealed class UsersController : ControllerBase
     }
 
     [HttpPatch("{id:guid}")]
+    [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<ActionResult<UserSummaryDto>> Update(Guid id, [FromBody] UpdateUserRequest request, CancellationToken ct)
     {
         return Ok(await _writes.UpdateAsync(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier, ct));
     }
 
     [HttpPost("{id:guid}/disable")]
+    [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<IActionResult> Disable(Guid id, CancellationToken ct)
     {
         await _writes.DisableAsync(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier, ct);
@@ -159,6 +165,7 @@ public sealed class UsersController : ControllerBase
     }
 
     [HttpPost("{id:guid}/enable")]
+    [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<IActionResult> Enable(Guid id, CancellationToken ct)
     {
         await _writes.EnableAsync(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier, ct);
@@ -166,6 +173,7 @@ public sealed class UsersController : ControllerBase
     }
 
     [HttpPut("{id:guid}/roles")]
+    [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<ActionResult<UserSummaryDto>> AssignRoles(Guid id, [FromBody] AssignUserRolesRequest request, CancellationToken ct)
     {
         return Ok(await _writes.AssignRolesAsync(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier, ct));

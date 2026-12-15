@@ -4,6 +4,7 @@ import type {
   DictionaryItemDto,
   DictionaryTypeDto,
   SystemSettingDto,
+  UpdateDictionaryItemInput,
   UpdateSystemSettingsInput,
   UpsertDictionaryItemInput,
 } from './types';
@@ -27,7 +28,7 @@ export const systemApi = {
       },
     ),
 
-  updateDictionaryItem: (typeCode: string, itemId: string, input: Partial<UpsertDictionaryItemInput>) =>
+  updateDictionaryItem: (typeCode: string, itemId: string, input: UpdateDictionaryItemInput) =>
     apiRequest<DictionaryItemDto>(
       `/api/v1/dictionaries/${encodeURIComponent(typeCode)}/items/${encodeURIComponent(itemId)}`,
       {

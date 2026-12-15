@@ -67,11 +67,12 @@ public static class WebApplicationExtensions
             }
         }
 
-        app.UseStaticFiles();
         app.UseRouting();
+        app.UseStaticFiles();
         app.UseAuthentication();
         app.UseAuthorization();
         app.UseRateLimiter();
+        app.UseRequestTimeouts();
         app.UseMiddleware<CsrfValidationMiddleware>();
 
         return app;
@@ -106,6 +107,8 @@ public static class WebApplicationExtensions
                 endpointBuilder.Metadata.Add(new EnableRateLimitingAttribute("api"));
             }
         });
+
+        app.MapStaticAssets();
 
         var indexFile = Path.Combine(
             app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"),

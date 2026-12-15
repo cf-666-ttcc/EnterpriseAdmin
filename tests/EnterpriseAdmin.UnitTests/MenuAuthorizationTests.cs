@@ -8,7 +8,8 @@ using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EnterpriseAdmin.UnitTests;
 
@@ -20,6 +21,34 @@ public sealed class MenuAuthorizationTests
             .UseInMemoryDatabase($"MenuTests_{Guid.NewGuid()}")
             .Options;
         return new AppDbContext(options);
+    }
+
+    [Fact]
+    public async Task InvalidatingUserDuringLoad_DiscardsOldResultAndKeepsOtherUsersWarm()
+    {
+        var services = new ServiceCollection();
+        services.AddHybridCache();
+        using var provider = services.BuildServiceProvider();
+        var cache = new AuthCache(provider.GetRequiredService<HybridCache>());
+        var first = AuthCache.User(Guid.NewGuid());
+        var peer = AuthCache.User(Guid.NewGuid());
+        var loading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        await cache.ReadAsync(peer, [peer], _ => Task.FromResult("warm"), default);
+        var pending = cache.ReadAsync(first, [first], async _ =>
+        {
+            if (++loads > 1) return "updated";
+            loading.SetResult();
+            await release.Task;
+            return "stale";
+        }, default);
+        await loading.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await cache.InvalidateAsync(new HashSet<string> { first });
+        release.SetResult();
+        Assert.Equal("updated", await pending);
+        Assert.Equal(2, loads);
+        Assert.Equal("warm", await cache.ReadAsync(peer, [peer], _ => Task.FromResult("reloaded"), default));
     }
 
     [Fact]
@@ -110,7 +139,10 @@ public sealed class MenuAuthorizationTests
     public async Task MenuAuthorizationService_CachesAndInvalidatesCleanly()
     {
         await using var db = CreateDb();
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var services = new ServiceCollection();
+        services.AddHybridCache();
+        using var provider = services.BuildServiceProvider();
+        var cache = new AuthCache(provider.GetRequiredService<HybridCache>());
         var service = new MenuAuthorizationService(db, cache);
 
         var roleId = Guid.NewGuid();
@@ -134,7 +166,7 @@ public sealed class MenuAuthorizationTests
         // Disable button in DB and invalidate cache
         btn.IsActive = false;
         await db.SaveChangesAsync();
-        service.InvalidateMenuCache();
+        await cache.InvalidateAsync();
 
         var second = await service.GetUserNavigationAsync([roleId], [], CancellationToken.None);
         Assert.Single(second.Menus);

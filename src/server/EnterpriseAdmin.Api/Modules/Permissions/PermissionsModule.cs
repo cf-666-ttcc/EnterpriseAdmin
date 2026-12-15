@@ -36,7 +36,9 @@ public static class PermissionsModule
         ],
         RegisterServices: services =>
         {
-            services.AddScoped<IAuthorizationScopeService, AuthorizationScopeService>();
+            services.AddScoped<MenuService>();
+            services.AddScoped<AuthorizationScopeService>();
+            services.AddScoped<IAuthorizationScopeService>(sp => sp.GetRequiredService<AuthorizationScopeService>());
             services.AddScoped<IMenuAuthorizationService, MenuAuthorizationService>();
             services.AddScoped<RoleGrantService>();
         },
@@ -45,5 +47,10 @@ public static class PermissionsModule
             model.ApplyConfiguration(new RolePermissionGrantConfiguration());
             model.ApplyConfiguration(new MenuItemConfiguration());
             model.ApplyConfiguration(new RoleMenuConfiguration());
-        });
+        },
+        BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["SYSTEMADMIN"] = ["dir.permissions", "menu.roles", "btn.roles.create", "btn.roles.edit", "btn.roles.grant", "menu.menus", "btn.menus.create", "btn.menus.edit", "btn.menus.delete"]
+        },
+        AuditMetadataKeys: ["roleName", "grantCount", "menuCount", "code", "type", "isActive"]);
 }

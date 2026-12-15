@@ -7,6 +7,8 @@ const config = process.argv[2] ?? 'Release';
 const file = `../../tests/EnterpriseAdmin.UnitTests/bin/${config}/net10.0/module-contract.json`;
 const contract = JSON.parse(await readFile(file, 'utf8'));
 const server = await createServer({
+  // Keep this SSR check from replacing the running dev server's optimized dependencies.
+  cacheDir: 'node_modules/.vite-check-modules',
   server: { middlewareMode: true, hmr: false },
   // Resolve ProComponents' extensionless antd imports through Vite during module checks.
   ssr: { noExternal: ['@ant-design/pro-components'] },

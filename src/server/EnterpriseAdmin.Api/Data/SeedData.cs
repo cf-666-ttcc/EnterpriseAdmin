@@ -16,7 +16,7 @@ namespace EnterpriseAdmin.Api.Data;
 /// Explicit, idempotent development seed command (`dotnet run -- --seed`).
 /// Creates Dept A, Dept B, acceptance accounts, roles, permission grants, and sample A1/B1 expenses.
 /// </summary>
-public static class SeedData
+public static partial class SeedData
 {
     public static async Task RunAsync(IServiceProvider services, IConfiguration configuration, ILogger logger)
     {
@@ -28,7 +28,8 @@ public static class SeedData
         var seedPassword = configuration["SEED_DEFAULT_PASSWORD"]
             ?? "DevSeed!2026";
 
-        var utcNow = DateTime.UtcNow;
+        var timeProvider = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
         // 1. Departments (Headquarters -> Dept A, Dept B)
         var hq = await EnsureDepartmentAsync(db, "HQ", "总公司", null, 0, utcNow);
@@ -92,7 +93,7 @@ public static class SeedData
         {
             var dictType = new DictionaryType
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(),
                 Code = "expense_category",
                 Name = "费用类别",
                 Description = "费用申请业务分类",
@@ -102,9 +103,9 @@ public static class SeedData
             };
             db.DictionaryTypes.Add(dictType);
             db.DictionaryItems.AddRange(
-                new DictionaryItem { Id = Guid.NewGuid(), DictionaryTypeId = dictType.Id, Value = "cloud", Label = "云资源与服务器", SortOrder = 1, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow },
-                new DictionaryItem { Id = Guid.NewGuid(), DictionaryTypeId = dictType.Id, Value = "travel", Label = "差旅交通", SortOrder = 2, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow },
-                new DictionaryItem { Id = Guid.NewGuid(), DictionaryTypeId = dictType.Id, Value = "marketing", Label = "市场推广", SortOrder = 3, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow }
+                new DictionaryItem { Id = Guid.CreateVersion7(), DictionaryTypeId = dictType.Id, Value = "cloud", Label = "云资源与服务器", SortOrder = 1, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow },
+                new DictionaryItem { Id = Guid.CreateVersion7(), DictionaryTypeId = dictType.Id, Value = "travel", Label = "差旅交通", SortOrder = 2, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow },
+                new DictionaryItem { Id = Guid.CreateVersion7(), DictionaryTypeId = dictType.Id, Value = "marketing", Label = "市场推广", SortOrder = 3, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow }
             );
         }
 
@@ -113,7 +114,7 @@ public static class SeedData
 
         await db.SaveChangesAsync();
 
-        logger.LogInformation("Development seed completed idempotently (Dept A, Dept B, 7 active + 1 disabled acceptance accounts, A1/B1 expenses).");
+        LogDevelopmentSeedCompleted(logger);
     }
 
     private static async Task<Department> EnsureDepartmentAsync(
@@ -127,7 +128,7 @@ public static class SeedData
 
         var dept = new Department
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             Code = code,
             Name = name,
             ParentId = parentId,
@@ -151,7 +152,7 @@ public static class SeedData
 
         var role = new ApplicationRole
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             Name = name,
             Description = description,
             IsSystemProtected = isProtected,
@@ -175,7 +176,7 @@ public static class SeedData
         {
             db.RolePermissionGrants.Add(new RolePermissionGrant
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(),
                 RoleId = roleId,
                 PermissionCode = permissionCode,
                 ScopeType = scopeType,
@@ -200,7 +201,7 @@ public static class SeedData
         {
             user = new ApplicationUser
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(),
                 UserName = userName,
                 DisplayName = displayName,
                 Email = email,
@@ -257,7 +258,7 @@ public static class SeedData
 
         var expense = new ExpenseRequest
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ApplicantId = applicant.Id,
             DepartmentIdSnapshot = deptId,
             Amount = amount,
@@ -272,7 +273,7 @@ public static class SeedData
         db.ExpenseRequests.Add(expense);
         db.ExpenseActions.Add(new ExpenseAction
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ExpenseRequestId = expense.Id,
             Action = "Submitted",
             ActorId = applicant.Id,
@@ -280,4 +281,7 @@ public static class SeedData
             CreatedAtUtc = utcNow
         });
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Development seed completed idempotently (Dept A, Dept B, 7 active + 1 disabled acceptance accounts, A1/B1 expenses).")]
+    private static partial void LogDevelopmentSeedCompleted(ILogger logger);
 }

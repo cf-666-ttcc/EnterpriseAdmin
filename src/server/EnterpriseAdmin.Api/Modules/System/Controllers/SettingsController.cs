@@ -11,11 +11,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.System.Controllers;
 
-public sealed record SystemSettingDto(string Key, string Value, string ValueType, string Description, DateTime? UpdatedAtUtc);
-public sealed record UpdateSettingsRequest(IDictionary<string, string>? Settings);
+public sealed record SystemSettingDto(string Key, string Value, string ValueType, string Description, DateTime? UpdatedAtUtc, string? RowVersion);
+public sealed record UpdateSettingsRequest(IDictionary<string, string>? Settings, IDictionary<string, string?>? RowVersions = null);
 
 [ApiController]
-[Route("api/v1/settings")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/settings")]
 [Authorize]
 public sealed class SettingsController : ControllerBase
 {
@@ -23,17 +24,20 @@ public sealed class SettingsController : ControllerBase
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly SystemSettingValidator _settings;
+    private readonly TimeProvider _timeProvider;
 
     public SettingsController(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
-        SystemSettingValidator settings)
+        SystemSettingValidator settings,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
         _settings = settings;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet]
@@ -44,6 +48,7 @@ public sealed class SettingsController : ControllerBase
     }
 
     [HttpPatch]
+    [RequirePermission(SystemModule.SettingsManage)]
     public async Task<ActionResult<IReadOnlyList<SystemSettingDto>>> Update([FromBody] UpdateSettingsRequest? request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
@@ -56,13 +61,19 @@ public sealed class SettingsController : ControllerBase
 
         // Batch-load all existing settings in 1 query (eliminates N+1 queries)
         var existingByKey = await _dbContext.SystemSettings.ToDictionaryAsync(s => s.Key, ct);
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
         foreach (var (key, rawValue) in request.Settings)
         {
             var validated = _settings.Validate(key, rawValue);
-            if (!existingByKey.TryGetValue(key, out var existing))
+            existingByKey.TryGetValue(key, out var existing);
+            string? expected = null;
+            var supplied = request.RowVersions?.TryGetValue(key, out expected) == true;
+            if (existing is null)
             {
+                if (expected is not null)
+                    throw ApiException.Conflict("SETTING_VERSION_CONFLICT", "系统参数已变更，请刷新后重试");
+
                 existing = new SystemSetting
                 {
                     Key = key,
@@ -76,6 +87,12 @@ public sealed class SettingsController : ControllerBase
             }
             else
             {
+                if (!supplied)
+                    throw ApiException.BadRequest("VALIDATION_ERROR", "更新已有系统参数必须提供版本号",
+                        new Dictionary<string, string[]> { [$"rowVersions.{key}"] = ["缺少版本号"] });
+
+                // A null snapshot means the caller saw the default before someone else created this row.
+                existing.CheckVersion(expected);
                 existing.Value = validated;
                 existing.UpdatedAtUtc = utcNow;
                 existing.UpdatedById = userId;
@@ -90,10 +107,10 @@ public sealed class SettingsController : ControllerBase
         return Ok(BuildDtos(existingByKey));
     }
 
-    private List<SystemSettingDto> BuildDtos(IReadOnlyDictionary<string, SystemSetting> saved) =>
+    private List<SystemSettingDto> BuildDtos(Dictionary<string, SystemSetting> saved) =>
         _settings.Definitions.Values.Select(def =>
         {
             saved.TryGetValue(def.Key, out var entity);
-            return new SystemSettingDto(def.Key, def.Resolve(entity?.Value), def.ValueType, def.Description, entity?.UpdatedAtUtc);
+            return new SystemSettingDto(def.Key, def.Resolve(entity?.Value), def.ValueType, def.Description, entity?.UpdatedAtUtc, entity?.RowVersion.ToString());
         }).ToList();
 }

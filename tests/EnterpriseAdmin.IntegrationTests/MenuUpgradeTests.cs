@@ -50,7 +50,7 @@ public sealed class MenuUpgradeTests
         // Invalidate in-memory menu cache after direct DB initialization
         using (var scope = app.Services.CreateScope())
         {
-            scope.ServiceProvider.GetRequiredService<IMenuAuthorizationService>().InvalidateMenuCache();
+            await scope.ServiceProvider.GetRequiredService<IAuthCacheInvalidator>().InvalidateAsync();
         }
 
         // Verify SystemAdmin is not locked out and still respects SoD
@@ -109,7 +109,7 @@ public sealed class MenuUpgradeTests
 
         using (var scope = app.Services.CreateScope())
         {
-            scope.ServiceProvider.GetRequiredService<IMenuAuthorizationService>().InvalidateMenuCache();
+            await scope.ServiceProvider.GetRequiredService<IAuthCacheInvalidator>().InvalidateAsync();
         }
 
         // Before initialization: sysadmin only sees "/" and loses /permissions/roles
@@ -139,7 +139,7 @@ public sealed class MenuUpgradeTests
 
         using (var scope = app.Services.CreateScope())
         {
-            scope.ServiceProvider.GetRequiredService<IMenuAuthorizationService>().InvalidateMenuCache();
+            await scope.ServiceProvider.GetRequiredService<IAuthCacheInvalidator>().InvalidateAsync();
         }
 
         // After initialization: sysadmin regains /permissions/roles and /permissions/menus without gaining /expenses

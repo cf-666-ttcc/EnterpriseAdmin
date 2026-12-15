@@ -46,6 +46,7 @@
         "tags": [
           "Dictionaries"
         ],
+        "description": "所需权限（任一） dictionaries.manage。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -142,6 +143,7 @@
         "tags": [
           "Dictionaries"
         ],
+        "description": "所需权限（任一） dictionaries.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "code",
@@ -201,6 +203,7 @@
         "tags": [
           "Dictionaries"
         ],
+        "description": "所需权限（任一） dictionaries.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "code",
@@ -291,6 +294,13 @@
             "in": "query",
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -411,6 +421,7 @@
         "tags": [
           "Settings"
         ],
+        "description": "所需权限（任一） settings.manage。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -489,6 +500,7 @@
         "tags": [
           "Menus"
         ],
+        "description": "所需权限（任一） menus.read, roles.read。数据范围按具体操作校验。",
         "responses": {
           "200": {
             "description": "OK",
@@ -527,6 +539,7 @@
         "tags": [
           "Menus"
         ],
+        "description": "所需权限（任一） menus.manage。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -576,6 +589,7 @@
         "tags": [
           "Menus"
         ],
+        "description": "所需权限（任一） menus.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -634,6 +648,7 @@
         "tags": [
           "Menus"
         ],
+        "description": "所需权限（任一） menus.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -657,6 +672,7 @@
         "tags": [
           "Permissions"
         ],
+        "description": "所需权限（任一） roles.read, menus.read。数据范围按具体操作校验。",
         "responses": {
           "200": {
             "description": "OK",
@@ -695,6 +711,7 @@
         "tags": [
           "Permissions"
         ],
+        "description": "所需权限（任一） roles.read。数据范围按具体操作校验。",
         "responses": {
           "200": {
             "description": "OK",
@@ -731,6 +748,7 @@
         "tags": [
           "Permissions"
         ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -780,6 +798,7 @@
         "tags": [
           "Permissions"
         ],
+        "description": "所需权限（任一） roles.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -818,6 +837,7 @@
         "tags": [
           "Permissions"
         ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -878,6 +898,7 @@
         "tags": [
           "Permissions"
         ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -938,6 +959,7 @@
         "tags": [
           "Departments"
         ],
+        "description": "所需权限（任一） departments.read。数据范围按具体操作校验。",
         "responses": {
           "200": {
             "description": "OK",
@@ -976,6 +998,7 @@
         "tags": [
           "Departments"
         ],
+        "description": "所需权限（任一） departments.manage。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1025,6 +1048,7 @@
         "tags": [
           "Departments"
         ],
+        "description": "所需权限（任一） departments.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1085,6 +1109,7 @@
         "tags": [
           "Users"
         ],
+        "description": "所需权限（任一） users.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "page",
@@ -1152,6 +1177,7 @@
         "tags": [
           "Users"
         ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1201,6 +1227,7 @@
         "tags": [
           "Users"
         ],
+        "description": "所需权限（任一） users.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1239,6 +1266,7 @@
         "tags": [
           "Users"
         ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1299,6 +1327,7 @@
         "tags": [
           "Users"
         ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1322,6 +1351,7 @@
         "tags": [
           "Users"
         ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1345,6 +1375,7 @@
         "tags": [
           "Users"
         ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1487,6 +1518,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1651,6 +1689,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.read, expenses.approve。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "Page",
@@ -1738,6 +1777,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.create。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1787,6 +1827,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1825,6 +1866,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.create。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1885,6 +1927,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1934,6 +1977,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.create。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -1994,6 +2038,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.approve。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -2054,6 +2099,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.approve。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -2114,6 +2160,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.create。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -2174,6 +2221,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.export。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2243,6 +2291,7 @@
         "tags": [
           "Expenses"
         ],
+        "description": "所需权限（任一） expenses.create。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2463,6 +2512,7 @@
         "tags": [
           "AuditEvents"
         ],
+        "description": "所需权限（任一） audit.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "page",
@@ -2509,6 +2559,13 @@
               "type": "string",
               "format": "date-time"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2540,6 +2597,7 @@
         "tags": [
           "AuditEvents"
         ],
+        "description": "所需权限（任一） audit.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -2580,6 +2638,7 @@
         "tags": [
           "Assets"
         ],
+        "description": "所需权限（任一） assets.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "keyword",
@@ -2641,6 +2700,7 @@
         "tags": [
           "Assets"
         ],
+        "description": "所需权限（任一） assets.manage。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2690,6 +2750,7 @@
         "tags": [
           "Assets"
         ],
+        "description": "所需权限（任一） assets.read。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -2728,6 +2789,7 @@
         "tags": [
           "Assets"
         ],
+        "description": "所需权限（任一） assets.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -2788,6 +2850,7 @@
         "tags": [
           "Assets"
         ],
+        "description": "所需权限（任一） assets.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -2939,8 +3002,7 @@
             ]
           },
           "rowVersion": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           },
           "createdAtUtc": {
             "type": "string",
@@ -2995,8 +3057,7 @@
             "type": "boolean"
           },
           "rowVersion": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           },
           "updatedAtUtc": {
             "type": "string",
@@ -3561,8 +3622,7 @@
         "type": "object",
         "properties": {
           "rowVersion": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           },
           "reason": {
             "type": [
@@ -3580,7 +3640,8 @@
           "parentId",
           "isActive",
           "sortOrder",
-          "children"
+          "children",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -3613,6 +3674,9 @@
             "items": {
               "$ref": "#/components/schemas/DepartmentNodeDto"
             }
+          },
+          "rowVersion": {
+            "type": "string"
           }
         }
       },
@@ -3622,7 +3686,8 @@
           "value",
           "label",
           "sortOrder",
-          "isActive"
+          "isActive",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -3642,6 +3707,9 @@
           },
           "isActive": {
             "type": "boolean"
+          },
+          "rowVersion": {
+            "type": "string"
           }
         }
       },
@@ -4076,6 +4144,12 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4105,6 +4179,12 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4134,6 +4214,12 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4163,6 +4249,12 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4192,6 +4284,12 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4221,6 +4319,12 @@
           "total": {
             "type": "integer",
             "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4386,7 +4490,8 @@
           "value",
           "valueType",
           "description",
-          "updatedAtUtc"
+          "updatedAtUtc",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -4408,6 +4513,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "rowVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4445,8 +4556,7 @@
             ]
           },
           "rowVersion": {
-            "type": "string",
-            "format": "uuid"
+            "type": "string"
           }
         }
       },
@@ -4455,7 +4565,8 @@
           "name",
           "parentId",
           "isActive",
-          "sortOrder"
+          "sortOrder",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -4480,6 +4591,9 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "rowVersion": {
+            "type": "string"
           }
         }
       },
@@ -4487,7 +4601,8 @@
         "required": [
           "label",
           "sortOrder",
-          "isActive"
+          "isActive",
+          "rowVersion"
         ],
         "type": "object",
         "properties": {
@@ -4509,6 +4624,9 @@
               "null",
               "boolean"
             ]
+          },
+          "rowVersion": {
+            "type": "string"
           }
         }
       },
@@ -4669,6 +4787,15 @@
         "type": "object",
         "properties": {
           "settings": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "rowVersions": {
             "type": [
               "null",
               "object"

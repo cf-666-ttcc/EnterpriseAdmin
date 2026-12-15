@@ -30,7 +30,7 @@ public sealed class ModuleManifestValidationTests
     [Fact]
     public void Validator_DetectsDuplicatePermissionAcrossModules()
     {
-        var permission = PermissionCatalog.All.First();
+        var permission = PermissionCatalog.All[0];
         var errors = ModuleManifestValidator.Validate([
             new("first", "First", [permission], []),
             new("second", "Second", [permission], [])

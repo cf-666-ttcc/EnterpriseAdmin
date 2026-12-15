@@ -1,5 +1,5 @@
-using System.Data;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
@@ -18,17 +18,20 @@ public sealed class UserWriteService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
+    private readonly TimeProvider _timeProvider;
 
     public UserWriteService(
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter)
+        IAuditWriter auditWriter,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _authScope = authScope;
         _auditWriter = auditWriter;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<UserSummaryDto> CreateAsync(Guid currentUserId, CreateUserRequest request, string traceId, CancellationToken ct)
@@ -72,10 +75,10 @@ public sealed class UserWriteService
             await EnsureNonSysAdminDoesNotEscalatePermissionsAsync(actor, resolvedRoles, ct);
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var user = new ApplicationUser
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             UserName = userName,
             DisplayName = request.DisplayName.Trim(),
             Email = email,
@@ -195,7 +198,7 @@ public sealed class UserWriteService
             EnsureIdentitySucceeded(await _userManager.SetEmailAsync(user, nextEmailToSet), "USER_UPDATE_FAILED", "更新邮箱失败");
         }
 
-        user.UpdatedAtUtc = DateTime.UtcNow;
+        user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         _auditWriter.Stage(currentUserId, actor.DisplayName, "users.update", "User", user.Id.ToString(), "Success", traceId,
             new Dictionary<string, object?> { ["targetUserId"] = user.Id, ["departmentId"] = user.DepartmentId });
         await _dbContext.SaveChangesAsync(ct);
@@ -212,35 +215,29 @@ public sealed class UserWriteService
     {
         var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
 
-        await using var tx = _dbContext.Database.IsRelational()
-            ? await _dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct)
-            : null;
-
-        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
-        if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
+        await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
-            throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
-        }
+            var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, token);
+            if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
+            {
+                throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
+            }
 
-        var targetRoles = (await _userManager.GetRolesAsync(user)).ToList();
-        EnsureCanModifyTargetUser(actor.Roles, targetRoles);
+            var targetRoles = (await _userManager.GetRolesAsync(user)).ToList();
+            EnsureCanModifyTargetUser(actor.Roles, targetRoles);
 
-        if (user.IsActive)
-        {
-            await EnsureNotLastActiveSystemAdminAsync(user.Id, ct);
-            user.IsActive = false;
-            user.UpdatedAtUtc = DateTime.UtcNow;
-            EnsureIdentitySucceeded(await _userManager.UpdateSecurityStampAsync(user), "USER_DISABLE_FAILED", "停用账号失败");
+            if (user.IsActive)
+            {
+                await EnsureNotLastActiveSystemAdminAsync(user.Id, token);
+                user.IsActive = false;
+                user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+                EnsureIdentitySucceeded(await _userManager.UpdateSecurityStampAsync(user), "USER_DISABLE_FAILED", "停用账号失败");
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.disable", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["targetUserId"] = user.Id });
-            await _dbContext.SaveChangesAsync(ct);
-        }
-
-        if (tx is not null)
-        {
-            await tx.CommitAsync(ct);
-        }
+                _auditWriter.Stage(currentUserId, actor.DisplayName, "users.disable", "User", user.Id.ToString(), "Success", traceId,
+                    new Dictionary<string, object?> { ["targetUserId"] = user.Id });
+                await _dbContext.SaveChangesAsync(token);
+            }
+        }, ct);
     }
 
     public async Task EnableAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
@@ -270,7 +267,7 @@ public sealed class UserWriteService
         }
 
         user.IsActive = true;
-        user.UpdatedAtUtc = DateTime.UtcNow;
+        user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         _auditWriter.Stage(currentUserId, actor.DisplayName, "users.enable", "User", user.Id.ToString(), "Success", traceId,
             new Dictionary<string, object?> { ["targetUserId"] = user.Id });
         await _dbContext.SaveChangesAsync(ct);
@@ -290,56 +287,50 @@ public sealed class UserWriteService
             throw ApiException.BadRequest("VALIDATION_ERROR", "请提供角色列表（roles 或 roleIds）");
         }
 
-        await using var tx = _dbContext.Database.IsRelational()
-            ? await _dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct)
-            : null;
-
-        var user = await _dbContext.Users.Include(u => u.Department).FirstOrDefaultAsync(u => u.Id == id, ct);
-        if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
+        return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
-            throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
-        }
+            var user = await _dbContext.Users.Include(u => u.Department).FirstOrDefaultAsync(u => u.Id == id, token);
+            if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
+            {
+                throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
+            }
 
-        var currentRoles = (await _userManager.GetRolesAsync(user)).ToList();
-        var targetRoles = await ResolveTargetRoleNamesAsync(request.Roles, request.RoleIds, ct);
+            var currentRoles = (await _userManager.GetRolesAsync(user)).ToList();
+            var targetRoles = await ResolveTargetRoleNamesAsync(request.Roles, request.RoleIds, token);
 
-        EnsureCanModifyTargetUser(actor.Roles, currentRoles);
-        EnsureCanDelegateRoles(actor.Roles, targetRoles);
-        await EnsureNonSysAdminDoesNotEscalatePermissionsAsync(actor, targetRoles, ct);
+            EnsureCanModifyTargetUser(actor.Roles, currentRoles);
+            EnsureCanDelegateRoles(actor.Roles, targetRoles);
+            await EnsureNonSysAdminDoesNotEscalatePermissionsAsync(actor, targetRoles, token);
 
-        var removingSysAdmin = currentRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase)
-            && !targetRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase);
+            var removingSysAdmin = currentRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase)
+                && !targetRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase);
 
-        if (removingSysAdmin)
-        {
-            await EnsureNotLastActiveSystemAdminAsync(user.Id, ct);
-        }
+            if (removingSysAdmin)
+            {
+                await EnsureNotLastActiveSystemAdminAsync(user.Id, token);
+            }
 
-        var toRemove = currentRoles.Except(targetRoles, StringComparer.OrdinalIgnoreCase).ToList();
-        var toAdd = targetRoles.Except(currentRoles, StringComparer.OrdinalIgnoreCase).ToList();
+            var toRemove = currentRoles.Except(targetRoles, StringComparer.OrdinalIgnoreCase).ToList();
+            var toAdd = targetRoles.Except(currentRoles, StringComparer.OrdinalIgnoreCase).ToList();
 
-        if (toRemove.Count > 0)
-        {
-            EnsureIdentitySucceeded(await _userManager.RemoveFromRolesAsync(user, toRemove), "USER_ROLE_REMOVE_FAILED", "移除旧角色失败");
-        }
+            if (toRemove.Count > 0)
+            {
+                EnsureIdentitySucceeded(await _userManager.RemoveFromRolesAsync(user, toRemove), "USER_ROLE_REMOVE_FAILED", "移除旧角色失败");
+            }
 
-        if (toAdd.Count > 0)
-        {
-            EnsureIdentitySucceeded(await _userManager.AddToRolesAsync(user, toAdd), "USER_ROLE_ASSIGN_FAILED", "分配新角色失败");
-        }
+            if (toAdd.Count > 0)
+            {
+                EnsureIdentitySucceeded(await _userManager.AddToRolesAsync(user, toAdd), "USER_ROLE_ASSIGN_FAILED", "分配新角色失败");
+            }
 
-        EnsureIdentitySucceeded(await _userManager.UpdateSecurityStampAsync(user), "USER_STAMP_UPDATE_FAILED", "刷新账号安全令牌失败");
-        _auditWriter.Stage(currentUserId, actor.DisplayName, "users.assign_roles", "User", user.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["targetUserId"] = user.Id, ["roleName"] = string.Join(",", targetRoles) });
-        await _dbContext.SaveChangesAsync(ct);
+            EnsureIdentitySucceeded(await _userManager.UpdateSecurityStampAsync(user), "USER_STAMP_UPDATE_FAILED", "刷新账号安全令牌失败");
+            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.assign_roles", "User", user.Id.ToString(), "Success", traceId,
+                new Dictionary<string, object?> { ["targetUserId"] = user.Id, ["roleName"] = string.Join(",", targetRoles) });
+            await _dbContext.SaveChangesAsync(token);
 
-        if (tx is not null)
-        {
-            await tx.CommitAsync(ct);
-        }
-
-        var updatedRoles = await _userManager.GetRolesAsync(user);
-        return MapUser(user, user.Department?.Name, updatedRoles);
+            var updatedRoles = await _userManager.GetRolesAsync(user);
+            return MapUser(user, user.Department?.Name, updatedRoles);
+        }, ct);
     }
 
     private async Task<List<string>> ResolveTargetRoleNamesAsync(
@@ -402,7 +393,7 @@ public sealed class UserWriteService
 
     private async Task EnsureNonSysAdminDoesNotEscalatePermissionsAsync(
         UserAuthContext actor,
-        IReadOnlyList<string> targetRoleNames,
+        List<string> targetRoleNames,
         CancellationToken ct)
     {
         if (actor.Roles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase)

@@ -11,7 +11,7 @@ public sealed record AssetSummaryDto(
     string DepartmentName,
     Guid OwnerUserId,
     bool IsActive,
-    Guid RowVersion,
+    string RowVersion,
     DateTime UpdatedAtUtc);
 
 public sealed record AssetDetailDto(
@@ -24,7 +24,7 @@ public sealed record AssetDetailDto(
     Guid OwnerUserId,
     bool IsActive,
     string? Notes,
-    Guid RowVersion,
+    string RowVersion,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc);
 
@@ -39,8 +39,8 @@ public sealed record UpdateAssetRequest(
     [Required(ErrorMessage = "资产名称不能为空")] [MaxLength(120)] string Name,
     [Required(ErrorMessage = "资产类别不能为空")] [MaxLength(60)] string Category,
     [MaxLength(500)] string? Notes,
-    [Required] Guid RowVersion);
+    [Required] string RowVersion);
 
 public sealed record DeactivateAssetRequest(
-    [Required] Guid RowVersion,
+    [Required] string RowVersion,
     [MaxLength(300)] string? Reason);

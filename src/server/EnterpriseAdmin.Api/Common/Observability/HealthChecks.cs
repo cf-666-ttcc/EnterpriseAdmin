@@ -32,43 +32,38 @@ public sealed class DatabaseReadinessHealthCheck : IHealthCheck
     }
 }
 
-public sealed class FileStorageHealthCheck : IHealthCheck
+public sealed class FileStorageHealthCheck(IOptions<StorageOptions> options, IHostEnvironment env, TimeProvider clock) : IHealthCheck
 {
-    private readonly string _rootPath;
+    private readonly string _rootPath = Path.GetFullPath(options.Value.ResolveRootPath(env.ContentRootPath));
+    private readonly Lock _gate = new();
+    private DateTimeOffset _expires;
+    private HealthCheckResult _result;
 
-    public FileStorageHealthCheck(IOptions<StorageOptions> storageOptions, IHostEnvironment env)
+    public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        _rootPath = storageOptions.Value.ResolveRootPath(env.ContentRootPath);
-    }
-
-    public async Task<HealthCheckResult> CheckHealthAsync(
-        HealthCheckContext context,
-        CancellationToken cancellationToken = default)
-    {
-        var probeFile = Path.Combine(_rootPath, $".probe-{Guid.NewGuid():N}");
-        try
+        lock (_gate)
         {
-            Directory.CreateDirectory(_rootPath);
-            await File.WriteAllTextAsync(probeFile, "ok", cancellationToken);
-            return HealthCheckResult.Healthy("Private file storage is writable.");
-        }
-        catch (Exception ex)
-        {
-            return HealthCheckResult.Unhealthy("Private file storage check failed.", ex);
-        }
-        finally
-        {
-            try
+            var now = clock.GetUtcNow();
+            if (now >= _expires)
             {
-                if (File.Exists(probeFile))
+                try
                 {
-                    File.Delete(probeFile);
+                    Directory.CreateDirectory(_rootPath);
+                    using var probe = new FileStream(Path.Combine(_rootPath, $".probe-{Guid.NewGuid():N}"),
+                        FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+                    probe.WriteByte(1);
+                    var free = new DriveInfo(OperatingSystem.IsWindows() ? Path.GetPathRoot(_rootPath)! : _rootPath).AvailableFreeSpace;
+                    _result = free < options.Value.MinFreeSpaceMb * 1024L * 1024
+                        ? HealthCheckResult.Unhealthy("Private file storage is low on free space.")
+                        : HealthCheckResult.Healthy("Private file storage is writable.");
                 }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _result = HealthCheckResult.Unhealthy("Private file storage check failed.", ex);
+                }
+                _expires = now.AddSeconds(15);
             }
-            catch
-            {
-                // Best-effort cleanup of probe file
-            }
+            return Task.FromResult(_result);
         }
     }
 }

@@ -95,13 +95,14 @@ export const DepartmentsPage: React.FC = () => {
   const saveMutation = useMutation({
     mutationFn: async ({
       values,
-      editingId,
+      department,
     }: {
       values: DepartmentFormValues;
-      editingId?: string;
+      department: DepartmentNode | null;
     }) => {
-      if (editingId) {
-        return organizationApi.updateDepartment(editingId, {
+      if (department) {
+        return organizationApi.updateDepartment(department.id, {
+          rowVersion: department.rowVersion,
           name: values.name.trim(),
           parentId: values.parentId ?? null,
           sortOrder: values.sortOrder,
@@ -115,7 +116,7 @@ export const DepartmentsPage: React.FC = () => {
       });
     },
     onSuccess: async (_, variables) => {
-      message.success(variables.editingId ? '部门已更新' : '部门已创建');
+      message.success(variables.department ? '部门已更新' : '部门已创建');
       setModalOpen(false);
       setEditing(null);
       form.resetFields();
@@ -125,7 +126,7 @@ export const DepartmentsPage: React.FC = () => {
 
   const toggleActiveMutation = useMutation({
     mutationFn: (dept: DepartmentNode) =>
-      organizationApi.updateDepartment(dept.id, { isActive: !dept.isActive }),
+      organizationApi.updateDepartment(dept.id, { isActive: !dept.isActive, rowVersion: dept.rowVersion }),
     onSuccess: async (_, dept) => {
       message.success(dept.isActive ? '部门已停用' : '部门已启用');
       await qc.invalidateQueries({ queryKey: departmentsKeys.all });
@@ -268,7 +269,7 @@ export const DepartmentsPage: React.FC = () => {
           }}
           submitter={{ submitButtonProps: { loading: saveMutation.isPending } }}
           onFinish={async (values) => {
-            saveMutation.mutate({ values, editingId: editing?.id });
+            saveMutation.mutate({ values, department: editing });
           }}
         >
           <Form.Item

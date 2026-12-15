@@ -7,7 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace EnterpriseAdmin.Api.Modules.Expenses.Controllers;
 
 [ApiController]
-[Route("api/v1/dashboard")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/dashboard")]
 [Authorize]
 public sealed class DashboardController : ControllerBase
 {

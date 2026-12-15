@@ -14,7 +14,8 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace EnterpriseAdmin.Api.Modules.Auth.Controllers;
 
 [ApiController]
-[Route("api/v1/auth")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/auth")]
 public sealed class AuthController : ControllerBase
 {
     private readonly UserManager<ApplicationUser> _userManager;
@@ -59,26 +60,23 @@ public sealed class AuthController : ControllerBase
         var user = await _userManager.FindByNameAsync(request.UserName.Trim());
         if (user is null || !user.IsActive)
         {
-            _auditWriter.Stage(null, request.UserName.Trim(), "auth.login", "Session", null, "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" });
-            await _dbContext.SaveChangesAsync(ct);
+            await _auditWriter.WriteImmediateAsync(null, request.UserName.Trim(), "auth.login", "Session", null, "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" }, ct);
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
         var result = await _signInManager.PasswordSignInAsync(user, request.Password, isPersistent: false, lockoutOnFailure: true);
         if (result.IsLockedOut)
         {
-            _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "ACCOUNT_LOCKED" });
-            await _dbContext.SaveChangesAsync(ct);
+            await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "ACCOUNT_LOCKED" }, ct);
             throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
         }
 
         if (!result.Succeeded)
         {
-            _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" });
-            await _dbContext.SaveChangesAsync(ct);
+            await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" }, ct);
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
@@ -113,7 +111,8 @@ public sealed class AuthController : ControllerBase
         {
             actorName = user.DisplayName;
             // Rotate security stamp to immediately revoke any stolen session cookies server-side
-            await _userManager.UpdateSecurityStampAsync(user);
+            if (!(await _userManager.UpdateSecurityStampAsync(user)).Succeeded)
+                throw ApiException.Conflict("SESSION_REVOKE_FAILED", "会话撤销失败，请重试");
         }
 
         await _signInManager.SignOutAsync();
@@ -133,9 +132,8 @@ public sealed class AuthController : ControllerBase
         var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
-            _auditWriter.Stage(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "PASSWORD_CHANGE_FAILED" });
-            await _dbContext.SaveChangesAsync(ct);
+            await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "PASSWORD_CHANGE_FAILED" }, ct);
 
             var errors = new Dictionary<string, string[]>
             {

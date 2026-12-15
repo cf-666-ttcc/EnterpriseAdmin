@@ -7,6 +7,8 @@ namespace EnterpriseAdmin.Api.Modules.Audit.Services;
 
 public interface IAuditWriter
 {
+    bool HasRecordedDenial { get; }
+
     void Stage(
         Guid? actorId,
         string actorName,
@@ -16,11 +18,27 @@ public interface IAuditWriter
         string outcome,
         string traceId,
         IDictionary<string, object?>? metadata = null);
+
+    /// <summary>
+    /// Persists an audit event (e.g. authorization denial, CSRF rejection, auth failure)
+    /// via an isolated scope/connection so it survives caller transaction rollback or exception throwing.
+    /// </summary>
+    Task WriteImmediateAsync(
+        Guid? actorId,
+        string actorName,
+        string action,
+        string resourceType,
+        string? resourceId,
+        string outcome,
+        string traceId,
+        IDictionary<string, object?>? metadata = null,
+        CancellationToken ct = default);
 }
 
 /// <summary>
 /// Stages audit events in the current AppDbContext so successful business actions commit atomically
-/// with their audit trail. Only allowlisted metadata keys are serialized to prevent credential leakage.
+/// with their audit trail, and supports an independent persistence channel for security denials/failures.
+/// Allowed metadata keys are aggregated from all registered ModuleManifests.
 /// </summary>
 public sealed class AuditWriter : IAuditWriter
 {
@@ -29,28 +47,22 @@ public sealed class AuditWriter : IAuditWriter
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private static readonly HashSet<string> AllowedMetadataKeys = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "amount",
-        "currency",
-        "departmentId",
-        "fromStatus",
-        "toStatus",
-        "reason",
-        "userName",
-        "roleName",
-        "targetUserId",
-        "failureCode",
-        "jobType",
-        "fileId",
-        "settingKey"
-    };
+    public static IReadOnlySet<string> AllowedMetadataKeys { get; } = BuildAllowedMetadataKeys();
 
     private readonly AppDbContext _dbContext;
+    private readonly IServiceScopeFactory? _scopeFactory;
+    private readonly TimeProvider _timeProvider;
 
-    public AuditWriter(AppDbContext dbContext)
+    public bool HasRecordedDenial { get; private set; }
+
+    public AuditWriter(
+        AppDbContext dbContext,
+        IServiceScopeFactory? scopeFactory = null,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
+        _scopeFactory = scopeFactory;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public void Stage(
@@ -62,6 +74,48 @@ public sealed class AuditWriter : IAuditWriter
         string outcome,
         string traceId,
         IDictionary<string, object?>? metadata = null)
+    {
+        _dbContext.AuditEvents.Add(BuildEvent(actorId, actorName, action, resourceType, resourceId, outcome, traceId, metadata));
+    }
+
+    public async Task WriteImmediateAsync(
+        Guid? actorId,
+        string actorName,
+        string action,
+        string resourceType,
+        string? resourceId,
+        string outcome,
+        string traceId,
+        IDictionary<string, object?>? metadata = null,
+        CancellationToken ct = default)
+    {
+        var auditEvent = BuildEvent(actorId, actorName, action, resourceType, resourceId, outcome, traceId, metadata);
+
+        if (_scopeFactory is not null)
+        {
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var isolatedDb = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            isolatedDb.AuditEvents.Add(auditEvent);
+            await isolatedDb.SaveChangesAsync(ct);
+        }
+        else
+        {
+            _dbContext.AuditEvents.Add(auditEvent);
+            await _dbContext.SaveChangesAsync(ct);
+        }
+
+        HasRecordedDenial |= outcome == "Denied";
+    }
+
+    private AuditEvent BuildEvent(
+        Guid? actorId,
+        string actorName,
+        string action,
+        string resourceType,
+        string? resourceId,
+        string outcome,
+        string traceId,
+        IDictionary<string, object?>? metadata)
     {
         string? sanitizedJson = null;
         if (metadata is { Count: > 0 })
@@ -76,9 +130,9 @@ public sealed class AuditWriter : IAuditWriter
             }
         }
 
-        _dbContext.AuditEvents.Add(new AuditEvent
+        return new AuditEvent
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             ActorId = actorId,
             ActorName = Truncate(actorName, 100) ?? string.Empty,
             Action = Truncate(action, 100) ?? string.Empty,
@@ -87,8 +141,30 @@ public sealed class AuditWriter : IAuditWriter
             Outcome = Truncate(outcome, 32) ?? string.Empty,
             TraceId = Truncate(traceId, 128) ?? string.Empty,
             MetadataJson = sanitizedJson,
-            CreatedAtUtc = DateTime.UtcNow
-        });
+            CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
+        };
+    }
+
+    private static HashSet<string> BuildAllowedMetadataKeys()
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var manifest in ModuleCatalog.All)
+        {
+            if (manifest.AuditMetadataKeys is null)
+            {
+                continue;
+            }
+
+            foreach (var key in manifest.AuditMetadataKeys)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    keys.Add(key.Trim());
+                }
+            }
+        }
+
+        return keys;
     }
 
     private static string? Truncate(string? value, int maxLength)

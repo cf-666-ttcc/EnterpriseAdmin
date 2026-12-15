@@ -22,7 +22,8 @@ public sealed record UpdateRoleRequest(
     [Required] string RowVersion);
 
 [ApiController]
-[Route("api/v1")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}")]
 [Authorize]
 public sealed class PermissionsController : ControllerBase
 {
@@ -31,22 +32,26 @@ public sealed class PermissionsController : ControllerBase
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly RoleGrantService _grants;
+    private readonly TimeProvider _timeProvider;
 
     public PermissionsController(
         AppDbContext dbContext,
         RoleManager<ApplicationRole> roleManager,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
-        RoleGrantService grants)
+        RoleGrantService grants,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _roleManager = roleManager;
         _authScope = authScope;
         _auditWriter = auditWriter;
         _grants = grants;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet("permissions/catalog")]
+    [RequirePermission(PermissionsModule.RolesRead, PermissionsModule.MenusRead)]
     public async Task<ActionResult<IReadOnlyList<PermissionDefinition>>> GetCatalog(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
@@ -58,6 +63,7 @@ public sealed class PermissionsController : ControllerBase
     }
 
     [HttpGet("roles")]
+    [RequirePermission(PermissionsModule.RolesRead)]
     public async Task<ActionResult<IReadOnlyList<RoleSummaryDto>>> ListRoles(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
@@ -75,6 +81,7 @@ public sealed class PermissionsController : ControllerBase
     }
 
     [HttpGet("roles/{id:guid}")]
+    [RequirePermission(PermissionsModule.RolesRead)]
     public async Task<ActionResult<RoleSummaryDto>> GetRole(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
@@ -92,6 +99,7 @@ public sealed class PermissionsController : ControllerBase
     }
 
     [HttpPost("roles")]
+    [RequirePermission(PermissionsModule.RolesManage)]
     public async Task<ActionResult<RoleSummaryDto>> CreateRole([FromBody] CreateRoleRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
@@ -103,10 +111,10 @@ public sealed class PermissionsController : ControllerBase
             throw ApiException.Conflict("ROLE_ALREADY_EXISTS", "角色名称已存在");
         }
 
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var role = new ApplicationRole
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             Name = name,
             Description = request.Description?.Trim() ?? string.Empty,
             IsSystemProtected = false,
@@ -129,6 +137,7 @@ public sealed class PermissionsController : ControllerBase
     }
 
     [HttpPatch("roles/{id:guid}")]
+    [RequirePermission(PermissionsModule.RolesManage)]
     public async Task<ActionResult<RoleSummaryDto>> UpdateRole(Guid id, [FromBody] UpdateRoleRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
@@ -156,7 +165,7 @@ public sealed class PermissionsController : ControllerBase
             role.Description = request.Description.Trim();
         }
 
-        role.UpdatedAtUtc = DateTime.UtcNow;
+        role.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         role.RowVersion = Guid.NewGuid();
         _auditWriter.Stage(userId, actor.DisplayName, "roles.update", "Role", role.Id.ToString(), "Success", HttpContext.TraceIdentifier,
             new Dictionary<string, object?> { ["roleName"] = role.Name });
@@ -166,6 +175,7 @@ public sealed class PermissionsController : ControllerBase
     }
 
     [HttpPut("roles/{id:guid}/grants")]
+    [RequirePermission(PermissionsModule.RolesManage)]
     public async Task<ActionResult<RoleSummaryDto>> UpdateRoleGrants(
         Guid id,
         [FromBody] UpdateRoleGrantsRequest request,

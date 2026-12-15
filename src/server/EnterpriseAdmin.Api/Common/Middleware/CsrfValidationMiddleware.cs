@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
 using Microsoft.AspNetCore.Antiforgery;
 
 namespace EnterpriseAdmin.Api.Common.Middleware;
@@ -25,7 +27,7 @@ public sealed class CsrfValidationMiddleware
         _antiforgery = antiforgery;
     }
 
-    public async Task InvokeAsync(HttpContext context)
+    public async Task InvokeAsync(HttpContext context, IAuditWriter auditWriter)
     {
         if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
             && !SafeMethods.Contains(context.Request.Method))
@@ -36,6 +38,22 @@ public sealed class CsrfValidationMiddleware
             }
             catch (AntiforgeryValidationException)
             {
+                var actorId = Guid.TryParse(context.User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedId)
+                    ? parsedId
+                    : (Guid?)null;
+                var actorName = context.User.Identity?.Name ?? "anonymous";
+
+                await auditWriter.WriteImmediateAsync(
+                    actorId,
+                    actorName,
+                    "security.csrf_rejected",
+                    "HttpRequest",
+                    context.Request.Path.Value,
+                    "Denied",
+                    context.TraceIdentifier,
+                    new Dictionary<string, object?> { ["failureCode"] = "CSRF_VALIDATION_FAILED" },
+                    context.RequestAborted);
+
                 var problem = GlobalExceptionHandler.CreateProblem(
                     StatusCodes.Status400BadRequest,
                     "CSRF_VALIDATION_FAILED",

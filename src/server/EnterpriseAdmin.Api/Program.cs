@@ -4,8 +4,14 @@ using EnterpriseAdmin.Api.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Structured JSON logging (never logs request bodies, cookies, or authorization headers)
+// Structured JSON logging with W3C TraceId/SpanId (never logs request bodies, cookies, or authorization headers)
 builder.Logging.ClearProviders();
+builder.Logging.Configure(options =>
+{
+    options.ActivityTrackingOptions = ActivityTrackingOptions.TraceId
+        | ActivityTrackingOptions.SpanId
+        | ActivityTrackingOptions.ParentId;
+});
 builder.Logging.AddJsonConsole(options =>
 {
     options.IncludeScopes = true;

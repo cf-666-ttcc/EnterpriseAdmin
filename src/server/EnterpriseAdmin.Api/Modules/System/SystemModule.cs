@@ -30,6 +30,7 @@ public static class SystemModule
         ],
         RegisterServices: services =>
         {
+            services.AddScoped<DictionaryService>();
             services.AddScoped<NotificationWriter>();
             services.AddSingleton(new SettingDefinition(SystemSettingValidator.SiteName,
                 "企业后台管理框架", "string", "系统显示名称",
@@ -47,5 +48,10 @@ public static class SystemModule
             model.ApplyConfiguration(new DictionaryItemConfiguration());
             model.ApplyConfiguration(new SystemSettingConfiguration());
             model.ApplyConfiguration(new NotificationConfiguration());
-        });
+        },
+        BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["SYSTEMADMIN"] = ["dir.system", "menu.dictionaries", "btn.dictionaries.manage", "menu.settings", "btn.settings.save"]
+        },
+        AuditMetadataKeys: ["settingKey"]);
 }

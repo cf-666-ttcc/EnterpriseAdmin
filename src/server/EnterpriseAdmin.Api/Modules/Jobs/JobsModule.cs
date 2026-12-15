@@ -1,3 +1,6 @@
+using System.Threading.Channels;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
+using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Persistence;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -19,20 +22,50 @@ public static class JobsModule
         ],
         RegisterServices: services =>
         {
-            services.AddOptions<ExportsOptions>().BindConfiguration(ExportsOptions.SectionName)
+            services.AddOptions<ExportsOptions>()
+                .BindConfiguration(ExportsOptions.SectionName)
                 .PostConfigure(options =>
                 {
                     options.RetentionDays = Math.Clamp(options.RetentionDays, ExportsOptions.MinDays, ExportsOptions.MaxDays);
                     options.MaxRows = Math.Clamp(options.MaxRows, 100, 50000);
-                });
+                })
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
             services.AddSingleton(sp => sp.GetRequiredService<IOptions<ExportsOptions>>().Value.RetentionSetting());
+            services.AddOptions<WorkerOptions>().BindConfiguration("Worker").ValidateDataAnnotations()
+                .Validate(o => o.HeartbeatIntervalSeconds < o.LeaseDurationSeconds, "Heartbeat must precede lease expiry.")
+                .ValidateOnStart();
+            services.AddOptions<RetentionOptions>().BindConfiguration("Retention").ValidateDataAnnotations().ValidateOnStart();
+            services.AddOptions<HostOptions>().Configure<IOptions<WorkerOptions>>((host, worker) =>
+                host.ShutdownTimeout = TimeSpan.FromSeconds(worker.Value.ShutdownDrainSeconds + 10));
+            services.AddSingleton<IJobWakeupSignal, JobWakeupSignal>();
+            services.AddSingleton<JobProcessor>();
             services.AddScoped<JobQueue>();
             services.AddSingleton<IFileStorage, LocalFileStorage>();
             services.AddHostedService<JobWorkerService>();
+            services.AddSingleton(Channel.CreateBounded<bool>(1));
+            services.AddScoped<IOutboxWriter, OutboxWriter>();
+            services.AddHostedService<OutboxDispatcherService>();
         },
         ConfigureModel: model =>
         {
+            model.Entity<OutboxMessage>(entity =>
+            {
+                entity.ToTable("outbox_messages");
+                entity.Property(m => m.EventType).HasMaxLength(128);
+                entity.Property(m => m.PayloadJson).HasColumnType("jsonb");
+                entity.Property(m => m.LeaseToken).IsConcurrencyToken();
+                entity.HasIndex(m => new { m.AvailableAtUtc, m.Id }).HasFilter("\"ProcessedAtUtc\" IS NULL");
+            });
             model.ApplyConfiguration(new StoredFileConfiguration());
             model.ApplyConfiguration(new BackgroundJobConfiguration());
-        });
+            model.Entity<JobReceipt>(entity =>
+            {
+                entity.ToTable("job_receipts");
+                entity.Property(r => r.JobType).HasMaxLength(64);
+                entity.Property(r => r.DeduplicationKey).HasMaxLength(128);
+                entity.HasIndex(r => new { r.OwnerId, r.JobType, r.DeduplicationKey }).IsUnique();
+            });
+        },
+        AuditMetadataKeys: ["jobType", "fileId", "fileName", "sizeBytes"]);
 }

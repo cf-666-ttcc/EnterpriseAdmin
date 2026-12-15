@@ -19,15 +19,18 @@ public sealed record NotificationDto(
 public sealed record UnreadCountDto(int Count);
 
 [ApiController]
-[Route("api/v1/notifications")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/notifications")]
 [Authorize]
 public sealed class NotificationsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
+    private readonly TimeProvider _timeProvider;
 
-    public NotificationsController(AppDbContext dbContext)
+    public NotificationsController(AppDbContext dbContext, TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet]
@@ -35,7 +38,8 @@ public sealed class NotificationsController : ControllerBase
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
         [FromQuery] bool? unreadOnly,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] string? cursor = null)
     {
         var userId = User.GetRequiredUserId();
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
@@ -46,16 +50,12 @@ public sealed class NotificationsController : ControllerBase
             query = query.Where(n => !n.IsRead);
         }
 
-        var total = await query.CountAsync(ct);
-        var items = await query
-            .OrderByDescending(n => n.CreatedAtUtc)
-            .ThenByDescending(n => n.Id)
-            .Skip((p - 1) * ps)
-            .Take(ps)
+        var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
+        var items = await window.Query
             .Select(n => new NotificationDto(n.Id, n.Title, n.LinkUrl, n.IsRead, n.CreatedAtUtc, n.ReadAtUtc))
             .ToListAsync(ct);
 
-        return Ok(new PagedResult<NotificationDto>(items, p, ps, total));
+        return Ok(window.Result(items, x => (x.CreatedAtUtc, x.Id)));
     }
 
     [HttpGet("unread-count")]
@@ -77,7 +77,7 @@ public sealed class NotificationsController : ControllerBase
         if (!notification.IsRead)
         {
             notification.IsRead = true;
-            notification.ReadAtUtc = DateTime.UtcNow;
+            notification.ReadAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
             await _dbContext.SaveChangesAsync(ct);
         }
 

@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Modules.Expenses.Contracts;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Expenses.Jobs;
 using EnterpriseAdmin.Api.Modules.Expenses.Persistence;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
@@ -41,9 +43,12 @@ public static class ExpensesModule
         ],
         RegisterServices: services =>
         {
+            services.AddKeyedScoped<IOutboxHandler, ExpenseSubmittedHandler>(ExpenseSubmitted.EventType);
             services.AddScoped<IExpenseService, ExpenseService>();
             services.AddScoped<ExpenseQueries>();
             services.AddScoped<DashboardQuery>();
+            services.AddSingleton(new HeavyJobType(ExpenseExportHandler.JobType));
+            services.AddSingleton(new HeavyJobType(ExpenseImportHandler.JobType));
             services.AddJobHandler<ExpenseExportHandler>(ExpenseExportHandler.JobType);
             services.AddJobHandler<ExpenseImportHandler>(ExpenseImportHandler.JobType);
         },
@@ -51,5 +56,12 @@ public static class ExpensesModule
         {
             model.ApplyConfiguration(new ExpenseRequestConfiguration());
             model.ApplyConfiguration(new ExpenseActionConfiguration());
-        });
+        },
+        BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["EMPLOYEE"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.copy"],
+            ["DEPTMANAGER"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.copy", "menu.expenses.pending", "btn.expenses.approve", "btn.expenses.reject"],
+            ["FINANCE"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.export"]
+        },
+        AuditMetadataKeys: ["amount", "currency", "fromStatus", "toStatus"]);
 }

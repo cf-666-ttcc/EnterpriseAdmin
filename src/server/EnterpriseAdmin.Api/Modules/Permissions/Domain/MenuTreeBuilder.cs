@@ -54,7 +54,7 @@ public static partial class MenuTreeBuilder
             return null;
         }
 
-        if (!path.StartsWith('/') || path.StartsWith("//") || path.StartsWith("/\\") || path.Any(char.IsWhiteSpace))
+        if (!path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) || path.StartsWith("/\\", StringComparison.Ordinal) || path.Any(char.IsWhiteSpace))
         {
             throw ApiException.BadRequest("INVALID_MENU_PATH", "路由路径必须是以单个 / 开头的站内相对路径且不能包含空白字符");
         }

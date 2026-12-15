@@ -1,3 +1,4 @@
+using System.Text;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using Microsoft.Extensions.Options;
@@ -13,12 +14,17 @@ public interface IFileStorage
 }
 
 /// <summary>
-/// Private local-directory file storage. Never uses user-supplied filenames as physical paths
-/// and enforces strict canonical root containment to prevent path traversal.
+/// Private local-directory file storage. Never uses user-supplied filenames as physical paths,
+/// validates file magic bytes against declared extensions, and enforces strict canonical root containment.
 /// </summary>
 public sealed class LocalFileStorage : IFileStorage
 {
     public const long MaxUploadBytes = 10 * 1024 * 1024; // 10 MB
+
+    private static readonly byte[] PdfMagic = "%PDF-"u8.ToArray();
+    private static readonly byte[] PngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    private static readonly byte[] JpegMagic = [0xFF, 0xD8, 0xFF];
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public static readonly IReadOnlyDictionary<string, string> AllowedExtensionsWithContentType =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -36,13 +42,15 @@ public sealed class LocalFileStorage : IFileStorage
 
     private readonly string _rootPath;
     private readonly string _rootPathWithSeparator;
+    private readonly TimeProvider _timeProvider;
 
     public long MaxUploadSizeBytes { get; }
 
     public LocalFileStorage(
         IOptions<StorageOptions> storageOptions,
         IOptions<LimitsOptions> limitsOptions,
-        IHostEnvironment env)
+        IHostEnvironment env,
+        TimeProvider? timeProvider = null)
     {
         var rawRoot = storageOptions.Value.ResolveRootPath(env.ContentRootPath);
         _rootPath = Path.GetFullPath(rawRoot);
@@ -52,6 +60,7 @@ public sealed class LocalFileStorage : IFileStorage
         MaxUploadSizeBytes = limitsOptions.Value.MaxUploadFileBytes > 0
             ? limitsOptions.Value.MaxUploadFileBytes
             : MaxUploadBytes;
+        _timeProvider = timeProvider ?? TimeProvider.System;
 
         Directory.CreateDirectory(_rootPath);
     }
@@ -77,16 +86,119 @@ public sealed class LocalFileStorage : IFileStorage
         return safeContentType;
     }
 
+    /// <summary>
+    /// Verifies file signature (magic bytes) or UTF-8 text integrity against the declared extension,
+    /// then rewinds the stream to position 0.
+    /// </summary>
+    public static async Task ValidateUploadContentAsync(Stream stream, string extension, CancellationToken ct)
+    {
+        var normalizedExt = extension.Trim().ToLowerInvariant();
+        if (stream.CanSeek)
+        {
+            stream.Position = 0;
+        }
+
+        var buffer = new byte[8192];
+        var bytesRead = await ReadHeaderBytesAsync(stream, buffer, ct);
+        if (bytesRead == 0)
+        {
+            throw ApiException.BadRequest("FILE_EMPTY", "上传文件不能为空");
+        }
+
+        var sample = buffer.AsSpan(0, bytesRead);
+        var valid = normalizedExt switch
+        {
+            ".pdf" => sample.Length >= PdfMagic.Length && sample[..PdfMagic.Length].SequenceEqual(PdfMagic),
+            ".png" => sample.Length >= PngMagic.Length && sample[..PngMagic.Length].SequenceEqual(PngMagic),
+            ".jpg" or ".jpeg" => sample.Length >= JpegMagic.Length && sample[..JpegMagic.Length].SequenceEqual(JpegMagic),
+            ".csv" or ".txt" => IsValidUtf8TextSample(sample, isTruncated: bytesRead == buffer.Length),
+            _ => false
+        };
+
+        if (!valid)
+        {
+            throw ApiException.BadRequest("FILE_CONTENT_MISMATCH", $"文件内容与声明类型 {normalizedExt} 不匹配");
+        }
+
+        if (stream.CanSeek)
+        {
+            stream.Position = 0;
+        }
+    }
+
+    private static async Task<int> ReadHeaderBytesAsync(Stream stream, byte[] buffer, CancellationToken ct)
+    {
+        var totalRead = 0;
+        while (totalRead < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(totalRead), ct);
+            if (read == 0)
+            {
+                break;
+            }
+            totalRead += read;
+        }
+        return totalRead;
+    }
+
+    private static bool IsValidUtf8TextSample(ReadOnlySpan<byte> sample, bool isTruncated)
+    {
+        if (sample.IndexOf((byte)0) >= 0)
+        {
+            return false;
+        }
+
+        // If we truncated at 8192 bytes, trim up to 3 trailing bytes of a split multi-byte UTF-8 sequence.
+        var inspect = sample;
+        if (isTruncated && inspect.Length > 3)
+        {
+            var cut = inspect.Length;
+            var continuationCount = 0;
+            while (cut > 0 && continuationCount < 3 && (inspect[cut - 1] & 0xC0) == 0x80)
+            {
+                cut--;
+                continuationCount++;
+            }
+            if (cut > 0 && (inspect[cut - 1] & 0xC0) == 0xC0)
+            {
+                cut--;
+            }
+            inspect = inspect[..cut];
+        }
+
+        try
+        {
+            _ = StrictUtf8.GetCharCount(inspect);
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
+    }
+
     public async Task<string> SaveAsync(Stream content, string extension, CancellationToken ct)
     {
         var safeExt = AllowedExtensions.Contains(extension) ? extension.ToLowerInvariant() : ".bin";
-        var key = $"{DateTime.UtcNow:yyyyMMdd}/{Guid.NewGuid():N}{safeExt}";
+        var key = $"{_timeProvider.GetUtcNow().UtcDateTime:yyyyMMdd}/{Guid.CreateVersion7():N}{safeExt}";
         var fullPath = ResolveSafePath(key);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 
-        await using var fs = new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-        await content.CopyToAsync(fs, ct);
-        return key;
+        var temporary = fullPath + ".tmp";
+        try
+        {
+            await using (var fs = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            {
+                await content.CopyToAsync(fs, ct);
+            }
+            ct.ThrowIfCancellationRequested();
+            File.Move(temporary, fullPath);
+            return key;
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
     }
 
     public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct)

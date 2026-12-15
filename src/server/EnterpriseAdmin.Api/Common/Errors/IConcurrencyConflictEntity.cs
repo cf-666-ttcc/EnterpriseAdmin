@@ -10,3 +10,18 @@ public interface IConcurrencyConflictEntity
     string ConcurrencyErrorTitle { get; }
     string ConcurrencyErrorDetail { get; }
 }
+
+public interface IVersionedEntity : IConcurrencyConflictEntity
+{
+    Guid RowVersion { get; set; }
+    DateTime UpdatedAtUtc { get; set; }
+}
+
+public static class EntityVersionExtensions
+{
+    public static void CheckVersion(this IVersionedEntity entity, string? expected)
+    {
+        if (!Guid.TryParse(expected, out var version) || version != entity.RowVersion)
+            throw ApiException.Conflict(entity.ConcurrencyErrorCode, entity.ConcurrencyErrorTitle);
+    }
+}

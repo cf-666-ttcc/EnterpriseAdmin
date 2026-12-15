@@ -1,4 +1,8 @@
 using System.Diagnostics;
+using EnterpriseAdmin.Api.Common.Persistence;
+using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +14,7 @@ namespace EnterpriseAdmin.Api.Common.Errors;
 /// Maps known domain exceptions, concurrency conflicts, bad HTTP requests, and unexpected errors
 /// into RFC 9457 ProblemDetails with stable error codes and traceId.
 /// </summary>
-public sealed class GlobalExceptionHandler : IExceptionHandler
+public sealed partial class GlobalExceptionHandler : IExceptionHandler
 {
     private readonly ILogger<GlobalExceptionHandler> _logger;
 
@@ -26,13 +30,13 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
     {
         if (httpContext.Response.HasStarted)
         {
-            _logger.LogWarning("Response already started; skipping ProblemDetails body for {ExceptionType}.", exception.GetType().Name);
+            LogResponseAlreadyStarted(_logger, exception.GetType().Name);
             return false;
         }
 
         if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
         {
-            _logger.LogInformation("Request aborted by client for {Method} {Path}.", httpContext.Request.Method, httpContext.Request.Path);
+            LogRequestAborted(_logger, httpContext.Request.Method, httpContext.Request.Path.Value ?? string.Empty);
             httpContext.Response.StatusCode = 499;
             return true;
         }
@@ -41,15 +45,29 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             ? httpContext.TraceIdentifier
             : Activity.Current?.Id ?? Guid.NewGuid().ToString("N");
         var problem = MapException(exception, traceId);
+        var errorCode = problem.Extensions["code"]?.ToString();
+
+        if (exception is ApiException { StatusCode: StatusCodes.Status403Forbidden } denial)
+        {
+            var audit = httpContext.RequestServices.GetRequiredService<IAuditWriter>();
+            // Domain-specific denials (such as self-approval) already carry their resource and action.
+            if (!audit.HasRecordedDenial)
+            {
+                var auth = httpContext.RequestServices.GetRequiredService<IAuthorizationScopeService>();
+                var actor = await auth.GetCurrentUserContextAsync(httpContext.User.GetRequiredUserId(), cancellationToken);
+                await audit.WriteImmediateAsync(actor.UserId, actor.DisplayName, "security.permission_denied",
+                    "HttpRequest", httpContext.Request.Path.Value, "Denied", traceId,
+                    new Dictionary<string, object?> { ["failureCode"] = denial.Code }, cancellationToken);
+            }
+        }
 
         if (problem.Status >= 500)
         {
-            _logger.LogError(exception, "Unhandled exception (TraceId={TraceId}, Code={Code}).", traceId, problem.Extensions["code"]);
+            LogUnhandledException(_logger, traceId, errorCode, exception);
         }
         else
         {
-            _logger.LogWarning("Handled application error (Status={Status}, TraceId={TraceId}, Code={Code}).",
-                problem.Status, traceId, problem.Extensions["code"]);
+            LogHandledApplicationError(_logger, problem.Status, traceId, errorCode);
         }
 
         httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
@@ -70,6 +88,13 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
                 apiEx.Errors),
 
             DbUpdateConcurrencyException concurrencyEx => MapConcurrencyException(concurrencyEx, traceId),
+
+            Exception ex when PostgresRetry.IsSerializationFailure(ex) => CreateProblem(
+                StatusCodes.Status409Conflict,
+                "CONCURRENCY_CONFLICT",
+                "并发写入冲突",
+                traceId,
+                "并发事务发生冲突，请刷新后重试。"),
 
             DbUpdateException dbUpdateEx when IsUniqueConstraintViolation(dbUpdateEx) => CreateProblem(
                 StatusCodes.Status409Conflict,
@@ -143,4 +168,16 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         }
         return problem;
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Response already started; skipping ProblemDetails body for {ExceptionType}.")]
+    private static partial void LogResponseAlreadyStarted(ILogger logger, string exceptionType);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Request aborted by client for {Method} {Path}.")]
+    private static partial void LogRequestAborted(ILogger logger, string method, string path);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Unhandled exception (TraceId={TraceId}, Code={Code}).")]
+    private static partial void LogUnhandledException(ILogger logger, string traceId, string? code, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Handled application error (Status={Status}, TraceId={TraceId}, Code={Code}).")]
+    private static partial void LogHandledApplicationError(ILogger logger, int? status, string traceId, string? code);
 }

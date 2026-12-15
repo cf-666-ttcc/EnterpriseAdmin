@@ -14,6 +14,7 @@ import {
 import { ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemApi } from './api';
+import type { UpdateSystemSettingsInput } from './types';
 import { useAuth } from '@/app/AuthContext';
 import { BUTTON_CODES } from './buttonCodes';
 import { formatDateTime } from '@/shared/format';
@@ -42,7 +43,7 @@ export const SettingsPage: React.FC = () => {
   }, [query.data, form]);
 
   const saveMutation = useMutation({
-    mutationFn: (settings: Record<string, string>) => systemApi.updateSettings({ settings }),
+    mutationFn: systemApi.updateSettings,
     onSuccess: async () => {
       message.success('系统参数已保存并写入审计日志');
       await qc.invalidateQueries({ queryKey: settingsKeys.all });
@@ -80,12 +81,15 @@ export const SettingsPage: React.FC = () => {
               style={{ maxWidth: 640 }}
               onFinish={async (values) => {
                 // Saving an unrelated field must not persist a deployment default as an override.
-                const changes: Record<string, string> = {};
+                const changes: UpdateSystemSettingsInput = { settings: {}, rowVersions: {} };
                 for (const setting of query.data ?? []) {
                   const value = String(values[setting.key] ?? '').trim();
-                  if (value !== setting.value) changes[setting.key] = value;
+                  if (value !== setting.value) {
+                    changes.settings[setting.key] = value;
+                    changes.rowVersions[setting.key] = setting.rowVersion;
+                  }
                 }
-                if (Object.keys(changes).length > 0) saveMutation.mutate(changes);
+                if (Object.keys(changes.settings).length > 0) saveMutation.mutate(changes);
                 else message.info('没有需要保存的更改');
               }}
             >

@@ -1,6 +1,7 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -17,20 +18,30 @@ public sealed record StoredFileDto(
     DateTime CreatedAtUtc);
 
 [ApiController]
-[Route("api/v1/files")]
+[Asp.Versioning.ApiVersion(1.0)]
+[Route("api/v{version:apiVersion}/files")]
 [Authorize]
 public sealed class FilesController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
     private readonly IFileStorage _fileStorage;
+    private readonly IAuditWriter _auditWriter;
+    private readonly TimeProvider _timeProvider;
 
-    public FilesController(AppDbContext dbContext, IFileStorage fileStorage)
+    public FilesController(
+        AppDbContext dbContext,
+        IFileStorage fileStorage,
+        IAuditWriter auditWriter,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _fileStorage = fileStorage;
+        _auditWriter = auditWriter;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpPost]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("import")]
     [RequestSizeLimit(LocalFileStorage.MaxUploadBytes)]
     public async Task<ActionResult<StoredFileDto>> Upload(IFormFile file, CancellationToken ct)
     {
@@ -39,16 +50,18 @@ public sealed class FilesController : ControllerBase
 
         var ext = Path.GetExtension(file.FileName);
         await using var stream = file.OpenReadStream();
+        await LocalFileStorage.ValidateUploadContentAsync(stream, ext, ct);
         var storageKey = await _fileStorage.SaveAsync(stream, ext, ct);
 
         try
         {
-            var utcNow = DateTime.UtcNow;
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            var originalFileName = Path.GetFileName(file.FileName);
             var entity = new StoredFile
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(),
                 StorageKey = storageKey,
-                OriginalFileName = Path.GetFileName(file.FileName),
+                OriginalFileName = originalFileName,
                 ContentType = safeContentType,
                 SizeBytes = file.Length,
                 OwnerId = userId,
@@ -58,6 +71,21 @@ public sealed class FilesController : ControllerBase
             };
 
             _dbContext.Files.Add(entity);
+            _auditWriter.Stage(
+                userId,
+                (await HttpContext.RequestServices.GetRequiredService<EnterpriseAdmin.Api.Modules.Permissions.Services.IAuthorizationScopeService>()
+                    .GetCurrentUserContextAsync(userId, ct)).DisplayName,
+                "files.upload",
+                "StoredFile",
+                entity.Id.ToString(),
+                "Success",
+                HttpContext.TraceIdentifier,
+                new Dictionary<string, object?>
+                {
+                    ["fileId"] = entity.Id,
+                    ["fileName"] = originalFileName,
+                    ["sizeBytes"] = entity.SizeBytes
+                });
             await _dbContext.SaveChangesAsync(ct);
 
             var dto = new StoredFileDto(entity.Id, entity.OriginalFileName, entity.ContentType, entity.SizeBytes, entity.CreatedAtUtc);
@@ -89,7 +117,7 @@ public sealed class FilesController : ControllerBase
             || file.OwnerId != userId
             || string.Equals(file.RelatedResourceType, "Job", StringComparison.OrdinalIgnoreCase)
             || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
-            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= DateTime.UtcNow))
+            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= _timeProvider.GetUtcNow().UtcDateTime))
         {
             throw ApiException.NotFound("FILE_NOT_FOUND", "文件不存在或无权下载");
         }

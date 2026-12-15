@@ -7,7 +7,8 @@ using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EnterpriseAdmin.UnitTests;
 
@@ -74,7 +75,10 @@ public sealed class ProductionMenuInitializerTests
     public async Task HalfInitializedStates_EmptyVsPublicOnlyVsFullBindings_BehaveAsExpected()
     {
         await using var db = CreateDb();
-        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var services = new ServiceCollection();
+        services.AddHybridCache();
+        using var provider = services.BuildServiceProvider();
+        var cache = new AuthCache(provider.GetRequiredService<HybridCache>());
         var service = new MenuAuthorizationService(db, cache);
         var utcNow = new DateTime(2026, 12, 14, 0, 0, 0, DateTimeKind.Utc);
 
@@ -122,7 +126,7 @@ public sealed class ProductionMenuInitializerTests
             UpdatedAtUtc = utcNow
         });
         await db.SaveChangesAsync();
-        service.InvalidateMenuCache();
+        await cache.InvalidateAsync();
 
         var halfNav = await service.GetUserNavigationAsync([sysAdminRole.Id], adminPerms, CancellationToken.None);
         Assert.Single(halfNav.AccessibleRoutes);
@@ -131,7 +135,7 @@ public sealed class ProductionMenuInitializerTests
 
         // State 3: Full initialization via ProductionMenuInitializer -> Admin not locked out, Employee restricted
         await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
-        service.InvalidateMenuCache();
+        await cache.InvalidateAsync();
 
         var fullAdminNav = await service.GetUserNavigationAsync([sysAdminRole.Id], adminPerms, CancellationToken.None);
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/permissions/roles");

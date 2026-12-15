@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -6,23 +8,44 @@ using Npgsql;
 
 namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
 
-public sealed class JobQueue(AppDbContext db)
+[SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "Domain service name representing the persistent background job queue.")]
+public sealed class JobQueue(AppDbContext db, IJobWakeupSignal signal, TimeProvider timeProvider)
 {
     public Task<Guid?> FindExistingAsync(Guid ownerId, string jobType, string dedupKey, CancellationToken ct) =>
         db.Jobs.Where(j => j.OwnerId == ownerId && j.JobType == jobType
                            && j.DeduplicationKey == dedupKey && j.Status != BackgroundJobStatus.Failed)
-            .Select(j => (Guid?)j.Id).SingleOrDefaultAsync(ct);
+            .Select(j => (Guid?)j.Id)
+            .Concat(db.JobReceipts.Where(r => r.OwnerId == ownerId && r.JobType == jobType && r.DeduplicationKey == dedupKey)
+                .Select(r => (Guid?)r.Id))
+            .SingleOrDefaultAsync(ct);
 
-    public async Task<Guid> EnqueueAsync<T>(Guid ownerId, string jobType, T payload, string? dedupKey, CancellationToken ct)
+    public async Task<Guid> EnqueueAsync<T>(
+        Guid ownerId,
+        string jobType,
+        T payload,
+        string? dedupKey,
+        CancellationToken ct,
+        string? correlationId = null)
     {
-        var utcNow = DateTime.UtcNow;
+        if (dedupKey is not null && await FindExistingAsync(ownerId, jobType, dedupKey, ct) is Guid priorId)
+            return priorId;
+
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var currentActivity = Activity.Current;
+        var traceParent = currentActivity?.Id;
+        var resolvedCorrelationId = !string.IsNullOrWhiteSpace(correlationId)
+            ? correlationId
+            : currentActivity?.TraceId.ToString();
+
         var job = new BackgroundJob
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             JobType = jobType,
             OwnerId = ownerId,
             DeduplicationKey = dedupKey,
             PayloadJson = JsonSerializer.Serialize(payload),
+            TraceParent = traceParent is { Length: > 128 } ? traceParent[..128] : traceParent,
+            CorrelationId = resolvedCorrelationId is { Length: > 128 } ? resolvedCorrelationId[..128] : resolvedCorrelationId,
             CreatedAtUtc = utcNow,
             UpdatedAtUtc = utcNow
         };
@@ -30,6 +53,7 @@ public sealed class JobQueue(AppDbContext db)
         try
         {
             await db.SaveChangesAsync(ct);
+            signal.Notify(jobType);
             return job.Id;
         }
         catch (DbUpdateException ex) when (dedupKey is not null

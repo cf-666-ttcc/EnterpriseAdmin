@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Assets.Services;
 using System.Security.Claims;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
@@ -29,7 +30,7 @@ public sealed class AssetsModuleTests
 
     private static AssetsController CreateController(AppDbContext db, Guid userId)
     {
-        var controller = new AssetsController(db, new AuthorizationScopeService(db), new AuditWriter(db));
+        var controller = new AssetsController(new AssetService(db, new AuthorizationScopeService(db), new AuditWriter(db)));
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "Test");
         controller.ControllerContext = new ControllerContext
         {
@@ -109,11 +110,11 @@ public sealed class AssetsModuleTests
 
         // 3. User A CANNOT UPDATE or DEACTIVATE Dept B asset (assets.manage = Department) -> 404
         var exUpdateB = await Assert.ThrowsAsync<ApiException>(() =>
-            mgrAController.Update(assetB.Id, new UpdateAssetRequest("篡改名称", "办公设备", null, assetB.RowVersion), CancellationToken.None));
+            mgrAController.Update(assetB.Id, new UpdateAssetRequest("篡改名称", "办公设备", null, assetB.RowVersion.ToString()), CancellationToken.None));
         Assert.Equal(StatusCodes.Status404NotFound, exUpdateB.StatusCode);
 
         var exDeactivateB = await Assert.ThrowsAsync<ApiException>(() =>
-            mgrAController.Deactivate(assetB.Id, new DeactivateAssetRequest(assetB.RowVersion, "跨部门停用"), CancellationToken.None));
+            mgrAController.Deactivate(assetB.Id, new DeactivateAssetRequest(assetB.RowVersion.ToString(), "跨部门停用"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status404NotFound, exDeactivateB.StatusCode);
 
         // 4. User A can CREATE, UPDATE, and DEACTIVATE in own Dept A; stale RowVersion -> 409

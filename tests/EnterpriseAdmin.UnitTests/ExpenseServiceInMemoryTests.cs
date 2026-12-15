@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -74,7 +75,7 @@ public sealed class ExpenseServiceInMemoryTests
 
         var auth = new AuthorizationScopeService(db);
         var queries = new ExpenseQueries(db, auth);
-        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db));
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
 
         // 1. Dept A manager sees A1 only (total = 1), gets 404 for B1 read & approve
         var listA = await queries.ListAsync(mgrA1.Id, new ExpenseListQuery(), CancellationToken.None);

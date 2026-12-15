@@ -13,7 +13,7 @@ namespace EnterpriseAdmin.Api.Data;
 /// root department, and SystemAdmin role grants on a fresh database without running development `--seed`.
 /// Refuses to run once any user is already assigned to `SystemAdmin`.
 /// </summary>
-public static class ProductionAdminBootstrap
+public static partial class ProductionAdminBootstrap
 {
     public const string SystemAdminRoleName = "SystemAdmin";
     public const string SystemAdminNormalizedRoleName = "SYSTEMADMIN";
@@ -58,7 +58,7 @@ public static class ProductionAdminBootstrap
         if (string.IsNullOrWhiteSpace(userName) || string.IsNullOrWhiteSpace(password))
         {
             const string msg = "BOOTSTRAP_ADMIN_USERNAME and BOOTSTRAP_ADMIN_PASSWORD must be provided for --bootstrap-admin.";
-            logger.LogError(msg);
+            LogMissingBootstrapCredentials(logger);
             return new BootstrapResult(false, false, msg);
         }
 
@@ -83,17 +83,15 @@ public static class ProductionAdminBootstrap
         var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
         var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
 
-        var result = await ExecuteAsync(db, userManager, roleManager, options, DateTime.UtcNow, ct);
+        var timeProvider = scope.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
+        var result = await ExecuteAsync(db, userManager, roleManager, options, timeProvider.GetUtcNow().UtcDateTime, ct);
         if (!result.Succeeded)
         {
-            logger.LogError("Production admin bootstrap failed: {ErrorMessage}", result.ErrorMessage);
+            LogBootstrapFailed(logger, result.ErrorMessage);
         }
         else
         {
-            logger.LogInformation(
-                "Production admin bootstrap completed: UserName={UserName}, AdminUserId={AdminUserId}.",
-                options.UserName,
-                result.AdminUserId);
+            LogBootstrapCompleted(logger, options.UserName, result.AdminUserId);
         }
 
         return result;
@@ -152,7 +150,7 @@ public static class ProductionAdminBootstrap
         {
             rootDept = new Department
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(),
                 Code = options.RootDepartmentCode,
                 Name = options.RootDepartmentName,
                 ParentId = null,
@@ -171,7 +169,7 @@ public static class ProductionAdminBootstrap
         {
             adminRole = new ApplicationRole
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(),
                 Name = SystemAdminRoleName,
                 Description = "系统管理员（默认无费用与审计权限）",
                 IsSystemProtected = true,
@@ -200,7 +198,7 @@ public static class ProductionAdminBootstrap
             {
                 db.RolePermissionGrants.Add(new RolePermissionGrant
                 {
-                    Id = Guid.NewGuid(),
+                    Id = Guid.CreateVersion7(),
                     RoleId = adminRole.Id,
                     PermissionCode = permissionCode,
                     ScopeType = DataScopeType.Company,
@@ -214,7 +212,7 @@ public static class ProductionAdminBootstrap
         // 3. Create initial SystemAdmin user
         var user = new ApplicationUser
         {
-            Id = Guid.NewGuid(),
+            Id = Guid.CreateVersion7(),
             UserName = options.UserName,
             Email = options.Email ?? $"{options.UserName}@localhost",
             EmailConfirmed = true,
@@ -250,4 +248,13 @@ public static class ProductionAdminBootstrap
 
         return new BootstrapResult(true, false, null, user.Id);
     }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "BOOTSTRAP_ADMIN_USERNAME and BOOTSTRAP_ADMIN_PASSWORD must be provided for --bootstrap-admin.")]
+    private static partial void LogMissingBootstrapCredentials(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Production admin bootstrap failed: {ErrorMessage}")]
+    private static partial void LogBootstrapFailed(ILogger logger, string? errorMessage);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Production admin bootstrap completed: UserName={UserName}, AdminUserId={AdminUserId}.")]
+    private static partial void LogBootstrapCompleted(ILogger logger, string userName, Guid? adminUserId);
 }

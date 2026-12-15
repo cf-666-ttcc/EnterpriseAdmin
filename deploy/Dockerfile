@@ -27,11 +27,13 @@ RUN npm run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
 WORKDIR /src
 
-COPY EnterpriseAdmin.slnx ./
+COPY Directory.Build.props Directory.Packages.props EnterpriseAdmin.slnx ./
 COPY src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj src/server/EnterpriseAdmin.Api/
 RUN dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
 
 COPY src/server/EnterpriseAdmin.Api/ src/server/EnterpriseAdmin.Api/
+# 将前端构建产物提前复制到 wwwroot，使 dotnet publish 通过 MapStaticAssets 生成预压缩（Brotli/Gzip）与指纹 ETag 清单
+COPY --from=web-build /src/web/dist ./src/server/EnterpriseAdmin.Api/wwwroot
 RUN dotnet publish src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj \
     -c Release \
     -o /app/publish \
@@ -49,9 +51,8 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
     Storage__LocalPath=/app/data/private-files \
     DataProtection__KeysDirectory=/app/data/dataprotection-keys
 
-# 复制后端发布产物与前端同源静态文件
+# 复制后端发布产物（已包含预压缩的同源静态前端产物 wwwroot）
 COPY --from=api-build /app/publish ./
-COPY --from=web-build /src/web/dist ./wwwroot
 
 # 安装健康探针所需的 curl，并预创建私有文件与 Data Protection 密钥挂载目录（非 root 最小权限）
 RUN apt-get update \

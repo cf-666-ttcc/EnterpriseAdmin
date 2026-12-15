@@ -7,7 +7,8 @@ public sealed record DepartmentNodeDto(
     Guid? ParentId,
     bool IsActive,
     int SortOrder,
-    IReadOnlyList<DepartmentNodeDto> Children);
+    IReadOnlyList<DepartmentNodeDto> Children,
+    string RowVersion);
 
 public sealed record UserSummaryDto(
     Guid Id,

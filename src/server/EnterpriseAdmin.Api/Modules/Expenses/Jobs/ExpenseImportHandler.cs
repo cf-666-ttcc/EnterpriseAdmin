@@ -12,9 +12,13 @@ namespace EnterpriseAdmin.Api.Modules.Expenses.Jobs;
 
 public sealed record ExpenseImportRowPayload(int RowNumber, string Amount, string Currency, string Reason);
 
-internal sealed class ExpenseImportHandler(AppDbContext db, IAuthorizationScopeService authScope, IAuditWriter auditWriter)
-    : IJobHandler
+internal sealed class ExpenseImportHandler(
+    AppDbContext db,
+    IAuthorizationScopeService authScope,
+    IAuditWriter auditWriter,
+    TimeProvider? timeProvider = null) : IJobHandler
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     public const string JobType = "ExpenseImport";
 
     public Task AuthorizeRetryAsync(BackgroundJob job, CancellationToken ct) =>
@@ -38,7 +42,7 @@ internal sealed class ExpenseImportHandler(AppDbContext db, IAuthorizationScopeS
             .Where(e => e.ImportJobId == job.Id)
             .Select(e => e.ImportRowNumber!.Value)
             .ToHashSetAsync(ct);
-        var utcNow = DateTime.UtcNow;
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var createdCount = 0;
 
         foreach (var row in rows)
@@ -53,7 +57,7 @@ internal sealed class ExpenseImportHandler(AppDbContext db, IAuthorizationScopeS
                 continue;
             }
 
-            var expenseId = Guid.NewGuid();
+            var expenseId = Guid.CreateVersion7();
             db.ExpenseRequests.Add(new ExpenseRequest
             {
                 Id = expenseId,
@@ -72,7 +76,7 @@ internal sealed class ExpenseImportHandler(AppDbContext db, IAuthorizationScopeS
 
             db.ExpenseActions.Add(new ExpenseAction
             {
-                Id = Guid.NewGuid(),
+                Id = Guid.CreateVersion7(),
                 ExpenseRequestId = expenseId,
                 Action = "Created",
                 ActorId = job.OwnerId,
@@ -85,7 +89,8 @@ internal sealed class ExpenseImportHandler(AppDbContext db, IAuthorizationScopeS
 
         if (createdCount > 0)
         {
-            auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.import", "BackgroundJob", job.Id.ToString(), "Success", job.Id.ToString(),
+            var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
+            auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.import", "BackgroundJob", job.Id.ToString(), "Success", auditTraceId,
                 new Dictionary<string, object?> { ["jobType"] = job.JobType, ["departmentId"] = ctx.DepartmentId.Value });
         }
 

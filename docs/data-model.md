@@ -176,7 +176,8 @@ erDiagram
 | `expense_actions` | — | `IX(expense_request_id, created_at_utc)` | 追加式业务时间线，随单据 `Cascade` 关系定义，业务层禁止删除 |
 | `audit_events` | — | `IX(created_at_utc)`、`IX(trace_id)` | 只追加（Append-only），普通管理员与业务接口禁止更新/删除 |
 | `files` | `UX(storage_key)` | `IX(owner_id)` | 物理路径仅使用 GUID `storage_key`，不使用原始文件名 |
-| `jobs` | — | `IX(status, lease_until_utc)`、`IX(owner_id)`、`IX(deduplication_key)` | `lease_until_utc` 支持多 Worker 原子领取与超时恢复；`deduplication_key` 防止重复导入 |
+| `jobs` | 非失败任务的非空批次键按用户、任务类型唯一 | `IX(status, lease_until_utc, created_at_utc)`、`IX(owner_id, created_at_utc, id)` | 租约支持多 Worker 原子领取与超时恢复 |
+| `job_receipts` | `UX(owner_id, job_type, deduplication_key)` | `PK(id)` 沿用原任务 ID | 仅保留已清理成功批次的标识、尝试次数和时间信息，不保存导入内容 |
 | `dictionary_types` | `UX(code)` | — | 编码全局唯一 |
 | `dictionary_items` | `UX(dictionary_type_id, value)` | `dictionary_type_id` 外键 `Cascade` | 同类型下键值唯一 |
 | `system_settings` | `PK(key)` | — | 仅允许代码白名单内的非敏感键写入 |
@@ -195,7 +196,8 @@ erDiagram
 | `expense_actions` | 否 | 随单据归档 | **否** | 业务审批时间线，永久只追加 |
 | `audit_events` | 否 | **是**（受限运维） | **否**（业务层严禁） | 普通管理员不可改删；仅受限运维流程按合规保留策略归档/清理 |
 | `files` | 否 | 否 | **是**（仅过期导出产物） | 导出 CSV 结果文件按 `ExportRetentionDays` 自动过期清理；审批附件随单据保留策略管理 |
-| `jobs` | 否 | 是（历史任务清理） | 仅受限运维按保留期清理 | 保留任务状态与失败摘要供追踪 |
+| `jobs` | 否 | 是（历史任务清理） | 仅清理超过保留期且没有活动结果文件的成功任务 | 删除任务与写入批次回执在同一条 SQL 中完成 |
+| `job_receipts` | 否 | 否 | 否 | 长期保留，每个已清理的成功批次一条。升级前已删除的批次键无法从费用行自动还原 |
 | `dictionary_items` | **是** | 否 | **否** | 停用后禁止新表单选择，但历史单据仍可正常反显标签名称 |
 | `system_settings` | 否 | 否 | **否** | 代码白名单固定项，只允许受权更新值并写审计 |
 | `notifications` | 否 | 是（按保留期清理） | 仅受限运维清理已读旧通知 | 用户仅可标记已读，不可越权访问他人通知 |

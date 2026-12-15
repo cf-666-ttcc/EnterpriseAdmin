@@ -12,10 +12,12 @@ internal sealed class BackgroundJobConfiguration : IEntityTypeConfiguration<Back
         entity.HasKey(j => j.Id);
         entity.Property(j => j.JobType).HasMaxLength(64).IsRequired();
         entity.Property(j => j.DeduplicationKey).HasMaxLength(128);
+        entity.Property(j => j.TraceParent).HasMaxLength(128);
+        entity.Property(j => j.CorrelationId).HasMaxLength(128);
         entity.Property(j => j.ErrorMessage).HasMaxLength(1000);
         entity.Property(j => j.RowVersion).IsConcurrencyToken();
         entity.HasIndex(j => new { j.Status, j.LeaseUntilUtc, j.CreatedAtUtc });
-        entity.HasIndex(j => new { j.OwnerId, j.CreatedAtUtc });
+        entity.HasIndex(j => new { j.OwnerId, j.CreatedAtUtc, j.Id });
         entity.HasIndex(j => new { j.OwnerId, j.JobType, j.DeduplicationKey })
             .IsUnique()
             .HasFilter("\"DeduplicationKey\" IS NOT NULL AND \"Status\" <> 3");

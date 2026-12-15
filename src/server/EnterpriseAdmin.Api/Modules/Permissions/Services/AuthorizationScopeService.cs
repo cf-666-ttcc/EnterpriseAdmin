@@ -1,8 +1,8 @@
+using System.ComponentModel;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
 
@@ -16,7 +16,8 @@ public sealed record UserAuthContext(
     IReadOnlyList<GrantRule> Grants,
     IReadOnlyList<DepartmentLink> AllDepartments,
     string? Email = null,
-    IReadOnlyList<Guid>? RoleIds = null)
+    IReadOnlyList<Guid>? RoleIds = null,
+    string? SecurityStamp = null)
 {
     public IReadOnlyList<string> PermissionCodes =>
         Grants.Select(g => g.PermissionCode).Distinct(StringComparer.Ordinal).OrderBy(x => x).ToList();
@@ -31,29 +32,58 @@ public interface IAuthorizationScopeService
     IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope);
     Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(string permissionCode, Guid ownerId, Guid departmentId,
         IReadOnlyList<DepartmentLink> departments, CancellationToken ct);
-    void InvalidateDepartmentCache();
 }
 
 public sealed class AuthorizationScopeService : IAuthorizationScopeService
 {
-    private const string DepartmentTreeCacheKey = "auth:department-links:v1";
-    private static readonly TimeSpan DepartmentCacheTtl = TimeSpan.FromMinutes(5);
-
     private readonly AppDbContext _dbContext;
-    private readonly IMemoryCache? _memoryCache;
+    private readonly AuthCache? _cache;
+    private (long Generation, string[] Tags, UserAuthContext User)? _current;
 
-    public AuthorizationScopeService(AppDbContext dbContext, IMemoryCache? memoryCache = null)
+    public AuthorizationScopeService(AppDbContext dbContext, AuthCache? cache = null)
     {
         _dbContext = dbContext;
-        _memoryCache = memoryCache;
+        _cache = cache;
     }
 
-    public void InvalidateDepartmentCache()
+    public async Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct) =>
+        await FindUserAsync(userId, ct) ?? throw ApiException.Unauthorized("ACCOUNT_INACTIVE", "账号已停用或会话已失效");
+
+    internal async Task<UserAuthContext?> FindUserAsync(Guid userId, CancellationToken ct)
     {
-        _memoryCache?.Remove(DepartmentTreeCacheKey);
+        var cache = _dbContext.Database.CurrentTransaction is null ? _cache : null;
+        if (cache is not null && _current is { } current && current.User.UserId == userId
+            && (current.Generation == cache.Generation || cache.Version(current.Tags) <= current.Generation))
+            return current.User;
+
+        // Membership belongs to the user. Role names and grants are shared by members of the same roles.
+        var userTag = AuthCache.User(userId);
+        string[] profileTags = [userTag, AuthCache.Departments];
+        while (true)
+        {
+            var generation = cache?.Generation;
+            var profile = cache is null ? await LoadProfileAsync(userId, ct)
+                : await cache.ReadAsync(userTag, profileTags, token => LoadProfileAsync(userId, token), ct);
+            if (profile is null) return null;
+
+            var roleIds = profile.RoleIds!;
+            var roleTags = roleIds.Select(AuthCache.Role).ToArray();
+            var access = cache is null ? await LoadAccessAsync(roleIds, ct)
+                : await cache.ReadAsync($"grants:{string.Join(',', roleIds)}", roleTags, token => LoadAccessAsync(roleIds, token), ct);
+            var tree = cache is null ? await LoadDepartmentTreeAsync(ct)
+                : await cache.ReadAsync("departments", [AuthCache.Departments], LoadDepartmentTreeAsync, ct);
+            var user = profile with { Roles = access.Names, Grants = access.Grants, AllDepartments = tree.Links };
+            if (cache is null) return user;
+
+            // Compose a consistent view even if membership, grants or hierarchy changed during these reads.
+            string[] tags = [.. profileTags, .. roleTags];
+            if (generation != cache.Generation && cache.Version(tags) > generation) continue;
+            _current = (generation!.Value, tags, user);
+            return user;
+        }
     }
 
-    public async Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct)
+    private async Task<UserAuthContext?> LoadProfileAsync(Guid userId, CancellationToken ct)
     {
         var user = await _dbContext.Users
             .AsNoTracking()
@@ -66,41 +96,18 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
                 u.Email,
                 u.DepartmentId,
                 DepartmentName = u.Department != null ? u.Department.Name : null,
+                u.SecurityStamp,
                 u.IsActive
             })
             .FirstOrDefaultAsync(ct);
 
         if (user is null || !user.IsActive)
         {
-            throw ApiException.Unauthorized("ACCOUNT_INACTIVE", "账号已停用或会话已失效");
+            return null;
         }
 
-        var rolePairs = await (
-            from ur in _dbContext.UserRoles.AsNoTracking()
-            join r in _dbContext.Roles.AsNoTracking() on ur.RoleId equals r.Id
-            where ur.UserId == userId
-            select new { r.Id, Name = r.Name ?? string.Empty }
-        ).ToListAsync(ct);
-
-        var roleIds = rolePairs.Select(x => x.Id).ToList();
-        var roleNames = rolePairs.Select(x => x.Name).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
-
-        var rawGrants = roleIds.Count == 0
-            ? []
-            : await _dbContext.RolePermissionGrants
-                .AsNoTracking()
-                .Where(g => roleIds.Contains(g.RoleId))
-                .ToListAsync(ct);
-
-        var grantRules = rawGrants
-            .Select(g => new GrantRule(
-                g.PermissionCode,
-                g.ScopeType,
-                g.IncludeSubDepartments,
-                ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson)))
-            .ToList();
-
-        var allDepartments = await GetAllDepartmentsAsync(ct);
+        var roleIds = await _dbContext.UserRoles.Where(ur => ur.UserId == userId)
+            .Select(ur => ur.RoleId).OrderBy(id => id).ToListAsync(ct);
 
         return new UserAuthContext(
             user.Id,
@@ -108,29 +115,37 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
             user.DisplayName,
             user.DepartmentId,
             user.DepartmentName,
-            roleNames,
-            grantRules,
-            allDepartments,
+            [],
+            [],
+            [],
             user.Email,
-            roleIds);
+            roleIds,
+            user.SecurityStamp);
     }
 
-    private async Task<IReadOnlyList<DepartmentLink>> GetAllDepartmentsAsync(CancellationToken ct)
+    // HybridCache can share this read-only snapshot by reference across all users.
+    [ImmutableObject(true)]
+    private sealed record DepartmentTree(IReadOnlyList<DepartmentLink> Links);
+
+    private async Task<DepartmentTree> LoadDepartmentTreeAsync(CancellationToken ct)
     {
-        if (_memoryCache is not null
-            && _memoryCache.TryGetValue<IReadOnlyList<DepartmentLink>>(DepartmentTreeCacheKey, out var cached)
-            && cached is not null)
-        {
-            return cached;
-        }
+        var links = await _dbContext.Departments.AsNoTracking()
+            .Select(d => new DepartmentLink(d.Id, d.ParentId)).ToListAsync(ct);
+        return new DepartmentTree(links.AsReadOnly());
+    }
 
-        var allDepartments = await _dbContext.Departments
-            .AsNoTracking()
-            .Select(d => new DepartmentLink(d.Id, d.ParentId))
-            .ToListAsync(ct);
+    private sealed record RoleAccess(List<string> Names, List<GrantRule> Grants);
 
-        _memoryCache?.Set(DepartmentTreeCacheKey, (IReadOnlyList<DepartmentLink>)allDepartments, DepartmentCacheTtl);
-        return allDepartments;
+    private async Task<RoleAccess> LoadAccessAsync(IReadOnlyList<Guid> roleIds, CancellationToken ct)
+    {
+        if (roleIds.Count == 0) return new([], []);
+        var roles = await _dbContext.Roles.AsNoTracking().Where(r => roleIds.Contains(r.Id))
+            .Select(r => new { r.Name, r.PermissionGrants }).ToListAsync(ct);
+        var names = roles.Select(r => r.Name).OfType<string>().Where(n => n.Length > 0).Distinct().ToList();
+        var grants = roles.SelectMany(r => r.PermissionGrants)
+            .Select(g => new GrantRule(g.PermissionCode, g.ScopeType, g.IncludeSubDepartments,
+                ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson))).ToList();
+        return new(names, grants);
     }
 
     public async Task<EffectiveDataScope> RequirePermissionAndScopeAsync(
@@ -206,34 +221,6 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
     public IQueryable<ApplicationUser> ApplyUserScope(
         IQueryable<ApplicationUser> query,
         Guid currentUserId,
-        EffectiveDataScope scope)
-    {
-        if (!scope.HasPermission)
-        {
-            return query.Where(_ => false);
-        }
-
-        if (scope.IsCompanyWide)
-        {
-            return query;
-        }
-
-        var deptIds = scope.AllowedDepartmentIds.ToList();
-        if (deptIds.Count > 0 && scope.IncludeSelf)
-        {
-            return query.Where(u => (u.DepartmentId.HasValue && deptIds.Contains(u.DepartmentId.Value)) || u.Id == currentUserId);
-        }
-
-        if (deptIds.Count > 0)
-        {
-            return query.Where(u => u.DepartmentId.HasValue && deptIds.Contains(u.DepartmentId.Value));
-        }
-
-        if (scope.IncludeSelf)
-        {
-            return query.Where(u => u.Id == currentUserId);
-        }
-
-        return query.Where(_ => false);
-    }
+        EffectiveDataScope scope) =>
+        query.ApplyDataScope(currentUserId, scope, u => u.Id, u => u.DepartmentId);
 }

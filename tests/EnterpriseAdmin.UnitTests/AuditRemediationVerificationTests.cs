@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Modules.Organization.Services;
+using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using System.Security.Claims;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Configuration;
@@ -234,7 +236,7 @@ public sealed class AuditRemediationVerificationTests
         db.Files.Add(exportFile);
         await db.SaveChangesAsync();
 
-        var controller = new FilesController(db, new StubFileStorage());
+        var controller = new FilesController(db, new StubFileStorage(), new AuditWriter(db));
         controller.ControllerContext = CreateControllerContext(ownerId, "finance");
 
         var ex = await Assert.ThrowsAsync<ApiException>(() => controller.Download(exportFile.Id, CancellationToken.None));
@@ -267,10 +269,11 @@ public sealed class AuditRemediationVerificationTests
         db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = mgr.Id, RoleId = mgrRole.Id });
         await db.SaveChangesAsync();
 
-        var controller = new DepartmentsController(db, new AuthorizationScopeService(db), new AuditWriter(db));
+        var controller = new DepartmentsController(new DepartmentService(db, new AuthorizationScopeService(db), new AuditWriter(db)));
         controller.ControllerContext = CreateControllerContext(mgr.Id, "mgr");
 
-        var patchToRoot = JsonSerializer.Deserialize<UpdateDepartmentRequest>("{\"parentId\":null}", CamelCaseJson)!;
+        var patchToRoot = JsonSerializer.Deserialize<UpdateDepartmentRequest>(
+            $$"""{"parentId":null,"rowVersion":"{{deptA.RowVersion}}"}""", CamelCaseJson)!;
         var ex = await Assert.ThrowsAsync<ApiException>(() => controller.Update(deptA.Id, patchToRoot, CancellationToken.None));
         Assert.Equal(403, ex.StatusCode);
         Assert.Equal("DEPARTMENT_SCOPE_FORBIDDEN", ex.Code);
@@ -301,7 +304,7 @@ public sealed class AuditRemediationVerificationTests
 
         var auth = new AuthorizationScopeService(db);
         var queries = new ExpenseQueries(db, auth);
-        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db));
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
 
         // CreateAsync must NOT fail with 403 when user lacks expenses.read
         var created = await service.CreateAsync(creator.Id, new CreateExpenseRequest("123.45", "CNY", "测试创建"), "trace-1", CancellationToken.None);
