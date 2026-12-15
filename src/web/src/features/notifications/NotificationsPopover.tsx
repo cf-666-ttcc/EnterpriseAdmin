@@ -1,5 +1,6 @@
+import { ProList } from '@ant-design/pro-components/list';
 import React, { useState } from 'react';
-import { Badge, Button, Empty, List, Popover, Space, Typography } from 'antd';
+import { Badge, Button, Empty, Popover, Typography } from 'antd';
 import { BellOutlined, CheckOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -47,7 +48,7 @@ export const NotificationsPopover: React.FC = () => {
   };
 
   const content = (
-    <div style={{ width: 340 }}>
+    <div style={{ width: 'min(340px, calc(100vw - 56px))' }}>
       <div
         style={{
           display: 'flex',
@@ -69,46 +70,53 @@ export const NotificationsPopover: React.FC = () => {
         </Button>
       </div>
 
-      <List
+      <ProList<NotificationDto>
+        className="compact-list"
+        rowKey="id"
         size="small"
+        cardProps={false}
+        toolBarRender={false}
+        split
         loading={listQuery.isLoading}
         dataSource={listQuery.data?.items ?? []}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无通知" /> }}
-        renderItem={(item) => (
-          <List.Item
-            style={{
-              cursor: 'pointer',
-              background: item.isRead ? undefined : '#f0f5ff',
-              padding: '8px 10px',
-              borderRadius: 6,
-              marginBottom: 4,
-            }}
-            onClick={() => handleItemClick(item)}
-            actions={
-              !item.isRead
-                ? [
-                    <Button
-                      key="read"
-                      type="text"
-                      size="small"
-                      icon={<CheckOutlined />}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        markReadMutation.mutate(item.id);
-                      }}
-                    />,
-                  ]
-                : undefined
-            }
-          >
-            <Space direction="vertical" size={2} style={{ width: '100%' }}>
-              <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {formatDateTime(item.createdAtUtc)}
-              </Typography.Text>
-            </Space>
-          </List.Item>
-        )}
+        onItem={(item) => ({
+          style: { background: item.isRead ? undefined : '#f0f5ff' },
+          onClick: () => handleItemClick(item),
+        })}
+        columns={[
+          {
+            listSlot: 'title',
+            dataIndex: 'title',
+            render: (_, item) => (
+              <button type="button" className="list-title-button" style={{ fontWeight: item.isRead ? 400 : 600 }}>
+                {item.title}
+              </button>
+            ),
+          },
+          {
+            listSlot: 'description',
+            dataIndex: 'createdAtUtc',
+            render: (_, item) => formatDateTime(item.createdAtUtc),
+          },
+          {
+            listSlot: 'actions',
+            key: 'read',
+            render: (_, item) => item.isRead ? null : (
+              <Button
+                aria-label="标为已读"
+                type="text"
+                size="small"
+                icon={<CheckOutlined />}
+                loading={markReadMutation.isPending && markReadMutation.variables === item.id}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  markReadMutation.mutate(item.id);
+                }}
+              />
+            ),
+          },
+        ]}
       />
     </div>
   );

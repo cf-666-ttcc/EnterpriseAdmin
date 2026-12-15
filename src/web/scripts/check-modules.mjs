@@ -8,6 +8,8 @@ const file = `../../tests/EnterpriseAdmin.UnitTests/bin/${config}/net10.0/module
 const contract = JSON.parse(await readFile(file, 'utf8'));
 const server = await createServer({
   server: { middlewareMode: true, hmr: false },
+  // Resolve ProComponents' extensionless antd imports through Vite during module checks.
+  ssr: { noExternal: ['@ant-design/pro-components'] },
   optimizeDeps: { noDiscovery: true, include: [] },
   appType: 'custom',
 });

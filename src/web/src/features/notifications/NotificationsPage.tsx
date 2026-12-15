@@ -1,5 +1,7 @@
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProList } from '@ant-design/pro-components/list';
 import React, { useState } from 'react';
-import { Alert, Button, Empty, List, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Empty, Space, Tag, Typography } from 'antd';
 import { CheckOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -28,29 +30,31 @@ export const NotificationsPage: React.FC = () => {
   });
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          站内通知中心
-        </Typography.Title>
+    <PageContainer
+      title={<h1>站内通知中心</h1>}
+      extra={
         <Button icon={<ReloadOutlined />} onClick={() => void query.refetch()} loading={query.isFetching}>
           刷新
         </Button>
-      </div>
-
+      }
+    >
       {query.isError && (
         <Alert
           type="error"
           showIcon
-          message="通知加载失败"
+          title="通知加载失败"
           description={query.error instanceof Error ? query.error.message : '请稍后重试'}
         />
       )}
 
-      <List<NotificationDto>
-        bordered
+      <ProList<NotificationDto>
+        className="notification-list"
+        rowKey="id"
+        split
+        toolBarRender={false}
         loading={query.isLoading}
         dataSource={query.data?.items ?? []}
+        onItem={(item) => ({ style: { background: item.isRead ? undefined : '#f6faff' } })}
         locale={{ emptyText: <Empty description="暂无站内通知" /> }}
         pagination={{
           current: page,
@@ -61,59 +65,57 @@ export const NotificationsPage: React.FC = () => {
             setPageSize(ps);
           },
         }}
-        renderItem={(item) => (
-          <List.Item
-            style={{ background: item.isRead ? undefined : '#f6faff' }}
-            actions={[
-              isSafeInternalPath(item.linkUrl) ? (
+        columns={[
+          {
+            listSlot: 'title',
+            dataIndex: 'title',
+            render: (_, item) => (
+              <Space>
+                {!item.isRead && <Tag color="processing">未读</Tag>}
+                <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
+              </Space>
+            ),
+          },
+          {
+            listSlot: 'description',
+            dataIndex: 'createdAtUtc',
+            render: (_, item) => formatDateTime(item.createdAtUtc),
+          },
+          {
+            listSlot: 'actions',
+            key: 'actions',
+            render: (_, { id, linkUrl, isRead }) => [
+              isSafeInternalPath(linkUrl) && (
                 <Button
                   key="open"
                   type="link"
                   size="small"
                   onClick={() => {
-                    if (!item.isRead) markReadMutation.mutate(item.id);
-                    if (isSafeInternalPath(item.linkUrl)) {
-                      navigate(item.linkUrl);
-                    }
+                    if (!isRead) markReadMutation.mutate(id);
+                    navigate(linkUrl);
                   }}
                 >
                   查看详情
                 </Button>
-              ) : null,
-              !item.isRead ? (
+              ),
+              isRead ? (
+                <Tag key="done">已读</Tag>
+              ) : (
                 <Button
                   key="read"
                   type="link"
                   size="small"
                   icon={<CheckOutlined />}
-                  loading={markReadMutation.isPending && markReadMutation.variables === item.id}
-                  onClick={() => markReadMutation.mutate(item.id)}
+                  loading={markReadMutation.isPending && markReadMutation.variables === id}
+                  onClick={() => markReadMutation.mutate(id)}
                 >
                   标记已读
                 </Button>
-              ) : (
-                <Tag key="done" color="default">
-                  已读
-                </Tag>
               ),
-            ].filter(Boolean)}
-          >
-            <List.Item.Meta
-              title={
-                <Space>
-                  {!item.isRead && <Tag color="processing">未读</Tag>}
-                  <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
-                </Space>
-              }
-              description={
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {formatDateTime(item.createdAtUtc)}
-                </Typography.Text>
-              }
-            />
-          </List.Item>
-        )}
+            ],
+          },
+        ]}
       />
-    </Space>
+    </PageContainer>
   );
 };

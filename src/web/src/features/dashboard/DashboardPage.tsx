@@ -1,174 +1,116 @@
 import React from 'react';
-import { Alert, Button, Card, Col, Row, Skeleton, Space, Statistic, Typography } from 'antd';
+import { Alert, Button, Col, Row, Skeleton, Statistic, Typography } from 'antd';
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProCard } from '@ant-design/pro-components/card';
 import {
-  AuditOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
-  EditOutlined,
-  FileTextOutlined,
-  ReloadOutlined,
+  ArrowRightOutlined, AuditOutlined, BellOutlined, CheckCircleOutlined,
+  ClockCircleOutlined, EditOutlined, FileTextOutlined, ReloadOutlined, ScheduleOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { dashboardKeys } from './queryKeys';
 import { dashboardApi } from './api';
 import { useAuth } from '@/app/AuthContext';
 import { formatCurrency } from '@/shared/format';
-import { PermissionGuard } from '@/shared/PermissionGuard';
+import { isSafeInternalPath } from '@/shared/navigation';
+import { renderMenuIcon } from '@/shared/iconRegistry';
 
 export const DashboardPage: React.FC = () => {
-  const { user, hasPermission } = useAuth();
-  const navigate = useNavigate();
-
-  const canReadExpenses = hasPermission('expenses.read');
-  const canApproveExpenses = hasPermission('expenses.approve');
-
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { user, hasPermission, accessibleRoutes, hasMenuPath, menus } = useAuth();
+  const canRead = hasPermission('expenses.read');
+  const canApprove = hasPermission('expenses.approve');
+  const showSummary = canRead || canApprove;
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
     queryKey: dashboardKeys.summary,
     queryFn: ({ signal }) => dashboardApi.getSummary(signal),
-    enabled: canReadExpenses || canApproveExpenses,
+    enabled: showSummary,
   });
 
+  const shortcuts = [
+    { path: '/expenses/pending', name: '待我审批', icon: <AuditOutlined />, enabled: canApprove },
+    { path: '/expenses', name: '费用申请', icon: <FileTextOutlined />, enabled: canRead },
+    { path: '/jobs', name: '任务中心', icon: <ScheduleOutlined />, enabled: true },
+    { path: '/notifications', name: '站内通知', icon: <BellOutlined />, enabled: true },
+  ].filter(({ path, enabled }) => enabled && (!accessibleRoutes.length || hasMenuPath(path)));
+  const progress = [
+    { status: 'Draft', name: '我的草稿', count: data?.myDraftCount, icon: <EditOutlined /> },
+    { status: 'PendingApproval', name: '我的待审批', count: data?.myPendingCount, icon: <ClockCircleOutlined /> },
+    { status: 'Approved', name: '我的已通过', count: data?.myApprovedCount, icon: <CheckCircleOutlined /> },
+  ];
+
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            欢迎回来，{user?.displayName || user?.userName}
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            {user?.departmentName ? `所属部门：${user.departmentName}` : '未分配部门'}
-            {user?.roles.length ? ` · 角色：${user.roles.join('、')}` : ''}
-          </Typography.Text>
-        </div>
-        {(canReadExpenses || canApproveExpenses) && (
-          <Button icon={<ReloadOutlined />} onClick={() => void refetch()}>
-            刷新数据
-          </Button>
-        )}
-      </div>
-
-      {!canReadExpenses && !canApproveExpenses ? (
-        <Alert
-          type="info"
-          showIcon
-          message="当前账号暂无费用业务数据权限"
-          description="系统管理员默认不拥有费用申请查看或审批权限。如需处理费用业务，请联系权限管理员分配对应业务角色。"
-        />
-      ) : isLoading ? (
-        <Card>
-          <Skeleton active paragraph={{ rows: 3 }} />
-        </Card>
-      ) : isError ? (
-        <Alert
-          type="error"
-          showIcon
-          message="工作台统计加载失败"
-          description={error instanceof Error ? error.message : '请稍后重试'}
-          action={
-            <Button size="small" onClick={() => void refetch()}>
-              重试
-            </Button>
-          }
-        />
-      ) : (
-        <>
-          <Row gutter={[16, 16]}>
-            <PermissionGuard permission="expenses.approve">
-              <Col xs={24} sm={12} lg={6}>
-                <Card
-                  hoverable
-                  onClick={() => navigate('/expenses/pending')}
-                  styles={{ body: { padding: 20 } }}
-                >
-                  <Statistic
-                    title="待我审批"
-                    value={data?.pendingApprovalCount ?? 0}
-                    prefix={<AuditOutlined style={{ color: '#fa8c16' }} />}
-                    suffix="条"
-                  />
-                </Card>
-              </Col>
-            </PermissionGuard>
-
-            <PermissionGuard permission="expenses.read">
-              <Col xs={24} sm={12} lg={6}>
-                <Card
-                  hoverable
-                  onClick={() => navigate('/expenses?mineOnly=true&status=Draft')}
-                  styles={{ body: { padding: 20 } }}
-                >
-                  <Statistic
-                    title="我的草稿"
-                    value={data?.myDraftCount ?? 0}
-                    prefix={<EditOutlined style={{ color: '#8c8c8c' }} />}
-                    suffix="条"
-                  />
-                </Card>
-              </Col>
-
-              <Col xs={24} sm={12} lg={6}>
-                <Card
-                  hoverable
-                  onClick={() => navigate('/expenses?mineOnly=true&status=PendingApproval')}
-                  styles={{ body: { padding: 20 } }}
-                >
-                  <Statistic
-                    title="我的待审批"
-                    value={data?.myPendingCount ?? 0}
-                    prefix={<ClockCircleOutlined style={{ color: '#1677ff' }} />}
-                    suffix="条"
-                  />
-                </Card>
-              </Col>
-
-              <Col xs={24} sm={12} lg={6}>
-                <Card
-                  hoverable
-                  onClick={() => navigate('/expenses?mineOnly=true&status=Approved')}
-                  styles={{ body: { padding: 20 } }}
-                >
-                  <Statistic
-                    title="我的已通过"
-                    value={data?.myApprovedCount ?? 0}
-                    prefix={<CheckCircleOutlined style={{ color: '#52c41a' }} />}
-                    suffix="条"
-                  />
-                </Card>
-              </Col>
-            </PermissionGuard>
-          </Row>
-
-          <PermissionGuard permission="expenses.read">
-            <Card title="授权范围内费用汇总">
-              <Row gutter={[16, 16]}>
-                <Col xs={24} sm={12}>
-                  <Statistic
-                    title="可见费用申请总数"
-                    value={data?.visibleTotalCount ?? 0}
-                    prefix={<FileTextOutlined />}
-                    suffix="条"
-                  />
-                </Col>
-                <Col xs={24} sm={12}>
-                  <Statistic
-                    title="可见人民币费用总额"
-                    value={formatCurrency(data?.visibleTotalAmountCny ?? '0.00', 'CNY')}
-                  />
-                </Col>
-              </Row>
-            </Card>
-          </PermissionGuard>
-        </>
+    <PageContainer
+      title={<h1>欢迎回来，{user?.displayName || user?.userName}</h1>}
+      content={[user?.departmentName || '未分配部门', user?.roles.join('、')].filter(Boolean).join(' · ')}
+      extra={showSummary && (
+        <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isFetching}>
+          刷新数据
+        </Button>
       )}
-    </Space>
+    >
+      <Row gutter={[24, 16]}>
+        <Col xs={24} lg={shortcuts.length ? 16 : 24}>
+          <div className="page-stack">
+            {!showSummary && (
+              <ProCard title="管理入口">
+                {menus.map((group) => group.children.length > 0 && (
+                  <div key={group.code} className="dashboard-group">
+                    <Typography.Text strong>{renderMenuIcon(group.icon)} {group.title}</Typography.Text>
+                    {group.children.map((item) => isSafeInternalPath(item.path) && (
+                      <Link key={item.code} to={item.path}>{item.title}</Link>
+                    ))}
+                  </div>
+                ))}
+                <Alert showIcon type="info" title="当前账号暂无费用业务数据权限" />
+              </ProCard>
+            )}
+            {isLoading && <ProCard><Skeleton active /></ProCard>}
+            {isError && (
+              <Alert type="error" showIcon title="工作台统计加载失败" description={error.message}
+                action={<Button onClick={() => void refetch()}>重试</Button>} />
+            )}
+            {data && (
+              <>
+                <ProCard title="授权范围内费用汇总" className="expense-summary">
+                  <Row gutter={[16, 20]}>
+                    {canRead && (
+                      <>
+                        <Col xs={24} sm={12}>
+                          <Statistic title="可见人民币费用总额" value={formatCurrency(data.visibleTotalAmountCny, 'CNY')} />
+                        </Col>
+                        <Col flex="auto"><Statistic title="可见费用申请总数" value={data.visibleTotalCount} /></Col>
+                      </>
+                    )}
+                    {canApprove && (
+                      <Col flex="auto"><Statistic title="待我审批" value={data.pendingApprovalCount} /></Col>
+                    )}
+                  </Row>
+                </ProCard>
+                {canRead && (
+                  <ProCard title="我的申请">
+                    {progress.map(({ status, name, count, icon }) => (
+                      <Link key={status} className="dashboard-link" to={`/expenses?mineOnly=true&status=${status}`}>
+                        {icon}<span>{name}</span><strong>{count}</strong><ArrowRightOutlined />
+                      </Link>
+                    ))}
+                  </ProCard>
+                )}
+              </>
+            )}
+          </div>
+        </Col>
+        {shortcuts.length > 0 && (
+          <Col xs={24} lg={8}>
+            <ProCard title="快捷入口">
+              {shortcuts.map(({ path, name, icon }) => (
+                <Link key={path} className="dashboard-link" to={path}>
+                  {icon}<span>{name}</span><ArrowRightOutlined />
+                </Link>
+              ))}
+            </ProCard>
+          </Col>
+        )}
+      </Row>
+    </PageContainer>
   );
 };

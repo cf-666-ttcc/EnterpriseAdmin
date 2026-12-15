@@ -1,25 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Avatar,
-  Breadcrumb,
-  Button,
-  Dropdown,
-  Layout,
-  Menu,
-  Space,
-  Typography,
-  theme,
-} from 'antd';
-import type { MenuProps } from 'antd';
-import {
-  KeyOutlined,
-  LogoutOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
-  UserOutlined,
-} from '@ant-design/icons';
+import React, { useMemo, useState } from 'react';
+import { Avatar, Button, Dropdown, Space, Typography, type MenuProps } from 'antd';
+import { ProLayout, type MenuDataItem } from '@ant-design/pro-components/layout';
+import { KeyOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { systemApi } from '@/features/system/api';
 import type { UserMenuNodeDto } from '@/api/types';
@@ -33,37 +17,22 @@ import {
 } from '@/shared/navigation';
 import { settingsKeys } from '@/features/system/queryKeys';
 
-const { Header, Sider, Content } = Layout;
-
-function toAntdMenuItems(nodes: readonly UserMenuNodeDto[]): NonNullable<MenuProps['items']> {
-  return nodes.map((node) => {
-    const key = node.path ? (node.path === '/' ? '/' : node.path.replace(/\/$/, '')) : node.code;
-    const icon = renderMenuIcon(node.icon);
-    if (node.children.length > 0) {
-      return {
-        key,
-        icon,
-        label: node.title,
-        children: toAntdMenuItems(node.children),
-      };
-    }
-    return {
-      key,
-      icon,
-      label: node.title,
-    };
-  });
+function toMenuData(nodes: readonly UserMenuNodeDto[]): MenuDataItem[] {
+  return nodes.map((node) => ({
+    key: node.path && node.path !== '/' ? node.path.replace(/\/$/, '') : node.path || node.code,
+    path: isSafeInternalPath(node.path) ? node.path : undefined,
+    name: node.title,
+    icon: renderMenuIcon(node.icon),
+    children: node.children.length ? toMenuData(node.children) : undefined,
+  }));
 }
 
 export const AdminLayout: React.FC = () => {
-  const [collapsed, setCollapsed] = useState(false);
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const { user, menus, accessibleRoutes, logout } = useAuth();
   const location = useLocation();
-  const navigate = useNavigate();
-  const {
-    token: { colorBgContainer, borderRadiusLG },
-  } = theme.useToken();
+  const route = useMemo(() => ({ children: toMenuData(menus) }), [menus]);
+  const { selectedKeys, openKeys } = resolveMenuSelection(menus, location.pathname);
 
   const settingsQuery = useQuery({
     queryKey: settingsKeys.all,
@@ -75,32 +44,6 @@ export const AdminLayout: React.FC = () => {
     () => settingsQuery.data?.find((s) => s.key === 'SiteName')?.value || '企业后台管理',
     [settingsQuery.data],
   );
-
-  useEffect(() => {
-    document.title = siteName;
-  }, [siteName]);
-
-  const antdMenuItems = useMemo<MenuProps['items']>(() => toAntdMenuItems(menus), [menus]);
-
-  const { selectedKeys, openKeys: routeOpenKeys } = useMemo(
-    () => resolveMenuSelection(menus, location.pathname),
-    [menus, location.pathname],
-  );
-
-  const routeOpenKeySig = `${location.pathname}::${routeOpenKeys.join('|')}`;
-  const [manualOpenKeys, setManualOpenKeys] = useState<string[]>(() => routeOpenKeys);
-  const [prevOpenSig, setPrevOpenSig] = useState(routeOpenKeySig);
-  if (prevOpenSig !== routeOpenKeySig) {
-    setPrevOpenSig(routeOpenKeySig);
-    if (routeOpenKeys.length > 0) {
-      const merged = Array.from(new Set([...manualOpenKeys, ...routeOpenKeys]));
-      if (merged.length !== manualOpenKeys.length) {
-        setManualOpenKeys(merged);
-      }
-    }
-  }
-
-  const effectiveOpenKeys = collapsed ? [] : manualOpenKeys;
 
   const breadcrumbItems = useMemo(() => {
     const trail = buildBreadcrumbTrail(accessibleRoutes, location.pathname);
@@ -148,109 +91,41 @@ export const AdminLayout: React.FC = () => {
   );
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <Sider
-        collapsible
-        collapsed={collapsed}
-        onCollapse={setCollapsed}
-        breakpoint="lg"
-        collapsedWidth={64}
-        width={220}
-        trigger={null}
-        style={{
-          overflow: 'auto',
-          height: '100vh',
-          position: 'sticky',
-          top: 0,
-          left: 0,
-        }}
-      >
-        <div
-          title={siteName}
-          style={{
-            height: 56,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: collapsed ? 'center' : 'flex-start',
-            padding: collapsed ? '0 8px' : '0 20px',
-            color: '#fff',
-            fontWeight: 600,
-            fontSize: 16,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            borderBottom: '1px solid rgba(255,255,255,0.1)',
-          }}
-        >
-          {collapsed ? 'EA' : siteName}
-        </div>
-        <Menu
-          theme="dark"
-          mode="inline"
-          selectedKeys={selectedKeys}
-          openKeys={effectiveOpenKeys}
-          onOpenChange={(keys) => setManualOpenKeys(keys)}
-          items={antdMenuItems}
-          onClick={({ key }) => {
-            if (isSafeInternalPath(key)) {
-              navigate(key);
-            }
-          }}
-        />
-      </Sider>
-
-      <Layout>
-        <Header
-          style={{
-            padding: '0 20px',
-            background: colorBgContainer,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderBottom: '1px solid #f0f0f0',
-            position: 'sticky',
-            top: 0,
-            zIndex: 10,
-            height: 56,
-          }}
-        >
-          <Space size="middle">
-            <Button
-              type="text"
-              aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
-              icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-              onClick={() => setCollapsed((prev) => !prev)}
-            />
-            <Breadcrumb items={breadcrumbItems} />
-          </Space>
-
-          <Space size="small">
-            <NotificationsPopover />
-            <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" trigger={['click']}>
-              <Button type="text" style={{ height: 40, padding: '0 8px' }}>
-                <Space>
-                  <Avatar size="small" icon={<UserOutlined />} />
-                  <span>{user?.displayName || user?.userName}</span>
-                </Space>
-              </Button>
-            </Dropdown>
-          </Space>
-        </Header>
-
-        <Content
-          style={{
-            margin: '16px',
-            padding: '20px',
-            background: colorBgContainer,
-            borderRadius: borderRadiusLG,
-            minHeight: 'calc(100vh - 88px)',
-          }}
-        >
-          <Outlet />
-        </Content>
-      </Layout>
-
+    <ProLayout
+      title={siteName}
+      logo="/brand.svg"
+      layout="mix"
+      navTheme="light"
+      contentWidth="Fluid"
+      fixSiderbar
+      siderWidth={224}
+      route={route}
+      location={location}
+      menu={{ locale: false, autoClose: false }}
+      selectedKeys={selectedKeys}
+      menuProps={{ defaultOpenKeys: openKeys }}
+      menuItemRender={(item, dom) =>
+        isSafeInternalPath(item.path) ? (
+          <Link to={item.path} onClick={item.isMobile ? item.onClick : undefined}>{dom}</Link>
+        ) : dom
+      }
+      breadcrumbRender={() => breadcrumbItems}
+      itemRender={(item) => item.title}
+      pageTitleRender={() => siteName}
+      actionsRender={() => [
+        <NotificationsPopover key="notifications" />,
+        <Dropdown key="account" menu={{ items: userMenuItems }} placement="bottomRight" trigger={['click']}>
+          <Button type="text" aria-label="账户菜单" className="account-menu">
+            <Space>
+              <Avatar size="small" icon={<UserOutlined />} />
+              <span className="account-name">{user?.displayName || user?.userName}</span>
+            </Space>
+          </Button>
+        </Dropdown>,
+      ]}
+    >
+      <Outlet />
       <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
-    </Layout>
+    </ProLayout>
   );
 };

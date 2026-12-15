@@ -6,6 +6,10 @@ const buttons = [
   { code: 'btn.assets.deactivate', name: /停\s*用/ },
 ];
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/settings', (route) => route.fulfill({ json: [] }));
+});
+
 test('资产操作同时要求管理权限和对应按钮授权', async ({ page }) => {
   let granted: string[] = [];
   let manage = true;
@@ -15,7 +19,6 @@ test('资产操作同时要求管理权限和对应按钮授权', async ({ page 
     buttonCodes: granted,
     accessibleRoutes: [{ path: '/assets', title: '资产台账', parentTitles: [], code: 'menu.assets' }],
   } }));
-  await page.route('**/api/v1/settings', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ json: { count: 0 } }));
   await page.route('**/api/v1/assets?*', (route) => route.fulfill({ json: {
     items: [{ id: '1', assetCode: 'A01', name: '测试设备', category: '设备', isActive: true }],

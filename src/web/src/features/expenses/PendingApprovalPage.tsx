@@ -1,3 +1,5 @@
+import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
+import { PageContainer } from '@ant-design/pro-components/layout';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -6,16 +8,15 @@ import {
   Empty,
   Popconfirm,
   Space,
-  Table,
   Typography,
 } from 'antd';
-import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
+import type { TablePaginationConfig } from 'antd/es/table';
 import { CheckOutlined, CloseOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { expenseApi } from './api';
 import { ApiError } from '@/api/client';
-import type { ExpenseRequestDto, ExpenseStatus } from './types';
+import type { ExpenseRequestDto } from './types';
 import { useAuth } from '@/app/AuthContext';
 import { BUTTON_CODES } from './buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
@@ -99,7 +100,7 @@ export const PendingApprovalPage: React.FC = () => {
     setSearchParams(next, { replace: true });
   };
 
-  const columns = useMemo<ColumnsType<ExpenseRequestDto>>(
+  const columns = useMemo<ProColumns<ExpenseRequestDto>[]>(
     () => [
       {
         title: '申请人',
@@ -134,15 +135,14 @@ export const PendingApprovalPage: React.FC = () => {
         dataIndex: 'status',
         key: 'status',
         width: 110,
-        render: (status: ExpenseStatus) => <StatusTag status={status} />,
+        render: (_, record) => <StatusTag status={record.status} />,
       },
       {
         title: '提交时间',
         dataIndex: 'submittedAtUtc',
         key: 'submittedAtUtc',
         width: 180,
-        render: (val: string | null | undefined, record) =>
-          formatDateTime(val ?? record.updatedAtUtc),
+        render: (_, record) => formatDateTime(record.submittedAtUtc ?? record.updatedAtUtc),
       },
       {
         title: '操作',
@@ -193,74 +193,65 @@ export const PendingApprovalPage: React.FC = () => {
   );
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            待我审批
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            仅展示您审批授权范围内且非本人提交的待审批单据
-          </Typography.Text>
-        </div>
+    <PageContainer
+      title={<h1>待我审批</h1>}
+      content="仅展示您审批授权范围内且非本人提交的待审批单据"
+      extra={
         <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isFetching}>
           刷新队列
         </Button>
-      </div>
+      }
+    >
+      <div className="page-stack">
+        {isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="待审批列表加载失败"
+            description={error instanceof Error ? error.message : '请稍后重试'}
+            action={
+              <Button size="small" onClick={() => void refetch()}>
+                重试
+              </Button>
+            }
+          />
+        )}
 
-      {isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="待审批列表加载失败"
-          description={error instanceof Error ? error.message : '请稍后重试'}
-          action={
-            <Button size="small" onClick={() => void refetch()}>
-              重试
-            </Button>
-          }
+        <ProTable<ExpenseRequestDto>
+          headerTitle="待审批申请"
+          search={false}
+          options={{ reload: false }}
+          rowKey="id"
+          columns={columns}
+          dataSource={data?.items ?? []}
+          loading={isLoading}
+          scroll={{ x: 1100 }}
+          locale={{
+            emptyText: <Empty description="当前没有待您审批的费用申请" />,
+          }}
+          pagination={{
+            current: data?.page ?? page,
+            pageSize: data?.pageSize ?? pageSize,
+            total: data?.total ?? 0,
+            showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50', '100'],
+            showTotal: (total) => `共 ${total} 条待审批`,
+          }}
+          onChange={handleTableChange}
         />
-      )}
 
-      <Table<ExpenseRequestDto>
-        rowKey="id"
-        columns={columns}
-        dataSource={data?.items ?? []}
-        loading={isLoading}
-        scroll={{ x: 960 }}
-        locale={{
-          emptyText: <Empty description="当前没有待您审批的费用申请" />,
-        }}
-        pagination={{
-          current: data?.page ?? page,
-          pageSize: data?.pageSize ?? pageSize,
-          total: data?.total ?? 0,
-          showSizeChanger: true,
-          pageSizeOptions: ['10', '20', '50', '100'],
-          showTotal: (total) => `共 ${total} 条待审批`,
-        }}
-        onChange={handleTableChange}
-      />
-
-      <RejectExpenseModal
-        open={Boolean(rejectTarget)}
-        target={rejectTarget}
-        confirmLoading={rejectMutation.isPending}
-        onCancel={() => setRejectTarget(null)}
-        onConfirm={(reason) => {
-          if (rejectTarget) {
-            rejectMutation.mutate({ record: rejectTarget, reason });
-          }
-        }}
-      />
-    </Space>
+        <RejectExpenseModal
+          open={Boolean(rejectTarget)}
+          target={rejectTarget}
+          confirmLoading={rejectMutation.isPending}
+          onCancel={() => setRejectTarget(null)}
+          onConfirm={(reason) => {
+            if (rejectTarget) {
+              rejectMutation.mutate({ record: rejectTarget, reason });
+            }
+          }}
+        />
+      </div>
+    </PageContainer>
   );
 };

@@ -6,7 +6,7 @@ import { featureRoutes } from './features';
 import { NotFoundPage } from './NotFoundPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { MenuRouteGuard } from '@/shared/MenuRouteGuard';
-import { findAccessibleRoute } from '@/shared/navigation';
+import { findAccessibleRoute, isSafeInternalPath } from '@/shared/navigation';
 
 // Lazy-load AdminLayout so unauthenticated /login visitors never download dashboard/sidebar chunks
 const AdminLayout = lazy(() =>
@@ -81,6 +81,10 @@ const DynamicMenuFallback: React.FC = () => {
 
 export const AppRoutes: React.FC = () => {
   const { status } = useAuth();
+  const location = useLocation();
+  const from = (location.state as { from?: unknown } | null)?.from;
+  const loginTarget =
+    typeof from === 'string' && isSafeInternalPath(from) && from !== '/login' ? from : '/';
 
   return (
     <Suspense fallback={<PageLoadingFallback />}>
@@ -91,7 +95,7 @@ export const AppRoutes: React.FC = () => {
             status === 'loading' ? (
               <FullPageLoading />
             ) : status === 'authenticated' ? (
-              <Navigate to="/" replace />
+              <Navigate to={loginTarget} replace />
             ) : (
               <LoginPage />
             )

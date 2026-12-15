@@ -1,3 +1,5 @@
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -6,11 +8,8 @@ import {
   Empty,
   Progress,
   Space,
-  Table,
   Tag,
-  Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
 import {
   CheckCircleOutlined,
   ClockCircleOutlined,
@@ -76,21 +75,21 @@ export const JobsPage: React.FC = () => {
     }
   };
 
-  const columns = useMemo<ColumnsType<BackgroundJobDto>>(
+  const columns = useMemo<ProColumns<BackgroundJobDto>[]>(
     () => [
       {
         title: '任务类型',
         dataIndex: 'jobType',
         key: 'jobType',
         width: 190,
-        render: (val: string) => jobLabels.get(val) ?? val,
+        render: (_, { jobType }) => jobLabels.get(jobType) ?? jobType,
       },
       {
         title: '状态',
         dataIndex: 'status',
         key: 'status',
         width: 120,
-        render: (status: JobStatus) => {
+        render: (_, { status }) => {
           const meta = JOB_STATUS_META[status] ?? { label: status, color: 'default', icon: null };
           return (
             <Tag icon={meta.icon} color={meta.color}>
@@ -104,9 +103,9 @@ export const JobsPage: React.FC = () => {
         dataIndex: 'progress',
         key: 'progress',
         width: 160,
-        render: (p: number, r) => (
+        render: (_, r) => (
           <Progress
-            percent={p}
+            percent={r.progress}
             size="small"
             status={r.status === 'Failed' ? 'exception' : r.status === 'Succeeded' ? 'success' : 'active'}
           />
@@ -123,14 +122,13 @@ export const JobsPage: React.FC = () => {
         dataIndex: 'errorMessage',
         key: 'errorMessage',
         ellipsis: true,
-        render: (v) => v || '-',
       },
       {
         title: '创建时间',
         dataIndex: 'createdAtUtc',
         key: 'createdAtUtc',
         width: 180,
-        render: (v: string) => formatDateTime(v),
+        render: (_, record) => formatDateTime(record.createdAtUtc),
       },
       {
         title: '操作',
@@ -169,49 +167,48 @@ export const JobsPage: React.FC = () => {
   );
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            任务中心
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            仅展示本人发起的异步导入/导出任务；下载结果时将实时复核当前权限
-          </Typography.Text>
-        </div>
+    <PageContainer
+      title={<h1>任务中心</h1>}
+      content="仅展示本人发起的异步导入/导出任务；下载结果时将实时复核当前权限"
+      extra={
         <Button icon={<ReloadOutlined />} onClick={() => void query.refetch()} loading={query.isFetching}>
           刷新
         </Button>
-      </div>
+      }
+    >
+      <div className="page-stack">
+        {query.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="任务列表加载失败"
+            description={query.error instanceof Error ? query.error.message : '请稍后重试'}
+          />
+        )}
 
-      {query.isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="任务列表加载失败"
-          description={query.error instanceof Error ? query.error.message : '请稍后重试'}
+        <ProTable<BackgroundJobDto>
+          headerTitle="任务记录"
+          search={false}
+          options={{ reload: false }}
+          rowKey="id"
+          columns={columns}
+          dataSource={query.data?.items ?? []}
+          loading={query.isLoading}
+          scroll={{ x: 960 }}
+          locale={{ emptyText: <Empty description="暂无后台任务" /> }}
+          pagination={{
+            current: page,
+            pageSize,
+            total: query.data?.total ?? 0,
+            showSizeChanger: true,
+            showTotal: (t) => `共 ${t} 个任务`,
+            onChange: (p, ps) => {
+              setPage(p);
+              setPageSize(ps);
+            },
+          }}
         />
-      )}
-
-      <Table<BackgroundJobDto>
-        rowKey="id"
-        columns={columns}
-        dataSource={query.data?.items ?? []}
-        loading={query.isLoading}
-        scroll={{ x: 960 }}
-        locale={{ emptyText: <Empty description="暂无后台任务" /> }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: query.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (t) => `共 ${t} 个任务`,
-          onChange: (p, ps) => {
-            setPage(p);
-            setPageSize(ps);
-          },
-        }}
-      />
-    </Space>
+      </div>
+    </PageContainer>
   );
 };

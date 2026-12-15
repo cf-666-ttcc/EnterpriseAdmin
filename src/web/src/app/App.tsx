@@ -18,8 +18,10 @@ export const App: React.FC = () => {
       locale={zhCN}
       theme={{
         token: {
-          colorPrimary: '#1677ff',
+          colorPrimary: '#1890ff',
           borderRadius: 6,
+          colorBgLayout: '#f5f5f5',
+          fontFamily: 'inherit',
         },
       }}
     >

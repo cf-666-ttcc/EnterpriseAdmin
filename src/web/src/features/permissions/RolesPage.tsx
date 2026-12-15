@@ -1,27 +1,27 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
+import { ProCard } from '@ant-design/pro-components/card';
+import { DrawerForm, ModalForm, ProFormSelect } from '@ant-design/pro-components/form';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
   Button,
   Checkbox,
-  Divider,
-  Drawer,
   Empty,
+  Flex,
   Form,
   Input,
-  Modal,
-  Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
 import {
   EditOutlined,
   PlusOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { menusApi, permissionsApi } from './api';
@@ -42,6 +42,7 @@ import {
   collectAllMenuIds,
   collectAncestorIds,
   collectSubtreeIds,
+  filterMenuTree,
   indexMenuTree,
 } from './menuTreeUtils';
 import { rolesKeys, menusKeys } from './queryKeys';
@@ -60,6 +61,15 @@ const MENU_TYPE_TAG: Record<MenuNodeType, { label: string; color: string }> = {
   Button: { label: '按钮', color: 'orange' },
 };
 
+type MenuRow = Omit<MenuTreeNodeDto, 'children'> & { children?: MenuRow[] };
+
+// ProTable treats even an empty children array as an expandable branch.
+function toMenuRows(nodes: MenuTreeNodeDto[]): MenuRow[] {
+  return nodes.map(({ children, ...row }) =>
+    children.length ? { ...row, children: toMenuRows(children) } : row,
+  );
+}
+
 export const RolesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { user: currentUser, hasPermission, hasButton } = useAuth();
@@ -77,6 +87,9 @@ export const RolesPage: React.FC = () => {
   const [draftGrants, setDraftGrants] = useState<Record<string, RolePermissionGrantDto>>({});
   const [draftMenuIds, setDraftMenuIds] = useState<Set<string>>(() => new Set());
   const [expandedMenuKeys, setExpandedMenuKeys] = useState<React.Key[] | null>(null);
+  const [menuKeyword, setMenuKeyword] = useState('');
+  const [apiKeyword, setApiKeyword] = useState('');
+  const previewRef = useRef<HTMLUListElement>(null);
 
   const rolesQuery = useQuery({
     queryKey: rolesKeys.all,
@@ -133,10 +146,21 @@ export const RolesPage: React.FC = () => {
     [catalogQuery.data],
   );
 
-  const effectiveExpandedMenuKeys = expandedMenuKeys ?? allMenuIds;
+  const filteringMenus = Boolean(menuKeyword.trim());
+  const filteringCatalog = Boolean(apiKeyword.trim());
+  const effectiveExpandedMenuKeys = filteringMenus ? allMenuIds : expandedMenuKeys ?? allMenuIds;
+  const visibleMenus = useMemo(() => toMenuRows(filterMenuTree(menuTree, menuKeyword)), [menuTree, menuKeyword]);
+  const visibleCatalog = useMemo(() => {
+    const keyword = apiKeyword.trim().toLowerCase();
+    return (catalogQuery.data ?? []).filter((item) =>
+      [item.code, item.displayName, item.resource, item.operation].some((value) =>
+        value.toLowerCase().includes(keyword),
+      ),
+    );
+  }, [catalogQuery.data, apiKeyword]);
 
   const deptOptions = useMemo(
-    () => flattenDepartments(deptQuery.data ?? []).map((opt) => ({ label: opt.label, value: opt.value })),
+    () => flattenDepartments(deptQuery.data ?? [], { includeCode: true }).map(({ label, value }) => ({ label, value })),
     [deptQuery.data],
   );
 
@@ -202,6 +226,8 @@ export const RolesPage: React.FC = () => {
 
   const openGrantDrawer = useCallback((role: RoleDto) => {
     setGrantRole(role);
+    setMenuKeyword('');
+    setApiKeyword('');
     const grantMap: Record<string, RolePermissionGrantDto> = {};
     for (const g of role.grants ?? []) {
       grantMap[g.permissionCode] = { ...g };
@@ -215,9 +241,9 @@ export const RolesPage: React.FC = () => {
    * Toggles a menu/button subtree and automatically synchronizes linked API permission grants.
    */
   const toggleMenuNode = useCallback(
-    (node: MenuTreeNodeDto, checked: boolean) => {
-      const subtreeIds = subtreeIdsById.get(node.id) ?? [node.id];
-      const ancestors = collectAncestorIds(node.id, menuById);
+    (id: string, checked: boolean) => {
+      const subtreeIds = subtreeIdsById.get(id) ?? [id];
+      const ancestors = collectAncestorIds(id, menuById);
       const nextMenuIds = new Set(draftMenuIds);
 
       if (checked) {
@@ -340,17 +366,28 @@ export const RolesPage: React.FC = () => {
       }
     }
 
+    const describeScope = (grant: RolePermissionGrantDto) => {
+      const label = SCOPE_OPTIONS.find((option) => option.value === grant.scopeType)!.label;
+      const sub = grant.includeSubDepartments ? '（含下级）' : '';
+      if (grant.scopeType === 'Department') return label + sub;
+      if (grant.scopeType !== 'SpecificDepartments') return label;
+      const names = grant.specificDepartmentIds.map((id) =>
+        deptOptions.find((option) => option.value === id)?.label.trim() ?? id,
+      );
+      return `${label}${sub} · ${names.join('、') || '未选择部门'}`;
+    };
     const origGrantMap = new Map((grantRole.grants ?? []).map((g) => [g.permissionCode, g]));
     for (const [code, next] of Object.entries(draftGrants)) {
       const prev = origGrantMap.get(code);
       if (!prev) {
-        diffs.push(`+ 新增 API 权限 ${code} (${next.scopeType})`);
+        diffs.push(`+ 新增 API 权限 ${code} · ${describeScope(next)}`);
       } else if (
         prev.scopeType !== next.scopeType ||
         prev.includeSubDepartments !== next.includeSubDepartments ||
-        prev.specificDepartmentIds.join(',') !== next.specificDepartmentIds.join(',')
+        prev.specificDepartmentIds.length !== next.specificDepartmentIds.length ||
+        prev.specificDepartmentIds.some((id) => !next.specificDepartmentIds.includes(id))
       ) {
-        diffs.push(`~ 变更数据范围 ${code}: ${prev.scopeType} → ${next.scopeType}`);
+        diffs.push(`~ 变更数据范围 ${code} · ${describeScope(prev)} → ${describeScope(next)}`);
       }
     }
     for (const prev of grantRole.grants ?? []) {
@@ -360,26 +397,19 @@ export const RolesPage: React.FC = () => {
     }
 
     return diffs;
-  }, [grantRole, draftGrants, draftMenuIds, menuById]);
+  }, [grantRole, draftGrants, draftMenuIds, menuById, deptOptions]);
 
-  const handleSaveRole = async () => {
-    try {
-      const vals = await roleForm.validateFields();
-      saveRoleMutation.mutate({ values: vals, targetRole: editingRole });
-    } catch {
-      // Validation errors rendered inline by Form
-    }
-  };
-
-  const handleSaveGrants = () => {
-    if (!grantRole) return;
+  const grantsDisabled = isGrantReadOnly || !menuTreeQuery.isSuccess || !catalogQuery.isSuccess || saveGrantsMutation.isPending;
+  const canSaveGrants = !grantsDisabled && diffSummary.length > 0;
+  const handleSaveGrants = async () => {
+    if (!grantRole || !canSaveGrants) return false;
     const grantsList = Object.values(draftGrants);
     const invalidSpecific = grantsList.find(
       (g) => g.scopeType === 'SpecificDepartments' && g.specificDepartmentIds.length === 0,
     );
     if (invalidSpecific) {
       message.warning(`权限「${invalidSpecific.permissionCode}」选择指定部门范围时，请至少选择一个部门`);
-      return;
+      return false;
     }
     saveGrantsMutation.mutate({
       roleId: grantRole.id,
@@ -389,16 +419,16 @@ export const RolesPage: React.FC = () => {
     });
   };
 
-  const roleColumns = useMemo<ColumnsType<RoleDto>>(
+  const roleColumns = useMemo<ProColumns<RoleDto>[]>(
     () => [
       { title: '角色名称', dataIndex: 'name', key: 'name', width: 180 },
-      { title: '描述', dataIndex: 'description', key: 'description', render: (v) => v || '-' },
+      { title: '描述', dataIndex: 'description', key: 'description' },
       {
         title: '类型',
         dataIndex: 'isSystemProtected',
         key: 'isSystemProtected',
         width: 110,
-        render: (isSys: boolean) => (
+        render: (_, { isSystemProtected: isSys }) => (
           <Tag color={isSys ? 'purple' : 'default'}>{isSys ? '系统角色' : '自定义'}</Tag>
         ),
       },
@@ -449,13 +479,13 @@ export const RolesPage: React.FC = () => {
     [canEditRole, canGrantRole, openGrantDrawer],
   );
 
-  const menuTreeColumns = useMemo<ColumnsType<MenuTreeNodeDto>>(
+  const menuTreeColumns = useMemo<ProColumns<MenuRow>[]>(
     () => [
       {
         title: '菜单 / 按钮节点',
         dataIndex: 'title',
         key: 'title',
-        render: (title: string, node) => {
+        render: (_, node) => {
           const subtreeIds = subtreeIdsById.get(node.id) ?? [node.id];
           const assignableDescIds = subtreeIds.filter(
             (id) => id !== node.id && !menuById.get(id)?.isPublic,
@@ -473,13 +503,14 @@ export const RolesPage: React.FC = () => {
           return (
             <Space size={8}>
               <Checkbox
+                aria-label={`选择资源 ${node.code}`}
                 checked={node.isPublic || isChecked}
                 indeterminate={!node.isPublic && isIndeterminate}
-                disabled={isGrantReadOnly || node.isPublic}
-                onChange={(e) => toggleMenuNode(node, e.target.checked)}
+                disabled={grantsDisabled || node.isPublic || (filteringMenus && subtreeIds.length > 1)}
+                onChange={(e) => toggleMenuNode(node.id, e.target.checked)}
               />
               {renderMenuIcon(node.icon)}
-              <span>{title}</span>
+              <span>{node.title}</span>
               <Tag color={MENU_TYPE_TAG[node.type].color}>{MENU_TYPE_TAG[node.type].label}</Tag>
               {node.isPublic && <Tag color="cyan">公共默认</Tag>}
               {!node.isVisible && node.type === 'Menu' && <Tag>隐藏路由</Tag>}
@@ -493,17 +524,17 @@ export const RolesPage: React.FC = () => {
         dataIndex: 'code',
         key: 'code',
         width: 190,
-        render: (code: string) => <Typography.Text code>{code}</Typography.Text>,
+        render: (_, node) => <Typography.Text code>{node.code}</Typography.Text>,
       },
       {
         title: '关联 API 权限',
         dataIndex: 'permissionCode',
         key: 'permissionCode',
-        width: 190,
-        render: (perm: string | null | undefined, node) =>
-          perm ? (
-            <Space size={4}>
-              <Tag>{perm}</Tag>
+        width: 245,
+        render: (_, node) =>
+          node.permissionCode ? (
+            <Space size={4} wrap>
+              <Tag>{node.permissionCode}</Tag>
               {node.supportsDataScope && <Tag color="geekblue">数据范围</Tag>}
             </Space>
           ) : (
@@ -511,10 +542,10 @@ export const RolesPage: React.FC = () => {
           ),
       },
     ],
-    [draftMenuIds, isGrantReadOnly, menuById, subtreeIdsById, toggleMenuNode],
+    [draftMenuIds, filteringMenus, grantsDisabled, menuById, subtreeIdsById, toggleMenuNode],
   );
 
-  const catalogColumns = useMemo<ColumnsType<PermissionCatalogItem>>(
+  const catalogColumns = useMemo<ProColumns<PermissionCatalogItem>[]>(
     () => [
       {
         title: '启用',
@@ -522,8 +553,9 @@ export const RolesPage: React.FC = () => {
         width: 70,
         render: (_, item) => (
           <Checkbox
+            aria-label={`启用权限 ${item.code}`}
             checked={Boolean(draftGrants[item.code])}
-            disabled={isGrantReadOnly}
+            disabled={grantsDisabled}
             onChange={(e) => {
               setDraftGrants((prev) => {
                 const next = { ...prev };
@@ -548,8 +580,8 @@ export const RolesPage: React.FC = () => {
         dataIndex: 'code',
         key: 'code',
         width: 210,
-        render: (code: string) => (
-          <Space size={4}>
+        render: (_, { code }) => (
+          <Space size={4} wrap>
             <Typography.Text code>{code}</Typography.Text>
             {menuLinkedPermissionCodes.has(code) && <Tag color="green">已联动</Tag>}
           </Space>
@@ -564,18 +596,28 @@ export const RolesPage: React.FC = () => {
           const g = draftGrants[item.code];
           if (!g || !item.supportsDataScope) return <Typography.Text type="secondary">-</Typography.Text>;
           return (
-            <Select
-              size="small"
-              style={{ width: 180 }}
-              value={g.scopeType}
-              disabled={isGrantReadOnly}
+            <ProFormSelect<DataScopeType>
+              noStyle
+              disabled={grantsDisabled}
               options={SCOPE_OPTIONS}
-              onChange={(scopeType) =>
-                setDraftGrants((prev) => ({
-                  ...prev,
-                  [item.code]: { ...g, scopeType },
-                }))
-              }
+              fieldProps={{
+                'aria-label': `${item.code} 数据范围`,
+                size: 'small',
+                style: { width: '100%' },
+                allowClear: false,
+                value: g.scopeType,
+                onChange: (scopeType) =>
+                  setDraftGrants((prev) => ({
+                    ...prev,
+                    [item.code]: {
+                      ...g,
+                      scopeType,
+                      includeSubDepartments:
+                        (scopeType === 'Department' || scopeType === 'SpecificDepartments') && g.includeSubDepartments,
+                      specificDepartmentIds: scopeType === 'SpecificDepartments' ? g.specificDepartmentIds : [],
+                    },
+                  })),
+              }}
             />
           );
         },
@@ -587,11 +629,11 @@ export const RolesPage: React.FC = () => {
           const g = draftGrants[item.code];
           if (!g || !item.supportsDataScope) return null;
           return (
-            <Space direction="vertical" size={4} style={{ width: '100%' }}>
+            <Space orientation="vertical" size={4} style={{ width: '100%' }}>
               {(g.scopeType === 'Department' || g.scopeType === 'SpecificDepartments') && (
                 <Checkbox
                   checked={g.includeSubDepartments}
-                  disabled={isGrantReadOnly}
+                  disabled={grantsDisabled}
                   onChange={(e) =>
                     setDraftGrants((prev) => ({
                       ...prev,
@@ -603,20 +645,25 @@ export const RolesPage: React.FC = () => {
                 </Checkbox>
               )}
               {g.scopeType === 'SpecificDepartments' && (
-                <Select
+                <ProFormSelect<string[]>
+                  noStyle
                   mode="multiple"
-                  size="small"
-                  style={{ width: '100%', minWidth: 200 }}
                   placeholder="选择指定部门"
-                  disabled={isGrantReadOnly}
-                  value={g.specificDepartmentIds}
+                  disabled={grantsDisabled || !deptQuery.isSuccess}
                   options={deptOptions}
-                  onChange={(ids) =>
-                    setDraftGrants((prev) => ({
-                      ...prev,
-                      [item.code]: { ...g, specificDepartmentIds: ids },
-                    }))
-                  }
+                  fieldProps={{
+                    'aria-label': `${item.code} 指定部门`,
+                    size: 'small',
+                    style: { width: '100%' },
+                    loading: deptQuery.isLoading,
+                    showSearch: { optionFilterProp: 'label' },
+                    value: g.specificDepartmentIds,
+                    onChange: (ids) =>
+                      setDraftGrants((prev) => ({
+                        ...prev,
+                        [item.code]: { ...g, specificDepartmentIds: ids },
+                      })),
+                  }}
                 />
               )}
             </Space>
@@ -624,16 +671,14 @@ export const RolesPage: React.FC = () => {
         },
       },
     ],
-    [deptOptions, draftGrants, isGrantReadOnly, menuLinkedPermissionCodes],
+    [deptOptions, deptQuery.isLoading, deptQuery.isSuccess, draftGrants, grantsDisabled, menuLinkedPermissionCodes],
   );
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          角色与权限管理
-        </Typography.Title>
-        <Space>
+    <PageContainer
+      title={<h1>角色与权限管理</h1>}
+      extra={
+        <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => void rolesQuery.refetch()} loading={rolesQuery.isFetching}>
             刷新
           </Button>
@@ -650,159 +695,239 @@ export const RolesPage: React.FC = () => {
             </Button>
           )}
         </Space>
-      </div>
+      }
+    >
+      <div className="page-stack">
+        {rolesQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="角色列表加载失败"
+            description={rolesQuery.error instanceof Error ? rolesQuery.error.message : '请稍后重试'}
+          />
+        )}
 
-      {rolesQuery.isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="角色列表加载失败"
-          description={rolesQuery.error instanceof Error ? rolesQuery.error.message : '请稍后重试'}
+        <ProTable<RoleDto>
+          headerTitle="角色列表"
+          search={false}
+          options={{ reload: false }}
+          rowKey="id"
+          scroll={{ x: 920 }}
+          columns={roleColumns}
+          dataSource={rolesQuery.data ?? []}
+          loading={rolesQuery.isLoading}
+          locale={{ emptyText: <Empty description="暂无角色" /> }}
+          pagination={false}
         />
-      )}
 
-      <Table<RoleDto>
-        rowKey="id"
-        columns={roleColumns}
-        dataSource={rolesQuery.data ?? []}
-        loading={rolesQuery.isLoading}
-        locale={{ emptyText: <Empty description="暂无角色" /> }}
-        pagination={false}
-      />
-
-      <Modal
-        title={editingRole ? '编辑角色' : '新建角色'}
-        open={roleModalOpen}
-        onOk={() => void handleSaveRole()}
-        onCancel={() => {
-          setRoleModalOpen(false);
-          setEditingRole(null);
-        }}
-        confirmLoading={saveRoleMutation.isPending}
-        okText="保存"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form form={roleForm} layout="vertical">
+        <ModalForm<{ name: string; description?: string }>
+          title={editingRole ? '编辑角色' : '新建角色'}
+          open={roleModalOpen}
+          form={roleForm}
+          width={520}
+          modalProps={{
+            okText: '保存',
+            destroyOnHidden: true,
+            onCancel: () => {
+              setRoleModalOpen(false);
+              setEditingRole(null);
+            },
+          }}
+          submitter={{ submitButtonProps: { loading: saveRoleMutation.isPending } }}
+          onFinish={async (vals) => {
+            saveRoleMutation.mutate({ values: vals, targetRole: editingRole });
+          }}
+        >
           <Form.Item label="角色名称" name="name" rules={[{ required: true, message: '请输入角色名称' }]}>
             <Input disabled={Boolean(editingRole)} placeholder="例如：FinanceReviewer" />
           </Form.Item>
           <Form.Item label="角色描述" name="description">
             <Input.TextArea rows={3} placeholder="说明该角色的职责与适用范围" />
           </Form.Item>
-        </Form>
-      </Modal>
+        </ModalForm>
 
-      <Drawer
-        title={`菜单按钮与权限范围配置：${grantRole?.name ?? ''}`}
-        width={980}
-        open={Boolean(grantRole)}
-        onClose={() => setGrantRole(null)}
-        extra={
-          <Space>
-            <Button onClick={() => setGrantRole(null)}>取消</Button>
-            {canGrantRole && (
-              <Button
-                type="primary"
-                disabled={isGrantReadOnly || diffSummary.length === 0}
-                loading={saveGrantsMutation.isPending}
-                onClick={handleSaveGrants}
-              >
-                保存授权变更
-              </Button>
-            )}
-          </Space>
-        }
-      >
-        {grantRole?.isSystemProtected && (
-          <Alert
-            type="warning"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message="受保护的系统角色不可直接修改权限配置。"
-          />
-        )}
-
-        {!grantRole?.isSystemProtected && isEditingOwnRole && (
-          <Alert
-            type="warning"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message="基于职责分离安全策略，禁止修改当前登录账号自身所持有角色的权限配置。"
-          />
-        )}
-
-        {diffSummary.length > 0 && (
-          <Alert
-            type="info"
-            showIcon
-            style={{ marginBottom: 16 }}
-            message={`待提交变更差异预览（共 ${diffSummary.length} 项）`}
-            description={
-              <ul style={{ margin: 0, paddingLeft: 18, maxHeight: 160, overflowY: 'auto' }}>
-                {diffSummary.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            }
-          />
-        )}
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <Typography.Title level={5} style={{ margin: 0 }}>
-            1. 菜单与按钮资源树（勾选自动联动下方 API 权限）
-          </Typography.Title>
-          <Space size="small">
-            <Button
-              size="small"
-              onClick={() =>
-                setExpandedMenuKeys(effectiveExpandedMenuKeys.length > 0 ? [] : allMenuIds)
-              }
-            >
-              {effectiveExpandedMenuKeys.length > 0 ? '全部折叠' : '全部展开'}
-            </Button>
-            {!isGrantReadOnly && (
-              <>
-                <Button size="small" onClick={() => handleSelectAllMenus(true)}>
-                  全选
-                </Button>
-                <Button size="small" onClick={() => handleSelectAllMenus(false)}>
-                  清空
-                </Button>
-              </>
-            )}
-          </Space>
-        </div>
-
-        <Table<MenuTreeNodeDto>
-          rowKey="id"
-          columns={menuTreeColumns}
-          dataSource={menuTree}
-          loading={menuTreeQuery.isLoading}
-          pagination={false}
-          size="small"
-          expandable={{
-            expandedRowKeys: effectiveExpandedMenuKeys,
-            onExpandedRowsChange: (keys) => setExpandedMenuKeys([...keys]),
+        <DrawerForm
+          title={`菜单按钮与权限范围配置：${grantRole?.name ?? ''}`}
+          size="min(1120px, 100vw)"
+          open={Boolean(grantRole)}
+          drawerProps={{
+            destroyOnHidden: true,
+            onClose: () => setGrantRole(null),
+            styles: { body: { padding: 'clamp(12px, 2vw, 24px)' } },
           }}
-          locale={{ emptyText: <Empty description="暂无菜单配置" /> }}
-        />
+          submitter={isGrantReadOnly ? false : {
+            searchConfig: { submitText: '保存授权变更', resetText: '取消' },
+            submitButtonProps: { disabled: !canSaveGrants, loading: saveGrantsMutation.isPending },
+            render: (_, buttons) => (
+              <Space wrap>
+                {diffSummary.length > 0 && (
+                  <Button type="link" size="small" onClick={() => previewRef.current?.focus()}>
+                    预览 {diffSummary.length} 项变更
+                  </Button>
+                )}
+                {buttons}
+              </Space>
+            ),
+          }}
+          onFinish={handleSaveGrants}
+        >
+          <div className="page-stack">
+            {grantRole?.isSystemProtected && (
+              <Alert type="warning" showIcon title="受保护的系统角色不可直接修改权限配置。" />
+            )}
+            {!grantRole?.isSystemProtected && isEditingOwnRole && (
+              <Alert type="warning" showIcon title="基于职责分离安全策略，禁止修改当前登录账号自身所持有角色的权限配置。" />
+            )}
+            {(menuTreeQuery.isError || catalogQuery.isError) && (
+              <Alert
+                type="error"
+                showIcon
+                title="菜单或 API 权限加载失败，暂不可编辑"
+                action={
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      if (menuTreeQuery.isError) void menuTreeQuery.refetch();
+                      if (catalogQuery.isError) void catalogQuery.refetch();
+                    }}
+                  >
+                    重试
+                  </Button>
+                }
+              />
+            )}
+            {diffSummary.length > 0 && (
+              <Alert
+                type="info"
+                showIcon
+                title={`待提交变更差异预览（共 ${diffSummary.length} 项）`}
+                description={
+                  <ul
+                    ref={previewRef}
+                    tabIndex={-1}
+                    aria-label="授权变更明细"
+                    style={{ margin: 0, paddingLeft: 18, maxHeight: 160, overflowY: 'auto', overflowWrap: 'anywhere' }}
+                  >
+                    {diffSummary.map((line) => <li key={line}>{line}</li>)}
+                  </ul>
+                }
+              />
+            )}
 
-        <Divider />
+            <ProCard
+              title="菜单与按钮资源"
+              extra={<Tag color="blue">已选 {draftMenuIds.size} 项</Tag>}
+              variant="outlined"
+              size="small"
+            >
+              <Flex wrap gap={8} justify="space-between" align="center" style={{ marginBottom: 8 }}>
+                <Input
+                  aria-label="搜索菜单与按钮"
+                  placeholder="搜索名称、编码、路径或权限码"
+                  prefix={<SearchOutlined />}
+                  allowClear
+                  value={menuKeyword}
+                  onChange={(event) => setMenuKeyword(event.target.value)}
+                  onPressEnter={(event) => event.preventDefault()}
+                  style={{ maxWidth: 360 }}
+                />
+                <Space wrap>
+                  <Button
+                    size="small"
+                    disabled={filteringMenus}
+                    onClick={() => setExpandedMenuKeys(effectiveExpandedMenuKeys.length ? [] : allMenuIds)}
+                  >
+                    {effectiveExpandedMenuKeys.length ? '全部折叠' : '全部展开'}
+                  </Button>
+                  {!isGrantReadOnly && (
+                    <>
+                      <Button
+                        size="small"
+                        disabled={grantsDisabled || filteringMenus || filteringCatalog}
+                        onClick={() => handleSelectAllMenus(true)}
+                      >
+                        全选
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        disabled={grantsDisabled || filteringMenus || filteringCatalog}
+                        onClick={() => handleSelectAllMenus(false)}
+                      >
+                        清空
+                      </Button>
+                    </>
+                  )}
+                </Space>
+              </Flex>
+              {!isGrantReadOnly && (
+                <Typography.Paragraph type="secondary">
+                  勾选资源会自动联动 API 权限。{filteringMenus ? '搜索时仅可勾选末级资源。' : '清空会同时移除全部 API 权限。'}
+                </Typography.Paragraph>
+              )}
+              <ProTable<MenuRow>
+                rowKey="id"
+                search={false}
+                options={false}
+                toolBarRender={false}
+                cardProps={false}
+                columns={menuTreeColumns}
+                dataSource={visibleMenus}
+                loading={menuTreeQuery.isLoading}
+                pagination={false}
+                size="small"
+                scroll={{ x: 850 }}
+                expandable={{
+                  expandedRowKeys: effectiveExpandedMenuKeys,
+                  showExpandColumn: !filteringMenus,
+                  onExpandedRowsChange: (keys) => setExpandedMenuKeys([...keys]),
+                }}
+                locale={{ emptyText: <Empty description={filteringMenus ? '未找到匹配资源' : '暂无菜单配置'} /> }}
+              />
+            </ProCard>
 
-        <Typography.Title level={5} style={{ marginTop: 0, marginBottom: 8 }}>
-          2. 后端 API 权限与行级数据范围配置
-        </Typography.Title>
-
-        <Table<PermissionCatalogItem>
-          rowKey="code"
-          columns={catalogColumns}
-          dataSource={catalogQuery.data ?? []}
-          loading={catalogQuery.isLoading}
-          pagination={false}
-          size="small"
-        />
-      </Drawer>
-    </Space>
+            <ProCard
+              title="API 权限与数据范围"
+              extra={<Tag color="blue">已选 {Object.keys(draftGrants).length} 项</Tag>}
+              variant="outlined"
+              size="small"
+            >
+              <Input
+                aria-label="搜索 API 权限"
+                placeholder="搜索权限码、名称、资源或操作"
+                prefix={<SearchOutlined />}
+                allowClear
+                value={apiKeyword}
+                onChange={(event) => setApiKeyword(event.target.value)}
+                onPressEnter={(event) => event.preventDefault()}
+                style={{ maxWidth: 360, marginBottom: 12 }}
+              />
+              {deptQuery.isError && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title="部门列表加载失败，暂不可选择部门"
+                  action={<Button size="small" onClick={() => void deptQuery.refetch()}>重试</Button>}
+                />
+              )}
+              <ProTable<PermissionCatalogItem>
+                rowKey="code"
+                search={false}
+                options={false}
+                toolBarRender={false}
+                cardProps={false}
+                columns={catalogColumns}
+                dataSource={visibleCatalog}
+                loading={catalogQuery.isLoading}
+                pagination={false}
+                size="small"
+                scroll={{ x: 930 }}
+                locale={{ emptyText: <Empty description={filteringCatalog ? '未找到匹配权限' : '暂无 API 权限'} /> }}
+              />
+            </ProCard>
+          </div>
+        </DrawerForm>
+      </div>
+    </PageContainer>
   );
 };

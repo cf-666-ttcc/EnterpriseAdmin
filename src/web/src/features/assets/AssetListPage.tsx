@@ -1,19 +1,22 @@
+import { ProDescriptions } from '@ant-design/pro-components/descriptions';
+import { ModalForm } from '@ant-design/pro-components/form';
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProTable } from '@ant-design/pro-components/table';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Alert,
+  App as AntdApp,
   Button,
-  Card,
-  Descriptions,
   Drawer,
+  Empty,
   Form,
+  Grid,
   Input,
-  Modal,
   Popconfirm,
   Space,
-  Table,
   Tag,
   Typography,
-  message,
 } from 'antd';
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import {
@@ -28,16 +31,23 @@ import { BUTTON_CODES } from './buttonCodes';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
 
+type AssetFormValues = Pick<CreateAssetRequest, 'assetCode' | 'name' | 'category' | 'notes'>;
+
+const assetStatus = (active: boolean) => (
+  <Tag color={active ? 'green' : 'default'}>{active ? '在用' : '已停用'}</Tag>
+);
+
 export const AssetListPage: React.FC = () => {
   const { hasPermission, hasButton } = useAuth();
+  const { message } = AntdApp.useApp();
+  const screens = Grid.useBreakpoint();
   const queryClient = useQueryClient();
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<AssetSummaryDto | null>(null);
+  const [editing, setEditing] = useState<AssetDetailDto | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [form] = Form.useForm();
 
   const canManage = hasPermission('assets.manage');
   const canCreate = canManage && hasButton(BUTTON_CODES.ASSETS_CREATE);
@@ -60,7 +70,6 @@ export const AssetListPage: React.FC = () => {
     onSuccess: () => {
       message.success('资产已创建');
       setModalOpen(false);
-      form.resetFields();
       queryClient.invalidateQueries({ queryKey: assetsKeys.all });
     },
     onError: (err: unknown) => {
@@ -74,8 +83,6 @@ export const AssetListPage: React.FC = () => {
     onSuccess: (_asset, variables) => {
       message.success('资产已更新');
       setModalOpen(false);
-      setEditing(null);
-      form.resetFields();
       queryClient.invalidateQueries({ queryKey: assetsKeys.all });
       queryClient.invalidateQueries({ queryKey: assetsKeys.detail(variables.id) });
     },
@@ -99,7 +106,6 @@ export const AssetListPage: React.FC = () => {
 
   const openCreate = () => {
     setEditing(null);
-    form.resetFields();
     setModalOpen(true);
   };
 
@@ -108,18 +114,11 @@ export const AssetListPage: React.FC = () => {
     mutationFn: assetsApi.getById,
     onSuccess: (asset) => {
       setEditing(asset);
-      form.setFieldsValue({
-        assetCode: asset.assetCode,
-        name: asset.name,
-        category: asset.category,
-        notes: asset.notes,
-      });
       setModalOpen(true);
     },
   });
 
-  const handleSubmit = async () => {
-    const values = await form.validateFields();
+  const handleSubmit = async (values: AssetFormValues) => {
     if (editing) {
       updateMutation.mutate({
         id: editing.id,
@@ -142,20 +141,11 @@ export const AssetListPage: React.FC = () => {
   };
 
   return (
-    <Card
-      title="资产台账"
+    <PageContainer
+      title={<h1>资产台账</h1>}
       extra={
-        <Space>
-          <Input.Search
-            placeholder="按编码/名称/类别搜索"
-            allowClear
-            onSearch={(val) => {
-              setKeyword(val.trim());
-              setPage(1);
-            }}
-            style={{ width: 240 }}
-          />
-          <Button icon={<ReloadOutlined />} onClick={() => listQuery.refetch()}>
+        <Space wrap>
+          <Button icon={<ReloadOutlined />} onClick={() => void listQuery.refetch()} loading={listQuery.isFetching}>
             刷新
           </Button>
           {canCreate && (
@@ -166,8 +156,28 @@ export const AssetListPage: React.FC = () => {
         </Space>
       }
     >
-      <Table<AssetSummaryDto>
+      {listQuery.isError && (
+        <Alert type="error" showIcon title="资产列表加载失败" description={listQuery.error.message} />
+      )}
+      <ProTable<AssetSummaryDto>
+        headerTitle="资产列表"
+        search={false}
+        options={{ reload: false }}
+        toolBarRender={() => [
+          <Input.Search
+            key="keyword"
+            placeholder="按编码/名称/类别搜索"
+            allowClear
+            onSearch={(val) => {
+              setKeyword(val.trim());
+              setPage(1);
+            }}
+            style={{ width: 'min(240px, 100vw - 128px)' }}
+          />,
+        ]}
         rowKey="id"
+        scroll={{ x: 920 }}
+        locale={{ emptyText: <Empty description="暂无资产" /> }}
         loading={listQuery.isLoading}
         dataSource={listQuery.data?.items ?? []}
         pagination={{
@@ -185,8 +195,8 @@ export const AssetListPage: React.FC = () => {
           {
             title: '资产名称',
             dataIndex: 'name',
-            render: (text: string, record) => (
-              <Typography.Link onClick={() => setDetailId(record.id)}>{text}</Typography.Link>
+            render: (_, record) => (
+              <Typography.Link onClick={() => setDetailId(record.id)}>{record.name}</Typography.Link>
             ),
           },
           { title: '类别', dataIndex: 'category', width: 140 },
@@ -195,13 +205,13 @@ export const AssetListPage: React.FC = () => {
             title: '状态',
             dataIndex: 'isActive',
             width: 100,
-            render: (active: boolean) => (
-              <Tag color={active ? 'green' : 'default'}>{active ? '在用' : '已停用'}</Tag>
-            ),
+            render: (_, record) => assetStatus(record.isActive),
           },
           {
             title: '操作',
-            width: 160,
+            key: 'actions',
+            width: 170,
+            fixed: screens.md ? 'right' : undefined,
             render: (_, record) => (
               <Space size="small">
                 <Button type="link" size="small" onClick={() => setDetailId(record.id)}>
@@ -237,61 +247,65 @@ export const AssetListPage: React.FC = () => {
         title="资产详情"
         open={Boolean(detailId)}
         onClose={() => setDetailId(null)}
-        width={480}
+        size={480}
+        loading={detailQuery.isLoading}
       >
+        {detailQuery.isError && (
+          <Alert type="error" showIcon title="资产详情加载失败" description={detailQuery.error.message} />
+        )}
         {detailQuery.data && (
-          <Descriptions column={1} bordered size="small">
-            <Descriptions.Item label="资产编码">{detailQuery.data.assetCode}</Descriptions.Item>
-            <Descriptions.Item label="资产名称">{detailQuery.data.name}</Descriptions.Item>
-            <Descriptions.Item label="类别">{detailQuery.data.category}</Descriptions.Item>
-            <Descriptions.Item label="所属部门">{detailQuery.data.departmentName}</Descriptions.Item>
-            <Descriptions.Item label="状态">
-              <Tag color={detailQuery.data.isActive ? 'green' : 'default'}>
-                {detailQuery.data.isActive ? '在用' : '已停用'}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="备注">{detailQuery.data.notes || '-'}</Descriptions.Item>
-          </Descriptions>
+          <ProDescriptions<AssetDetailDto>
+            dataSource={detailQuery.data}
+            column={1}
+            bordered
+            size="small"
+            columns={[
+              { title: '资产编码', dataIndex: 'assetCode' },
+              { title: '资产名称', dataIndex: 'name' },
+              { title: '类别', dataIndex: 'category' },
+              { title: '所属部门', dataIndex: 'departmentName' },
+              { title: '状态', render: (_, record) => assetStatus(record.isActive) },
+              { title: '备注', dataIndex: 'notes' },
+            ]}
+          />
         )}
       </Drawer>
 
-      <Modal
+      <ModalForm<AssetFormValues>
         title={editing ? '编辑资产' : '新建资产'}
         open={modalOpen}
-        onCancel={() => {
-          setModalOpen(false);
-          setEditing(null);
-        }}
-        onOk={handleSubmit}
-        confirmLoading={createMutation.isPending || updateMutation.isPending}
+        width={520}
+        initialValues={editing ?? undefined}
+        preserve={false}
+        modalProps={{ okText: '确定', destroyOnHidden: true, onCancel: () => setModalOpen(false) }}
+        submitter={{ submitButtonProps: { loading: createMutation.isPending || updateMutation.isPending } }}
+        onFinish={handleSubmit}
       >
-        <Form form={form} layout="vertical">
-          <Form.Item
-            name="assetCode"
-            label="资产编码"
-            rules={[{ required: true, message: '请输入资产编码' }]}
-          >
-            <Input disabled={Boolean(editing)} maxLength={50} />
-          </Form.Item>
-          <Form.Item
-            name="name"
-            label="资产名称"
-            rules={[{ required: true, message: '请输入资产名称' }]}
-          >
-            <Input maxLength={120} />
-          </Form.Item>
-          <Form.Item
-            name="category"
-            label="资产类别"
-            rules={[{ required: true, message: '请输入资产类别' }]}
-          >
-            <Input maxLength={60} />
-          </Form.Item>
-          <Form.Item name="notes" label="备注">
-            <Input.TextArea rows={3} maxLength={500} />
-          </Form.Item>
-        </Form>
-      </Modal>
-    </Card>
+        <Form.Item
+          name="assetCode"
+          label="资产编码"
+          rules={[{ required: true, message: '请输入资产编码' }]}
+        >
+          <Input disabled={Boolean(editing)} maxLength={50} />
+        </Form.Item>
+        <Form.Item
+          name="name"
+          label="资产名称"
+          rules={[{ required: true, message: '请输入资产名称' }]}
+        >
+          <Input maxLength={120} />
+        </Form.Item>
+        <Form.Item
+          name="category"
+          label="资产类别"
+          rules={[{ required: true, message: '请输入资产类别' }]}
+        >
+          <Input maxLength={60} />
+        </Form.Item>
+        <Form.Item name="notes" label="备注">
+          <Input.TextArea rows={3} maxLength={500} />
+        </Form.Item>
+      </ModalForm>
+    </PageContainer>
   );
 };

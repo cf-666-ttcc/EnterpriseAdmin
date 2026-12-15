@@ -13,8 +13,127 @@ body,
   box-sizing: border-box;
 }
 
-@media (max-width: 1024px) {
-  .ant-table-wrapper {
+.login-page {
+  min-height: 100vh;
+  padding: clamp(32px, 9vh, 104px) 16px;
+  background: radial-gradient(ellipse at 70% 10%, #e6f4ff, transparent 55%),
+    radial-gradient(ellipse at 45% 45%, #f0f5ff, transparent 55%), white;
+}
+
+.login-page h1 {
+  font-size: clamp(22px, 5vw, 30px);
+  margin: 0;
+}
+
+.account-name {
+  display: block;
+  max-width: 160px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ant-pro-page-container h1 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.filter-bar {
+  padding: 16px 24px;
+  border-radius: 8px;
+  background: white;
+}
+
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.page-stack > * {
+  min-width: 0;
+}
+
+.notification-list .ant-pro-list-row-title,
+.compact-list .ant-pro-list-row-title {
+  max-width: 100%;
+}
+
+.list-title-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.list-title-button[aria-pressed='true'],
+.list-title-button:hover {
+  color: #1677ff;
+}
+
+.expense-summary {
+  background: linear-gradient(110deg, white 35%, #e6f4ff);
+}
+
+.dashboard-link,
+.dashboard-group {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 16px 0;
+  color: #1f1f1f;
+}
+
+.dashboard-group {
+  flex-wrap: wrap;
+}
+
+.dashboard-link + .dashboard-link,
+.dashboard-group + .dashboard-group {
+  border-top: 1px solid #f0f0f0;
+}
+
+.dashboard-link > .anticon:first-child {
+  font-size: 18px;
+  color: #1677ff;
+}
+
+.dashboard-link > span:nth-child(2) {
+  flex: 1;
+}
+
+@media (max-width: 767px) {
+  .account-name {
+    display: none;
+  }
+
+  .ant-pro-page-container .ant-pro-table-list-toolbar-container {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .ant-pro-page-container .ant-pro-table-list-toolbar-right {
+    flex-wrap: wrap;
+  }
+
+  .ant-pro-page-container .ant-table-wrapper {
     overflow-x: auto;
+  }
+
+  .notification-list .ant-pro-list-item-main {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .notification-list .ant-pro-list-item-action {
+    margin-inline-start: 0;
   }
 }

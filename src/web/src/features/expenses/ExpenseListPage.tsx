@@ -1,3 +1,6 @@
+import { ModalForm, ProFormTextArea } from '@ant-design/pro-components/form';
+import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
+import { PageContainer } from '@ant-design/pro-components/layout';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -5,14 +8,12 @@ import {
   Button,
   Empty,
   Input,
-  Modal,
   Segmented,
   Select,
   Space,
-  Table,
   Typography,
 } from 'antd';
-import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
+import type { TablePaginationConfig } from 'antd/es/table';
 import {
   DownloadOutlined,
   EditOutlined,
@@ -55,7 +56,6 @@ export const ExpenseListPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRequestDto | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
-  const [importCsvText, setImportCsvText] = useState(DEFAULT_IMPORT_SAMPLE);
   // Stable batchKey per modal open so retries/double-clicks reuse backend idempotency deduplication
   const [importBatchKey, setImportBatchKey] = useState(() => `web-${Date.now()}`);
 
@@ -124,7 +124,6 @@ export const ExpenseListPage: React.FC = () => {
     onSuccess: async (res) => {
       message.success(`草稿导入任务已入队（任务编号：${res.jobId.slice(0, 8)}）`);
       setImportModalOpen(false);
-      setImportCsvText(DEFAULT_IMPORT_SAMPLE);
       await qc.invalidateQueries({ queryKey: jobsKeys.all });
       navigate('/jobs');
     },
@@ -135,15 +134,11 @@ export const ExpenseListPage: React.FC = () => {
     setImportModalOpen(true);
   };
 
-  const handleImportConfirm = () => {
-    const lines = importCsvText
+  const handleImportConfirm = async ({ csv }: { csv: string }) => {
+    const lines = csv
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean);
-    if (lines.length === 0) {
-      message.warning('请输入至少一行导入数据');
-      return;
-    }
     const rows: ExpenseImportRowInput[] = [];
     for (let i = 0; i < lines.length; i++) {
       const parts = (lines[i] ?? '').split(',').map((p) => p.trim());
@@ -166,7 +161,7 @@ export const ExpenseListPage: React.FC = () => {
     });
   };
 
-  const columns = useMemo<ColumnsType<ExpenseRequestDto>>(
+  const columns = useMemo<ProColumns<ExpenseRequestDto>[]>(
     () => [
       { title: '申请人', dataIndex: 'applicantName', key: 'applicantName', width: 130 },
       { title: '提交部门', dataIndex: 'departmentNameSnapshot', key: 'departmentNameSnapshot', width: 140 },
@@ -186,14 +181,14 @@ export const ExpenseListPage: React.FC = () => {
         dataIndex: 'status',
         key: 'status',
         width: 120,
-        render: (val: ExpenseStatus) => <StatusTag status={val} />,
+        render: (_, record) => <StatusTag status={record.status} />,
       },
       {
         title: '创建时间',
         dataIndex: 'createdAtUtc',
         key: 'createdAtUtc',
         width: 180,
-        render: (val: string) => formatDateTime(val),
+        render: (_, record) => formatDateTime(record.createdAtUtc),
       },
       {
         title: '操作',
@@ -231,19 +226,9 @@ export const ExpenseListPage: React.FC = () => {
   );
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          费用申请管理
-        </Typography.Title>
+    <PageContainer
+      title={<h1>费用申请管理</h1>}
+      extra={
         <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isFetching}>
             刷新
@@ -273,114 +258,117 @@ export const ExpenseListPage: React.FC = () => {
             </Button>
           </PermissionGuard>
         </Space>
-      </div>
+      }
+    >
+      <div className="page-stack">
+        <div className="filter-bar">
+          <Space wrap>
+            <Segmented
+              value={mineOnly ? 'mine' : 'all'}
+              onChange={(val) =>
+                updateParams({
+                  mineOnly: val === 'mine' ? 'true' : undefined,
+                  page: '1',
+                })
+              }
+              options={[
+                { label: '全部可见申请', value: 'all' },
+                { label: '我的申请', value: 'mine' },
+              ]}
+            />
+            <Select
+              allowClear
+              placeholder="按状态筛选"
+              style={{ width: 150 }}
+              value={status}
+              options={EXPENSE_STATUS_OPTIONS}
+              onChange={(val) => updateParams({ status: val, page: '1' })}
+            />
+            <Input.Search
+              allowClear
+              placeholder="搜索事由关键字"
+              style={{ width: 240 }}
+              value={keywordInput}
+              onChange={(e) => setKeywordInput(e.target.value)}
+              onSearch={(val) => updateParams({ keyword: val.trim() || undefined, page: '1' })}
+            />
+          </Space>
+        </div>
 
-      <Space wrap style={{ width: '100%', justifyContent: 'space-between' }}>
-        <Space wrap>
-          <Segmented
-            value={mineOnly ? 'mine' : 'all'}
-            onChange={(val) =>
-              updateParams({
-                mineOnly: val === 'mine' ? 'true' : undefined,
-                page: '1',
-              })
+        {isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="费用申请列表加载失败"
+            description={error instanceof Error ? error.message : '请稍后重试'}
+            action={
+              <Button size="small" onClick={() => void refetch()}>
+                重试
+              </Button>
             }
-            options={[
-              { label: '全部可见申请', value: 'all' },
-              { label: '我的申请', value: 'mine' },
-            ]}
           />
-          <Select
-            allowClear
-            placeholder="按状态筛选"
-            style={{ width: 150 }}
-            value={status}
-            options={EXPENSE_STATUS_OPTIONS}
-            onChange={(val) => updateParams({ status: val, page: '1' })}
+        )}
+
+        <ProTable<ExpenseRequestDto>
+          headerTitle="申请记录"
+          search={false}
+          options={{ reload: false }}
+          rowKey="id"
+          columns={columns}
+          dataSource={data?.items ?? []}
+          loading={isLoading}
+          scroll={{ x: 1080 }}
+          locale={{
+            emptyText: <Empty description="暂无符合条件的费用申请" />,
+          }}
+          pagination={{
+            current: data?.page ?? page,
+            pageSize: data?.pageSize ?? pageSize,
+            total: data?.total ?? 0,
+            showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50', '100'],
+            showTotal: (total) => `共 ${total} 条记录`,
+          }}
+          onChange={handleTableChange}
+        />
+
+        <ExpenseFormModal
+          open={modalOpen}
+          editingExpense={editingExpense}
+          onClose={() => {
+            setModalOpen(false);
+            setEditingExpense(null);
+          }}
+        />
+
+        <ModalForm<{ csv: string }>
+          title="批量导入费用草稿"
+          open={importModalOpen}
+          width={600}
+          initialValues={{ csv: DEFAULT_IMPORT_SAMPLE }}
+          modalProps={{
+            okText: '确认入队导入',
+            onCancel: () => setImportModalOpen(false),
+            destroyOnHidden: true,
+          }}
+          submitter={{ submitButtonProps: { loading: importMutation.isPending } }}
+          onFinish={handleImportConfirm}
+        >
+          <Alert
+            type="info"
+            showIcon
+            style={{ marginBottom: 12 }}
+            title="仅导入本人的费用草稿，系统按批次与行号去重。"
           />
-          <Input.Search
-            allowClear
-            placeholder="搜索事由关键字"
-            style={{ width: 240 }}
-            value={keywordInput}
-            onChange={(e) => setKeywordInput(e.target.value)}
-            onSearch={(val) => updateParams({ keyword: val.trim() || undefined, page: '1' })}
+          <ProFormTextArea
+            name="csv"
+            label="导入内容"
+            extra="每行一条记录，依次填写币种（CNY / USD / EUR）、金额、事由，用英文逗号分隔。"
+            rules={[{ required: true, whitespace: true, message: '请输入至少一行导入数据' }]}
+            fieldProps={{ autoSize: { minRows: 6, maxRows: 12 } }}
           />
-        </Space>
-      </Space>
-
-      {isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="费用申请列表加载失败"
-          description={error instanceof Error ? error.message : '请稍后重试'}
-          action={
-            <Button size="small" onClick={() => void refetch()}>
-              重试
-            </Button>
-          }
-        />
-      )}
-
-      <Table<ExpenseRequestDto>
-        rowKey="id"
-        columns={columns}
-        dataSource={data?.items ?? []}
-        loading={isLoading}
-        scroll={{ x: 960 }}
-        locale={{
-          emptyText: <Empty description="暂无符合条件的费用申请" />,
-        }}
-        pagination={{
-          current: data?.page ?? page,
-          pageSize: data?.pageSize ?? pageSize,
-          total: data?.total ?? 0,
-          showSizeChanger: true,
-          pageSizeOptions: ['10', '20', '50', '100'],
-          showTotal: (total) => `共 ${total} 条记录`,
-        }}
-        onChange={handleTableChange}
-      />
-
-      <ExpenseFormModal
-        open={modalOpen}
-        editingExpense={editingExpense}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingExpense(null);
-        }}
-      />
-
-      <Modal
-        title="批量导入费用草稿"
-        open={importModalOpen}
-        onOk={handleImportConfirm}
-        onCancel={() => {
-          setImportModalOpen(false);
-          setImportCsvText(DEFAULT_IMPORT_SAMPLE);
-        }}
-        confirmLoading={importMutation.isPending}
-        okText="确认入队导入"
-        cancelText="取消"
-        width={600}
-        destroyOnHidden
-      >
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 12 }}
-          message="导入语义说明：仅在本人范围内创建「草稿」状态单据，不允许直接导入已审批状态；后台将按批次与行号去重。"
-        />
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 8 }}>
-          每行一条记录，格式：<code>币种(CNY/USD/EUR),金额,事由</code>
-        </Typography.Paragraph>
-        <Input.TextArea
-          rows={6}
-          value={importCsvText}
-          onChange={(e) => setImportCsvText(e.target.value)}
-        />
-      </Modal>
-    </Space>
+        </ModalForm>
+      </div>
+    </PageContainer>
   );
 };

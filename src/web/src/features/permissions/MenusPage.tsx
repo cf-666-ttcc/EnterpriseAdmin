@@ -1,3 +1,6 @@
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
+import { ModalForm } from '@ant-design/pro-components/form';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -7,17 +10,14 @@ import {
   Form,
   Input,
   InputNumber,
-  Modal,
   Popconfirm,
   Select,
   Space,
   Switch,
-  Table,
   Tag,
   Tooltip,
   Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -266,60 +266,17 @@ export const MenusPage: React.FC = () => {
     [updateMutation],
   );
 
-  const handleSubmit = async () => {
-    try {
-      const vals = await form.validateFields();
-      if (editingNode) {
-        updateMutation.mutate({
-          id: editingNode.id,
-          input: {
-            parentId: vals.parentId ?? null,
-            type: vals.type,
-            code: vals.code.trim(),
-            title: vals.title.trim(),
-            path: vals.type === 'Button' ? null : (vals.path?.trim() || null),
-            componentKey: vals.type === 'Button' ? null : (vals.componentKey?.trim() || null),
-            icon: vals.icon?.trim() || null,
-            permissionCode: vals.permissionCode?.trim() || null,
-            sortOrder: vals.sortOrder,
-            isVisible: vals.type !== 'Button' && vals.isVisible,
-            isActive: vals.isActive,
-            isPublic: vals.isPublic,
-            rowVersion: editingNode.rowVersion,
-          },
-        });
-      } else {
-        createMutation.mutate({
-          parentId: vals.parentId ?? null,
-          type: vals.type,
-          code: vals.code.trim(),
-          title: vals.title.trim(),
-          path: vals.type === 'Button' ? null : (vals.path?.trim() || null),
-          componentKey: vals.type === 'Button' ? null : (vals.componentKey?.trim() || null),
-          icon: vals.icon?.trim() || null,
-          permissionCode: vals.permissionCode?.trim() || null,
-          sortOrder: vals.sortOrder,
-          isVisible: vals.type !== 'Button' && vals.isVisible,
-          isActive: vals.isActive,
-          isPublic: vals.isPublic,
-        });
-      }
-    } catch {
-      // Inline form validation handles error display
-    }
-  };
-
-  const columns = useMemo<ColumnsType<MenuTreeNodeDto>>(
+  const columns = useMemo<ProColumns<MenuTreeNodeDto>[]>(
     () => [
       {
         title: '名称',
         dataIndex: 'title',
         key: 'title',
         width: 240,
-        render: (title: string, record) => (
+        render: (_, record) => (
           <Space size={6}>
             {renderMenuIcon(record.icon)}
-            <span style={{ fontWeight: record.type === 'Directory' ? 600 : 400 }}>{title}</span>
+            <span style={{ fontWeight: record.type === 'Directory' ? 600 : 400 }}>{record.title}</span>
             {record.isSystemProtected && (
               <Tooltip title="受保护的系统核心节点，不可删除或停用">
                 <Tag color="purple">核心</Tag>
@@ -334,7 +291,7 @@ export const MenusPage: React.FC = () => {
         dataIndex: 'type',
         key: 'type',
         width: 80,
-        render: (type: MenuNodeType) => (
+        render: (_, { type }) => (
           <Tag color={TYPE_META[type].color}>{TYPE_META[type].label}</Tag>
         ),
       },
@@ -343,14 +300,14 @@ export const MenusPage: React.FC = () => {
         dataIndex: 'code',
         key: 'code',
         width: 190,
-        render: (code: string) => <Typography.Text code>{code}</Typography.Text>,
+        render: (_, { code }) => <Typography.Text code>{code}</Typography.Text>,
       },
       {
         title: '路由路径',
         dataIndex: 'path',
         key: 'path',
         width: 180,
-        render: (path: string | null | undefined) =>
+        render: (_, { path }) =>
           path ? <span>{path}</span> : <Typography.Text type="secondary">-</Typography.Text>,
       },
       {
@@ -358,10 +315,10 @@ export const MenusPage: React.FC = () => {
         dataIndex: 'permissionCode',
         key: 'permissionCode',
         width: 170,
-        render: (perm: string | null | undefined, record) =>
-          perm ? (
+        render: (_, record) =>
+          record.permissionCode ? (
             <Space size={4}>
-              <Tag>{perm}</Tag>
+              <Tag>{record.permissionCode}</Tag>
               {record.supportsDataScope && <Tag color="geekblue">范围</Tag>}
             </Space>
           ) : (
@@ -379,11 +336,11 @@ export const MenusPage: React.FC = () => {
         dataIndex: 'isVisible',
         key: 'isVisible',
         width: 80,
-        render: (visible: boolean, record) =>
+        render: (_, record) =>
           record.type === 'Button' ? (
             <Typography.Text type="secondary">-</Typography.Text>
           ) : (
-            <Tag color={visible ? 'success' : 'default'}>{visible ? '显示' : '隐藏'}</Tag>
+            <Tag color={record.isVisible ? 'success' : 'default'}>{record.isVisible ? '显示' : '隐藏'}</Tag>
           ),
       },
       {
@@ -391,17 +348,17 @@ export const MenusPage: React.FC = () => {
         dataIndex: 'isActive',
         key: 'isActive',
         width: 85,
-        render: (active: boolean, record) =>
+        render: (_, record) =>
           canEdit ? (
             <Switch
               size="small"
-              checked={active}
+              checked={record.isActive}
               disabled={record.isSystemProtected}
               loading={updateMutation.isPending && updateMutation.variables?.id === record.id}
               onChange={(checked) => handleToggleActive(record, checked)}
             />
           ) : (
-            <Tag color={active ? 'success' : 'error'}>{active ? '启用' : '停用'}</Tag>
+            <Tag color={record.isActive ? 'success' : 'error'}>{record.isActive ? '启用' : '停用'}</Tag>
           ),
       },
       {
@@ -469,11 +426,9 @@ export const MenusPage: React.FC = () => {
   );
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          菜单与按钮管理
-        </Typography.Title>
+    <PageContainer
+      title={<h1>菜单与按钮管理</h1>}
+      extra={
         <Space wrap>
           <Input
             allowClear
@@ -503,47 +458,88 @@ export const MenusPage: React.FC = () => {
             </Button>
           )}
         </Space>
-      </div>
+      }
+    >
+      <div className="page-stack">
+        {treeQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="菜单树加载失败"
+            description={treeQuery.error instanceof Error ? treeQuery.error.message : '请稍后重试'}
+          />
+        )}
 
-      {treeQuery.isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="菜单树加载失败"
-          description={treeQuery.error instanceof Error ? treeQuery.error.message : '请稍后重试'}
+        <ProTable<MenuTreeNodeDto>
+          headerTitle="菜单树"
+          search={false}
+          options={{ reload: false }}
+          rowKey="id"
+          columns={columns}
+          dataSource={filteredTree}
+          loading={treeQuery.isLoading}
+          pagination={false}
+          size="small"
+          scroll={{ x: 1250 }}
+          expandable={{
+            expandedRowKeys: effectiveExpandedKeys,
+            onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
+          }}
+          locale={{ emptyText: <Empty description="暂无菜单或按钮配置" /> }}
         />
-      )}
 
-      <Table<MenuTreeNodeDto>
-        rowKey="id"
-        columns={columns}
-        dataSource={filteredTree}
-        loading={treeQuery.isLoading}
-        pagination={false}
-        size="small"
-        scroll={{ x: 1250 }}
-        expandable={{
-          expandedRowKeys: effectiveExpandedKeys,
-          onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
-        }}
-        locale={{ emptyText: <Empty description="暂无菜单或按钮配置" /> }}
-      />
-
-      <Modal
-        title={editingNode ? `编辑节点：${editingNode.title}` : '新建菜单 / 按钮节点'}
-        open={modalOpen}
-        onOk={() => void handleSubmit()}
-        onCancel={() => {
-          setModalOpen(false);
-          setEditingNode(null);
-        }}
-        confirmLoading={createMutation.isPending || updateMutation.isPending}
-        okText="保存"
-        cancelText="取消"
-        width={620}
-        destroyOnHidden
-      >
-        <Form form={form} layout="vertical">
+        <ModalForm<MenuFormValues>
+          title={editingNode ? `编辑节点：${editingNode.title}` : '新建菜单 / 按钮节点'}
+          open={modalOpen}
+          form={form}
+          width={620}
+          modalProps={{
+            okText: '保存',
+            destroyOnHidden: true,
+            onCancel: () => {
+              setModalOpen(false);
+              setEditingNode(null);
+            },
+          }}
+          submitter={{ submitButtonProps: { loading: createMutation.isPending || updateMutation.isPending } }}
+          onFinish={async (vals) => {
+            if (editingNode) {
+              updateMutation.mutate({
+                id: editingNode.id,
+                input: {
+                  parentId: vals.parentId ?? null,
+                  type: vals.type,
+                  code: vals.code.trim(),
+                  title: vals.title.trim(),
+                  path: vals.type === 'Button' ? null : (vals.path?.trim() || null),
+                  componentKey: vals.type === 'Button' ? null : (vals.componentKey?.trim() || null),
+                  icon: vals.icon?.trim() || null,
+                  permissionCode: vals.permissionCode?.trim() || null,
+                  sortOrder: vals.sortOrder,
+                  isVisible: vals.type !== 'Button' && vals.isVisible,
+                  isActive: vals.isActive,
+                  isPublic: vals.isPublic,
+                  rowVersion: editingNode.rowVersion,
+                },
+              });
+            } else {
+              createMutation.mutate({
+                parentId: vals.parentId ?? null,
+                type: vals.type,
+                code: vals.code.trim(),
+                title: vals.title.trim(),
+                path: vals.type === 'Button' ? null : (vals.path?.trim() || null),
+                componentKey: vals.type === 'Button' ? null : (vals.componentKey?.trim() || null),
+                icon: vals.icon?.trim() || null,
+                permissionCode: vals.permissionCode?.trim() || null,
+                sortOrder: vals.sortOrder,
+                isVisible: vals.type !== 'Button' && vals.isVisible,
+                isActive: vals.isActive,
+                isPublic: vals.isPublic,
+              });
+            }
+          }}
+        >
           <Form.Item
             label="节点类型"
             name="type"
@@ -694,8 +690,8 @@ export const MenusPage: React.FC = () => {
               />
             </Form.Item>
           </Space>
-        </Form>
-      </Modal>
-    </Space>
+        </ModalForm>
+      </div>
+    </PageContainer>
   );
 };

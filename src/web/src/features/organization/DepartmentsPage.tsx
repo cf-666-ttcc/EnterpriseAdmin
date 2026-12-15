@@ -1,3 +1,5 @@
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ModalForm } from '@ant-design/pro-components/form';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -8,7 +10,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Modal,
   Popconfirm,
   Select,
   Space,
@@ -217,30 +218,11 @@ export const DepartmentsPage: React.FC = () => {
     return toTreeData(tree);
   }, [canCreate, canEdit, canToggle, openCreate, openEdit, toggleActiveMutation, tree]);
 
-  const handleOk = async () => {
-    try {
-      const values = await form.validateFields();
-      saveMutation.mutate({ values, editingId: editing?.id });
-    } catch {
-      // Validation errors rendered inline by Form
-    }
-  };
-
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          部门管理
-        </Typography.Title>
-        <Space>
+    <PageContainer
+      title={<h1>部门管理</h1>}
+      extra={
+        <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
             刷新
           </Button>
@@ -250,39 +232,45 @@ export const DepartmentsPage: React.FC = () => {
             </Button>
           )}
         </Space>
-      </div>
-
-      {isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="部门树加载失败"
-          description={error instanceof Error ? error.message : '请稍后重试'}
-        />
-      )}
-
-      <Card loading={isLoading}>
-        {tree.length === 0 ? (
-          <Empty description="暂无部门数据" />
-        ) : (
-          <Tree showLine defaultExpandAll selectable={false} treeData={treeData} />
+      }
+    >
+      <div className="page-stack">
+        {isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="部门树加载失败"
+            description={error instanceof Error ? error.message : '请稍后重试'}
+          />
         )}
-      </Card>
 
-      <Modal
-        title={editing ? '编辑部门' : '新建部门'}
-        open={modalOpen}
-        onOk={() => void handleOk()}
-        onCancel={() => {
-          setModalOpen(false);
-          setEditing(null);
-        }}
-        confirmLoading={saveMutation.isPending}
-        okText="保存"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form form={form} layout="vertical" initialValues={{ sortOrder: 0 }}>
+        <Card loading={isLoading}>
+          {tree.length === 0 ? (
+            <Empty description="暂无部门数据" />
+          ) : (
+            <Tree showLine defaultExpandAll selectable={false} treeData={treeData} />
+          )}
+        </Card>
+
+        <ModalForm<DepartmentFormValues>
+          title={editing ? '编辑部门' : '新建部门'}
+          open={modalOpen}
+          form={form}
+          width={520}
+          initialValues={{ sortOrder: 0 }}
+          modalProps={{
+            okText: '保存',
+            destroyOnHidden: true,
+            onCancel: () => {
+              setModalOpen(false);
+              setEditing(null);
+            },
+          }}
+          submitter={{ submitButtonProps: { loading: saveMutation.isPending } }}
+          onFinish={async (values) => {
+            saveMutation.mutate({ values, editingId: editing?.id });
+          }}
+        >
           <Form.Item
             label="部门名称"
             name="name"
@@ -303,8 +291,8 @@ export const DepartmentsPage: React.FC = () => {
           <Form.Item label="排序号" name="sortOrder">
             <InputNumber style={{ width: '100%' }} min={0} max={9999} />
           </Form.Item>
-        </Form>
-      </Modal>
-    </Space>
+        </ModalForm>
+      </div>
+    </PageContainer>
   );
 };

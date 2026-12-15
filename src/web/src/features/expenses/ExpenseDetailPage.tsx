@@ -1,10 +1,11 @@
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProDescriptions } from '@ant-design/pro-components/descriptions';
 import React, { useState } from 'react';
 import {
   Alert,
   App as AntdApp,
   Button,
   Card,
-  Descriptions,
   Empty,
   Popconfirm,
   Skeleton,
@@ -155,14 +156,14 @@ export const ExpenseDetailPage: React.FC = () => {
     const err = detailQuery.error;
     const isNotFound = err instanceof ApiError && err.status === 404;
     return (
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)}>
           返回
         </Button>
         <Alert
           type={isNotFound ? 'warning' : 'error'}
           showIcon
-          message={isNotFound ? '申请不存在或您无权查看' : '加载费用申请详情失败'}
+          title={isNotFound ? '申请不存在或您无权查看' : '加载费用申请详情失败'}
           description={err instanceof Error ? err.message : '请稍后重试'}
           action={
             !isNotFound ? (
@@ -219,27 +220,14 @@ export const ExpenseDetailPage: React.FC = () => {
     hasButton(BUTTON_CODES.EXPENSES_COPY);
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <Space>
+    <PageContainer
+      title={<h1>费用申请详情</h1>}
+      tags={<StatusTag status={expense.status} />}
+      extra={
+        <Space wrap>
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/expenses')}>
             返回列表
           </Button>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            费用申请详情
-          </Typography.Title>
-          <StatusTag status={expense.status} />
-        </Space>
-
-        <Space wrap>
           <Button
             icon={<ReloadOutlined />}
             onClick={() => void refreshDetailOnly()}
@@ -324,94 +312,91 @@ export const ExpenseDetailPage: React.FC = () => {
             </Button>
           )}
         </Space>
-      </div>
-
-      {expense.status === 'PendingApproval' && isApplicant && hasPermission('expenses.approve') && (
-        <Alert
-          type="info"
-          showIcon
-          message="您是本单据的申请人，根据合规规则不可审批本人提交的费用申请。"
-        />
-      )}
-
-      <Card title="基本信息">
-        <Descriptions bordered column={{ xs: 1, sm: 2, lg: 3 }}>
-          <Descriptions.Item label="申请编号">{expense.id}</Descriptions.Item>
-          <Descriptions.Item label="申请人">{expense.applicantName}</Descriptions.Item>
-          <Descriptions.Item label="提交部门（快照）">
-            {expense.departmentNameSnapshot}
-          </Descriptions.Item>
-          <Descriptions.Item label="申请金额">
-            <Typography.Text strong style={{ fontSize: 16 }}>
-              {formatCurrency(expense.amount, expense.currency)}
-            </Typography.Text>
-          </Descriptions.Item>
-          <Descriptions.Item label="币种">{expense.currency}</Descriptions.Item>
-          <Descriptions.Item label="当前状态">
-            <StatusTag status={expense.status} />
-          </Descriptions.Item>
-          <Descriptions.Item label="创建时间">
-            {formatDateTime(expense.createdAtUtc)}
-          </Descriptions.Item>
-          <Descriptions.Item label="最后更新">
-            {formatDateTime(expense.updatedAtUtc)}
-          </Descriptions.Item>
-          <Descriptions.Item label="提交时间">
-            {formatDateTime(expense.submittedAtUtc)}
-          </Descriptions.Item>
-          <Descriptions.Item label="申请事由" span={3}>
-            <div style={{ whiteSpace: 'pre-wrap' }}>{expense.reason}</div>
-          </Descriptions.Item>
-        </Descriptions>
-      </Card>
-
-      <Card title="审批与操作时间线">
-        {timelineQuery.isLoading ? (
-          <Skeleton active paragraph={{ rows: 3 }} />
-        ) : timelineQuery.isError ? (
-          <Alert type="error" showIcon message="时间线加载失败" />
-        ) : !timelineQuery.data?.length ? (
-          <Empty description="暂无流转记录" />
-        ) : (
-          <Timeline
-            items={timelineQuery.data.map((item) => ({
-              key: item.id,
-              color: ACTION_COLORS[item.action] ?? 'blue',
-              children: (
-                <div>
-                  <Space size="small" wrap>
-                    <Typography.Text strong>
-                      {ACTION_LABELS[item.action] ?? item.action}
-                    </Typography.Text>
-                    <Typography.Text type="secondary">操作人：{item.actorName}</Typography.Text>
-                    <Typography.Text type="secondary">
-                      {formatDateTime(item.createdAtUtc)}
-                    </Typography.Text>
-                  </Space>
-                  {item.reason && (
-                    <div style={{ marginTop: 4, color: '#595959' }}>说明：{item.reason}</div>
-                  )}
-                </div>
-              ),
-            }))}
+      }
+    >
+      <div className="page-stack">
+        {expense.status === 'PendingApproval' && isApplicant && hasPermission('expenses.approve') && (
+          <Alert
+            type="info"
+            showIcon
+            title="您是本单据的申请人，根据合规规则不可审批本人提交的费用申请。"
           />
         )}
-      </Card>
 
-      <ExpenseFormModal
-        open={formMode !== null}
-        editingExpense={formMode === 'edit' ? expense : null}
-        initialCopyFrom={formMode === 'copy' ? expense : null}
-        onClose={() => setFormMode(null)}
-        onSuccess={formMode === 'copy' ? (created) => navigate(`/expenses/${created.id}`) : undefined}
-      />
+        <Card title="基本信息">
+          <ProDescriptions
+            dataSource={expense}
+            bordered
+            column={{ xs: 1, sm: 2, lg: 3 }}
+            columns={[
+              { title: '申请编号', dataIndex: 'id' },
+              { title: '申请人', dataIndex: 'applicantName' },
+              { title: '提交部门（快照）', dataIndex: 'departmentNameSnapshot' },
+              {
+                title: '申请金额',
+                render: () => <Typography.Text strong>{formatCurrency(expense.amount, expense.currency)}</Typography.Text>,
+              },
+              { title: '币种', dataIndex: 'currency' },
+              { title: '当前状态', render: () => <StatusTag status={expense.status} /> },
+              { title: '创建时间', render: () => formatDateTime(expense.createdAtUtc) },
+              { title: '最后更新', render: () => formatDateTime(expense.updatedAtUtc) },
+              { title: '提交时间', render: () => formatDateTime(expense.submittedAtUtc) },
+              {
+                title: '申请事由', span: 3,
+                render: () => <div style={{ whiteSpace: 'pre-wrap' }}>{expense.reason}</div>,
+              },
+            ]}
+          />
+        </Card>
 
-      <RejectExpenseModal
-        open={rejectModalOpen}
-        confirmLoading={rejectMutation.isPending}
-        onCancel={() => setRejectModalOpen(false)}
-        onConfirm={(reason) => rejectMutation.mutate({ rowVersion: expense.rowVersion, reason })}
-      />
-    </Space>
+        <Card title="审批与操作时间线">
+          {timelineQuery.isLoading ? (
+            <Skeleton active paragraph={{ rows: 3 }} />
+          ) : timelineQuery.isError ? (
+            <Alert type="error" showIcon title="时间线加载失败" />
+          ) : !timelineQuery.data?.length ? (
+            <Empty description="暂无流转记录" />
+          ) : (
+            <Timeline
+              items={timelineQuery.data.map((item) => ({
+                key: item.id,
+                color: ACTION_COLORS[item.action] ?? 'blue',
+                children: (
+                  <div>
+                    <Space size="small" wrap>
+                      <Typography.Text strong>
+                        {ACTION_LABELS[item.action] ?? item.action}
+                      </Typography.Text>
+                      <Typography.Text type="secondary">操作人：{item.actorName}</Typography.Text>
+                      <Typography.Text type="secondary">
+                        {formatDateTime(item.createdAtUtc)}
+                      </Typography.Text>
+                    </Space>
+                    {item.reason && (
+                      <div style={{ marginTop: 4, color: '#595959' }}>说明：{item.reason}</div>
+                    )}
+                  </div>
+                ),
+              }))}
+            />
+          )}
+        </Card>
+
+        <ExpenseFormModal
+          open={formMode !== null}
+          editingExpense={formMode === 'edit' ? expense : null}
+          initialCopyFrom={formMode === 'copy' ? expense : null}
+          onClose={() => setFormMode(null)}
+          onSuccess={formMode === 'copy' ? (created) => navigate(`/expenses/${created.id}`) : undefined}
+        />
+
+        <RejectExpenseModal
+          open={rejectModalOpen}
+          confirmLoading={rejectMutation.isPending}
+          onCancel={() => setRejectModalOpen(false)}
+          onConfirm={(reason) => rejectMutation.mutate({ rowVersion: expense.rowVersion, reason })}
+        />
+      </div>
+    </PageContainer>
   );
 };

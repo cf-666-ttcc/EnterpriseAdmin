@@ -1,3 +1,6 @@
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
+import { ModalForm, ProFormSelect } from '@ant-design/pro-components/form';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -6,15 +9,12 @@ import {
   Empty,
   Form,
   Input,
-  Modal,
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
 import {
   CheckCircleOutlined,
   EditOutlined,
@@ -105,7 +105,7 @@ export const UsersPage: React.FC = () => {
   }, [userModalOpen, editingUser, userForm]);
 
   // Derive role selection from loaded catalog until user edits it (avoids effect-setState and async race)
-  const rolesReady = Boolean(rolesModalUser && rolesQuery.data);
+  const rolesReady = canAssignRoles && canReadRoles && rolesQuery.isSuccess && Boolean(rolesModalUser);
   const effectiveRoleIds = useMemo(() => {
     if (draftRoleIds !== null) return draftRoleIds;
     if (!rolesModalUser || !rolesQuery.data) return [];
@@ -183,26 +183,17 @@ export const UsersPage: React.FC = () => {
     setDraftRoleIds(null);
   }, []);
 
-  const handleSaveUser = async () => {
-    try {
-      const vals = await userForm.validateFields();
-      saveUserMutation.mutate({ values: vals, editingId: editingUser?.id });
-    } catch {
-      // Validation errors rendered inline by Form
-    }
-  };
-
-  const columns = useMemo<ColumnsType<UserSummaryDto>>(
+  const columns = useMemo<ProColumns<UserSummaryDto>[]>(
     () => [
       { title: '用户名', dataIndex: 'userName', key: 'userName', width: 140 },
       { title: '姓名', dataIndex: 'displayName', key: 'displayName', width: 130 },
-      { title: '邮箱', dataIndex: 'email', key: 'email', width: 200, ellipsis: true, render: (v) => v || '-' },
-      { title: '所属部门', dataIndex: 'departmentName', key: 'departmentName', width: 140, render: (v) => v || '-' },
+      { title: '邮箱', dataIndex: 'email', key: 'email', width: 200, ellipsis: true },
+      { title: '所属部门', dataIndex: 'departmentName', key: 'departmentName', width: 140 },
       {
         title: '角色',
         dataIndex: 'roles',
         key: 'roles',
-        render: (roles: string[]) =>
+        render: (_, { roles }) =>
           roles.length ? (
             <Space size={4} wrap>
               {roles.map((r) => (
@@ -220,7 +211,7 @@ export const UsersPage: React.FC = () => {
         dataIndex: 'isActive',
         key: 'isActive',
         width: 90,
-        render: (active: boolean) => (
+        render: (_, { isActive: active }) => (
           <Tag color={active ? 'success' : 'error'}>{active ? '启用' : '禁用'}</Tag>
         ),
       },
@@ -229,7 +220,7 @@ export const UsersPage: React.FC = () => {
         dataIndex: 'createdAtUtc',
         key: 'createdAtUtc',
         width: 170,
-        render: (v: string) => formatDateTime(v),
+        render: (_, record) => formatDateTime(record.createdAtUtc),
       },
       ...(hasRowActions
         ? [
@@ -288,20 +279,10 @@ export const UsersPage: React.FC = () => {
   );
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          用户管理
-        </Typography.Title>
-        <Space>
+    <PageContainer
+      title={<h1>用户管理</h1>}
+      extra={
+        <Space wrap>
           <Button
             icon={<ReloadOutlined />}
             onClick={() => void usersQuery.refetch()}
@@ -315,74 +296,82 @@ export const UsersPage: React.FC = () => {
             </Button>
           )}
         </Space>
-      </div>
+      }
+    >
+      <div className="page-stack">
+        <Space wrap className="filter-bar">
+          <Input.Search
+            allowClear
+            placeholder="搜索用户名 / 姓名"
+            style={{ width: 260 }}
+            onSearch={(val) => {
+              setKeyword(val.trim());
+              setPage(1);
+            }}
+          />
+          <Select
+            allowClear
+            placeholder="按部门筛选"
+            style={{ width: 200 }}
+            value={departmentId}
+            options={deptOptions}
+            onChange={(val) => {
+              setDepartmentId(val);
+              setPage(1);
+            }}
+          />
+        </Space>
 
-      <Space wrap>
-        <Input.Search
-          allowClear
-          placeholder="搜索用户名 / 姓名"
-          style={{ width: 260 }}
-          onSearch={(val) => {
-            setKeyword(val.trim());
-            setPage(1);
+        {usersQuery.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="用户列表加载失败"
+            description={usersQuery.error instanceof Error ? usersQuery.error.message : '请稍后重试'}
+          />
+        )}
+
+        <ProTable<UserSummaryDto>
+          headerTitle="用户列表"
+          search={false}
+          options={{ reload: false }}
+          rowKey="id"
+          columns={columns}
+          dataSource={usersQuery.data?.items ?? []}
+          loading={usersQuery.isLoading}
+          scroll={{ x: 1050 }}
+          locale={{ emptyText: <Empty description="暂无用户数据" /> }}
+          pagination={{
+            current: page,
+            pageSize,
+            total: usersQuery.data?.total ?? 0,
+            showSizeChanger: true,
+            showTotal: (t) => `共 ${t} 位用户`,
+            onChange: (p, ps) => {
+              setPage(p);
+              setPageSize(ps);
+            },
           }}
         />
-        <Select
-          allowClear
-          placeholder="按部门筛选"
-          style={{ width: 200 }}
-          value={departmentId}
-          options={deptOptions}
-          onChange={(val) => {
-            setDepartmentId(val);
-            setPage(1);
+
+        <ModalForm<UserFormValues>
+          title={editingUser ? '编辑用户' : '新建用户'}
+          open={userModalOpen}
+          form={userForm}
+          width={520}
+          modalProps={{
+            okText: '保存',
+            destroyOnHidden: true,
+            onCancel: () => {
+              setUserModalOpen(false);
+              setEditingUser(null);
+            },
           }}
-        />
-      </Space>
-
-      {usersQuery.isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="用户列表加载失败"
-          description={usersQuery.error instanceof Error ? usersQuery.error.message : '请稍后重试'}
-        />
-      )}
-
-      <Table<UserSummaryDto>
-        rowKey="id"
-        columns={columns}
-        dataSource={usersQuery.data?.items ?? []}
-        loading={usersQuery.isLoading}
-        scroll={{ x: 1050 }}
-        locale={{ emptyText: <Empty description="暂无用户数据" /> }}
-        pagination={{
-          current: page,
-          pageSize,
-          total: usersQuery.data?.total ?? 0,
-          showSizeChanger: true,
-          showTotal: (t) => `共 ${t} 位用户`,
-          onChange: (p, ps) => {
-            setPage(p);
-            setPageSize(ps);
-          },
-        }}
-      />
-
-      <Modal
-        title={editingUser ? '编辑用户' : '新建用户'}
-        open={userModalOpen}
-        onOk={() => void handleSaveUser()}
-        onCancel={() => {
-          setUserModalOpen(false);
-          setEditingUser(null);
-        }}
-        confirmLoading={saveUserMutation.isPending}
-        okText="保存"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form form={userForm} layout="vertical">
+          submitter={{ submitButtonProps: { loading: saveUserMutation.isPending } }}
+          onFinish={async (vals) => {
+            saveUserMutation.mutate({ values: vals, editingId: editingUser?.id });
+          }}
+        >
           <Form.Item
             label="用户名"
             name="userName"
@@ -423,55 +412,61 @@ export const UsersPage: React.FC = () => {
               <Input.Password placeholder="至少 8 位，包含大小写字母与数字" />
             </Form.Item>
           )}
-        </Form>
-      </Modal>
+        </ModalForm>
 
-      <Modal
-        title={`分配角色：${rolesModalUser?.displayName ?? ''}`}
-        open={Boolean(rolesModalUser)}
-        onOk={() => {
-          if (rolesModalUser && rolesReady) {
-            assignRolesMutation.mutate({ userId: rolesModalUser.id, roleIds: effectiveRoleIds });
-          }
-        }}
-        onCancel={() => {
-          setRolesModalUser(null);
-          setDraftRoleIds(null);
-        }}
-        confirmLoading={assignRolesMutation.isPending}
-        okButtonProps={{ disabled: !rolesReady || rolesQuery.isLoading || rolesQuery.isError }}
-        okText="保存角色"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Alert
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message="角色变更将记录审计日志并实时失效权限缓存；不可修改本人角色或移除最后一名有效系统管理员。"
-        />
-        {rolesQuery.isError && (
+        <ModalForm
+          title={`分配角色：${rolesModalUser?.displayName ?? ''}`}
+          open={Boolean(rolesModalUser)}
+          width={520}
+          onFinish={async () => {
+            if (rolesModalUser && rolesReady) {
+              assignRolesMutation.mutate({ userId: rolesModalUser.id, roleIds: effectiveRoleIds });
+            }
+          }}
+          modalProps={{
+            okText: '保存角色',
+            destroyOnHidden: true,
+            onCancel: () => {
+              setRolesModalUser(null);
+              setDraftRoleIds(null);
+            },
+          }}
+          submitter={{
+            submitButtonProps: { disabled: !rolesReady, loading: assignRolesMutation.isPending },
+          }}
+        >
           <Alert
-            type="error"
+            type="info"
             showIcon
-            style={{ marginBottom: 12 }}
-            message="角色列表加载失败，暂不可保存"
+            style={{ marginBottom: 16 }}
+            title="角色变更将记录审计日志并实时失效权限缓存；不可修改本人角色或移除最后一名有效系统管理员。"
           />
-        )}
-        <Select
-          mode="multiple"
-          style={{ width: '100%' }}
-          placeholder="选择要分配的角色"
-          loading={rolesQuery.isLoading}
-          disabled={!rolesReady}
-          value={effectiveRoleIds}
-          onChange={setDraftRoleIds}
-          options={(rolesQuery.data ?? []).map((r) => ({
-            label: `${r.name}${r.description ? ` (${r.description})` : ''}`,
-            value: r.id,
-          }))}
-        />
-      </Modal>
-    </Space>
+          {rolesQuery.isError && (
+            <Alert
+              type="error"
+              showIcon
+              style={{ marginBottom: 12 }}
+              title="角色列表加载失败，暂不可保存"
+            />
+          )}
+          <ProFormSelect<string[]>
+            label="用户角色"
+            mode="multiple"
+            placeholder="搜索角色名称或描述"
+            disabled={!rolesReady}
+            fieldProps={{
+              value: effectiveRoleIds,
+              onChange: setDraftRoleIds,
+              loading: rolesQuery.isLoading,
+              showSearch: { optionFilterProp: 'label' },
+            }}
+            options={(rolesQuery.data ?? []).map((r) => ({
+              label: `${r.name}${r.description ? ` (${r.description})` : ''}`,
+              value: r.id,
+            }))}
+          />
+        </ModalForm>
+      </div>
+    </PageContainer>
   );
 };

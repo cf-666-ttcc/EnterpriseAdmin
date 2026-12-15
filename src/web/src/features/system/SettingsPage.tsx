@@ -1,3 +1,5 @@
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProForm } from '@ant-design/pro-components/form';
 import React, { useEffect } from 'react';
 import {
   Alert,
@@ -8,8 +10,6 @@ import {
   Input,
   InputNumber,
   Skeleton,
-  Space,
-  Typography,
 } from 'antd';
 import { ReloadOutlined, SaveOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -50,80 +50,77 @@ export const SettingsPage: React.FC = () => {
   });
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            系统参数配置
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            仅开放非敏感运行参数（禁止在此存储凭据或密钥），所有变更均记录审计日志
-          </Typography.Text>
-        </div>
+    <PageContainer
+      title={<h1>系统参数配置</h1>}
+      content="仅开放非敏感运行参数（禁止在此存储凭据或密钥），所有变更均记录审计日志"
+      extra={
         <Button icon={<ReloadOutlined />} onClick={() => void query.refetch()} loading={query.isFetching}>
           刷新
         </Button>
-      </div>
-
-      {query.isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="系统参数加载失败"
-          description={query.error instanceof Error ? query.error.message : '请稍后重试'}
-        />
-      )}
-
-      <Card>
-        {query.isLoading ? (
-          <Skeleton active paragraph={{ rows: 4 }} />
-        ) : (
-          <Form
-            form={form}
-            layout="vertical"
-            style={{ maxWidth: 640 }}
-            onFinish={(values) => {
-              // Saving an unrelated field must not persist a deployment default as an override.
-              const changes: Record<string, string> = {};
-              for (const setting of query.data ?? []) {
-                const value = String(values[setting.key] ?? '').trim();
-                if (value !== setting.value) changes[setting.key] = value;
-              }
-              if (Object.keys(changes).length > 0) saveMutation.mutate(changes);
-              else message.info('没有需要保存的更改');
-            }}
-          >
-            {(query.data ?? []).map((setting) => (
-              <Form.Item
-                key={setting.key}
-                label={`${setting.key}${setting.description ? ` — ${setting.description}` : ''}`}
-                name={setting.key}
-                extra={`类型：${setting.valueType} · 最后更新：${formatDateTime(setting.updatedAtUtc)}`}
-                rules={[{ required: true, message: `请输入 ${setting.key}` }]}
-              >
-                {setting.valueType === 'integer' ? (
-                  <InputNumber disabled={!canSave} style={{ width: '100%' }} precision={0} />
-                ) : (
-                  <Input disabled={!canSave} />
-                )}
-              </Form.Item>
-            ))}
-
-            {canSave && (
-              <Form.Item>
-                <Button
-                  type="primary"
-                  htmlType="submit"
-                  icon={<SaveOutlined />}
-                  loading={saveMutation.isPending}
-                >
-                  保存参数
-                </Button>
-              </Form.Item>
-            )}
-          </Form>
+      }
+    >
+      <div className="page-stack">
+        {query.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="系统参数加载失败"
+            description={query.error instanceof Error ? query.error.message : '请稍后重试'}
+          />
         )}
-      </Card>
-    </Space>
+
+        <Card>
+          {query.isLoading ? (
+            <Skeleton active paragraph={{ rows: 4 }} />
+          ) : (
+            <ProForm<Record<string, string | number>>
+              submitter={false}
+              form={form}
+              layout="vertical"
+              style={{ maxWidth: 640 }}
+              onFinish={async (values) => {
+                // Saving an unrelated field must not persist a deployment default as an override.
+                const changes: Record<string, string> = {};
+                for (const setting of query.data ?? []) {
+                  const value = String(values[setting.key] ?? '').trim();
+                  if (value !== setting.value) changes[setting.key] = value;
+                }
+                if (Object.keys(changes).length > 0) saveMutation.mutate(changes);
+                else message.info('没有需要保存的更改');
+              }}
+            >
+              {(query.data ?? []).map((setting) => (
+                <Form.Item
+                  key={setting.key}
+                  label={`${setting.key}${setting.description ? ` — ${setting.description}` : ''}`}
+                  name={setting.key}
+                  extra={`类型：${setting.valueType} · 最后更新：${formatDateTime(setting.updatedAtUtc)}`}
+                  rules={[{ required: true, message: `请输入 ${setting.key}` }]}
+                >
+                  {setting.valueType === 'integer' ? (
+                    <InputNumber disabled={!canSave} style={{ width: '100%' }} precision={0} />
+                  ) : (
+                    <Input disabled={!canSave} />
+                  )}
+                </Form.Item>
+              ))}
+
+              {canSave && (
+                <Form.Item>
+                  <Button
+                    type="primary"
+                    htmlType="submit"
+                    icon={<SaveOutlined />}
+                    loading={saveMutation.isPending}
+                  >
+                    保存参数
+                  </Button>
+                </Form.Item>
+              )}
+            </ProForm>
+          )}
+        </Card>
+      </div>
+    </PageContainer>
   );
 };

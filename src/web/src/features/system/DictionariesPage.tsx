@@ -1,24 +1,22 @@
+import { PageContainer } from '@ant-design/pro-components/layout';
+import { ProList } from '@ant-design/pro-components/list';
+import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
+import { ModalForm } from '@ant-design/pro-components/form';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
   Button,
-  Card,
   Col,
   Empty,
   Form,
   Input,
   InputNumber,
-  List,
-  Modal,
   Row,
   Space,
   Switch,
-  Table,
   Tag,
-  Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemApi } from './api';
@@ -114,30 +112,7 @@ export const DictionariesPage: React.FC = () => {
     },
   });
 
-  const handleCreateType = async () => {
-    try {
-      const vals = await typeForm.validateFields();
-      createTypeMutation.mutate(vals);
-    } catch {
-      // Validation errors rendered inline by Form
-    }
-  };
-
-  const handleSaveItem = async () => {
-    if (!activeType) return;
-    try {
-      const vals = await itemForm.validateFields();
-      saveItemMutation.mutate({
-        typeCode: activeType.code,
-        editingItemId: editingItem?.id,
-        vals,
-      });
-    } catch {
-      // Validation errors rendered inline by Form
-    }
-  };
-
-  const itemColumns = useMemo<ColumnsType<DictionaryItemDto>>(
+  const itemColumns = useMemo<ProColumns<DictionaryItemDto>[]>(
     () => [
       { title: '编码', dataIndex: 'value', key: 'value', width: 150 },
       { title: '显示名称', dataIndex: 'label', key: 'label' },
@@ -147,7 +122,7 @@ export const DictionariesPage: React.FC = () => {
         dataIndex: 'isActive',
         key: 'isActive',
         width: 100,
-        render: (active: boolean) => (
+        render: (_, { isActive: active }) => (
           <Tag color={active ? 'success' : 'default'}>{active ? '启用' : '已停用'}</Tag>
         ),
       },
@@ -178,17 +153,11 @@ export const DictionariesPage: React.FC = () => {
   );
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
-        <div>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            数据字典管理
-          </Typography.Title>
-          <Typography.Text type="secondary">
-            停用字典项不再允许新选择，但历史记录仍能正常显示
-          </Typography.Text>
-        </div>
-        <Space>
+    <PageContainer
+      title={<h1>数据字典管理</h1>}
+      content="停用字典项不再允许新选择，但历史记录仍能正常显示"
+      extra={
+        <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => void query.refetch()} loading={query.isFetching}>
             刷新
           </Button>
@@ -198,57 +167,58 @@ export const DictionariesPage: React.FC = () => {
             </Button>
           )}
         </Space>
-      </div>
+      }
+    >
+      <div className="page-stack">
+        {query.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title="字典加载失败"
+            description={query.error instanceof Error ? query.error.message : '请稍后重试'}
+          />
+        )}
 
-      {query.isError && (
-        <Alert
-          type="error"
-          showIcon
-          message="字典加载失败"
-          description={query.error instanceof Error ? query.error.message : '请稍后重试'}
-        />
-      )}
+        <Row gutter={[16, 16]}>
+          <Col xs={24} md={8}>
+            <ProList<DictionaryTypeDto>
+              headerTitle="字典类型"
+              className="compact-list"
+              rowKey="code"
+              loading={query.isLoading}
+              dataSource={types}
+              locale={{ emptyText: <Empty description="暂无字典类型" /> }}
+              onItem={(type) => ({
+                onClick: () => setSelectedCode(type.code),
+                style: { background: activeType?.code === type.code ? '#e6f4ff' : undefined },
+              })}
+              columns={[
+                {
+                  listSlot: 'title',
+                  dataIndex: 'name',
+                  render: (_, type) => (
+                    <button className="list-title-button" type="button" aria-pressed={activeType?.code === type.code}>
+                      {type.name}
+                    </button>
+                  ),
+                },
+                { listSlot: 'description', dataIndex: 'code' },
+                {
+                  listSlot: 'aside',
+                  key: 'count',
+                  render: (_, type) => <Tag>{type.items.length} 项</Tag>,
+                },
+              ]}
+            />
+          </Col>
 
-      <Row gutter={16}>
-        <Col xs={24} md={8}>
-          <Card title="字典类型" size="small" loading={query.isLoading}>
-            {types.length === 0 ? (
-              <Empty description="暂无字典类型" />
-            ) : (
-              <List
-                dataSource={types}
-                renderItem={(t) => (
-                  <List.Item
-                    onClick={() => setSelectedCode(t.code)}
-                    style={{
-                      cursor: 'pointer',
-                      padding: '8px 12px',
-                      borderRadius: 6,
-                      background: activeType?.code === t.code ? '#e6f4ff' : undefined,
-                    }}
-                  >
-                    <div>
-                      <Typography.Text strong>{t.name}</Typography.Text>
-                      <div>
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                          {t.code}
-                        </Typography.Text>
-                      </div>
-                    </div>
-                  </List.Item>
-                )}
-              />
-            )}
-          </Card>
-        </Col>
-
-        <Col xs={24} md={16}>
-          <Card
-            title={activeType ? `字典项：${activeType.name} (${activeType.code})` : '字典项'}
-            size="small"
-            extra={
-              activeType && canManage && (
+          <Col xs={24} md={16}>
+            <ProTable<DictionaryItemDto>
+              headerTitle={activeType ? `字典项：${activeType.name} (${activeType.code})` : '字典项'}
+              scroll={{ x: 580 }}
+              toolBarRender={() => activeType && canManage ? [
                 <Button
+                  key="create"
                   type="primary"
                   size="small"
                   icon={<PlusOutlined />}
@@ -258,11 +228,10 @@ export const DictionariesPage: React.FC = () => {
                   }}
                 >
                   新增字典项
-                </Button>
-              )
-            }
-          >
-            <Table<DictionaryItemDto>
+                </Button>,
+              ] : []}
+              search={false}
+              options={{ reload: false }}
               rowKey="id"
               columns={itemColumns}
               dataSource={activeType?.items ?? []}
@@ -270,24 +239,27 @@ export const DictionariesPage: React.FC = () => {
               size="small"
               locale={{ emptyText: <Empty description="暂无字典项" /> }}
             />
-          </Card>
-        </Col>
-      </Row>
+          </Col>
+        </Row>
 
-      <Modal
-        title="新建字典类型"
-        open={typeModalOpen}
-        onOk={() => void handleCreateType()}
-        onCancel={() => {
-          setTypeModalOpen(false);
-          typeForm.resetFields();
-        }}
-        confirmLoading={createTypeMutation.isPending}
-        okText="创建"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form form={typeForm} layout="vertical">
+        <ModalForm<{ code: string; name: string; description?: string }>
+          title="新建字典类型"
+          open={typeModalOpen}
+          form={typeForm}
+          width={520}
+          modalProps={{
+            okText: '创建',
+            destroyOnHidden: true,
+            onCancel: () => {
+              setTypeModalOpen(false);
+              typeForm.resetFields();
+            },
+          }}
+          submitter={{ submitButtonProps: { loading: createTypeMutation.isPending } }}
+          onFinish={async (vals) => {
+            createTypeMutation.mutate(vals);
+          }}
+        >
           <Form.Item label="类型编码" name="code" rules={[{ required: true, message: '请输入类型编码' }]}>
             <Input placeholder="例如：expense_category" />
           </Form.Item>
@@ -297,23 +269,32 @@ export const DictionariesPage: React.FC = () => {
           <Form.Item label="说明" name="description">
             <Input.TextArea rows={2} />
           </Form.Item>
-        </Form>
-      </Modal>
+        </ModalForm>
 
-      <Modal
-        title={editingItem ? '编辑字典项' : '新增字典项'}
-        open={itemModalOpen}
-        onOk={() => void handleSaveItem()}
-        onCancel={() => {
-          setItemModalOpen(false);
-          setEditingItem(null);
-        }}
-        confirmLoading={saveItemMutation.isPending}
-        okText="保存"
-        cancelText="取消"
-        destroyOnHidden
-      >
-        <Form form={itemForm} layout="vertical" initialValues={{ sortOrder: 0, isActive: true }}>
+        <ModalForm<ItemFormValues>
+          title={editingItem ? '编辑字典项' : '新增字典项'}
+          open={itemModalOpen}
+          form={itemForm}
+          width={520}
+          initialValues={{ sortOrder: 0, isActive: true }}
+          modalProps={{
+            okText: '保存',
+            destroyOnHidden: true,
+            onCancel: () => {
+              setItemModalOpen(false);
+              setEditingItem(null);
+            },
+          }}
+          submitter={{ submitButtonProps: { loading: saveItemMutation.isPending } }}
+          onFinish={async (vals) => {
+            if (!activeType) throw new Error('请选择字典类型');
+            saveItemMutation.mutate({
+              typeCode: activeType.code,
+              editingItemId: editingItem?.id,
+              vals,
+            });
+          }}
+        >
           <Form.Item label="项编码" name="value" rules={[{ required: true, message: '请输入项编码' }]}>
             <Input disabled={Boolean(editingItem)} placeholder="例如：travel" />
           </Form.Item>
@@ -326,8 +307,8 @@ export const DictionariesPage: React.FC = () => {
           <Form.Item label="是否启用" name="isActive" valuePropName="checked">
             <Switch />
           </Form.Item>
-        </Form>
-      </Modal>
-    </Space>
+        </ModalForm>
+      </div>
+    </PageContainer>
   );
 };

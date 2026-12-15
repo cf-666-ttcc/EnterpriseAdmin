@@ -21,9 +21,10 @@ async function loginAs(page: Page, userName: string, password: string): Promise<
 }
 
 async function logout(page: Page): Promise<void> {
-  const userBtn = page.locator('header button').last();
-  await userBtn.click();
-  await page.getByText('退出登录').click();
+  await page.getByRole('button', { name: '账户菜单' }).click();
+  const logoutItem = page.getByRole('menuitem', { name: '退出登录' });
+  await expect(logoutItem).toBeVisible();
+  await logoutItem.press('Enter');
   await expect(page).toHaveURL(/\/login$/);
 }
 

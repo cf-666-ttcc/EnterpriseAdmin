@@ -1,5 +1,6 @@
+import { ModalForm } from '@ant-design/pro-components/form';
 import React, { useEffect, useState } from 'react';
-import { Alert, App as AntdApp, Form, Input, Modal, Select } from 'antd';
+import { Alert, App as AntdApp, Form, Input, Select } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { expenseApi } from './api';
 import { ApiError } from '@/api/client';
@@ -120,86 +121,72 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     },
   });
 
-  const handleOk = async () => {
-    try {
-      const values = await form.validateFields();
-      setErrorMessage(null);
-      mutation.mutate({ values, targetEdit: editingExpense });
-    } catch {
-      // Validation errors rendered inline by Form
-    }
-  };
-
   return (
-    <Modal
+    <ModalForm<ExpenseFormValues>
       title={isEdit ? '编辑费用申请草稿' : initialCopyFrom ? '复制为新草稿' : '新建费用申请'}
       open={open}
-      onOk={() => void handleOk()}
-      onCancel={onClose}
-      confirmLoading={mutation.isPending}
-      okText="保存草稿"
-      cancelText="取消"
-      destroyOnHidden
+      width={520}
+      form={form}
+      modalProps={{ okText: '保存草稿', onCancel: onClose, destroyOnHidden: true }}
+      submitter={{ submitButtonProps: { loading: mutation.isPending } }}
+      onFinish={async (values) => {
+        setErrorMessage(null);
+        mutation.mutate({ values, targetEdit: editingExpense });
+      }}
     >
       {errorMessage && (
-        <Alert type="error" showIcon message={errorMessage} style={{ marginBottom: 16 }} />
+        <Alert type="error" showIcon title={errorMessage} style={{ marginBottom: 16 }} />
       )}
-      <Form<ExpenseFormValues>
-        form={form}
-        layout="vertical"
-        initialValues={{ currency: 'CNY' }}
+      <Form.Item
+        label="币种"
+        name="currency"
+        rules={[{ required: true, message: '请选择币种' }]}
       >
-        <Form.Item
-          label="币种"
-          name="currency"
-          rules={[{ required: true, message: '请选择币种' }]}
-        >
-          <Select
-            options={CURRENCY_OPTIONS.map((opt) => ({
-              label: opt.label,
-              value: opt.value,
-            }))}
-          />
-        </Form.Item>
+        <Select
+          options={CURRENCY_OPTIONS.map((opt) => ({
+            label: opt.label,
+            value: opt.value,
+          }))}
+        />
+      </Form.Item>
 
-        <Form.Item
-          label="申请金额"
-          name="amount"
-          extra="请输入大于 0 的十进制金额，最多保留 2 位小数（例如：1280.50）"
-          rules={[
-            { required: true, message: '请输入申请金额' },
-            {
-              validator: (_, value: string | undefined) => {
-                if (!value || isValidDecimalAmount(value)) {
-                  return Promise.resolve();
-                }
-                return Promise.reject(
-                  new Error('金额必须大于 0，最多 2 位小数且不超过 100,000,000.00'),
-                );
-              },
+      <Form.Item
+        label="申请金额"
+        name="amount"
+        extra="请输入大于 0 的十进制金额，最多保留 2 位小数（例如：1280.50）"
+        rules={[
+          { required: true, message: '请输入申请金额' },
+          {
+            validator: (_, value: string | undefined) => {
+              if (!value || isValidDecimalAmount(value)) {
+                return Promise.resolve();
+              }
+              return Promise.reject(
+                new Error('金额必须大于 0，最多 2 位小数且不超过 100,000,000.00'),
+              );
             },
-          ]}
-        >
-          <Input placeholder="例如：1280.50" inputMode="decimal" />
-        </Form.Item>
+          },
+        ]}
+      >
+        <Input placeholder="例如：1280.50" inputMode="decimal" />
+      </Form.Item>
 
-        <Form.Item
-          label="申请事由"
-          name="reason"
-          rules={[
-            { required: true, message: '请输入申请事由' },
-            { min: 2, message: '申请事由至少 2 个字符' },
-            { max: 1000, message: '申请事由不能超过 1000 个字符' },
-          ]}
-        >
-          <Input.TextArea
-            rows={4}
-            showCount
-            maxLength={1000}
-            placeholder="请详细说明费用用途、发生时间与关联项目"
-          />
-        </Form.Item>
-      </Form>
-    </Modal>
+      <Form.Item
+        label="申请事由"
+        name="reason"
+        rules={[
+          { required: true, message: '请输入申请事由' },
+          { min: 2, message: '申请事由至少 2 个字符' },
+          { max: 1000, message: '申请事由不能超过 1000 个字符' },
+        ]}
+      >
+        <Input.TextArea
+          rows={4}
+          showCount
+          maxLength={1000}
+          placeholder="请详细说明费用用途、发生时间与关联项目"
+        />
+      </Form.Item>
+    </ModalForm>
   );
 };
