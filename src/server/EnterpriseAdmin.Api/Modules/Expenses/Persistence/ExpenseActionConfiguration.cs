@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -17,6 +18,7 @@ internal sealed class ExpenseActionConfiguration : IEntityTypeConfiguration<Expe
             .WithMany(e => e.Actions)
             .HasForeignKey(a => a.ExpenseRequestId)
             .OnDelete(DeleteBehavior.Cascade);
+        entity.HasQueryFilter(QueryFilterNames.SoftDelete, a => !a.ExpenseRequest.IsDeleted);
         entity.HasIndex(a => new { a.ExpenseRequestId, a.CreatedAtUtc });
     }
 }

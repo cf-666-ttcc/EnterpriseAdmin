@@ -21,6 +21,7 @@ public interface IExpenseService
     Task<ExpenseRequestDto> ApproveAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
     Task<ExpenseRequestDto> RejectAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
     Task<ExpenseRequestDto> WithdrawAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
+    Task DeleteAsync(Guid currentUserId, Guid expenseId, string? rowVersion, string traceId, CancellationToken ct);
 }
 
 public sealed class ExpenseService : IExpenseService
@@ -422,6 +423,54 @@ public sealed class ExpenseService : IExpenseService
 
         await _dbContext.SaveChangesAsync(ct);
         return MapToDto(expense);
+    }
+
+    public async Task DeleteAsync(
+        Guid currentUserId,
+        Guid expenseId,
+        string? rowVersion,
+        string traceId,
+        CancellationToken ct)
+    {
+        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(currentUserId, ExpensesModule.Create, ct);
+
+        var expense = await _dbContext.ExpenseRequests
+            .FirstOrDefaultAsync(e => e.Id == expenseId, ct);
+
+        if (expense is null || expense.ApplicantId != currentUserId)
+        {
+            throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
+        }
+
+        var fromStatus = expense.Status.ToString();
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        ExpenseStateMachine.SoftDelete(expense, currentUserId, rowVersion, utcNow);
+
+        _dbContext.ExpenseActions.Add(new ExpenseAction
+        {
+            Id = Guid.CreateVersion7(),
+            ExpenseRequestId = expense.Id,
+            Action = "Deleted",
+            ActorId = currentUserId,
+            ActorName = userContext.DisplayName,
+            CreatedAtUtc = utcNow
+        });
+
+        _auditWriter.Stage(
+            currentUserId,
+            userContext.DisplayName,
+            "expenses.delete",
+            "ExpenseRequest",
+            expense.Id.ToString(),
+            "Success",
+            traceId,
+            new Dictionary<string, object?>
+            {
+                ["fromStatus"] = fromStatus,
+                ["departmentId"] = expense.DepartmentIdSnapshot
+            });
+
+        await _dbContext.SaveChangesAsync(ct);
     }
 
     private static ExpenseRequestDto MapToDto(ExpenseRequest e, string? applicantName = null, string? departmentName = null) => new(

@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Persistence;
+using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
@@ -417,6 +418,7 @@ public sealed class UserWriteService
         }
     }
 
+    [AllowUnscopedQuery("Global SystemAdmin count invariant check")]
     private async Task EnsureNotLastActiveSystemAdminAsync(Guid targetUserId, CancellationToken ct)
     {
         var normalizedSysAdmin = SystemAdminRoleName.ToUpperInvariant();

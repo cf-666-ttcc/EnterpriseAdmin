@@ -8,6 +8,7 @@ import {
   Button,
   Empty,
   Input,
+  Popconfirm,
   Segmented,
   Select,
   Space,
@@ -15,6 +16,7 @@ import {
 } from 'antd';
 import type { TablePaginationConfig } from 'antd/es/table';
 import {
+  DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
   EyeOutlined,
@@ -24,6 +26,7 @@ import {
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ApiError } from '@/api/client';
 import { expenseApi } from './api';
 import type { CurrencyCode } from '@/api/types';
 import type { ExpenseImportRowInput, ExpenseRequestDto, ExpenseStatus } from './types';
@@ -36,6 +39,7 @@ import {
 } from '@/shared/format';
 import { BUTTON_CODES } from './buttonCodes';
 import { expensesKeys } from './queryKeys';
+import { dashboardKeys } from '@/features/dashboard/queryKeys';
 import { jobsKeys } from '@/features/jobs/queryKeys';
 import { StatusTag } from './StatusTag';
 import { PermissionGuard } from '@/shared/PermissionGuard';
@@ -53,6 +57,7 @@ export const ExpenseListPage: React.FC = () => {
   const qc = useQueryClient();
 
   const canEditDraft = hasPermission('expenses.create') && hasButton(BUTTON_CODES.EXPENSES_EDIT);
+  const canDeleteDraft = hasPermission('expenses.create') && hasButton(BUTTON_CODES.EXPENSES_DELETE);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRequestDto | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
@@ -129,6 +134,22 @@ export const ExpenseListPage: React.FC = () => {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (record: ExpenseRequestDto) => expenseApi.delete(record.id, record.rowVersion),
+    onSuccess: async () => {
+      message.success('草稿已删除');
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: expensesKeys.all }),
+        qc.invalidateQueries({ queryKey: dashboardKeys.all }),
+      ]);
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) {
+        void qc.invalidateQueries({ queryKey: expensesKeys.all });
+      }
+    },
+  });
+
   const openImportModal = () => {
     setImportBatchKey(`web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
     setImportModalOpen(true);
@@ -193,10 +214,12 @@ export const ExpenseListPage: React.FC = () => {
       {
         title: '操作',
         key: 'actions',
-        width: 150,
+        width: 210,
         fixed: 'right',
         render: (_, record) => {
-          const canEdit = canEditDraft && record.status === 'Draft' && record.applicantId === user?.id;
+          const isOwnDraft = record.status === 'Draft' && record.applicantId === user?.id;
+          const canEdit = canEditDraft && isOwnDraft;
+          const canDelete = canDeleteDraft && isOwnDraft;
           return (
             <Space size="small">
               <Link to={`/expenses/${record.id}`}>
@@ -217,12 +240,31 @@ export const ExpenseListPage: React.FC = () => {
                   编辑
                 </Button>
               )}
+              {canDelete && (
+                <Popconfirm
+                  title="确认删除该草稿？"
+                  description="删除后将从列表中移除。"
+                  okText="确认删除"
+                  cancelText="取消"
+                  onConfirm={() => deleteMutation.mutate(record)}
+                >
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    loading={deleteMutation.isPending && deleteMutation.variables?.id === record.id}
+                  >
+                    删除
+                  </Button>
+                </Popconfirm>
+              )}
             </Space>
           );
         },
       },
     ],
-    [canEditDraft, user?.id],
+    [canDeleteDraft, canEditDraft, deleteMutation, user?.id],
   );
 
   return (

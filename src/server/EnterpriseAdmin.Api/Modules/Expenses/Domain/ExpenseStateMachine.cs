@@ -111,6 +111,27 @@ public static class ExpenseStateMachine
         expense.RowVersion = Guid.NewGuid();
     }
 
+    public static void SoftDelete(ExpenseRequest expense, Guid actorId, string? expectedRowVersion, DateTime utcNow)
+    {
+        if (expense.ApplicantId != actorId)
+        {
+            throw ApiException.Forbidden("EXPENSE_NOT_OWNER", "仅申请人本人可删除申请");
+        }
+
+        EnsureVersionMatches(expense.RowVersion, expectedRowVersion);
+
+        if (expense.Status != ExpenseStatus.Draft)
+        {
+            throw ApiException.Conflict("EXPENSE_INVALID_STATUS", "当前状态不允许删除", "仅草稿状态的费用申请允许删除。");
+        }
+
+        expense.IsDeleted = true;
+        expense.DeletedAtUtc = utcNow;
+        expense.DeletedByUserId = actorId;
+        expense.UpdatedAtUtc = utcNow;
+        expense.RowVersion = Guid.NewGuid();
+    }
+
     private static void EnsureCanReview(ExpenseRequest expense, Guid actorId, string? expectedRowVersion, string invalidStatusMessage)
     {
         EnsureVersionMatches(expense.RowVersion, expectedRowVersion);

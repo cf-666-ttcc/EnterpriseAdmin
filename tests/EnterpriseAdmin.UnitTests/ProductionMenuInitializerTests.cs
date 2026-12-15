@@ -146,6 +146,7 @@ public sealed class ProductionMenuInitializerTests
         var fullEmpNav = await service.GetUserNavigationAsync([employeeRole.Id], empPerms, CancellationToken.None);
         Assert.Contains(fullEmpNav.AccessibleRoutes, r => r.Path == "/expenses");
         Assert.Contains("btn.expenses.create", fullEmpNav.ButtonCodes);
+        Assert.Contains("btn.expenses.delete", fullEmpNav.ButtonCodes);
         Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/permissions/roles");
         Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/audit");
     }

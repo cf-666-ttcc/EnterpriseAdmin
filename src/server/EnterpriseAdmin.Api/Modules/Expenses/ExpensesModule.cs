@@ -35,6 +35,7 @@ public static class ExpensesModule
             new("btn.expenses.edit", MenuType.Button, "编辑草稿", "menu.expenses", null, null, null, Create, 20),
             new("btn.expenses.submit", MenuType.Button, "提交审批", "menu.expenses", null, null, null, Create, 30),
             new("btn.expenses.withdraw", MenuType.Button, "撤回申请", "menu.expenses", null, null, null, Create, 40),
+            new("btn.expenses.delete", MenuType.Button, "删除草稿", "menu.expenses", null, null, null, Create, 45),
             new("btn.expenses.copy", MenuType.Button, "复制为草稿", "menu.expenses", null, null, null, Create, 50),
             new("btn.expenses.export", MenuType.Button, "导出 CSV", "menu.expenses", null, null, null, Export, 60),
             new("menu.expenses.pending", MenuType.Menu, "待我审批", "dir.expenses", "/expenses/pending", "PendingApprovalPage", "AuditOutlined", Approve, 20),
@@ -59,8 +60,8 @@ public static class ExpensesModule
         },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["EMPLOYEE"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.copy"],
-            ["DEPTMANAGER"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.copy", "menu.expenses.pending", "btn.expenses.approve", "btn.expenses.reject"],
+            ["EMPLOYEE"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.delete", "btn.expenses.copy"],
+            ["DEPTMANAGER"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.delete", "btn.expenses.copy", "menu.expenses.pending", "btn.expenses.approve", "btn.expenses.reject"],
             ["FINANCE"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.export"]
         },
         AuditMetadataKeys: ["amount", "currency", "fromStatus", "toStatus"]);

@@ -41,11 +41,22 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("DepartmentId")
                         .HasColumnType("uuid");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -69,7 +80,8 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AssetCode")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
 
                     b.HasIndex("OwnerUserId");
 
@@ -195,6 +207,12 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("DepartmentIdSnapshot")
                         .HasColumnType("uuid");
 
@@ -203,6 +221,11 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.Property<int?>("ImportRowNumber")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -234,7 +257,7 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.HasIndex("ImportJobId", "ImportRowNumber")
                         .IsUnique()
-                        .HasFilter("\"ImportJobId\" IS NOT NULL");
+                        .HasFilter("\"ImportJobId\" IS NOT NULL AND \"IsDeleted\" = false");
 
                     b.HasIndex("Status", "DepartmentIdSnapshot", "CreatedAtUtc");
 

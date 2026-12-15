@@ -32,8 +32,8 @@ public sealed class DashboardQuery(AppDbContext db, IAuthorizationScopeService a
         var pendingApprovalCount = 0;
         if (approveScope.HasPermission)
         {
-            var approveQuery = ExpenseScope.Apply(
-                db.ExpenseRequests.AsNoTracking(),
+            var approveQuery = ExpenseScope.Query(
+                db,
                 currentUserId,
                 approveScope);
             pendingApprovalCount = await approveQuery
@@ -48,8 +48,8 @@ public sealed class DashboardQuery(AppDbContext db, IAuthorizationScopeService a
 
         if (readScope.HasPermission)
         {
-            var visibleQuery = ExpenseScope.Apply(
-                db.ExpenseRequests.AsNoTracking(),
+            var visibleQuery = ExpenseScope.Query(
+                db,
                 currentUserId,
                 readScope);
 

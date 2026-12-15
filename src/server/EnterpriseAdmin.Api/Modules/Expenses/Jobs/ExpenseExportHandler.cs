@@ -80,8 +80,8 @@ internal sealed class ExpenseExportHandler(
             exportPayload?.Keyword,
             effective.ToSnapshot()));
 
-        var query = ExpenseScope.Apply(
-            db.ExpenseRequests.AsNoTracking(),
+        var query = ExpenseScope.Query(
+            db,
             job.OwnerId,
             effective);
 

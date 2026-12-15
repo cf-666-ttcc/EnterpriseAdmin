@@ -1516,7 +1516,29 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description 所需权限（任一） expenses.create。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: {
+                    rowVersion?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** @description 所需权限（任一） expenses.create。数据范围按具体操作校验。 */
@@ -2274,7 +2296,29 @@ export interface paths {
             };
         };
         post?: never;
-        delete?: never;
+        /** @description 所需权限（任一） assets.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: {
+                    rowVersion?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;

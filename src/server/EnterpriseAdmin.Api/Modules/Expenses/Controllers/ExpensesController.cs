@@ -138,6 +138,17 @@ public sealed class ExpensesController : ControllerBase
         return Ok(await _expenseService.WithdrawAsync(userId, id, request, HttpContext.TraceIdentifier, ct));
     }
 
+    [HttpDelete("{id:guid}")]
+    [RequirePermission(ExpensesModule.Create)]
+    public async Task<IActionResult> Delete(
+        Guid id,
+        [FromQuery] string? rowVersion,
+        CancellationToken ct)
+    {
+        await _expenseService.DeleteAsync(User.GetRequiredUserId(), id, rowVersion, HttpContext.TraceIdentifier, ct);
+        return NoContent();
+    }
+
     [HttpPost("exports")]
     [RequirePermission(ExpensesModule.Export)]
     [EnableRateLimiting("export")]

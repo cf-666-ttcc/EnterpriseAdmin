@@ -84,4 +84,29 @@ test.describe('核心费用申请端到端闭环 (Batch C)', () => {
     await expect(approval.getByRole('cell', { name: 'expenses.approve' })).toBeVisible();
     await expect(approval.getByRole('cell', { name: 'Success' })).toBeVisible();
   });
+
+  test('员工创建草稿并软删除后列表与详情不可见', async ({ page }) => {
+    const draftReason = `E2E 软删除草稿-${Date.now()}`;
+
+    await loginAs(page, ACCOUNTS.deptAEmployee, E2E_PASSWORD);
+    await page.goto('/expenses');
+    await page.getByRole('button', { name: '新建申请' }).click();
+    await page.getByPlaceholder('例如：1280.50').fill('88.00');
+    await page.getByPlaceholder('请详细说明费用用途、发生时间与关联项目').fill(draftReason);
+    await page.getByRole('button', { name: '保存草稿' }).click();
+    await expect(page.getByRole('cell', { name: draftReason })).toBeVisible();
+
+    const row = page.locator('tr', { hasText: draftReason });
+    await row.getByRole('link', { name: '详情' }).click();
+    await expect(page.getByRole('heading', { name: '费用申请详情' })).toBeVisible();
+    const deletedExpenseUrl = page.url();
+
+    await page.getByRole('button', { name: '删除草稿' }).click();
+    await page.locator('.ant-popconfirm').getByRole('button', { name: '确认删除' }).click();
+    await expect(page).toHaveURL(/\/expenses$/);
+    await expect(page.getByRole('cell', { name: draftReason })).toHaveCount(0);
+
+    await page.goto(deletedExpenseUrl);
+    await expect(page.getByText('申请不存在或您无权查看')).toBeVisible();
+  });
 });

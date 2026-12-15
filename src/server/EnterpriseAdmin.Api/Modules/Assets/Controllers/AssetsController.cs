@@ -53,4 +53,12 @@ public sealed class AssetsController(AssetService service) : ControllerBase
     {
         return Ok(await service.DeactivateAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, id, request, ct));
     }
+
+    [HttpDelete("{id:guid}")]
+    [RequirePermission(AssetsModule.Manage)]
+    public async Task<IActionResult> Delete(Guid id, [FromQuery] string? rowVersion, CancellationToken ct)
+    {
+        await service.DeleteAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, id, rowVersion, ct);
+        return NoContent();
+    }
 }

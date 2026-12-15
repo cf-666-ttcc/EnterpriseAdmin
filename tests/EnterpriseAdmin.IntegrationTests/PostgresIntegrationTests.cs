@@ -3,7 +3,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Observability;
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Assets.Dtos;
+using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -198,5 +201,54 @@ public sealed class PostgresIntegrationTests
         db.Jobs.Add(duplicate);
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         Assert.Equal(Npgsql.PostgresErrorCodes.UniqueViolation, Assert.IsType<Npgsql.PostgresException>(error.InnerException).SqlState);
+    }
+
+    [PostgresFact]
+    public async Task SoftDelete_HidesExpensesAndAssets_AndAllowsAssetCodeReuse()
+    {
+        await using var app = new PostgresApp();
+        using var empClient = await app.LoginAsync("emp.a");
+        using var adminClient = await app.LoginAsync("sysadmin");
+        await using var db = app.CreateDb();
+
+        // 1. Soft-delete draft expense via DELETE API
+        var createResp = await empClient.PostAsJsonAsync("/api/v1/expenses", new CreateExpenseRequest("150.00", "CNY", "Postgres SoftDelete Draft"));
+        createResp.EnsureSuccessStatusCode();
+        var createdExpense = (await createResp.Content.ReadFromJsonAsync<ExpenseRequestDto>())!;
+
+        var delExpResp = await empClient.DeleteAsync($"/api/v1/expenses/{createdExpense.Id}?rowVersion={Uri.EscapeDataString(createdExpense.RowVersion)}");
+        Assert.Equal(HttpStatusCode.NoContent, delExpResp.StatusCode);
+
+        var getExpAfter = await empClient.GetAsync($"/api/v1/expenses/{createdExpense.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, getExpAfter.StatusCode);
+        Assert.Null(await db.ExpenseRequests.FirstOrDefaultAsync(e => e.Id == createdExpense.Id));
+        Assert.True((await db.ExpenseRequests.IgnoreQueryFilters([QueryFilterNames.SoftDelete]).SingleAsync(e => e.Id == createdExpense.Id)).IsDeleted);
+
+        // 2. Soft-delete asset via DELETE API & verify partial unique index allows reusing AssetCode
+        var deptAId = await db.Departments.Where(d => d.Code == "DEPT-A").Select(d => d.Id).SingleAsync();
+        var roleId = await db.Roles.Where(r => r.Name == "SystemAdmin").Select(r => r.Id).SingleAsync();
+        db.RolePermissionGrants.Add(new EnterpriseAdmin.Api.Modules.Permissions.Entities.RolePermissionGrant
+        {
+            Id = Guid.NewGuid(),
+            RoleId = roleId,
+            PermissionCode = "assets.manage",
+            ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Company
+        });
+        await db.SaveChangesAsync();
+
+        var assetCode = $"REUSE-{Guid.NewGuid():N}"[..16];
+        var createAsset1 = await adminClient.PostAsJsonAsync("/api/v1/assets", new CreateAssetRequest(assetCode, "旧资产", "IT", deptAId, null));
+        createAsset1.EnsureSuccessStatusCode();
+        var asset1 = (await createAsset1.Content.ReadFromJsonAsync<AssetDetailDto>())!;
+
+        var delAssetResp = await adminClient.DeleteAsync($"/api/v1/assets/{asset1.Id}?rowVersion={Uri.EscapeDataString(asset1.RowVersion)}");
+        Assert.Equal(HttpStatusCode.NoContent, delAssetResp.StatusCode);
+        Assert.Null(await db.Assets.FirstOrDefaultAsync(a => a.Id == asset1.Id));
+
+        var createAsset2 = await adminClient.PostAsJsonAsync("/api/v1/assets", new CreateAssetRequest(assetCode, "复用编码新资产", "IT", deptAId, null));
+        createAsset2.EnsureSuccessStatusCode();
+        var asset2 = (await createAsset2.Content.ReadFromJsonAsync<AssetDetailDto>())!;
+        Assert.NotEqual(asset1.Id, asset2.Id);
+        Assert.Equal(assetCode, asset2.AssetCode);
     }
 }

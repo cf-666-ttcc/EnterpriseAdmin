@@ -1,4 +1,5 @@
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -24,6 +25,7 @@ internal sealed class ExpenseImportHandler(
     public Task AuthorizeRetryAsync(BackgroundJob job, CancellationToken ct) =>
         authScope.RequirePermissionAndScopeAsync(job.OwnerId, ExpensesModule.Create, ct);
 
+    [AllowUnscopedQuery("Job-scoped import deduplication by ImportJobId for job owner")]
     public async Task<JobFile?> ExecuteAsync(BackgroundJob job, CancellationToken ct)
     {
         var (ctx, _) = await authScope.RequirePermissionWithContextAsync(job.OwnerId, ExpensesModule.Create, ct);
@@ -39,6 +41,7 @@ internal sealed class ExpenseImportHandler(
         }
 
         var importedRows = await db.ExpenseRequests
+            .IgnoreQueryFilters([QueryFilterNames.SoftDelete])
             .Where(e => e.ImportJobId == job.Id)
             .Select(e => e.ImportRowNumber!.Value)
             .ToHashSetAsync(ct);

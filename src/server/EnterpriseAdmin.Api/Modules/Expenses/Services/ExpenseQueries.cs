@@ -24,8 +24,8 @@ public sealed class ExpenseQueries(AppDbContext db, IAuthorizationScopeService a
 
         var scope = await authScope.RequirePermissionAndScopeAsync(currentUserId, requiredPermission, ct);
 
-        var query = ExpenseScope.Apply(
-            db.ExpenseRequests.AsNoTracking(),
+        var query = ExpenseScope.Query(
+            db,
             currentUserId,
             scope);
 

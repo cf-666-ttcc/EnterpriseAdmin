@@ -4,6 +4,7 @@ const buttons = [
   { code: 'btn.assets.create', name: /新建资产/ },
   { code: 'btn.assets.edit', name: /编\s*辑/ },
   { code: 'btn.assets.deactivate', name: /停\s*用/ },
+  { code: 'btn.assets.delete', name: /删\s*除/ },
 ];
 
 test.beforeEach(async ({ page }) => {
@@ -21,15 +22,21 @@ test('资产操作同时要求管理权限和对应按钮授权', async ({ page 
   } }));
   await page.route('**/api/v1/notifications/unread-count', (route) => route.fulfill({ json: { count: 0 } }));
   await page.route('**/api/v1/assets?*', (route) => route.fulfill({ json: {
-    items: [{ id: '1', assetCode: 'A01', name: '测试设备', category: '设备', isActive: true }],
+    items: [{ id: '1', assetCode: 'A01', name: '测试设备', category: '设备', isActive: true, rowVersion: 'v1' }],
     page: 1, pageSize: 20, total: 1,
   } }));
 
   await page.route('**/api/v1/auth/csrf', (route) => route.fulfill({ json: { token: 'test', headerName: 'X-CSRF-TOKEN' } }));
   await page.route('**/api/v1/assets', (route) => route.fulfill({ status: 201, json: {} }));
-  await page.route('**/api/v1/assets/1', (route) => route.fulfill({ json: {
-    id: '1', assetCode: 'A01', name: '测试设备', category: '设备', notes: '保留备注', rowVersion: 'v1',
-  } }));
+  await page.route('**/api/v1/assets/1*', async (route) => {
+    if (route.request().method() === 'DELETE') {
+      await route.fulfill({ status: 204, body: '' });
+      return;
+    }
+    await route.fulfill({ json: {
+      id: '1', assetCode: 'A01', name: '测试设备', category: '设备', notes: '保留备注', rowVersion: 'v1',
+    } });
+  });
 
   for (const allowed of [...buttons.map((button) => button.code), null]) {
     manage = allowed !== null;
@@ -61,6 +68,14 @@ test('资产操作同时要求管理权限和对应按钮授权', async ({ page 
       expect((await request).postDataJSON()).toEqual({
         name: '设备改名', category: '设备', notes: '保留备注', rowVersion: 'v1',
       });
+    }
+    if (allowed === 'btn.assets.delete') {
+      await page.getByRole('button', { name: /删\s*除/ }).click();
+      const deleteRequest = page.waitForRequest((request) =>
+        request.url().includes('/api/v1/assets/1') && request.method() === 'DELETE',
+      );
+      await page.locator('.ant-popconfirm').getByRole('button', { name: '确认删除' }).click();
+      expect((await deleteRequest).url()).toContain('rowVersion=v1');
     }
   }
 });

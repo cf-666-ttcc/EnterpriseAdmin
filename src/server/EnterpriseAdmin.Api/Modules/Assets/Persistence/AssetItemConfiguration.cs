@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Modules.Assets.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -15,7 +16,9 @@ internal sealed class AssetItemConfiguration : IEntityTypeConfiguration<AssetIte
         entity.Property(a => a.Category).HasMaxLength(60).IsRequired();
         entity.Property(a => a.Notes).HasMaxLength(500);
         entity.Property(a => a.RowVersion).IsConcurrencyToken();
-        entity.HasIndex(a => a.AssetCode).IsUnique();
+        entity.Property(a => a.IsDeleted).HasDefaultValue(false);
+        entity.HasQueryFilter(QueryFilterNames.SoftDelete, a => !a.IsDeleted);
+        entity.HasIndex(a => a.AssetCode).IsUnique().HasFilter("\"IsDeleted\" = false");
         entity.HasIndex(a => new { a.DepartmentId, a.IsActive, a.UpdatedAtUtc });
         entity.HasIndex(a => a.OwnerUserId);
         entity.HasOne(a => a.Department)

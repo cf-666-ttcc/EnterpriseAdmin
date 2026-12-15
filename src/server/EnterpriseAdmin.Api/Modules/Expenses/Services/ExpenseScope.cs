@@ -1,11 +1,19 @@
+using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Services;
 
 internal static class ExpenseScope
 {
+    public static IQueryable<ExpenseRequest> Query(
+        AppDbContext db,
+        Guid currentUserId,
+        EffectiveDataScope scope,
+        bool trackChanges = false) =>
+        Apply(trackChanges ? db.ExpenseRequests : db.ExpenseRequests.AsNoTracking(), currentUserId, scope);
     public static async Task<(UserAuthContext Context, EffectiveDataScope Scope)> EvaluateExpenseExportScopeAsync(
         this IAuthorizationScopeService authorization,
         Guid userId,

@@ -41,8 +41,10 @@ public sealed class AssetService
 
         var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Read, ct);
 
-        var query = _dbContext.Assets.AsNoTracking()
-            .ApplyDataScope(actor.UserId, scope, a => a.OwnerUserId, a => a.DepartmentId);
+        var query = AssetScope.Query(
+            _dbContext,
+            actor.UserId,
+            scope);
 
         if (!string.IsNullOrWhiteSpace(keyword))
         {
@@ -81,8 +83,7 @@ public sealed class AssetService
     {
         var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Read, ct);
 
-        var item = await _dbContext.Assets.AsNoTracking()
-            .ApplyDataScope(actor.UserId, scope, a => a.OwnerUserId, a => a.DepartmentId)
+        var item = await AssetScope.Query(_dbContext, actor.UserId, scope)
             .Where(a => a.Id == id)
             .Select(a => new AssetDetailDto(
                 a.Id,
@@ -187,8 +188,8 @@ public sealed class AssetService
     {
         var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
 
-        var entity = await _dbContext.Assets.Include(a => a.Department)
-            .ApplyDataScope(actor.UserId, scope, a => a.OwnerUserId, a => a.DepartmentId)
+        var entity = await AssetScope.Query(_dbContext, actor.UserId, scope, trackChanges: true)
+            .Include(a => a.Department)
             .FirstOrDefaultAsync(a => a.Id == id, ct);
 
         if (entity is null)
@@ -238,8 +239,8 @@ public sealed class AssetService
     {
         var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
 
-        var entity = await _dbContext.Assets.Include(a => a.Department)
-            .ApplyDataScope(actor.UserId, scope, a => a.OwnerUserId, a => a.DepartmentId)
+        var entity = await AssetScope.Query(_dbContext, actor.UserId, scope, trackChanges: true)
+            .Include(a => a.Department)
             .FirstOrDefaultAsync(a => a.Id == id, ct);
 
         if (entity is null)
@@ -302,5 +303,46 @@ public sealed class AssetService
             entity.RowVersion.ToString(),
             entity.CreatedAtUtc,
             entity.UpdatedAtUtc);
+    }
+
+    public async Task DeleteAsync(Guid userId, string traceId, Guid id, string? rowVersion, CancellationToken ct)
+    {
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
+
+        var entity = await AssetScope.Query(_dbContext, actor.UserId, scope, trackChanges: true)
+            .FirstOrDefaultAsync(a => a.Id == id, ct);
+
+        if (entity is null)
+        {
+            throw new ApiException(StatusCodes.Status404NotFound, "ASSET_NOT_FOUND", "资产不存在或超出管理范围。");
+        }
+
+        if (!Guid.TryParse(rowVersion, out var expected) || entity.RowVersion != expected)
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, "ASSET_VERSION_CONFLICT", "资产已被其他人修改，请刷新后重试。");
+        }
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        entity.IsDeleted = true;
+        entity.DeletedAtUtc = utcNow;
+        entity.DeletedByUserId = actor.UserId;
+        entity.RowVersion = Guid.NewGuid();
+        entity.UpdatedAtUtc = utcNow;
+
+        _auditWriter.Stage(
+            actor.UserId,
+            actor.DisplayName,
+            "asset.deleted",
+            "Asset",
+            entity.Id.ToString(),
+            "Success",
+            traceId,
+            new Dictionary<string, object?>
+            {
+                ["assetCode"] = entity.AssetCode,
+                ["departmentId"] = entity.DepartmentId
+            });
+
+        await _dbContext.SaveChangesAsync(ct);
     }
 }

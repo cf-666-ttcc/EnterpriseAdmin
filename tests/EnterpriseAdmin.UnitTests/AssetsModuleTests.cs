@@ -1,6 +1,7 @@
 using EnterpriseAdmin.Api.Modules.Assets.Services;
 using System.Security.Claims;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.Assets;
@@ -151,5 +152,35 @@ public sealed class AssetsModuleTests
         Assert.Contains("asset.created", audits);
         Assert.Contains("asset.updated", audits);
         Assert.Contains("asset.deactivated", audits);
+
+        // Cross-dept delete -> 404
+        var exDeleteB = await Assert.ThrowsAsync<ApiException>(() =>
+            mgrAController.Delete(assetB.Id, assetB.RowVersion.ToString(), CancellationToken.None));
+        Assert.Equal(StatusCodes.Status404NotFound, exDeleteB.StatusCode);
+
+        // Stale RowVersion delete -> 409
+        var exDeleteStale = await Assert.ThrowsAsync<ApiException>(() =>
+            mgrAController.Delete(assetA.Id, assetAUpdated.RowVersion, CancellationToken.None));
+        Assert.Equal(StatusCodes.Status409Conflict, exDeleteStale.StatusCode);
+
+        // Valid soft delete -> 204, hidden from default queries, visible via IgnoreQueryFilters(["SoftDelete"])
+        var deleteResult = await mgrAController.Delete(assetA.Id, assetADeactivated.RowVersion, CancellationToken.None);
+        Assert.IsType<NoContentResult>(deleteResult);
+
+        var listAfterDelete = await mgrAController.List(null, null);
+        var okList = Assert.IsType<OkObjectResult>(listAfterDelete.Result);
+        var paged = Assert.IsType<EnterpriseAdmin.Api.Common.Models.PagedResult<AssetSummaryDto>>(okList.Value);
+        Assert.DoesNotContain(paged.Items, i => i.Id == assetA.Id);
+
+        var getAfterDelete = await Assert.ThrowsAsync<ApiException>(() =>
+            mgrAController.GetById(assetA.Id, CancellationToken.None));
+        Assert.Equal(StatusCodes.Status404NotFound, getAfterDelete.StatusCode);
+
+        var storedDeleted = await db.Assets.IgnoreQueryFilters([QueryFilterNames.SoftDelete])
+            .SingleAsync(a => a.Id == assetA.Id);
+        Assert.True(storedDeleted.IsDeleted);
+        Assert.Equal(userA.Id, storedDeleted.DeletedByUserId);
+        Assert.NotNull(storedDeleted.DeletedAtUtc);
+        Assert.Contains("asset.deleted", await db.AuditEvents.Where(a => a.ResourceType == "Asset").Select(a => a.Action).ToListAsync());
     }
 }

@@ -60,6 +60,12 @@ export const expenseApi = {
       body: input,
     }),
 
+  delete: (id: string, rowVersion: string) =>
+    apiRequest<void>(`/api/v1/expenses/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      query: { rowVersion },
+    }),
+
   approve: (id: string, input: ExpenseActionInput) =>
     apiRequest<ExpenseRequestDto>(`/api/v1/expenses/${encodeURIComponent(id)}/approve`, {
       method: 'POST',

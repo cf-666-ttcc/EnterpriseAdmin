@@ -1,4 +1,5 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Entities;
@@ -12,7 +13,7 @@ public enum ExpenseStatus
     Withdrawn = 4
 }
 
-public sealed class ExpenseRequest : IConcurrencyConflictEntity
+public sealed class ExpenseRequest : IConcurrencyConflictEntity, ISoftDeletable
 {
     public Guid Id { get; set; }
     public Guid ApplicantId { get; set; }
@@ -29,6 +30,9 @@ public sealed class ExpenseRequest : IConcurrencyConflictEntity
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
     public DateTime? SubmittedAtUtc { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+    public Guid? DeletedByUserId { get; set; }
     public ICollection<ExpenseAction> Actions { get; set; } = [];
 
     public string ConcurrencyErrorCode => "EXPENSE_VERSION_CONFLICT";

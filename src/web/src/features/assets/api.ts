@@ -28,4 +28,9 @@ export const assetsApi = {
       method: 'POST',
       body,
     }),
+  delete: (id: string, rowVersion: string) =>
+    apiRequest<void>(`/api/v1/assets/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      query: { rowVersion },
+    }),
 };

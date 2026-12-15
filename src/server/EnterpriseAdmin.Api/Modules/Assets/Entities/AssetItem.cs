@@ -1,4 +1,5 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Assets.Entities;
@@ -7,7 +8,7 @@ namespace EnterpriseAdmin.Api.Modules.Assets.Entities;
 /// Reference sample entity for the "Assets" (资产台账) onboarding template module.
 /// Demonstrates per-operation data scope isolation, optimistic concurrency (RowVersion), and transactional audit.
 /// </summary>
-public sealed class AssetItem : IConcurrencyConflictEntity
+public sealed class AssetItem : IConcurrencyConflictEntity, ISoftDeletable
 {
     public string ConcurrencyErrorCode => "ASSET_VERSION_CONFLICT";
     public string ConcurrencyErrorTitle => "资产已变更";
@@ -25,4 +26,7 @@ public sealed class AssetItem : IConcurrencyConflictEntity
     public Guid RowVersion { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
+    public Guid? DeletedByUserId { get; set; }
 }

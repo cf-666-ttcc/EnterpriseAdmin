@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -14,12 +15,14 @@ internal sealed class ExpenseRequestConfiguration : IEntityTypeConfiguration<Exp
             "(\"ImportJobId\" IS NOT NULL AND \"ImportRowNumber\" IS NOT NULL AND \"ImportRowNumber\" > 0)"));
         entity.HasIndex(e => new { e.ImportJobId, e.ImportRowNumber })
             .IsUnique()
-            .HasFilter("\"ImportJobId\" IS NOT NULL");
+            .HasFilter("\"ImportJobId\" IS NOT NULL AND \"IsDeleted\" = false");
         entity.HasKey(e => e.Id);
         entity.Property(e => e.Amount).HasPrecision(18, 2);
         entity.Property(e => e.Currency).HasMaxLength(8).IsRequired();
         entity.Property(e => e.Reason).HasMaxLength(1000).IsRequired();
         entity.Property(e => e.RowVersion).IsConcurrencyToken();
+        entity.Property(e => e.IsDeleted).HasDefaultValue(false);
+        entity.HasQueryFilter(QueryFilterNames.SoftDelete, e => !e.IsDeleted);
         entity.HasOne(e => e.Applicant)
             .WithMany()
             .HasForeignKey(e => e.ApplicantId)

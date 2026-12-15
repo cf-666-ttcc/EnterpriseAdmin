@@ -53,6 +53,7 @@ export const AssetListPage: React.FC = () => {
   const canCreate = canManage && hasButton(BUTTON_CODES.ASSETS_CREATE);
   const canEdit = canManage && hasButton(BUTTON_CODES.ASSETS_EDIT);
   const canDeactivate = canManage && hasButton(BUTTON_CODES.ASSETS_DEACTIVATE);
+  const canDelete = canManage && hasButton(BUTTON_CODES.ASSETS_DELETE);
 
   const listQuery = useQuery({
     queryKey: assetsKeys.list(keyword, page, pageSize),
@@ -107,6 +108,24 @@ export const AssetListPage: React.FC = () => {
         void queryClient.invalidateQueries({ queryKey: assetsKeys.all });
       }
       message.error(err instanceof ApiError ? err.message : '停用资产失败');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (record: AssetSummaryDto) => assetsApi.delete(record.id, record.rowVersion),
+    onSuccess: (_res, record) => {
+      message.success('资产已删除');
+      if (detailId === record.id) {
+        setDetailId(null);
+      }
+      queryClient.invalidateQueries({ queryKey: assetsKeys.all });
+      queryClient.invalidateQueries({ queryKey: assetsKeys.detail(record.id) });
+    },
+    onError: (err: unknown) => {
+      if (err instanceof ApiError && err.code === 'ASSET_VERSION_CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: assetsKeys.all });
+      }
+      message.error(err instanceof ApiError ? err.message : '删除资产失败');
     },
   });
 
@@ -216,7 +235,7 @@ export const AssetListPage: React.FC = () => {
           {
             title: '操作',
             key: 'actions',
-            width: 170,
+            width: 220,
             fixed: screens.md ? 'right' : undefined,
             render: (_, record) => (
               <Space size="small">
@@ -240,6 +259,24 @@ export const AssetListPage: React.FC = () => {
                   >
                     <Button type="link" size="small" danger>
                       停用
+                    </Button>
+                  </Popconfirm>
+                )}
+                {canDelete && (
+                  <Popconfirm
+                    title="确认删除该资产？"
+                    description="删除后将从台账列表中隐藏。"
+                    okText="确认删除"
+                    cancelText="取消"
+                    onConfirm={() => deleteMutation.mutate(record)}
+                  >
+                    <Button
+                      type="link"
+                      size="small"
+                      danger
+                      loading={deleteMutation.isPending && deleteMutation.variables?.id === record.id}
+                    >
+                      删除
                     </Button>
                   </Popconfirm>
                 )}

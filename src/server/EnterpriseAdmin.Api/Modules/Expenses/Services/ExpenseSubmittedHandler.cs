@@ -1,4 +1,5 @@
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Expenses.Contracts;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
@@ -13,6 +14,7 @@ namespace EnterpriseAdmin.Api.Modules.Expenses.Services;
 internal sealed class ExpenseSubmittedHandler(AppDbContext db, IAuthorizationScopeService authorization,
     NotificationWriter notifications) : IOutboxHandler
 {
+    [AllowUnscopedQuery("Background outbox handler checking pending expense status before computing scoped recipients")]
     public async Task HandleAsync(string payloadJson, DateTime createdAtUtc, CancellationToken ct)
     {
         var submitted = JsonSerializer.Deserialize<ExpenseSubmitted>(payloadJson)

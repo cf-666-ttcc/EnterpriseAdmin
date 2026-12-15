@@ -1,6 +1,7 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
+using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Domain;
@@ -153,6 +154,7 @@ public sealed class DepartmentService
         return updated;
     }
 
+    [AllowUnscopedQuery("Checks active users in target department after DepartmentsManage scope validation")]
     private async Task<DepartmentNodeDto> ExecuteDepartmentUpdateAsync(
         Guid id,
         Guid userId,

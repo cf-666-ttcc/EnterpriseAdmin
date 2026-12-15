@@ -18,6 +18,7 @@ import {
   CheckOutlined,
   CloseOutlined,
   CopyOutlined,
+  DeleteOutlined,
   EditOutlined,
   ReloadOutlined,
   RollbackOutlined,
@@ -43,6 +44,7 @@ const ACTION_LABELS: Record<string, string> = {
   Approved: '审批通过',
   Rejected: '审批驳回',
   Withdrawn: '申请人撤回',
+  Deleted: '删除草稿',
 };
 
 const ACTION_COLORS: Record<string, string> = {
@@ -52,6 +54,7 @@ const ACTION_COLORS: Record<string, string> = {
   Approved: 'green',
   Rejected: 'red',
   Withdrawn: 'orange',
+  Deleted: 'red',
 };
 
 export const ExpenseDetailPage: React.FC = () => {
@@ -144,6 +147,20 @@ export const ExpenseDetailPage: React.FC = () => {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (rowVersion: string) => expenseApi.delete(id!, rowVersion),
+    onSuccess: async () => {
+      message.success('草稿已删除');
+      await invalidateAll();
+      navigate('/expenses', { replace: true });
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) {
+        void invalidateAll();
+      }
+    },
+  });
+
   if (detailQuery.isLoading) {
     return (
       <Card>
@@ -193,6 +210,11 @@ export const ExpenseDetailPage: React.FC = () => {
     isApplicant &&
     hasPermission('expenses.create') &&
     hasButton(BUTTON_CODES.EXPENSES_EDIT);
+  const canDelete =
+    expense.status === 'Draft' &&
+    isApplicant &&
+    hasPermission('expenses.create') &&
+    hasButton(BUTTON_CODES.EXPENSES_DELETE);
   const canSubmit =
     expense.status === 'Draft' &&
     isApplicant &&
@@ -240,6 +262,24 @@ export const ExpenseDetailPage: React.FC = () => {
             <Button icon={<EditOutlined />} onClick={() => setFormMode('edit')}>
               编辑草稿
             </Button>
+          )}
+
+          {canDelete && (
+            <Popconfirm
+              title="确认删除该草稿？"
+              description="删除后将无法继续编辑或提交。"
+              onConfirm={() => deleteMutation.mutate(expense.rowVersion)}
+              okText="确认删除"
+              cancelText="取消"
+            >
+              <Button
+                danger
+                icon={<DeleteOutlined />}
+                loading={deleteMutation.isPending}
+              >
+                删除草稿
+              </Button>
+            </Popconfirm>
           )}
 
           {canSubmit && (

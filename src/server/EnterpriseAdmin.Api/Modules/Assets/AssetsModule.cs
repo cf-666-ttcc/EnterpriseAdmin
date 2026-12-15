@@ -24,6 +24,7 @@ public static class AssetsModule
             new("btn.assets.create", MenuType.Button, "新建资产", "menu.assets", null, null, null, Manage, 10, EnabledInProductionMenuByDefault: false),
             new("btn.assets.edit", MenuType.Button, "编辑资产", "menu.assets", null, null, null, Manage, 20, EnabledInProductionMenuByDefault: false),
             new("btn.assets.deactivate", MenuType.Button, "停用资产", "menu.assets", null, null, null, Manage, 30, EnabledInProductionMenuByDefault: false),
+            new("btn.assets.delete", MenuType.Button, "删除资产", "menu.assets", null, null, null, Manage, 40, EnabledInProductionMenuByDefault: false),
         ],
         RegisterServices: services => services.AddScoped<AssetService>(),
         ConfigureModel: model => model.ApplyConfiguration(new AssetItemConfiguration()),
