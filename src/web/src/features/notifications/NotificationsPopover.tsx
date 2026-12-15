@@ -81,7 +81,7 @@ export const NotificationsPopover: React.FC = () => {
         dataSource={listQuery.data?.items ?? []}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无通知" /> }}
         onItem={(item) => ({
-          style: { background: item.isRead ? undefined : '#f0f5ff' },
+          className: item.isRead ? undefined : 'notification-unread-item',
           onClick: () => handleItemClick(item),
         })}
         columns={[

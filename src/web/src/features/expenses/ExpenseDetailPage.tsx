@@ -31,6 +31,7 @@ import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
 import { BUTTON_CODES } from './buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
+import { formatApiErrorDescription } from '@/shared/formErrors';
 import { expensesKeys } from './queryKeys';
 import { dashboardKeys } from '@/features/dashboard/queryKeys';
 import { RejectExpenseModal } from './RejectExpenseModal';
@@ -163,9 +164,11 @@ export const ExpenseDetailPage: React.FC = () => {
 
   if (detailQuery.isLoading) {
     return (
-      <Card>
-        <Skeleton active paragraph={{ rows: 6 }} />
-      </Card>
+      <PageContainer title={<h1>费用申请详情</h1>}>
+        <Card>
+          <Skeleton active paragraph={{ rows: 6 }} />
+        </Card>
+      </PageContainer>
     );
   }
 
@@ -173,15 +176,19 @@ export const ExpenseDetailPage: React.FC = () => {
     const err = detailQuery.error;
     const isNotFound = err instanceof ApiError && err.status === 404;
     return (
-      <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)}>
-          返回
-        </Button>
+      <PageContainer
+        title={<h1>费用申请详情</h1>}
+        extra={
+          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/expenses')}>
+            返回列表
+          </Button>
+        }
+      >
         <Alert
           type={isNotFound ? 'warning' : 'error'}
           showIcon
           title={isNotFound ? '申请不存在或您无权查看' : '加载费用申请详情失败'}
-          description={err instanceof Error ? err.message : '请稍后重试'}
+          description={formatApiErrorDescription(err)}
           action={
             !isNotFound ? (
               <Button size="small" onClick={() => void detailQuery.refetch()}>
@@ -190,13 +197,19 @@ export const ExpenseDetailPage: React.FC = () => {
             ) : undefined
           }
         />
-      </Space>
+      </PageContainer>
     );
   }
 
   const expense = detailQuery.data;
   if (!expense) {
-    return <Empty description="未找到费用申请" />;
+    return (
+      <PageContainer title={<h1>费用申请详情</h1>}>
+        <Card>
+          <Empty description="未找到费用申请" />
+        </Card>
+      </PageContainer>
+    );
   }
 
   const isApplicant = expense.applicantId === user?.id;
@@ -241,10 +254,31 @@ export const ExpenseDetailPage: React.FC = () => {
     hasPermission('expenses.create') &&
     hasButton(BUTTON_CODES.EXPENSES_COPY);
 
+  const availableActionSummary = [
+    canEdit && '编辑草稿',
+    canSubmit && '提交审批',
+    canDelete && '删除草稿',
+    canWithdraw && '撤回申请',
+    canApprove && '审批通过',
+    canReject && '驳回',
+    canCopyAsDraft && '复制为新草稿',
+  ].filter(Boolean) as string[];
+
   return (
     <PageContainer
       title={<h1>费用申请详情</h1>}
+      subTitle={`单据编号 ${expense.id.slice(0, 8)}`}
       tags={<StatusTag status={expense.status} />}
+      content={
+        <Space size="middle" wrap>
+          <span>申请人：{expense.applicantName}</span>
+          <span>部门：{expense.departmentNameSnapshot}</span>
+          <span>金额：{formatCurrency(expense.amount, expense.currency)}</span>
+          <Typography.Text type="secondary">
+            当前可执行：{availableActionSummary.length > 0 ? availableActionSummary.join(' / ') : '仅查看'}
+          </Typography.Text>
+        </Space>
+      }
       extra={
         <Space wrap>
           <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/expenses')}>
@@ -413,7 +447,9 @@ export const ExpenseDetailPage: React.FC = () => {
                       </Typography.Text>
                     </Space>
                     {item.reason && (
-                      <div style={{ marginTop: 4, color: '#595959' }}>说明：{item.reason}</div>
+                      <Typography.Paragraph type="secondary" style={{ marginTop: 4, marginBottom: 0 }}>
+                        说明：{item.reason}
+                      </Typography.Paragraph>
                     )}
                   </div>
                 ),

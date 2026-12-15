@@ -54,7 +54,7 @@ export const NotificationsPage: React.FC = () => {
         toolBarRender={false}
         loading={query.isLoading}
         dataSource={query.data?.items ?? []}
-        onItem={(item) => ({ style: { background: item.isRead ? undefined : '#f6faff' } })}
+        onItem={(item) => ({ className: item.isRead ? undefined : 'notification-unread-item' })}
         locale={{ emptyText: <Empty description="暂无站内通知" /> }}
         pagination={{
           current: page,

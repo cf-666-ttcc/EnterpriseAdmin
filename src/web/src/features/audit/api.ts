@@ -14,5 +14,6 @@ export const auditApi = {
         toUtc: params.toUtc,
       },
       signal,
+      suppressValidationError: true,
     }),
 };

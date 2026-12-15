@@ -1,6 +1,6 @@
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProForm } from '@ant-design/pro-components/form';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -19,6 +19,7 @@ import { useAuth } from '@/app/AuthContext';
 import { BUTTON_CODES } from './buttonCodes';
 import { formatDateTime } from '@/shared/format';
 import { settingsKeys } from './queryKeys';
+import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 
 export const SettingsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
@@ -26,6 +27,7 @@ export const SettingsPage: React.FC = () => {
   const canSave = hasPermission('settings.manage') && hasButton(BUTTON_CODES.SETTINGS_SAVE);
   const qc = useQueryClient();
   const [form] = Form.useForm<Record<string, string | number>>();
+  const [formError, setFormError] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: settingsKeys.all,
@@ -46,7 +48,12 @@ export const SettingsPage: React.FC = () => {
     mutationFn: systemApi.updateSettings,
     onSuccess: async () => {
       message.success('系统参数已保存并写入审计日志');
+      setFormError(null);
       await qc.invalidateQueries({ queryKey: settingsKeys.all });
+    },
+    onError: (err) => {
+      const applied = applyApiFormError(form, err, { fallbackMessage: '保存系统参数失败' });
+      setFormError(applied.bannerMessage);
     },
   });
 
@@ -66,7 +73,12 @@ export const SettingsPage: React.FC = () => {
             type="error"
             showIcon
             title="系统参数加载失败"
-            description={query.error instanceof Error ? query.error.message : '请稍后重试'}
+            description={formatApiErrorDescription(query.error)}
+            action={
+              <Button size="small" onClick={() => void query.refetch()}>
+                重试
+              </Button>
+            }
           />
         )}
 
@@ -80,6 +92,7 @@ export const SettingsPage: React.FC = () => {
               layout="vertical"
               style={{ maxWidth: 640 }}
               onFinish={async (values) => {
+                setFormError(null);
                 // Saving an unrelated field must not persist a deployment default as an override.
                 const changes: UpdateSystemSettingsInput = { settings: {}, rowVersions: {} };
                 for (const setting of query.data ?? []) {
@@ -93,6 +106,9 @@ export const SettingsPage: React.FC = () => {
                 else message.info('没有需要保存的更改');
               }}
             >
+              {formError && (
+                <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />
+              )}
               {(query.data ?? []).map((setting) => (
                 <Form.Item
                   key={setting.key}

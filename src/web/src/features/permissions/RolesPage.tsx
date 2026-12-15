@@ -47,6 +47,7 @@ import {
 } from './menuTreeUtils';
 import { rolesKeys, menusKeys } from './queryKeys';
 import { departmentsKeys } from '@/features/organization/queryKeys';
+import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 
 const SCOPE_OPTIONS: { label: string; value: DataScopeType }[] = [
   { label: '仅本人 (Self)', value: 'Self' },
@@ -81,6 +82,7 @@ export const RolesPage: React.FC = () => {
 
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<RoleDto | null>(null);
+  const [roleFormError, setRoleFormError] = useState<string | null>(null);
   const [roleForm] = Form.useForm<{ name: string; description?: string }>();
 
   const [grantRole, setGrantRole] = useState<RoleDto | null>(null);
@@ -198,10 +200,18 @@ export const RolesPage: React.FC = () => {
         : permissionsApi.createRole(values),
     onSuccess: async (_, variables) => {
       message.success(variables.targetRole ? '角色已更新' : '角色已创建');
+      setRoleFormError(null);
       setRoleModalOpen(false);
       setEditingRole(null);
       roleForm.resetFields();
       await qc.invalidateQueries({ queryKey: rolesKeys.all });
+    },
+    onError: (err) => {
+      const applied = applyApiFormError(roleForm, err, {
+        validFields: new Set(['name', 'description']),
+        fallbackMessage: '保存角色失败',
+      });
+      setRoleFormError(applied.bannerMessage);
     },
   });
 
@@ -457,6 +467,7 @@ export const RolesPage: React.FC = () => {
                 icon={<EditOutlined />}
                 disabled={record.isSystemProtected}
                 onClick={() => {
+                  setRoleFormError(null);
                   setEditingRole(record);
                   setRoleModalOpen(true);
                 }}
@@ -687,6 +698,7 @@ export const RolesPage: React.FC = () => {
               type="primary"
               icon={<PlusOutlined />}
               onClick={() => {
+                setRoleFormError(null);
                 setEditingRole(null);
                 setRoleModalOpen(true);
               }}
@@ -703,7 +715,12 @@ export const RolesPage: React.FC = () => {
             type="error"
             showIcon
             title="角色列表加载失败"
-            description={rolesQuery.error instanceof Error ? rolesQuery.error.message : '请稍后重试'}
+            description={formatApiErrorDescription(rolesQuery.error)}
+            action={
+              <Button size="small" onClick={() => void rolesQuery.refetch()}>
+                重试
+              </Button>
+            }
           />
         )}
 
@@ -735,9 +752,13 @@ export const RolesPage: React.FC = () => {
           }}
           submitter={{ submitButtonProps: { loading: saveRoleMutation.isPending } }}
           onFinish={async (vals) => {
+            setRoleFormError(null);
             saveRoleMutation.mutate({ values: vals, targetRole: editingRole });
           }}
         >
+          {roleFormError && (
+            <Alert type="error" showIcon title={roleFormError} style={{ marginBottom: 16 }} />
+          )}
           <Form.Item label="角色名称" name="name" rules={[{ required: true, message: '请输入角色名称' }]}>
             <Input disabled={Boolean(editingRole)} placeholder="例如：FinanceReviewer" />
           </Form.Item>

@@ -9,22 +9,35 @@ export type UpdateAssetRequest = components['schemas']['UpdateAssetRequest'];
 export type DeactivateAssetRequest = components['schemas']['DeactivateAssetRequest'];
 
 export const assetsApi = {
-  list: (params: { keyword?: string; isActive?: boolean; page?: number; pageSize?: number } = {}) => {
-    const query = new URLSearchParams();
-    if (params.keyword) query.set('keyword', params.keyword);
-    if (params.isActive !== undefined) query.set('isActive', String(params.isActive));
-    if (params.page) query.set('page', String(params.page));
-    if (params.pageSize) query.set('pageSize', String(params.pageSize));
-    const qs = query.toString();
-    return apiRequest<PagedResult<AssetSummaryDto>>(`/api/v1/assets${qs ? `?${qs}` : ''}`);
-  },
-  getById: (id: string) => apiRequest<AssetDetailDto>(`/api/v1/assets/${id}`),
+  list: (
+    params: { keyword?: string; isActive?: boolean; page?: number; pageSize?: number } = {},
+    signal?: AbortSignal,
+  ) =>
+    apiRequest<PagedResult<AssetSummaryDto>>('/api/v1/assets', {
+      query: {
+        keyword: params.keyword,
+        isActive: params.isActive,
+        page: params.page,
+        pageSize: params.pageSize,
+      },
+      signal,
+    }),
+  getById: (id: string, signal?: AbortSignal) =>
+    apiRequest<AssetDetailDto>(`/api/v1/assets/${encodeURIComponent(id)}`, { signal }),
   create: (body: CreateAssetRequest) =>
-    apiRequest<AssetDetailDto>('/api/v1/assets', { method: 'POST', body }),
+    apiRequest<AssetDetailDto>('/api/v1/assets', {
+      method: 'POST',
+      body,
+      suppressValidationError: true,
+    }),
   update: (id: string, body: UpdateAssetRequest) =>
-    apiRequest<AssetDetailDto>(`/api/v1/assets/${id}`, { method: 'PUT', body }),
+    apiRequest<AssetDetailDto>(`/api/v1/assets/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body,
+      suppressValidationError: true,
+    }),
   deactivate: (id: string, body: DeactivateAssetRequest) =>
-    apiRequest<AssetDetailDto>(`/api/v1/assets/${id}/deactivate`, {
+    apiRequest<AssetDetailDto>(`/api/v1/assets/${encodeURIComponent(id)}/deactivate`, {
       method: 'POST',
       body,
     }),

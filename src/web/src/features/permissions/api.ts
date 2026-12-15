@@ -21,12 +21,14 @@ export const permissionsApi = {
     apiRequest<RoleDto>('/api/v1/roles', {
       method: 'POST',
       body: input,
+      suppressValidationError: true,
     }),
 
   updateRole: (id: string, input: UpdateRoleInput) =>
     apiRequest<RoleDto>(`/api/v1/roles/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: input,
+      suppressValidationError: true,
     }),
 
   updateRoleGrants: (id: string, input: UpdateRoleGrantsInput) =>
@@ -44,12 +46,14 @@ export const menusApi = {
     apiRequest<MenuTreeNodeDto>('/api/v1/menus', {
       method: 'POST',
       body: input,
+      suppressValidationError: true,
     }),
 
   update: (id: string, input: UpdateMenuInput) =>
     apiRequest<MenuTreeNodeDto>(`/api/v1/menus/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: input,
+      suppressValidationError: true,
     }),
 
   delete: (id: string) =>

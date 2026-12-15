@@ -21,23 +21,40 @@ import type { ChangePasswordInput, LoginInput } from '@/features/auth/types';
 import type {
   CreateExpenseInput,
   ExpenseActionDto,
+  ExpenseActionInput,
+  ExpenseExportInput,
+  ExpenseImportInput,
   ExpenseImportRowInput,
   ExpenseRequestDto,
   UpdateExpenseInput,
 } from '@/features/expenses/types';
 import type { DashboardSummary } from '@/features/dashboard/types';
-import type { DepartmentNode, UserSummaryDto } from '@/features/organization/types';
 import type {
+  CreateDepartmentInput,
+  CreateUserInput,
+  DepartmentNode,
+  UpdateUserInput,
+  UpdateUserRolesInput,
+  UserSummaryDto,
+} from '@/features/organization/types';
+import type {
+  CreateDictionaryTypeInput,
   DictionaryItemDto,
   DictionaryTypeDto,
   SystemSettingDto,
+  UpdateDictionaryItemInput,
+  UpdateSystemSettingsInput,
   UpsertDictionaryItemInput,
 } from '@/features/system/types';
 import type {
+  CreateMenuInput,
+  CreateRoleInput,
   MenuTreeNodeDto,
   PermissionCatalogItem,
   RoleDto,
   RolePermissionGrantDto,
+  UpdateRoleGrantsInput,
+  UpdateRoleInput,
 } from '@/features/permissions/types';
 import type { NotificationDto, UnreadCountResponse } from '@/features/notifications/types';
 import type {
@@ -70,6 +87,22 @@ type IsResponseContract<FrontendDto, ServerSchema> =
 
 /** Widen client-side string literal unions back to `string` where OpenAPI emits plain `string`. */
 type Widen<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
+
+/**
+ * Allows omitting JSON properties whose OpenAPI schema accepts `null` (bound as null/default by ASP.NET Core),
+ * while still rejecting unknown keys or incompatible value types.
+ */
+type NullableKeys<T> = { [K in keyof T]-?: null extends T[K] ? K : never }[keyof T];
+type JsonRequestSchema<T> = {
+  [K in Exclude<keyof T, NullableKeys<T>>]: T[K];
+} & {
+  [K in NullableKeys<T>]?: T[K] | undefined;
+};
+
+type IsRequestContract<FrontendInput, ServerSchema> =
+  IsAssignable<keyof FrontendInput, keyof ServerSchema> extends true
+    ? IsAssignable<FrontendInput, JsonRequestSchema<ServerSchema>>
+    : false;
 
 /* ==================== Response DTO Contract Checks ==================== */
 
@@ -258,4 +291,52 @@ export type _CheckDeactivateAssetRequest = Expect<
 >;
 export type _CheckUpsertDictionaryItemInput = Expect<
   IsAssignable<UpsertDictionaryItemInput, Schemas['CreateDictionaryItemRequest']>
+>;
+export type _CheckExpenseActionInput = Expect<
+  IsRequestContract<ExpenseActionInput, Schemas['ExpenseActionRequest']>
+>;
+export type _CheckExpenseExportInput = Expect<
+  IsRequestContract<ExpenseExportInput, Schemas['EnqueueExpenseExportRequest']>
+>;
+export type _CheckExpenseImportInput = Expect<
+  IsRequestContract<ExpenseImportInput, Schemas['EnqueueExpenseImportRequest']>
+>;
+export type _CheckCreateDepartmentInput = Expect<
+  IsRequestContract<Omit<CreateDepartmentInput, 'sortOrder'>, Omit<Schemas['CreateDepartmentRequest'], 'sortOrder'>>
+>;
+export type _CheckCreateUserInput = Expect<
+  IsRequestContract<CreateUserInput, Schemas['CreateUserRequest']>
+>;
+export type _CheckUpdateUserInput = Expect<
+  IsRequestContract<Omit<UpdateUserInput, 'departmentId'>, Omit<Schemas['UpdateUserRequest'], 'departmentId'>>
+>;
+export type _CheckUpdateUserRolesInput = Expect<
+  IsRequestContract<UpdateUserRolesInput, Schemas['AssignUserRolesRequest']>
+>;
+export type _CheckCreateRoleInput = Expect<
+  IsRequestContract<CreateRoleInput, Schemas['CreateRoleRequest']>
+>;
+export type _CheckUpdateRoleInput = Expect<
+  IsRequestContract<UpdateRoleInput, Schemas['UpdateRoleRequest']>
+>;
+export type _CheckUpdateRoleGrantsInput = Expect<
+  IsRequestContract<UpdateRoleGrantsInput, Schemas['UpdateRoleGrantsRequest']>
+>;
+export type _CheckCreateMenuInput = Expect<
+  IsRequestContract<
+    Omit<CreateMenuInput, 'sortOrder' | 'isVisible' | 'isActive' | 'isPublic'>,
+    Omit<Schemas['CreateMenuRequest'], 'sortOrder' | 'isVisible' | 'isActive' | 'isPublic'>
+  >
+>;
+export type _CheckCreateDictionaryTypeInput = Expect<
+  IsRequestContract<CreateDictionaryTypeInput, Schemas['CreateDictionaryRequest']>
+>;
+export type _CheckUpdateDictionaryItemInput = Expect<
+  IsRequestContract<UpdateDictionaryItemInput, Schemas['UpdateDictionaryItemRequest']>
+>;
+export type _CheckUpdateSystemSettingsInput = Expect<
+  IsRequestContract<
+    Omit<UpdateSystemSettingsInput, 'rowVersions'>,
+    Omit<Schemas['UpdateSettingsRequest'], 'rowVersions'>
+  >
 >;

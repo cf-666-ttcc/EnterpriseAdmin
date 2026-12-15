@@ -4,7 +4,7 @@ import {
   clearUserLayoutPreferences,
   DEFAULT_LAYOUT_PREFERENCES,
   loadUserLayoutPreferences,
-  sanitizeLayoutPreferences,
+  patchLayoutPreferences,
   saveUserLayoutPreferences,
   type LayoutPreferences,
 } from './layoutSettings';
@@ -12,7 +12,7 @@ import {
 interface LayoutSettingsContextValue {
   settings: LayoutPreferences;
   bindUser: (userId: string | null) => void;
-  updateSettings: (next: unknown) => void;
+  updateSettings: (patch: Partial<LayoutPreferences>) => void;
   resetSettings: () => void;
 }
 
@@ -28,16 +28,16 @@ export const LayoutSettingsProvider: React.FC<{ children: React.ReactNode }> = (
   }, []);
 
   const updateSettings = useCallback(
-    (next: unknown) => {
-      const sanitized = sanitizeLayoutPreferences(next);
+    (patch: Partial<LayoutPreferences>) => {
       setSettings((prev) => {
-        if (areLayoutPreferencesEqual(prev, sanitized)) {
+        const next = patchLayoutPreferences(prev, patch);
+        if (areLayoutPreferencesEqual(prev, next)) {
           return prev;
         }
         if (activeUserId) {
-          saveUserLayoutPreferences(activeUserId, sanitized);
+          saveUserLayoutPreferences(activeUserId, next);
         }
-        return sanitized;
+        return next;
       });
     },
     [activeUserId],
@@ -59,15 +59,7 @@ export const LayoutSettingsProvider: React.FC<{ children: React.ReactNode }> = (
       delete root.dataset.navTheme;
       delete root.dataset.proLayout;
     }
-
-    const body = document.body;
-    if (activeUserId && settings.colorWeak) {
-      body.style.filter = 'invert(80%)';
-    } else {
-      body.style.filter = '';
-      delete body.dataset.prosettingdrawer;
-    }
-  }, [activeUserId, settings.colorWeak, settings.layout, settings.navTheme]);
+  }, [activeUserId, settings.layout, settings.navTheme]);
 
   const value = useMemo<LayoutSettingsContextValue>(
     () => ({ settings, bindUser, updateSettings, resetSettings }),

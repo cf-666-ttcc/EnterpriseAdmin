@@ -2,14 +2,42 @@ import type { CsrfTokenResponse, ProblemDetails } from './types';
 
 export type ApiErrorKind = 'http' | 'network' | 'aborted';
 
+export type ApiErrorCategory =
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'validation'
+  | 'conflict'
+  | 'rate_limited'
+  | 'server'
+  | 'network'
+  | 'aborted'
+  | 'unknown';
+
+function resolveErrorCategory(kind: ApiErrorKind, status: number): ApiErrorCategory {
+  if (kind === 'aborted') return 'aborted';
+  if (kind === 'network') return 'network';
+  if (status === 401) return 'unauthorized';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'not_found';
+  if (status === 400 || status === 422) return 'validation';
+  if (status === 409) return 'conflict';
+  if (status === 429) return 'rate_limited';
+  if (status >= 500) return 'server';
+  return 'unknown';
+}
+
 /**
  * Normalized API error wrapping ProblemDetails, HTTP metadata, and network/abort causes.
  */
 export class ApiError extends Error {
   public readonly kind: ApiErrorKind;
+  public readonly category: ApiErrorCategory;
   public readonly status: number;
   public readonly problem?: ProblemDetails;
   public readonly retryAfterSeconds?: number;
+  /** True when the global API client callback already surfaced UI feedback for this error. */
+  public globalHandled: boolean;
 
   constructor(options: {
     message: string;
@@ -17,13 +45,16 @@ export class ApiError extends Error {
     status: number;
     problem?: ProblemDetails;
     retryAfterSeconds?: number;
+    globalHandled?: boolean;
   }) {
     super(options.message);
     this.name = 'ApiError';
     this.kind = options.kind;
+    this.category = resolveErrorCategory(options.kind, options.status);
     this.status = options.status;
     this.problem = options.problem;
     this.retryAfterSeconds = options.retryAfterSeconds;
+    this.globalHandled = Boolean(options.globalHandled);
   }
 
   get code(): string | undefined {
@@ -81,7 +112,38 @@ function parseRetryAfter(headerValue: string | null): number | undefined {
   return undefined;
 }
 
+function createAbortError(): ApiError {
+  return new ApiError({
+    message: '请求已取消',
+    kind: 'aborted',
+    status: 0,
+  });
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(createAbortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 async function parseProblemDetails(response: Response): Promise<ProblemDetails> {
+  const headerTraceId =
+    response.headers.get('x-correlation-id') ?? response.headers.get('x-trace-id') ?? undefined;
   const contentType = response.headers.get('content-type') ?? '';
   if (contentType.includes('application/problem+json') || contentType.includes('application/json')) {
     try {
@@ -92,7 +154,7 @@ async function parseProblemDetails(response: Response): Promise<ProblemDetails> 
         status: data.status ?? response.status,
         detail: data.detail,
         code: data.code,
-        traceId: data.traceId,
+        traceId: data.traceId ?? headerTraceId,
         errors: data.errors,
       };
     } catch {
@@ -103,6 +165,7 @@ async function parseProblemDetails(response: Response): Promise<ProblemDetails> 
     type: 'about:blank',
     title: response.statusText || '请求失败',
     status: response.status,
+    traceId: headerTraceId,
   };
 }
 
@@ -110,7 +173,10 @@ async function parseProblemDetails(response: Response): Promise<ProblemDetails> 
  * Fetch and cache CSRF token from GET /api/v1/auth/csrf.
  * Uses a generation counter so stale in-flight fetches never overwrite post-login/post-logout state.
  */
-export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
+export async function ensureCsrfToken(forceRefresh = false, signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) {
+    throw createAbortError();
+  }
   if (cachedCsrfToken && !forceRefresh) {
     return cachedCsrfToken;
   }
@@ -121,17 +187,29 @@ export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
     }
     const requestGen = csrfGeneration;
     const activePromise = (async () => {
-      const response = await fetch('/api/v1/auth/csrf', {
-        method: 'GET',
-        credentials: 'include',
-        headers: {
-          Accept: 'application/json',
-        },
-      });
+      let response: Response;
+      try {
+        response = await fetch('/api/v1/auth/csrf', {
+          method: 'GET',
+          credentials: 'include',
+          headers: {
+            Accept: 'application/json',
+          },
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          throw createAbortError();
+        }
+        throw new ApiError({
+          message: '网络连接异常，获取安全令牌失败',
+          kind: 'network',
+          status: 0,
+        });
+      }
       if (!response.ok) {
         const problem = await parseProblemDetails(response);
         throw new ApiError({
-          message: problem.title ?? '获取安全令牌失败',
+          message: problem.detail || problem.title || '获取安全令牌失败',
           kind: 'http',
           status: response.status,
           problem,
@@ -153,7 +231,7 @@ export async function ensureCsrfToken(forceRefresh = false): Promise<string> {
     });
     csrfPromise = activePromise;
   }
-  return csrfPromise;
+  return raceWithAbort(csrfPromise, signal);
 }
 
 export interface RequestOptions {
@@ -162,8 +240,10 @@ export interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined | null>;
   signal?: AbortSignal;
   headers?: Record<string, string>;
-  /** Skip global error toast/handler when caller handles it inline (e.g. login form). */
+  /** Skip all global error toast/handler when caller renders every error inline (e.g. login form). */
   suppressGlobalError?: boolean;
+  /** Skip global toast for 400/422 validation errors when the calling form renders field/inline errors. */
+  suppressValidationError?: boolean;
   /** Skip 401 redirect/clear handler (e.g. initial /auth/me check). */
   suppressUnauthorizedHandler?: boolean;
 }
@@ -180,20 +260,32 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return qs ? `${path}?${qs}` : path;
 }
 
-function dispatchGlobalHttpError(error: ApiError, method: string): void {
-  if (error.status === 400) {
-    callbacks.onBadRequest?.(error);
-  } else if (error.status === 403) {
-    callbacks.onForbidden?.(error);
-  } else if (error.status === 404 && MUTATING_METHODS.has(method)) {
-    callbacks.onNotFound?.(error);
-  } else if (error.status === 409) {
-    callbacks.onConflict?.(error);
-  } else if (error.status === 429) {
-    callbacks.onRateLimited?.(error);
-  } else if (error.status >= 500) {
-    callbacks.onServerError?.(error);
+function dispatchGlobalHttpError(error: ApiError, method: string): boolean {
+  if (error.category === 'validation' && callbacks.onBadRequest) {
+    callbacks.onBadRequest(error);
+    return true;
   }
+  if (error.category === 'forbidden' && callbacks.onForbidden) {
+    callbacks.onForbidden(error);
+    return true;
+  }
+  if (error.category === 'not_found' && MUTATING_METHODS.has(method) && callbacks.onNotFound) {
+    callbacks.onNotFound(error);
+    return true;
+  }
+  if (error.category === 'conflict' && callbacks.onConflict) {
+    callbacks.onConflict(error);
+    return true;
+  }
+  if (error.category === 'rate_limited' && callbacks.onRateLimited) {
+    callbacks.onRateLimited(error);
+    return true;
+  }
+  if (error.category === 'server' && callbacks.onServerError) {
+    callbacks.onServerError(error);
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -213,8 +305,20 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (MUTATING_METHODS.has(method)) {
-    const token = await ensureCsrfToken();
-    headers[csrfHeaderName] = token;
+    try {
+      const token = await ensureCsrfToken(false, options.signal);
+      headers[csrfHeaderName] = token;
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.category === 'network' && !options.suppressGlobalError && callbacks.onNetworkError) {
+          callbacks.onNetworkError(err);
+          err.globalHandled = true;
+        } else if (err.kind === 'http' && !options.suppressGlobalError) {
+          err.globalHandled = dispatchGlobalHttpError(err, 'GET');
+        }
+      }
+      throw err;
+    }
   }
 
   let response: Response;
@@ -228,19 +332,16 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new ApiError({
-        message: '请求已取消',
-        kind: 'aborted',
-        status: 0,
-      });
+      throw createAbortError();
     }
     const netError = new ApiError({
       message: '网络连接异常，请检查网络后重试',
       kind: 'network',
       status: 0,
     });
-    if (!options.suppressGlobalError) {
-      callbacks.onNetworkError?.(netError);
+    if (!options.suppressGlobalError && callbacks.onNetworkError) {
+      callbacks.onNetworkError(netError);
+      netError.globalHandled = true;
     }
     throw netError;
   }
@@ -258,13 +359,18 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
     if (response.status === 401 && !options.suppressUnauthorizedHandler) {
       clearCsrfToken();
-      callbacks.onUnauthorized?.();
+      if (callbacks.onUnauthorized) {
+        callbacks.onUnauthorized();
+        error.globalHandled = true;
+      }
     } else {
       if (response.status === 400 && problem.code === 'CSRF_VALIDATION_FAILED') {
         clearCsrfToken();
       }
-      if (!options.suppressGlobalError) {
-        dispatchGlobalHttpError(error, method);
+      const skipForValidation =
+        Boolean(options.suppressValidationError) && error.category === 'validation';
+      if (!options.suppressGlobalError && !skipForValidation) {
+        error.globalHandled = dispatchGlobalHttpError(error, method);
       }
     }
 
@@ -300,7 +406,10 @@ export async function downloadProtectedFile(url: string, fallbackFileName: strin
       kind: 'network',
       status: 0,
     });
-    callbacks.onNetworkError?.(netError);
+    if (callbacks.onNetworkError) {
+      callbacks.onNetworkError(netError);
+      netError.globalHandled = true;
+    }
     throw netError;
   }
 
@@ -314,11 +423,15 @@ export async function downloadProtectedFile(url: string, fallbackFileName: strin
     });
     if (response.status === 401) {
       clearCsrfToken();
-      callbacks.onUnauthorized?.();
-    } else if (response.status === 404) {
-      callbacks.onNotFound?.(error);
+      if (callbacks.onUnauthorized) {
+        callbacks.onUnauthorized();
+        error.globalHandled = true;
+      }
+    } else if (response.status === 404 && callbacks.onNotFound) {
+      callbacks.onNotFound(error);
+      error.globalHandled = true;
     } else {
-      dispatchGlobalHttpError(error, 'GET');
+      error.globalHandled = dispatchGlobalHttpError(error, 'GET');
     }
     throw error;
   }

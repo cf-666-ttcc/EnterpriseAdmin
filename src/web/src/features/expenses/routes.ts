@@ -2,9 +2,17 @@ import { page } from '@/app/featureRoute';
 
 export const expensesFeature = {
   routes: [
-    page('/expenses', 'ExpenseListPage', 'expenses.read', () => import('./ExpenseListPage')),
-    page('/expenses/pending', 'PendingApprovalPage', 'expenses.approve', () => import('./PendingApprovalPage')),
-    page('/expenses/:id', 'ExpenseDetailPage', 'expenses.read', () => import('./ExpenseDetailPage')),
+    page('/expenses', 'ExpenseListPage', 'expenses.read', () => import('./ExpenseListPage'), {
+      title: '费用申请',
+    }),
+    page('/expenses/pending', 'PendingApprovalPage', 'expenses.approve', () => import('./PendingApprovalPage'), {
+      title: '待我审批',
+    }),
+    page('/expenses/:id', 'ExpenseDetailPage', 'expenses.read', () => import('./ExpenseDetailPage'), {
+      title: '费用申请详情',
+      activeMenuPath: '/expenses',
+      hideInMenu: true,
+    }),
   ],
   jobLabels: {
     ExpenseExport: '费用申请导出 (CSV)',

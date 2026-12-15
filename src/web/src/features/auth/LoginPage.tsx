@@ -4,7 +4,10 @@ import { LoginForm, ProFormText } from '@ant-design/pro-components/form';
 import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuth } from '@/app/AuthContext';
 import { ApiError } from '@/api/client';
+import { applyApiFormError } from '@/shared/formErrors';
 import type { LoginInput } from './types';
+
+const LOGIN_FIELDS = new Set<string>(['userName', 'password']);
 
 export const LoginPage: React.FC = () => {
   const [form] = Form.useForm<LoginInput>();
@@ -21,31 +24,23 @@ export const LoginPage: React.FC = () => {
         password: values.password,
       });
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.fieldErrors) {
-          form.setFields(
-            Object.entries(err.fieldErrors).map(([field, messages]) => ({
-              name: field.charAt(0).toLowerCase() + field.slice(1) as keyof LoginInput,
-              errors: messages,
-            })),
-          );
-        }
-        if (err.status === 429) {
-          const waitText = err.retryAfterSeconds
-            ? `请在 ${err.retryAfterSeconds} 秒后重试`
-            : '请稍后再试';
-          setErrorBanner({
-            message: `登录尝试过于频繁，${waitText}`,
-            traceId: err.traceId,
-          });
-        } else {
-          setErrorBanner({
-            message: err.problem?.detail || err.problem?.title || err.message || '用户名或密码错误',
-            traceId: err.traceId,
-          });
-        }
+      if (err instanceof ApiError && err.status === 429) {
+        const waitText = err.retryAfterSeconds
+          ? `请在 ${err.retryAfterSeconds} 秒后重试`
+          : '请稍后再试';
+        setErrorBanner({
+          message: `登录尝试过于频繁，${waitText}`,
+          traceId: err.traceId,
+        });
       } else {
-        setErrorBanner({ message: '登录失败，请稍后重试' });
+        const applied = applyApiFormError(form, err, {
+          validFields: LOGIN_FIELDS,
+          fallbackMessage: '用户名或密码错误',
+          alwaysShowBanner: true,
+        });
+        if (applied.bannerMessage) {
+          setErrorBanner({ message: applied.bannerMessage, traceId: applied.traceId });
+        }
       }
     }
   };

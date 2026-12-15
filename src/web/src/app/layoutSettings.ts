@@ -14,7 +14,6 @@ export interface LayoutPreferences {
   splitMenus: boolean;
   footerRender: false | undefined;
   menuHeaderRender: false | undefined;
-  colorWeak: boolean;
 }
 
 export const DEFAULT_LAYOUT_PREFERENCES: LayoutPreferences = {
@@ -28,7 +27,6 @@ export const DEFAULT_LAYOUT_PREFERENCES: LayoutPreferences = {
   splitMenus: false,
   footerRender: false,
   menuHeaderRender: undefined,
-  colorWeak: false,
 };
 
 const STORAGE_KEY_PREFIX = 'enterprise-admin.layout-settings:';
@@ -84,10 +82,14 @@ export function sanitizeLayoutPreferences(raw: unknown): LayoutPreferences {
     layout === 'mix' && typeof input.splitMenus === 'boolean' ? input.splitMenus : false;
 
   const footerRender: false | undefined =
-    input.footerRender === true ? undefined : DEFAULT_LAYOUT_PREFERENCES.footerRender;
+    input.footerRender === true || input.footerRender === undefined
+      ? input.footerRender === true
+        ? undefined
+        : input.footerRender
+      : DEFAULT_LAYOUT_PREFERENCES.footerRender;
+
   const menuHeaderRender: false | undefined =
     input.menuHeaderRender === false ? false : DEFAULT_LAYOUT_PREFERENCES.menuHeaderRender;
-  const colorWeak = typeof input.colorWeak === 'boolean' ? input.colorWeak : false;
 
   return {
     navTheme,
@@ -100,8 +102,45 @@ export function sanitizeLayoutPreferences(raw: unknown): LayoutPreferences {
     splitMenus,
     footerRender,
     menuHeaderRender,
-    colorWeak,
   };
+}
+
+/**
+ * Applies a partial preference update while preserving compatible options.
+ * Switching to `mix` layout intentionally preserves `realDark` rather than resetting to `light`.
+ */
+export function patchLayoutPreferences(
+  prev: LayoutPreferences,
+  patch: Partial<LayoutPreferences>,
+): LayoutPreferences {
+  const merged: Record<string, unknown> = {
+    ...prev,
+    ...patch,
+    footerRender:
+      'footerRender' in patch
+        ? patch.footerRender !== false
+        : prev.footerRender !== false,
+    menuHeaderRender:
+      'menuHeaderRender' in patch
+        ? patch.menuHeaderRender
+        : prev.menuHeaderRender,
+  };
+
+  if (patch.layout && patch.layout !== prev.layout) {
+    if (!('contentWidth' in patch)) {
+      merged.contentWidth = patch.layout === 'top' ? 'Fixed' : 'Fluid';
+    }
+    if (patch.layout !== 'mix') {
+      merged.splitMenus = false;
+    }
+    if (patch.layout === 'top') {
+      merged.fixSiderbar = false;
+    } else if (prev.layout === 'top' && !('fixSiderbar' in patch)) {
+      merged.fixSiderbar = DEFAULT_LAYOUT_PREFERENCES.fixSiderbar;
+    }
+  }
+
+  return sanitizeLayoutPreferences(merged);
 }
 
 export function areLayoutPreferencesEqual(a: LayoutPreferences, b: LayoutPreferences): boolean {
@@ -115,8 +154,7 @@ export function areLayoutPreferencesEqual(a: LayoutPreferences, b: LayoutPrefere
     a.siderMenuType === b.siderMenuType &&
     a.splitMenus === b.splitMenus &&
     a.footerRender === b.footerRender &&
-    a.menuHeaderRender === b.menuHeaderRender &&
-    a.colorWeak === b.colorWeak
+    a.menuHeaderRender === b.menuHeaderRender
   );
 }
 

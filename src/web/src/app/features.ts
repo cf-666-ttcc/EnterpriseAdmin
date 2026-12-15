@@ -1,4 +1,9 @@
-import type { Feature } from './featureRoute';
+import {
+  findFeatureRoute as matchFeatureRoute,
+  validateFeatureRoutes,
+  type Feature,
+  type FeatureRoute,
+} from './featureRoute';
 import { dashboardFeature } from '@/features/dashboard/routes';
 import { expensesFeature } from '@/features/expenses/routes';
 import { jobsFeature } from '@/features/jobs/routes';
@@ -21,7 +26,19 @@ const features: Feature[] = [
   systemFeature,
 ];
 
-export const featureRoutes = features.flatMap((feature) => feature.routes);
+export const featureRoutes: FeatureRoute[] = features.flatMap((feature) => feature.routes);
+
+const routeIssues = validateFeatureRoutes(featureRoutes);
+if (routeIssues.length > 0) {
+  throw new Error(`Invalid frontend route registry: ${routeIssues.map((i) => i.message).join('; ')}`);
+}
+
+export const registeredComponentKeys = new Set(featureRoutes.map((route) => route.componentKey));
+
+export function findFeatureRoute(pathname: string): FeatureRoute | undefined {
+  return matchFeatureRoute(featureRoutes, pathname);
+}
+
 export const jobLabels = new Map<string, string>();
 for (const feature of features) {
   for (const [type, label] of Object.entries(feature.jobLabels ?? {})) {

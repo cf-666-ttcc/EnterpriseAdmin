@@ -78,6 +78,14 @@ body,
   color: #1677ff;
 }
 
+.list-item-highlight {
+  background: #e6f4ff;
+}
+
+.notification-unread-item {
+  background: #f6faff;
+}
+
 .expense-summary {
   background: linear-gradient(110deg, white 35%, #e6f4ff);
 }
@@ -109,6 +117,14 @@ body,
   flex: 1;
 }
 
+.dashboard-pending-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-weight: 500;
+}
+
 /* Dark theme adjustments for custom surface classes */
 :root[data-nav-theme='realDark'],
 :root[data-nav-theme='realDark'] body,
@@ -119,6 +135,11 @@ body,
 
 :root[data-nav-theme='realDark'] .filter-bar {
   background: #141414;
+}
+
+:root[data-nav-theme='realDark'] .list-item-highlight,
+:root[data-nav-theme='realDark'] .notification-unread-item {
+  background: rgba(22, 119, 255, 0.16);
 }
 
 :root[data-nav-theme='realDark'] .expense-summary {
@@ -135,31 +156,175 @@ body,
   border-top-color: #303030;
 }
 
-/* Keep the official SettingDrawer handle reachable above tables, and hide unsafe/ineffective switches per layout */
+/* Keyboard-accessible Ant Design Pro SettingDrawer visuals */
 .ant-pro-setting-drawer-handle {
-  z-index: 90 !important;
+  position: fixed;
+  inset-block-start: 240px;
+  inset-inline-end: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
   box-shadow: -2px 0 8px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
 }
 
-.ant-pro-setting-drawer-list .ant-list-item:has(.regional-header),
-.ant-pro-setting-drawer-list .ant-list-item:has(.regional-menu),
-.ant-pro-setting-drawer-list .ant-list-item:has(.fix-siderbar[disabled]),
-.ant-pro-setting-drawer-list .ant-list-item:has(.split-menus[disabled]) {
-  display: none;
+.ant-pro-setting-drawer-handle:focus-visible,
+.ant-pro-setting-drawer-block-checkbox-item:focus-visible,
+.ant-pro-setting-drawer-theme-color-block:focus-visible {
+  outline: 2px solid #1677ff;
+  outline-offset: 2px;
 }
 
-:root[data-pro-layout='side'] .ant-pro-setting-drawer-list .ant-list-item:has(.content-width),
-:root[data-pro-layout='side'] .ant-pro-setting-drawer-list .ant-list-item:has(.fixed-header),
-:root[data-pro-layout='mix'] .ant-pro-setting-drawer-list .ant-list-item:has(.fixed-header) {
-  display: none;
+.pro-setting-section {
+  margin-block-end: 16px;
+}
+
+.ant-pro-setting-drawer-body-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.ant-pro-setting-drawer-block-checkbox {
+  display: flex;
+  gap: 12px;
+  min-height: 40px;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item {
+  position: relative;
+  width: 44px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 1px 2.5px 0 rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  background-color: #f0f2f5;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 33%;
+  height: 100%;
+  content: '';
+}
+
+.ant-pro-setting-drawer-block-checkbox-item::after {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  height: 25%;
+  content: '';
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-light {
+  background-color: #ffffff;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-light::before,
+.ant-pro-setting-drawer-block-checkbox-item-light::after {
+  background-color: #ffffff;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-realDark {
+  background-color: rgba(0, 21, 41, 0.85);
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-realDark::before {
+  background-color: rgba(0, 0, 0, 0.65);
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-realDark::after {
+  background-color: rgba(0, 0, 0, 0.85);
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-side::before {
+  z-index: 1;
+  background-color: #001529;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-side::after {
+  background-color: #ffffff;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-top::before {
+  background-color: transparent;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-top::after {
+  background-color: #001529;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-mix::before {
+  background-color: #ffffff;
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-mix::after {
+  background-color: #001529;
+}
+
+.ant-pro-setting-drawer-block-checkbox-selectIcon {
+  position: absolute;
+  inset-inline-end: 6px;
+  bottom: 4px;
+  z-index: 2;
+  font-size: 14px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.ant-pro-setting-drawer-theme-color {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ant-pro-setting-drawer-theme-color-block {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pro-setting-sider-types {
+  display: flex;
+  gap: 8px;
+}
+
+.pro-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  font-size: 14px;
 }
 
 @media (max-width: 767px) {
   .ant-pro-setting-drawer-handle {
-    inset-block-start: auto !important;
-    inset-block-end: 20px !important;
-    width: 40px !important;
-    height: 40px !important;
+    inset-block-start: auto;
+    inset-block-end: 20px;
+    width: 40px;
+    height: 40px;
     opacity: 0.92;
   }
 

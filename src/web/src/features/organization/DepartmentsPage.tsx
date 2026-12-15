@@ -33,6 +33,7 @@ import { useAuth } from '@/app/AuthContext';
 import { BUTTON_CODES } from './buttonCodes';
 import { collectSubtreeIds, flattenDepartments } from './departmentUtils';
 import { departmentsKeys } from './queryKeys';
+import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 
 interface DepartmentFormValues {
   name: string;
@@ -52,6 +53,7 @@ export const DepartmentsPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DepartmentNode | null>(null);
   const [initialParentId, setInitialParentId] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [form] = Form.useForm<DepartmentFormValues>();
 
   const { data: tree = [], isLoading, isError, error, refetch } = useQuery({
@@ -117,10 +119,18 @@ export const DepartmentsPage: React.FC = () => {
     },
     onSuccess: async (_, variables) => {
       message.success(variables.department ? '部门已更新' : '部门已创建');
+      setFormError(null);
       setModalOpen(false);
       setEditing(null);
       form.resetFields();
       await qc.invalidateQueries({ queryKey: departmentsKeys.all });
+    },
+    onError: (err) => {
+      const applied = applyApiFormError(form, err, {
+        validFields: new Set(['name', 'code', 'parentId', 'sortOrder']),
+        fallbackMessage: '保存部门失败',
+      });
+      setFormError(applied.bannerMessage);
     },
   });
 
@@ -134,12 +144,14 @@ export const DepartmentsPage: React.FC = () => {
   });
 
   const openCreate = useCallback((parentId?: string) => {
+    setFormError(null);
     setEditing(null);
     setInitialParentId(parentId ?? null);
     setModalOpen(true);
   }, []);
 
   const openEdit = useCallback((dept: DepartmentNode) => {
+    setFormError(null);
     setEditing(dept);
     setInitialParentId(null);
     setModalOpen(true);
@@ -241,7 +253,12 @@ export const DepartmentsPage: React.FC = () => {
             type="error"
             showIcon
             title="部门树加载失败"
-            description={error instanceof Error ? error.message : '请稍后重试'}
+            description={formatApiErrorDescription(error)}
+            action={
+              <Button size="small" onClick={() => void refetch()}>
+                重试
+              </Button>
+            }
           />
         )}
 
@@ -269,9 +286,13 @@ export const DepartmentsPage: React.FC = () => {
           }}
           submitter={{ submitButtonProps: { loading: saveMutation.isPending } }}
           onFinish={async (values) => {
+            setFormError(null);
             saveMutation.mutate({ values, department: editing });
           }}
         >
+          {formError && (
+            <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />
+          )}
           <Form.Item
             label="部门名称"
             name="name"

@@ -44,34 +44,71 @@ test('键盘切换字典类型，标记通知已读并从标题跳转', async ({
   await expect(page).toHaveURL('/expenses');
 });
 
-test('费用导入校验行格式并在失败重试时保持批次和金额精度', async ({ page }) => {
+test('费用导入分步流程校验错误行、支持文件/粘贴并在失败重试时保持批次和金额精度', async ({ page }) => {
   const requests: unknown[] = [];
   await page.route('**/api/v1/expenses/imports', (route) => {
     requests.push(route.request().postDataJSON());
     return requests.length === 1
-      ? route.fulfill({ status: 400, json: { title: '请重新提交' } })
+      ? route.fulfill({
+          status: 400,
+          contentType: 'application/problem+json',
+          json: {
+            title: '导入校验失败',
+            detail: '请核对第 1 行后重试',
+            traceId: 'trace-import-retry-1',
+            errors: { 'row[1].reason': ['事由触发服务端复核'] },
+          },
+        })
       : route.fulfill({ json: { jobId: 'job-12345678' } });
   });
+  await page.route('**/api/v1/jobs?*', (route) =>
+    route.fulfill({ json: { items: [], page: 1, pageSize: 20, total: 0 } }),
+  );
+
   await page.goto('/expenses');
   await page.getByRole('button', { name: '导入草稿' }).click();
   const dialog = page.getByRole('dialog');
   const csv = dialog.getByLabel('导入内容');
-  const submit = dialog.getByRole('button', { name: '确认入队导入' });
   await expect(csv).toHaveValue(/CNY,120.00/);
-  await csv.fill('CNY,abc,差旅费');
-  await submit.click();
-  await expect(page.getByText(/第 1 行格式无效/)).toBeVisible();
+
+  // Step 1 -> Step 2 with invalid row: preview highlights error row and blocks submission
+  await csv.fill('CNY,abc,差旅费\nUSD,12.30,正常事由');
+  await dialog.getByRole('button', { name: '下一步：预览与校验' }).click();
+  await expect(dialog.getByText(/检测到 1 行错误/)).toBeVisible();
+  await expect(dialog.getByText(/金额须为大于 0/)).toBeVisible();
+  const submit = dialog.getByRole('button', { name: '确认入队导入' });
+  await expect(submit).toBeDisabled();
   expect(requests).toHaveLength(0);
-  await csv.fill('cny,12.30,差旅,交通');
+
+  // Back to Step 1 -> fix CSV (including optional header & comma in reason) -> re-preview
+  await dialog.getByRole('button', { name: '返回修改' }).click();
+  await csv.fill('币种,金额,事由\ncny,12.30,差旅,交通');
+  await dialog.getByRole('button', { name: '下一步：预览与校验' }).click();
+  await expect(dialog.getByText(/校验通过：共 1 行有效草稿/)).toBeVisible();
+  await expect(submit).toBeEnabled();
+
+  // First submit fails with 400 (shown inline without duplicate toast); second retry reuses exact same batchKey
   await submit.click();
   await expect.poll(() => requests.length).toBe(1);
+  await expect(dialog.getByText('事由触发服务端复核')).toBeVisible();
+  await expect(dialog.getByText(/trace-import-retry-1/)).toBeVisible();
+  await expect(page.locator('.ant-message-error')).toHaveCount(0);
+
   await submit.click();
-  await expect(dialog).toBeHidden();
+  await expect.poll(() => requests.length).toBe(2);
+  await expect(dialog.getByText('费用草稿导入任务已入队')).toBeVisible();
+  await expect(dialog.getByText(/job-12345678/)).toBeVisible();
+
   expect(requests[0]).toEqual({
     batchKey: expect.stringMatching(/^web-/),
     rows: [{ rowNumber: 1, currency: 'CNY', amount: '12.30', reason: '差旅,交通' }],
   });
   expect(requests[1]).toEqual(requests[0]);
+
+  // Step 3 -> jump to jobs center
+  await dialog.getByRole('button', { name: '前往任务中心查看任务' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL('/jobs');
 });
 
 test('修改密码校验一致性，显示字段错误并在成功后退出', async ({ page }) => {
@@ -169,32 +206,42 @@ test('布局与主题设置支持切换、刷新恢复、账号隔离、恢复�
   await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'mix');
 
-  // Open official SettingDrawer via right-side gear handle
+  // Open keyboard-accessible Pro setting drawer via right-side gear handle
   const handle = page.locator('.ant-pro-setting-drawer-handle');
   await expect(handle).toBeVisible();
-  await handle.click();
+  await handle.focus();
+  await handle.press('Enter');
 
   const drawer = page.getByRole('dialog', { name: '布局与主题设置' });
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole('heading', { name: '整体风格设置' })).toBeVisible();
   await expect(drawer.getByRole('heading', { name: '导航模式' })).toBeVisible();
 
-  // Unsafe/ineffective switches must not be exposed
-  await expect(drawer.locator('.regional-header')).toBeHidden();
-  await expect(drawer.locator('.regional-menu')).toBeHidden();
-  await expect(drawer.locator('.fixed-header')).toBeHidden();
+  // Unsafe/ineffective switches (header/menu hiding & colorWeak body mutation) must not be exposed
+  await expect(drawer.locator('.regional-header')).toHaveCount(0);
+  await expect(drawer.locator('.regional-menu')).toHaveCount(0);
+  await expect(drawer.locator('.color-weak')).toHaveCount(0);
+  await expect(drawer.locator('.fixed-header')).toHaveCount(0);
 
-  // Switch to dark theme + green primary + top layout
+  // Switch to dark theme + green primary + side -> top -> mix: dark theme MUST NOT reset when switching to mix!
   await drawer.locator('.ant-pro-setting-drawer-block-checkbox-item-realDark').click();
   await drawer.locator('.ant-pro-setting-drawer-theme-color-block').nth(6).click();
-  await drawer.locator('.ant-pro-setting-drawer-block-checkbox-item-top').click();
+  await drawer.locator('.ant-pro-setting-drawer-block-checkbox-item-side').click();
+  await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
+  await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'side');
 
+  await drawer.locator('.ant-pro-setting-drawer-block-checkbox-item-mix').click();
+  await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
+  await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'mix');
+
+  await drawer.locator('.ant-pro-setting-drawer-block-checkbox-item-top').click();
   await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
   await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'top');
   await expect(page.locator('.ant-pro-layout-top')).toBeVisible();
   await expect(drawer.locator('.fixed-header')).toBeVisible();
-  await expect(drawer.locator('.fix-siderbar')).toBeHidden();
-  await expect(drawer.locator('.split-menus')).toBeHidden();
+  await expect(drawer.locator('.fix-siderbar')).toHaveCount(0);
+  await expect(drawer.locator('.split-menus')).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.style.filter)).toBe('');
 
   // Close drawer with Escape keyboard shortcut and verify dynamic menu navigation still works
   await page.keyboard.press('Escape');

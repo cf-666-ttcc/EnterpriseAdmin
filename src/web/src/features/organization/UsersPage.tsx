@@ -1,7 +1,7 @@
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
-import { ModalForm, ProFormSelect } from '@ant-design/pro-components/form';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ModalForm, ProFormSelect, type ProFormInstance } from '@ant-design/pro-components/form';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -33,6 +33,7 @@ import { flattenDepartments } from './departmentUtils';
 import { formatDateTime, validatePasswordComplexity } from '@/shared/format';
 import { usersKeys, departmentsKeys } from './queryKeys';
 import { rolesKeys } from '@/features/permissions/queryKeys';
+import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 
 interface UserFormValues {
   userName: string;
@@ -54,6 +55,7 @@ export const UsersPage: React.FC = () => {
   const hasRowActions = canEdit || canAssignRoles || canToggle;
   const qc = useQueryClient();
 
+  const formRef = useRef<ProFormInstance<{ keyword?: string; departmentId?: string }> | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [keyword, setKeyword] = useState('');
@@ -61,6 +63,7 @@ export const UsersPage: React.FC = () => {
 
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserSummaryDto | null>(null);
+  const [userFormError, setUserFormError] = useState<string | null>(null);
   const [userForm] = Form.useForm<UserFormValues>();
 
   const [rolesModalUser, setRolesModalUser] = useState<UserSummaryDto | null>(null);
@@ -138,6 +141,7 @@ export const UsersPage: React.FC = () => {
     },
     onSuccess: async (_, variables) => {
       message.success(variables.editingId ? '用户信息已更新' : '用户已创建');
+      setUserFormError(null);
       setUserModalOpen(false);
       setEditingUser(null);
       userForm.resetFields();
@@ -145,6 +149,14 @@ export const UsersPage: React.FC = () => {
       if (variables.editingId && variables.editingId === currentUser?.id) {
         await refreshUser();
       }
+    },
+    onError: (err) => {
+      const applied = applyApiFormError(userForm, err, {
+        validFields: new Set(['userName', 'displayName', 'email', 'departmentId', 'initialPassword']),
+        fieldAlias: { password: 'initialPassword' },
+        fallbackMessage: '保存用户失败',
+      });
+      setUserFormError(applied.bannerMessage);
     },
   });
 
@@ -169,11 +181,13 @@ export const UsersPage: React.FC = () => {
   });
 
   const openCreate = useCallback(() => {
+    setUserFormError(null);
     setEditingUser(null);
     setUserModalOpen(true);
   }, []);
 
   const openEdit = useCallback((u: UserSummaryDto) => {
+    setUserFormError(null);
     setEditingUser(u);
     setUserModalOpen(true);
   }, []);
@@ -185,14 +199,37 @@ export const UsersPage: React.FC = () => {
 
   const columns = useMemo<ProColumns<UserSummaryDto>[]>(
     () => [
-      { title: '用户名', dataIndex: 'userName', key: 'userName', width: 140 },
-      { title: '姓名', dataIndex: 'displayName', key: 'displayName', width: 130 },
-      { title: '邮箱', dataIndex: 'email', key: 'email', width: 200, ellipsis: true },
-      { title: '所属部门', dataIndex: 'departmentName', key: 'departmentName', width: 140 },
+      {
+        title: '关键字',
+        dataIndex: 'keyword',
+        key: 'keyword',
+        hideInTable: true,
+        fieldProps: {
+          placeholder: '搜索用户名 / 姓名',
+          allowClear: true,
+        },
+      },
+      { title: '用户名', dataIndex: 'userName', key: 'userName', width: 140, search: false },
+      { title: '姓名', dataIndex: 'displayName', key: 'displayName', width: 130, search: false },
+      { title: '邮箱', dataIndex: 'email', key: 'email', width: 200, ellipsis: true, search: false },
+      {
+        title: '所属部门',
+        dataIndex: 'departmentId',
+        key: 'departmentName',
+        width: 140,
+        valueType: 'select',
+        fieldProps: {
+          placeholder: '按部门筛选',
+          allowClear: true,
+          options: deptOptions,
+        },
+        render: (_, record) => record.departmentName || '-',
+      },
       {
         title: '角色',
         dataIndex: 'roles',
         key: 'roles',
+        search: false,
         render: (_, { roles }) =>
           roles.length ? (
             <Space size={4} wrap>
@@ -211,6 +248,7 @@ export const UsersPage: React.FC = () => {
         dataIndex: 'isActive',
         key: 'isActive',
         width: 90,
+        search: false,
         render: (_, { isActive: active }) => (
           <Tag color={active ? 'success' : 'error'}>{active ? '启用' : '禁用'}</Tag>
         ),
@@ -220,6 +258,7 @@ export const UsersPage: React.FC = () => {
         dataIndex: 'createdAtUtc',
         key: 'createdAtUtc',
         width: 170,
+        search: false,
         render: (_, record) => formatDateTime(record.createdAtUtc),
       },
       ...(hasRowActions
@@ -229,6 +268,7 @@ export const UsersPage: React.FC = () => {
               key: 'actions',
               width: 240,
               fixed: 'right' as const,
+              search: false as const,
               render: (_: unknown, record: UserSummaryDto) => (
                 <Space size="small">
                   {canEdit && (
@@ -275,7 +315,7 @@ export const UsersPage: React.FC = () => {
           ]
         : []),
     ],
-    [canAssignRoles, canEdit, canReadRoles, canToggle, currentUser?.id, hasRowActions, openEdit, openRolesModal, toggleStatusMutation],
+    [canAssignRoles, canEdit, canReadRoles, canToggle, currentUser?.id, deptOptions, hasRowActions, openEdit, openRolesModal, toggleStatusMutation],
   );
 
   return (
@@ -299,46 +339,46 @@ export const UsersPage: React.FC = () => {
       }
     >
       <div className="page-stack">
-        <Space wrap className="filter-bar">
-          <Input.Search
-            allowClear
-            placeholder="搜索用户名 / 姓名"
-            style={{ width: 260 }}
-            onSearch={(val) => {
-              setKeyword(val.trim());
-              setPage(1);
-            }}
-          />
-          <Select
-            allowClear
-            placeholder="按部门筛选"
-            style={{ width: 200 }}
-            value={departmentId}
-            options={deptOptions}
-            onChange={(val) => {
-              setDepartmentId(val);
-              setPage(1);
-            }}
-          />
-        </Space>
-
         {usersQuery.isError && (
           <Alert
             type="error"
             showIcon
             title="用户列表加载失败"
-            description={usersQuery.error instanceof Error ? usersQuery.error.message : '请稍后重试'}
+            description={formatApiErrorDescription(usersQuery.error)}
+            action={
+              <Button size="small" onClick={() => void usersQuery.refetch()}>
+                重试
+              </Button>
+            }
           />
         )}
 
-        <ProTable<UserSummaryDto>
+        <ProTable<UserSummaryDto, { keyword?: string; departmentId?: string }>
           headerTitle="用户列表"
-          search={false}
-          options={{ reload: false }}
+          formRef={formRef}
+          search={{
+            labelWidth: 'auto',
+            defaultCollapsed: false,
+          }}
+          options={{
+            reload: () => void usersQuery.refetch(),
+            density: true,
+            setting: true,
+          }}
+          onSubmit={(values) => {
+            setKeyword(typeof values.keyword === 'string' ? values.keyword.trim() : '');
+            setDepartmentId(typeof values.departmentId === 'string' ? values.departmentId : undefined);
+            setPage(1);
+          }}
+          onReset={() => {
+            setKeyword('');
+            setDepartmentId(undefined);
+            setPage(1);
+          }}
           rowKey="id"
           columns={columns}
           dataSource={usersQuery.data?.items ?? []}
-          loading={usersQuery.isLoading}
+          loading={usersQuery.isLoading || usersQuery.isFetching}
           scroll={{ x: 1050 }}
           locale={{ emptyText: <Empty description="暂无用户数据" /> }}
           pagination={{
@@ -346,6 +386,7 @@ export const UsersPage: React.FC = () => {
             pageSize,
             total: usersQuery.data?.total ?? 0,
             showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50', '100'],
             showTotal: (t) => `共 ${t} 位用户`,
             onChange: (p, ps) => {
               setPage(p);
@@ -369,9 +410,13 @@ export const UsersPage: React.FC = () => {
           }}
           submitter={{ submitButtonProps: { loading: saveUserMutation.isPending } }}
           onFinish={async (vals) => {
+            setUserFormError(null);
             saveUserMutation.mutate({ values: vals, editingId: editingUser?.id });
           }}
         >
+          {userFormError && (
+            <Alert type="error" showIcon title={userFormError} style={{ marginBottom: 16 }} />
+          )}
           <Form.Item
             label="用户名"
             name="userName"

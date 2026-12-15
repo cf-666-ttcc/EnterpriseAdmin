@@ -1,16 +1,13 @@
-import { ModalForm, ProFormTextArea } from '@ant-design/pro-components/form';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
+import type { ProFormInstance } from '@ant-design/pro-components/form';
 import { PageContainer } from '@ant-design/pro-components/layout';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   App as AntdApp,
   Button,
   Empty,
-  Input,
   Popconfirm,
-  Segmented,
-  Select,
   Space,
   Typography,
 } from 'antd';
@@ -28,15 +25,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { expenseApi } from './api';
-import type { CurrencyCode } from '@/api/types';
-import type { ExpenseImportRowInput, ExpenseRequestDto, ExpenseStatus } from './types';
+import type { ExpenseRequestDto, ExpenseStatus } from './types';
 import { useAuth } from '@/app/AuthContext';
 import { EXPENSE_STATUS_OPTIONS } from './status';
-import {
-  formatCurrency,
-  formatDateTime,
-  isValidDecimalAmount,
-} from '@/shared/format';
+import { formatCurrency, formatDateTime } from '@/shared/format';
+import { formatApiErrorDescription } from '@/shared/formErrors';
 import { BUTTON_CODES } from './buttonCodes';
 import { expensesKeys } from './queryKeys';
 import { dashboardKeys } from '@/features/dashboard/queryKeys';
@@ -44,10 +37,15 @@ import { jobsKeys } from '@/features/jobs/queryKeys';
 import { StatusTag } from './StatusTag';
 import { PermissionGuard } from '@/shared/PermissionGuard';
 import { ExpenseFormModal } from './ExpenseFormModal';
+import { ExpenseImportModal } from './ExpenseImportModal';
 
 const VALID_STATUSES = new Set<string>(EXPENSE_STATUS_OPTIONS.map((o) => o.value));
-const VALID_CURRENCIES = new Set<CurrencyCode>(['CNY', 'USD', 'EUR']);
-const DEFAULT_IMPORT_SAMPLE = 'CNY,120.00,差旅交通费\nCNY,350.50,客户接待餐费';
+
+interface ExpenseSearchFormValues {
+  scope?: 'all' | 'mine';
+  status?: ExpenseStatus;
+  keyword?: string;
+}
 
 export const ExpenseListPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -55,29 +53,30 @@ export const ExpenseListPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const formRef = useRef<ProFormInstance<ExpenseSearchFormValues> | undefined>(undefined);
 
   const canEditDraft = hasPermission('expenses.create') && hasButton(BUTTON_CODES.EXPENSES_EDIT);
   const canDeleteDraft = hasPermission('expenses.create') && hasButton(BUTTON_CODES.EXPENSES_DELETE);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<ExpenseRequestDto | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
-  // Stable batchKey per modal open so retries/double-clicks reuse backend idempotency deduplication
-  const [importBatchKey, setImportBatchKey] = useState(() => `web-${Date.now()}`);
 
+  // URL search params are the single source of truth for applied filters & CSV export
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
   const pageSize = Math.min(100, Math.max(1, Number(searchParams.get('pageSize')) || 20));
   const rawStatus = searchParams.get('status') ?? undefined;
   const status = rawStatus && VALID_STATUSES.has(rawStatus) ? (rawStatus as ExpenseStatus) : undefined;
   const mineOnly = searchParams.get('mineOnly') === 'true';
   const keyword = searchParams.get('keyword') ?? '';
-  const [prevKeyword, setPrevKeyword] = useState(keyword);
-  const [keywordInput, setKeywordInput] = useState(keyword);
 
-  // Keep search input in sync when URL query changes via back/forward or dashboard navigation
-  if (keyword !== prevKeyword) {
-    setPrevKeyword(keyword);
-    setKeywordInput(keyword);
-  }
+  // Keep ProTable search form synced when URL changes (refresh, deep link, dashboard shortcut, back/forward)
+  useEffect(() => {
+    formRef.current?.setFieldsValue({
+      scope: mineOnly ? 'mine' : 'all',
+      status,
+      keyword: keyword || undefined,
+    });
+  }, [keyword, mineOnly, status]);
 
   const updateParams = (patch: Record<string, string | undefined>) => {
     const next = new URLSearchParams(searchParams);
@@ -109,6 +108,7 @@ export const ExpenseListPage: React.FC = () => {
     queryFn: ({ signal }) => expenseApi.list(queryParams, signal),
   });
 
+  // Always exports using URL applied conditions, never unsubmitted draft form values
   const exportMutation = useMutation({
     mutationFn: () =>
       expenseApi.exportCsv({
@@ -118,17 +118,6 @@ export const ExpenseListPage: React.FC = () => {
       }),
     onSuccess: async (res) => {
       message.success(`导出任务已入队（任务编号：${res.jobId.slice(0, 8)}），正在前往任务中心`);
-      await qc.invalidateQueries({ queryKey: jobsKeys.all });
-      navigate('/jobs');
-    },
-  });
-
-  const importMutation = useMutation({
-    mutationFn: ({ batchKey, rows }: { batchKey: string; rows: ExpenseImportRowInput[] }) =>
-      expenseApi.importDrafts({ batchKey, rows }),
-    onSuccess: async (res) => {
-      message.success(`草稿导入任务已入队（任务编号：${res.jobId.slice(0, 8)}）`);
-      setImportModalOpen(false);
       await qc.invalidateQueries({ queryKey: jobsKeys.all });
       navigate('/jobs');
     },
@@ -150,31 +139,6 @@ export const ExpenseListPage: React.FC = () => {
     },
   });
 
-  const openImportModal = () => {
-    setImportBatchKey(`web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
-    setImportModalOpen(true);
-  };
-
-  const handleImportConfirm = async ({ csv }: { csv: string }) => {
-    const lines = csv
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    const rows: ExpenseImportRowInput[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const parts = (lines[i] ?? '').split(',').map((p) => p.trim());
-      const currency = (parts[0] ?? 'CNY').toUpperCase() as CurrencyCode;
-      const amount = parts[1] ?? '';
-      const reason = parts.slice(2).join(',');
-      if (!VALID_CURRENCIES.has(currency) || !isValidDecimalAmount(amount) || reason.length < 2) {
-        message.error(`第 ${i + 1} 行格式无效，请按「币种,金额,事由」格式填写`);
-        return;
-      }
-      rows.push({ rowNumber: i + 1, currency, amount, reason });
-    }
-    importMutation.mutate({ batchKey: importBatchKey, rows });
-  };
-
   const handleTableChange = (pagination: TablePaginationConfig) => {
     updateParams({
       page: String(pagination.current ?? 1),
@@ -184,24 +148,61 @@ export const ExpenseListPage: React.FC = () => {
 
   const columns = useMemo<ProColumns<ExpenseRequestDto>[]>(
     () => [
-      { title: '申请人', dataIndex: 'applicantName', key: 'applicantName', width: 130 },
-      { title: '提交部门', dataIndex: 'departmentNameSnapshot', key: 'departmentNameSnapshot', width: 140 },
+      {
+        title: '申请范围',
+        dataIndex: 'scope',
+        key: 'scope',
+        hideInTable: true,
+        valueType: 'select',
+        fieldProps: {
+          allowClear: false,
+          options: [
+            { label: '全部可见申请', value: 'all' },
+            { label: '我的申请', value: 'mine' },
+          ],
+        },
+      },
+      {
+        title: '关键字',
+        dataIndex: 'keyword',
+        key: 'keyword',
+        hideInTable: true,
+        fieldProps: {
+          allowClear: true,
+          placeholder: '搜索事由关键字',
+        },
+      },
+      { title: '申请人', dataIndex: 'applicantName', key: 'applicantName', width: 130, search: false },
+      {
+        title: '提交部门',
+        dataIndex: 'departmentNameSnapshot',
+        key: 'departmentNameSnapshot',
+        width: 140,
+        search: false,
+      },
       {
         title: '申请金额',
         dataIndex: 'amount',
         key: 'amount',
         width: 150,
         align: 'right',
+        search: false,
         render: (_, record) => (
           <Typography.Text strong>{formatCurrency(record.amount, record.currency)}</Typography.Text>
         ),
       },
-      { title: '申请事由', dataIndex: 'reason', key: 'reason', ellipsis: true },
+      { title: '申请事由', dataIndex: 'reason', key: 'reason', ellipsis: true, search: false },
       {
         title: '状态',
         dataIndex: 'status',
         key: 'status',
         width: 120,
+        valueType: 'select',
+        fieldProps: {
+          allowClear: true,
+          placeholder: '按状态筛选',
+          options: EXPENSE_STATUS_OPTIONS,
+        },
         render: (_, record) => <StatusTag status={record.status} />,
       },
       {
@@ -209,6 +210,7 @@ export const ExpenseListPage: React.FC = () => {
         dataIndex: 'createdAtUtc',
         key: 'createdAtUtc',
         width: 180,
+        search: false,
         render: (_, record) => formatDateTime(record.createdAtUtc),
       },
       {
@@ -216,6 +218,7 @@ export const ExpenseListPage: React.FC = () => {
         key: 'actions',
         width: 210,
         fixed: 'right',
+        search: false,
         render: (_, record) => {
           const isOwnDraft = record.status === 'Draft' && record.applicantId === user?.id;
           const canEdit = canEditDraft && isOwnDraft;
@@ -285,7 +288,7 @@ export const ExpenseListPage: React.FC = () => {
             </Button>
           </PermissionGuard>
           <PermissionGuard permission="expenses.create" button={BUTTON_CODES.EXPENSES_CREATE}>
-            <Button icon={<UploadOutlined />} onClick={openImportModal}>
+            <Button icon={<UploadOutlined />} onClick={() => setImportModalOpen(true)}>
               导入草稿
             </Button>
             <Button
@@ -303,46 +306,12 @@ export const ExpenseListPage: React.FC = () => {
       }
     >
       <div className="page-stack">
-        <div className="filter-bar">
-          <Space wrap>
-            <Segmented
-              value={mineOnly ? 'mine' : 'all'}
-              onChange={(val) =>
-                updateParams({
-                  mineOnly: val === 'mine' ? 'true' : undefined,
-                  page: '1',
-                })
-              }
-              options={[
-                { label: '全部可见申请', value: 'all' },
-                { label: '我的申请', value: 'mine' },
-              ]}
-            />
-            <Select
-              allowClear
-              placeholder="按状态筛选"
-              style={{ width: 150 }}
-              value={status}
-              options={EXPENSE_STATUS_OPTIONS}
-              onChange={(val) => updateParams({ status: val, page: '1' })}
-            />
-            <Input.Search
-              allowClear
-              placeholder="搜索事由关键字"
-              style={{ width: 240 }}
-              value={keywordInput}
-              onChange={(e) => setKeywordInput(e.target.value)}
-              onSearch={(val) => updateParams({ keyword: val.trim() || undefined, page: '1' })}
-            />
-          </Space>
-        </div>
-
         {isError && (
           <Alert
             type="error"
             showIcon
             title="费用申请列表加载失败"
-            description={error instanceof Error ? error.message : '请稍后重试'}
+            description={formatApiErrorDescription(error)}
             action={
               <Button size="small" onClick={() => void refetch()}>
                 重试
@@ -351,14 +320,50 @@ export const ExpenseListPage: React.FC = () => {
           />
         )}
 
-        <ProTable<ExpenseRequestDto>
+        <ProTable<ExpenseRequestDto, ExpenseSearchFormValues>
           headerTitle="申请记录"
-          search={false}
-          options={{ reload: false }}
+          formRef={formRef}
+          form={{
+            initialValues: {
+              scope: 'all',
+              status: undefined,
+              keyword: undefined,
+            },
+          }}
+          search={{
+            labelWidth: 'auto',
+            defaultCollapsed: false,
+          }}
+          options={{
+            reload: () => void refetch(),
+            density: true,
+            setting: true,
+          }}
+          onSubmit={(values) => {
+            const nextStatus =
+              typeof values.status === 'string' && VALID_STATUSES.has(values.status)
+                ? values.status
+                : undefined;
+            const nextKeyword = typeof values.keyword === 'string' ? values.keyword.trim() : '';
+            updateParams({
+              mineOnly: values.scope === 'mine' ? 'true' : undefined,
+              status: nextStatus,
+              keyword: nextKeyword || undefined,
+              page: '1',
+            });
+          }}
+          onReset={() => {
+            updateParams({
+              mineOnly: undefined,
+              status: undefined,
+              keyword: undefined,
+              page: '1',
+            });
+          }}
           rowKey="id"
           columns={columns}
           dataSource={data?.items ?? []}
-          loading={isLoading}
+          loading={isLoading || isFetching}
           scroll={{ x: 1080 }}
           locale={{
             emptyText: <Empty description="暂无符合条件的费用申请" />,
@@ -383,33 +388,7 @@ export const ExpenseListPage: React.FC = () => {
           }}
         />
 
-        <ModalForm<{ csv: string }>
-          title="批量导入费用草稿"
-          open={importModalOpen}
-          width={600}
-          initialValues={{ csv: DEFAULT_IMPORT_SAMPLE }}
-          modalProps={{
-            okText: '确认入队导入',
-            onCancel: () => setImportModalOpen(false),
-            destroyOnHidden: true,
-          }}
-          submitter={{ submitButtonProps: { loading: importMutation.isPending } }}
-          onFinish={handleImportConfirm}
-        >
-          <Alert
-            type="info"
-            showIcon
-            style={{ marginBottom: 12 }}
-            title="仅导入本人的费用草稿，系统按批次与行号去重。"
-          />
-          <ProFormTextArea
-            name="csv"
-            label="导入内容"
-            extra="每行一条记录，依次填写币种（CNY / USD / EUR）、金额、事由，用英文逗号分隔。"
-            rules={[{ required: true, whitespace: true, message: '请输入至少一行导入数据' }]}
-            fieldProps={{ autoSize: { minRows: 6, maxRows: 12 } }}
-          />
-        </ModalForm>
+        <ExpenseImportModal open={importModalOpen} onClose={() => setImportModalOpen(false)} />
       </div>
     </PageContainer>
   );

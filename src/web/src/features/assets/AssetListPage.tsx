@@ -1,8 +1,8 @@
 import { ProDescriptions } from '@ant-design/pro-components/descriptions';
-import { ModalForm } from '@ant-design/pro-components/form';
+import { ModalForm, type ProFormInstance } from '@ant-design/pro-components/form';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProTable } from '@ant-design/pro-components/table';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -30,6 +30,7 @@ import { assetsKeys } from './queryKeys';
 import { BUTTON_CODES } from './buttonCodes';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
+import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 
 type AssetFormValues = Pick<CreateAssetRequest, 'assetCode' | 'name' | 'category' | 'notes'>;
 
@@ -42,12 +43,15 @@ export const AssetListPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const screens = Grid.useBreakpoint();
   const queryClient = useQueryClient();
+  const searchFormRef = useRef<ProFormInstance<{ keyword?: string }> | undefined>(undefined);
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editing, setEditing] = useState<AssetDetailDto | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [assetForm] = Form.useForm<AssetFormValues>();
 
   const canManage = hasPermission('assets.manage');
   const canCreate = canManage && hasButton(BUTTON_CODES.ASSETS_CREATE);
@@ -57,12 +61,12 @@ export const AssetListPage: React.FC = () => {
 
   const listQuery = useQuery({
     queryKey: assetsKeys.list(keyword, page, pageSize),
-    queryFn: () => assetsApi.list({ keyword: keyword || undefined, page, pageSize }),
+    queryFn: ({ signal }) => assetsApi.list({ keyword: keyword || undefined, page, pageSize }, signal),
   });
 
   const detailQuery = useQuery<AssetDetailDto>({
     queryKey: assetsKeys.detail(detailId),
-    queryFn: () => assetsApi.getById(detailId!),
+    queryFn: ({ signal }) => assetsApi.getById(detailId!, signal),
     enabled: Boolean(detailId),
   });
 
@@ -70,11 +74,16 @@ export const AssetListPage: React.FC = () => {
     mutationFn: (payload: CreateAssetRequest) => assetsApi.create(payload),
     onSuccess: () => {
       message.success('资产已创建');
+      setFormError(null);
       setModalOpen(false);
       queryClient.invalidateQueries({ queryKey: assetsKeys.all });
     },
     onError: (err: unknown) => {
-      message.error(err instanceof ApiError ? err.message : '创建资产失败');
+      const applied = applyApiFormError(assetForm, err, {
+        validFields: new Set(['assetCode', 'name', 'category', 'notes']),
+        fallbackMessage: '创建资产失败',
+      });
+      setFormError(applied.bannerMessage);
     },
   });
 
@@ -83,6 +92,7 @@ export const AssetListPage: React.FC = () => {
       assetsApi.update(id, payload),
     onSuccess: (_asset, variables) => {
       message.success('资产已更新');
+      setFormError(null);
       setModalOpen(false);
       queryClient.invalidateQueries({ queryKey: assetsKeys.all });
       queryClient.invalidateQueries({ queryKey: assetsKeys.detail(variables.id) });
@@ -91,7 +101,11 @@ export const AssetListPage: React.FC = () => {
       if (err instanceof ApiError && err.code === 'ASSET_VERSION_CONFLICT') {
         void queryClient.invalidateQueries({ queryKey: assetsKeys.all });
       }
-      message.error(err instanceof ApiError ? err.message : '更新资产失败');
+      const applied = applyApiFormError(assetForm, err, {
+        validFields: new Set(['assetCode', 'name', 'category', 'notes']),
+        fallbackMessage: '更新资产失败',
+      });
+      setFormError(applied.bannerMessage);
     },
   });
 
@@ -107,7 +121,6 @@ export const AssetListPage: React.FC = () => {
       if (err instanceof ApiError && err.code === 'ASSET_VERSION_CONFLICT') {
         void queryClient.invalidateQueries({ queryKey: assetsKeys.all });
       }
-      message.error(err instanceof ApiError ? err.message : '停用资产失败');
     },
   });
 
@@ -125,25 +138,27 @@ export const AssetListPage: React.FC = () => {
       if (err instanceof ApiError && err.code === 'ASSET_VERSION_CONFLICT') {
         void queryClient.invalidateQueries({ queryKey: assetsKeys.all });
       }
-      message.error(err instanceof ApiError ? err.message : '删除资产失败');
     },
   });
 
   const openCreate = () => {
+    setFormError(null);
     setEditing(null);
     setModalOpen(true);
   };
 
   // The list projection omits notes. Load them with the matching row version before editing.
   const editQuery = useMutation({
-    mutationFn: assetsApi.getById,
+    mutationFn: (id: string) => assetsApi.getById(id),
     onSuccess: (asset) => {
+      setFormError(null);
       setEditing(asset);
       setModalOpen(true);
     },
   });
 
   const handleSubmit = async (values: AssetFormValues) => {
+    setFormError(null);
     if (editing) {
       updateMutation.mutate({
         id: editing.id,
@@ -181,55 +196,84 @@ export const AssetListPage: React.FC = () => {
         </Space>
       }
     >
+      <div className="page-stack">
       {listQuery.isError && (
-        <Alert type="error" showIcon title="资产列表加载失败" description={listQuery.error.message} />
+        <Alert
+          type="error"
+          showIcon
+          title="资产列表加载失败"
+          description={formatApiErrorDescription(listQuery.error)}
+          action={
+            <Button size="small" onClick={() => void listQuery.refetch()}>
+              重试
+            </Button>
+          }
+        />
       )}
-      <ProTable<AssetSummaryDto>
+      <ProTable<AssetSummaryDto, { keyword?: string }>
         headerTitle="资产列表"
-        search={false}
-        options={{ reload: false }}
-        toolBarRender={() => [
-          <Input.Search
-            key="keyword"
-            placeholder="按编码/名称/类别搜索"
-            allowClear
-            onSearch={(val) => {
-              setKeyword(val.trim());
-              setPage(1);
-            }}
-            style={{ width: 'min(240px, 100vw - 128px)' }}
-          />,
-        ]}
+        formRef={searchFormRef}
+        search={{
+          labelWidth: 'auto',
+          defaultCollapsed: false,
+        }}
+        options={{
+          reload: () => void listQuery.refetch(),
+          density: true,
+          setting: true,
+        }}
+        onSubmit={(values) => {
+          setKeyword(typeof values.keyword === 'string' ? values.keyword.trim() : '');
+          setPage(1);
+        }}
+        onReset={() => {
+          setKeyword('');
+          setPage(1);
+        }}
         rowKey="id"
         scroll={{ x: 920 }}
         locale={{ emptyText: <Empty description="暂无资产" /> }}
-        loading={listQuery.isLoading}
+        loading={listQuery.isLoading || listQuery.isFetching}
         dataSource={listQuery.data?.items ?? []}
         pagination={{
           current: page,
           pageSize,
           total: listQuery.data?.total ?? 0,
           showSizeChanger: true,
+          pageSizeOptions: ['10', '20', '50', '100'],
+          showTotal: (t) => `共 ${t} 条资产`,
           onChange: (p, ps) => {
             setPage(p);
             setPageSize(ps);
           },
         }}
         columns={[
-          { title: '资产编码', dataIndex: 'assetCode', width: 150 },
+          {
+            title: '关键字',
+            dataIndex: 'keyword',
+            key: 'keyword',
+            hideInTable: true,
+            fieldProps: {
+              placeholder: '按编码/名称/类别搜索',
+              allowClear: true,
+            },
+          },
+          { title: '资产编码', dataIndex: 'assetCode', width: 150, search: false },
           {
             title: '资产名称',
             dataIndex: 'name',
+            search: false,
             render: (_, record) => (
               <Typography.Link onClick={() => setDetailId(record.id)}>{record.name}</Typography.Link>
             ),
           },
-          { title: '类别', dataIndex: 'category', width: 140 },
-          { title: '所属部门', dataIndex: 'departmentName', width: 160 },
+          { title: '类别', dataIndex: 'category', width: 140, search: false },
+          { title: '所属部门', dataIndex: 'departmentName', width: 160, search: false },
           {
             title: '状态',
             dataIndex: 'isActive',
             width: 100,
+            search: false,
             render: (_, record) => assetStatus(record.isActive),
           },
           {
@@ -237,6 +281,7 @@ export const AssetListPage: React.FC = () => {
             key: 'actions',
             width: 220,
             fixed: screens.md ? 'right' : undefined,
+            search: false,
             render: (_, record) => (
               <Space size="small">
                 <Button type="link" size="small" onClick={() => setDetailId(record.id)}>
@@ -317,6 +362,7 @@ export const AssetListPage: React.FC = () => {
       <ModalForm<AssetFormValues>
         title={editing ? '编辑资产' : '新建资产'}
         open={modalOpen}
+        form={assetForm}
         width={520}
         initialValues={editing ?? undefined}
         preserve={false}
@@ -324,6 +370,9 @@ export const AssetListPage: React.FC = () => {
         submitter={{ submitButtonProps: { loading: createMutation.isPending || updateMutation.isPending } }}
         onFinish={handleSubmit}
       >
+        {formError && (
+          <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />
+        )}
         <Form.Item
           name="assetCode"
           label="资产编码"
@@ -349,6 +398,7 @@ export const AssetListPage: React.FC = () => {
           <Input.TextArea rows={3} maxLength={500} />
         </Form.Item>
       </ModalForm>
+      </div>
     </PageContainer>
   );
 };

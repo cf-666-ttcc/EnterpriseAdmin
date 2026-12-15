@@ -40,12 +40,14 @@ export const expenseApi = {
     apiRequest<ExpenseRequestDto>('/api/v1/expenses', {
       method: 'POST',
       body: input,
+      suppressValidationError: true,
     }),
 
   update: (id: string, input: UpdateExpenseInput) =>
     apiRequest<ExpenseRequestDto>(`/api/v1/expenses/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: input,
+      suppressValidationError: true,
     }),
 
   submit: (id: string, input: ExpenseActionInput) =>
@@ -88,5 +90,6 @@ export const expenseApi = {
     apiRequest<JobEnqueuedResponse>('/api/v1/expenses/imports', {
       method: 'POST',
       body: input,
+      suppressValidationError: true,
     }),
 };

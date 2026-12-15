@@ -25,6 +25,7 @@ import { jobLabels } from '@/app/features';
 import { jobsApi } from './api';
 import type { BackgroundJobDto, JobStatus } from './types';
 import { formatDateTime } from '@/shared/format';
+import { formatApiErrorDescription } from '@/shared/formErrors';
 import { jobsKeys } from './queryKeys';
 
 const JOB_STATUS_META: Record<JobStatus, { label: string; color: string; icon: React.ReactNode }> = {
@@ -182,18 +183,27 @@ export const JobsPage: React.FC = () => {
             type="error"
             showIcon
             title="任务列表加载失败"
-            description={query.error instanceof Error ? query.error.message : '请稍后重试'}
+            description={formatApiErrorDescription(query.error)}
+            action={
+              <Button size="small" onClick={() => void query.refetch()}>
+                重试
+              </Button>
+            }
           />
         )}
 
         <ProTable<BackgroundJobDto>
           headerTitle="任务记录"
           search={false}
-          options={{ reload: false }}
+          options={{
+            reload: () => void query.refetch(),
+            density: true,
+            setting: true,
+          }}
           rowKey="id"
           columns={columns}
           dataSource={query.data?.items ?? []}
-          loading={query.isLoading}
+          loading={query.isLoading || query.isFetching}
           scroll={{ x: 960 }}
           locale={{ emptyText: <Empty description="暂无后台任务" /> }}
           pagination={{
@@ -201,6 +211,7 @@ export const JobsPage: React.FC = () => {
             pageSize,
             total: query.data?.total ?? 0,
             showSizeChanger: true,
+            pageSizeOptions: ['10', '20', '50', '100'],
             showTotal: (t) => `共 ${t} 个任务`,
             onChange: (p, ps) => {
               setPage(p);

@@ -17,6 +17,7 @@ export const systemApi = {
     apiRequest<DictionaryTypeDto>('/api/v1/dictionaries', {
       method: 'POST',
       body: input,
+      suppressValidationError: true,
     }),
 
   createDictionaryItem: (typeCode: string, input: UpsertDictionaryItemInput) =>
@@ -25,6 +26,7 @@ export const systemApi = {
       {
         method: 'POST',
         body: input,
+        suppressValidationError: true,
       },
     ),
 
@@ -34,6 +36,7 @@ export const systemApi = {
       {
         method: 'PATCH',
         body: input,
+        suppressValidationError: true,
       },
     ),
 
@@ -44,5 +47,6 @@ export const systemApi = {
     apiRequest<SystemSettingDto[]>('/api/v1/settings', {
       method: 'PATCH',
       body: input,
+      suppressValidationError: true,
     }),
 };

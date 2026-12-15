@@ -39,6 +39,7 @@ import {
   flattenMenuTree,
 } from './menuTreeUtils';
 import { menusKeys, rolesKeys } from './queryKeys';
+import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 
 interface MenuFormValues {
   parentId?: string | null;
@@ -77,6 +78,7 @@ export const MenusPage: React.FC = () => {
   const [editingNode, setEditingNode] = useState<MenuTreeNodeDto | null>(null);
   const [createParentNode, setCreateParentNode] = useState<MenuTreeNodeDto | null>(null);
   const [createDefaultSortOrder, setCreateDefaultSortOrder] = useState(10);
+  const [formError, setFormError] = useState<string | null>(null);
   const [form] = Form.useForm<MenuFormValues>();
   const watchedType = Form.useWatch('type', form) ?? 'Menu';
 
@@ -152,9 +154,14 @@ export const MenusPage: React.FC = () => {
     mutationFn: (input: CreateMenuInput) => menusApi.create(input),
     onSuccess: async () => {
       message.success('菜单/按钮节点已创建');
+      setFormError(null);
       setModalOpen(false);
       setEditingNode(null);
       await syncAfterMutation();
+    },
+    onError: (err) => {
+      const applied = applyApiFormError(form, err, { fallbackMessage: '创建菜单节点失败' });
+      setFormError(applied.bannerMessage);
     },
   });
 
@@ -163,9 +170,18 @@ export const MenusPage: React.FC = () => {
       menusApi.update(id, input),
     onSuccess: async () => {
       message.success('菜单/按钮配置已更新');
+      setFormError(null);
       setModalOpen(false);
       setEditingNode(null);
       await syncAfterMutation();
+    },
+    onError: (err) => {
+      const applied = applyApiFormError(form, err, { fallbackMessage: '更新菜单节点失败' });
+      if (modalOpen) {
+        setFormError(applied.bannerMessage);
+      } else if (applied.bannerMessage) {
+        message.error(applied.bannerMessage);
+      }
     },
   });
 
@@ -179,6 +195,7 @@ export const MenusPage: React.FC = () => {
 
   const openCreateModal = useCallback(
     (parent?: MenuTreeNodeDto) => {
+      setFormError(null);
       setEditingNode(null);
       setCreateParentNode(parent ?? null);
       setCreateDefaultSortOrder(((parent?.children.length ?? allNodes.length) + 1) * 10);
@@ -188,6 +205,7 @@ export const MenusPage: React.FC = () => {
   );
 
   const openEditModal = useCallback((node: MenuTreeNodeDto) => {
+    setFormError(null);
     setCreateParentNode(null);
     setEditingNode(node);
     setModalOpen(true);
@@ -466,7 +484,12 @@ export const MenusPage: React.FC = () => {
             type="error"
             showIcon
             title="菜单树加载失败"
-            description={treeQuery.error instanceof Error ? treeQuery.error.message : '请稍后重试'}
+            description={formatApiErrorDescription(treeQuery.error)}
+            action={
+              <Button size="small" onClick={() => void treeQuery.refetch()}>
+                重试
+              </Button>
+            }
           />
         )}
 
@@ -503,6 +526,7 @@ export const MenusPage: React.FC = () => {
           }}
           submitter={{ submitButtonProps: { loading: createMutation.isPending || updateMutation.isPending } }}
           onFinish={async (vals) => {
+            setFormError(null);
             if (editingNode) {
               updateMutation.mutate({
                 id: editingNode.id,
@@ -540,6 +564,9 @@ export const MenusPage: React.FC = () => {
             }
           }}
         >
+          {formError && (
+            <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />
+          )}
           <Form.Item
             label="节点类型"
             name="type"

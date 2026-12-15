@@ -24,6 +24,7 @@ import type { DictionaryItemDto, DictionaryTypeDto } from './types';
 import { useAuth } from '@/app/AuthContext';
 import { BUTTON_CODES } from './buttonCodes';
 import { dictionariesKeys } from './queryKeys';
+import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 
 interface ItemFormValues {
   value: string;
@@ -42,6 +43,8 @@ export const DictionariesPage: React.FC = () => {
   const [typeModalOpen, setTypeModalOpen] = useState(false);
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<DictionaryItemDto | null>(null);
+  const [typeFormError, setTypeFormError] = useState<string | null>(null);
+  const [itemFormError, setItemFormError] = useState<string | null>(null);
 
   const [typeForm] = Form.useForm<{ code: string; name: string; description?: string }>();
   const [itemForm] = Form.useForm<ItemFormValues>();
@@ -79,10 +82,18 @@ export const DictionariesPage: React.FC = () => {
       systemApi.createDictionary(vals),
     onSuccess: async (created) => {
       message.success('字典类型已创建');
+      setTypeFormError(null);
       setSelectedCode(created.code);
       setTypeModalOpen(false);
       typeForm.resetFields();
       await qc.invalidateQueries({ queryKey: dictionariesKeys.all });
+    },
+    onError: (err) => {
+      const applied = applyApiFormError(typeForm, err, {
+        validFields: new Set(['code', 'name', 'description']),
+        fallbackMessage: '创建字典类型失败',
+      });
+      setTypeFormError(applied.bannerMessage);
     },
   });
 
@@ -106,10 +117,18 @@ export const DictionariesPage: React.FC = () => {
         : systemApi.createDictionaryItem(typeCode, vals),
     onSuccess: async (_, variables) => {
       message.success(variables.item ? '字典项已更新' : '字典项已新增');
+      setItemFormError(null);
       setItemModalOpen(false);
       setEditingItem(null);
       itemForm.resetFields();
       await qc.invalidateQueries({ queryKey: dictionariesKeys.all });
+    },
+    onError: (err) => {
+      const applied = applyApiFormError(itemForm, err, {
+        validFields: new Set(['value', 'label', 'sortOrder', 'isActive']),
+        fallbackMessage: '保存字典项失败',
+      });
+      setItemFormError(applied.bannerMessage);
     },
   });
 
@@ -176,7 +195,12 @@ export const DictionariesPage: React.FC = () => {
             type="error"
             showIcon
             title="字典加载失败"
-            description={query.error instanceof Error ? query.error.message : '请稍后重试'}
+            description={formatApiErrorDescription(query.error)}
+            action={
+              <Button size="small" onClick={() => void query.refetch()}>
+                重试
+              </Button>
+            }
           />
         )}
 
@@ -191,7 +215,7 @@ export const DictionariesPage: React.FC = () => {
               locale={{ emptyText: <Empty description="暂无字典类型" /> }}
               onItem={(type) => ({
                 onClick: () => setSelectedCode(type.code),
-                style: { background: activeType?.code === type.code ? '#e6f4ff' : undefined },
+                className: activeType?.code === type.code ? 'list-item-highlight' : undefined,
               })}
               columns={[
                 {
@@ -258,9 +282,13 @@ export const DictionariesPage: React.FC = () => {
           }}
           submitter={{ submitButtonProps: { loading: createTypeMutation.isPending } }}
           onFinish={async (vals) => {
+            setTypeFormError(null);
             createTypeMutation.mutate(vals);
           }}
         >
+          {typeFormError && (
+            <Alert type="error" showIcon title={typeFormError} style={{ marginBottom: 16 }} />
+          )}
           <Form.Item label="类型编码" name="code" rules={[{ required: true, message: '请输入类型编码' }]}>
             <Input placeholder="例如：expense_category" />
           </Form.Item>
@@ -289,6 +317,7 @@ export const DictionariesPage: React.FC = () => {
           submitter={{ submitButtonProps: { loading: saveItemMutation.isPending } }}
           onFinish={async (vals) => {
             if (!activeType) throw new Error('请选择字典类型');
+            setItemFormError(null);
             saveItemMutation.mutate({
               typeCode: activeType.code,
               item: editingItem,
@@ -296,6 +325,9 @@ export const DictionariesPage: React.FC = () => {
             });
           }}
         >
+          {itemFormError && (
+            <Alert type="error" showIcon title={itemFormError} style={{ marginBottom: 16 }} />
+          )}
           <Form.Item label="项编码" name="value" rules={[{ required: true, message: '请输入项编码' }]}>
             <Input disabled={Boolean(editingItem)} placeholder="例如：travel" />
           </Form.Item>

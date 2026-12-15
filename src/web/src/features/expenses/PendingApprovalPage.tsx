@@ -20,6 +20,7 @@ import type { ExpenseRequestDto } from './types';
 import { useAuth } from '@/app/AuthContext';
 import { BUTTON_CODES } from './buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
+import { formatApiErrorDescription } from '@/shared/formErrors';
 import { expensesKeys } from './queryKeys';
 import { dashboardKeys } from '@/features/dashboard/queryKeys';
 import { RejectExpenseModal } from './RejectExpenseModal';
@@ -208,7 +209,7 @@ export const PendingApprovalPage: React.FC = () => {
             type="error"
             showIcon
             title="待审批列表加载失败"
-            description={error instanceof Error ? error.message : '请稍后重试'}
+            description={formatApiErrorDescription(error)}
             action={
               <Button size="small" onClick={() => void refetch()}>
                 重试
@@ -220,11 +221,15 @@ export const PendingApprovalPage: React.FC = () => {
         <ProTable<ExpenseRequestDto>
           headerTitle="待审批申请"
           search={false}
-          options={{ reload: false }}
+          options={{
+            reload: () => void refetch(),
+            density: true,
+            setting: true,
+          }}
           rowKey="id"
           columns={columns}
           dataSource={data?.items ?? []}
-          loading={isLoading}
+          loading={isLoading || isFetching}
           scroll={{ x: 1100 }}
           locale={{
             emptyText: <Empty description="当前没有待您审批的费用申请" />,

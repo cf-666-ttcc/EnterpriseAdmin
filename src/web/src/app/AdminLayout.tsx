@@ -3,14 +3,16 @@ import { Avatar, Button, Dropdown, Space, Typography, type MenuProps } from 'ant
 import {
   DefaultFooter,
   ProLayout,
-  SettingDrawer,
   type MenuDataItem,
 } from '@ant-design/pro-components/layout';
-import { KeyOutlined, LogoutOutlined, UndoOutlined, UserOutlined } from '@ant-design/icons';
+import { KeyOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
+import { ErrorBoundary } from './ErrorBoundary';
+import { findFeatureRoute } from './features';
 import { useLayoutSettings } from './LayoutSettingsContext';
+import { ProSettingDrawer } from './ProSettingDrawer';
 import { systemApi } from '@/features/system/api';
 import type { UserMenuNodeDto } from '@/api/types';
 import { ChangePasswordModal } from '@/features/auth/ChangePasswordModal';
@@ -19,25 +21,39 @@ import { renderMenuIcon } from '@/shared/iconRegistry';
 import {
   buildBreadcrumbTrail,
   isSafeInternalPath,
+  normalizePath,
   resolveMenuSelection,
+  resolvePageTitle,
 } from '@/shared/navigation';
 import { settingsKeys } from '@/features/system/queryKeys';
 
 function toMenuData(nodes: readonly UserMenuNodeDto[]): MenuDataItem[] {
-  return nodes.map((node) => ({
-    key: node.path && node.path !== '/' ? node.path.replace(/\/$/, '') : node.path || node.code,
-    path: isSafeInternalPath(node.path) ? node.path : undefined,
-    name: node.title,
-    icon: renderMenuIcon(node.icon),
-    children: node.children.length ? toMenuData(node.children) : undefined,
-  }));
+  if (!Array.isArray(nodes)) return [];
+  const result: MenuDataItem[] = [];
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object' || typeof node.title !== 'string' || !node.title.trim()) {
+      continue;
+    }
+    const safePath = isSafeInternalPath(node.path) ? node.path : undefined;
+    const key = safePath ? normalizePath(safePath) : node.code;
+    if (!key) continue;
+    const children = Array.isArray(node.children) && node.children.length > 0 ? toMenuData(node.children) : undefined;
+    result.push({
+      key,
+      path: safePath,
+      name: node.title,
+      icon: renderMenuIcon(node.icon),
+      children: children && children.length > 0 ? children : undefined,
+    });
+  }
+  return result;
 }
 
 function findFirstLeafNodePath(node: UserMenuNodeDto): string | undefined {
   if (isSafeInternalPath(node.path)) {
     return node.path;
   }
-  for (const child of node.children) {
+  for (const child of node.children ?? []) {
     const found = findFirstLeafNodePath(child);
     if (found) return found;
   }
@@ -47,14 +63,15 @@ function findFirstLeafNodePath(node: UserMenuNodeDto): string | undefined {
 function buildDirectoryFirstPaths(nodes: readonly UserMenuNodeDto[]): Map<string, string> {
   const map = new Map<string, string>();
   const visit = (items: readonly UserMenuNodeDto[]) => {
-    for (const node of items) {
-      if (!isSafeInternalPath(node.path) && node.children.length > 0) {
+    for (const node of items ?? []) {
+      if (!node || typeof node !== 'object') continue;
+      if (!isSafeInternalPath(node.path) && (node.children?.length ?? 0) > 0) {
         const firstPath = findFirstLeafNodePath(node);
-        if (firstPath) {
+        if (firstPath && node.code) {
           map.set(node.code, firstPath);
         }
       }
-      if (node.children.length > 0) {
+      if ((node.children?.length ?? 0) > 0) {
         visit(node.children);
       }
     }
@@ -69,22 +86,28 @@ export const AdminLayout: React.FC = () => {
   const { user, menus, accessibleRoutes, logout } = useAuth();
   const { settings, updateSettings, resetSettings } = useLayoutSettings();
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const currentFeatureRoute = useMemo(
+    () => findFeatureRoute(location.pathname),
+    [location.pathname],
+  );
   const route = useMemo(() => ({ children: toMenuData(menus) }), [menus]);
   const directoryFirstPaths = useMemo(() => buildDirectoryFirstPaths(menus), [menus]);
-  const { selectedKeys, openKeys } = resolveMenuSelection(menus, location.pathname);
+  const { selectedKeys, openKeys } = useMemo(
+    () => resolveMenuSelection(menus, location.pathname, currentFeatureRoute?.meta?.activeMenuPath),
+    [currentFeatureRoute?.meta?.activeMenuPath, location.pathname, menus],
+  );
 
-  useEffect(() => {
-    if (!settingOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing) return;
-      if (document.querySelector('.ant-pro-setting-drawer-list .ant-select-open')) {
-        return;
-      }
-      setSettingOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingOpen]);
+  // Maintain user-toggled openKeys while ensuring ancestor directories of deep-linked routes stay expanded
+  const [userOpenKeys, setUserOpenKeys] = useState<string[]>(openKeys);
+  const [prevPathname, setPrevPathname] = useState(location.pathname);
+  if (location.pathname !== prevPathname) {
+    setPrevPathname(location.pathname);
+    if (openKeys.some((k) => !userOpenKeys.includes(k))) {
+      setUserOpenKeys(Array.from(new Set([...userOpenKeys, ...openKeys])));
+    }
+  }
 
   // In splitMenus mode, ProLayout reads selectedKeys[0] to pick the top-level branch for the left sider.
   const effectiveSelectedKeys = useMemo(() => {
@@ -105,15 +128,30 @@ export const AdminLayout: React.FC = () => {
     [settingsQuery.data],
   );
 
+  const activePageTitle = useMemo(
+    () => resolvePageTitle(accessibleRoutes, location.pathname, currentFeatureRoute?.meta?.title),
+    [accessibleRoutes, currentFeatureRoute?.meta?.title, location.pathname],
+  );
+
+  const documentTitle = activePageTitle ? `${activePageTitle} - ${siteName}` : siteName;
+
+  useEffect(() => {
+    document.title = documentTitle;
+  }, [documentTitle]);
+
   const breadcrumbItems = useMemo(() => {
-    const trail = buildBreadcrumbTrail(accessibleRoutes, location.pathname);
+    const trail = buildBreadcrumbTrail(
+      accessibleRoutes,
+      location.pathname,
+      currentFeatureRoute?.meta?.title,
+    );
     return trail.map((item, idx) => {
       const isLast = idx === trail.length - 1;
       return {
         title: !isLast && item.path ? <Link to={item.path}>{item.title}</Link> : item.title,
       };
     });
-  }, [accessibleRoutes, location.pathname]);
+  }, [accessibleRoutes, currentFeatureRoute?.meta?.title, location.pathname]);
 
   const userMenuItems = useMemo<MenuProps['items']>(
     () => [
@@ -174,7 +212,12 @@ export const AdminLayout: React.FC = () => {
       location={location}
       menu={{ locale: false, autoClose: false }}
       selectedKeys={effectiveSelectedKeys}
-      menuProps={{ defaultOpenKeys: openKeys }}
+      menuProps={{
+        openKeys: settings.layout === 'top' ? undefined : userOpenKeys,
+        onOpenChange: (keys) => {
+          setUserOpenKeys(keys.map(String));
+        },
+      }}
       menuItemRender={(item, dom) => {
         const dirTarget =
           settings.layout === 'mix' && settings.splitMenus && item.key
@@ -191,7 +234,7 @@ export const AdminLayout: React.FC = () => {
       }}
       breadcrumbRender={() => breadcrumbItems}
       itemRender={(item) => item.title}
-      pageTitleRender={() => siteName}
+      pageTitleRender={() => documentTitle}
       actionsRender={(layoutProps) => {
         const hideAccountName = Boolean(layoutProps.collapsed && settings.layout === 'side');
         return [
@@ -209,28 +252,19 @@ export const AdminLayout: React.FC = () => {
         ];
       }}
     >
-      <Outlet />
+      <ErrorBoundary
+        resetKey={`${location.pathname}${location.search}`}
+        onNavigateHome={() => navigate('/')}
+      >
+        <Outlet />
+      </ErrorBoundary>
       <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
-      <SettingDrawer
-        key={user?.id ?? 'anon'}
-        pathname={location.pathname}
-        collapse={settingOpen}
-        onCollapseChange={setSettingOpen}
-        enableDarkTheme
-        disableUrlParams
-        hideHintAlert
-        hideCopyButton
+      <ProSettingDrawer
+        open={settingOpen}
+        onOpenChange={setSettingOpen}
         settings={settings}
-        onSettingChange={updateSettings}
-        drawerProps={{
-          title: '布局与主题设置',
-          styles: { body: { overflowY: 'auto' } },
-          footer: (
-            <Button block icon={<UndoOutlined />} onClick={resetSettings}>
-              恢复默认
-            </Button>
-          ),
-        }}
+        onChange={updateSettings}
+        onReset={resetSettings}
       />
     </ProLayout>
   );

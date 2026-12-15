@@ -19,12 +19,14 @@ export const organizationApi = {
     apiRequest<DepartmentNode>('/api/v1/departments', {
       method: 'POST',
       body: input,
+      suppressValidationError: true,
     }),
 
   updateDepartment: (id: string, input: UpdateDepartmentInput) =>
     apiRequest<DepartmentNode>(`/api/v1/departments/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: input,
+      suppressValidationError: true,
     }),
 
   listUsers: (params: UserListParams, signal?: AbortSignal) =>
@@ -43,12 +45,14 @@ export const organizationApi = {
     apiRequest<UserSummaryDto>('/api/v1/users', {
       method: 'POST',
       body: input,
+      suppressValidationError: true,
     }),
 
   updateUser: (id: string, input: UpdateUserInput) =>
     apiRequest<UserSummaryDto>(`/api/v1/users/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: input,
+      suppressValidationError: true,
     }),
 
   disableUser: (id: string) =>

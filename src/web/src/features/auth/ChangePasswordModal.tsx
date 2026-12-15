@@ -4,6 +4,7 @@ import { Alert, App as AntdApp, Form } from 'antd';
 import { authApi } from './api';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
+import { applyApiFormError } from '@/shared/formErrors';
 import { validatePasswordComplexity } from '@/shared/format';
 
 interface ChangePasswordFormValues {
@@ -44,20 +45,13 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, 
       });
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
-      const extraErrors: string[] = [];
-      const mappedFields: { name: keyof ChangePasswordFormValues; errors: string[] }[] = [];
-      for (const [rawField, messages] of Object.entries(err.fieldErrors ?? {})) {
-        const camel = rawField.charAt(0).toLowerCase() + rawField.slice(1);
+      const applied = applyApiFormError(form, err, {
+        validFields: VALID_FIELD_NAMES,
         // ASP.NET Identity returns aggregate password errors under "password".
-        const name = (camel === 'password' ? 'newPassword' : camel) as keyof ChangePasswordFormValues;
-        if (VALID_FIELD_NAMES.has(name)) {
-          mappedFields.push({ name, errors: messages });
-        } else {
-          extraErrors.push(...messages);
-        }
-      }
-      form.setFields(mappedFields);
-      setErrorMessage(extraErrors.join('；') || err.problem?.detail || err.problem?.title || err.message);
+        fieldAlias: { password: 'newPassword' },
+        alwaysShowBanner: true,
+      });
+      setErrorMessage(applied.bannerMessage);
       return false;
     }
     message.success('密码修改成功，请使用新密码重新登录');

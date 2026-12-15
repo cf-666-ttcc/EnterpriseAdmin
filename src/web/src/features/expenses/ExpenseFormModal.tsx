@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, App as AntdApp, Form, Input, Select } from 'antd';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { expenseApi } from './api';
-import { ApiError } from '@/api/client';
+import { applyApiFormError } from '@/shared/formErrors';
 import type { CurrencyCode } from '@/api/types';
 import type { ExpenseRequestDto } from './types';
 import { CURRENCY_OPTIONS, isValidDecimalAmount } from '@/shared/format';
@@ -102,22 +102,11 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       onClose();
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        if (err.fieldErrors) {
-          const mapped = Object.entries(err.fieldErrors)
-            .map(([field, messages]) => ({
-              name: (field.charAt(0).toLowerCase() + field.slice(1)) as keyof ExpenseFormValues,
-              errors: messages,
-            }))
-            .filter((item) => VALID_FIELD_NAMES.has(item.name));
-          if (mapped.length > 0) {
-            form.setFields(mapped);
-          }
-        }
-        setErrorMessage(err.problem?.detail || err.problem?.title || err.message);
-      } else {
-        setErrorMessage('保存失败，请稍后重试');
-      }
+      const applied = applyApiFormError(form, err, {
+        validFields: VALID_FIELD_NAMES,
+        fallbackMessage: '保存失败，请稍后重试',
+      });
+      setErrorMessage(applied.bannerMessage);
     },
   });
 
