@@ -1,0 +1,13 @@
+{
+  "databases": [
+    {
+      "name": "enterprise_admin_dev",
+      "connectionString": "Host=localhost;Port=5432;Database=enterprise_admin_dev;Username=ea_dev_user;Password=CHANGE_ME_LOCAL_DEV_ONLY",
+      "dbType": "PostgreSQL",
+      "description": "EnterpriseAdmin local PostgreSQL dev database",
+      "isDefault": true,
+      "enableDangerousOperations": false,
+      "optimizationSettings": null
+    }
+  ]
+}
