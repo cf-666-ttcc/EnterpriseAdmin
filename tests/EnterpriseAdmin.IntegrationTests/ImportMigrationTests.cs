@@ -182,6 +182,8 @@ public sealed class ImportMigrationTests
         Assert.Equal(job.Id, (await db.ExpenseRequests.SingleAsync(e => e.Id == expense.Id)).ImportJobId);
     }
 
+    private sealed record StoredExpenseRow(string Reason, Guid RowVersion);
+
     [PostgresFact]
     public async Task Downgrade_ChecksFullPrefixLengthBeforeChangingAnyRows()
     {
@@ -200,16 +202,24 @@ public sealed class ImportMigrationTests
         second.Reason = new string('b', 1001 - longPrefix.Length);
         db.AddRange(job, first, second);
         await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        // Downgrade to AddExpenseImportSource first; subsequent checks run against the pre-soft-delete schema.
+        await db.Database.MigrateAsync(Migration);
         foreach (var length in new[] { second.Reason.Length, 1000 })
         {
             second.Reason = new string('b', length);
-            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlAsync($"""
+                UPDATE expense_requests SET "Reason" = {second.Reason} WHERE "Id" = {second.Id}
+                """);
             var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync(Baseline));
             Assert.Contains("1 reasons exceed 1000", error.MessageText);
             Assert.Contains(second.Id.ToString(), error.MessageText);
             Assert.Contains(Migration, await db.Database.GetAppliedMigrationsAsync());
-            var stored = await db.ExpenseRequests.AsNoTracking().Where(e => e.ImportJobId == job.Id)
-                .OrderBy(e => e.ImportRowNumber).ToListAsync();
+            var stored = await db.Database.SqlQuery<StoredExpenseRow>($"""
+                SELECT "Reason", "RowVersion" FROM expense_requests
+                WHERE "ImportJobId" = {job.Id}
+                ORDER BY "ImportRowNumber"
+                """).ToListAsync();
             Assert.Equal(new[] { first.Reason, second.Reason }, stored.Select(e => e.Reason));
             Assert.Equal(new[] { first.RowVersion, second.RowVersion }, stored.Select(e => e.RowVersion));
             Assert.True(await db.Database.SqlQueryRaw<bool>("""
@@ -217,10 +227,14 @@ public sealed class ImportMigrationTests
                 """).SingleAsync());
         }
         second.Reason = new string('b', 1000 - longPrefix.Length);
-        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE expense_requests SET "Reason" = {second.Reason} WHERE "Id" = {second.Id}
+            """);
         await db.Database.MigrateAsync(Baseline);
-        var restored = await db.ExpenseRequests.Where(e => e.Id == first.Id || e.Id == second.Id)
-            .Select(e => e.Reason).ToListAsync();
+        var restored = await db.Database.SqlQuery<string>($"""
+            SELECT "Reason" AS "Value" FROM expense_requests
+            WHERE "Id" = {first.Id} OR "Id" = {second.Id}
+            """).ToListAsync();
         Assert.Contains(shortPrefix + first.Reason, restored);
         Assert.Contains(longPrefix + second.Reason, restored);
     }
