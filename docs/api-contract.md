@@ -31,6 +31,23 @@
 
 ---
 
+### 1.1 岗位 CSV 与公告（S2）
+
+下表路径省略 `/api/v1`。异步任务的 `Location` 与响应体 `statusUrl` 一致，均指向 `/api/v1/jobs/{jobId}`。客户端须等任务成功后再下载结果。
+
+| POST 路径 | 成功状态 | 响应与 Location |
+| --- | --- | --- |
+| `/imports/{id}/confirm` | 202 | 导入任务，重复确认返回同一任务 |
+| `/imports/{id}/errors` | 202 | 错误报告任务 |
+| `/exports` | 202 | 岗位 CSV 导出任务 |
+| `/announcements` | 201 | 返回草稿，Location 指向 `GET /announcements/{id}` |
+| `/announcements/{id}/publish` | 202 | 已冻结受众，返回站内投递任务 |
+
+- **F06-A/B**　`GET /transfers/positions/template` 返回 `positions-v1.csv`。上传用途为 `positions-csv`，`POST /imports/preview` 接收 `fileId` 和 `version`，返回预览号、摘要、过期时间、有效和错误行数及逐行错误。`GET /imports/{id}` 查询本人批次。确认传回同一文件 ID、版本和 `digest`，绑定内容冲突、预览失效或校验变化返回 `409`。仅整批新增岗位，保留编码前导零。
+- **F06-C**　`mode=page` 和 `mode=selected` 必须带非空 `ids`，`mode=all` 省略 `ids`。三种模式均冻结已应用的条件和范围。超限提示缩小范围，零行导出保留表头。导入结果、错误报告、导出结果均走 `GET /jobs/{jobId}/result`。只提供 CSV。
+- **F04-A/B**　`GET /announcements` 仅返回摘要和 `canEdit`，正文、受众及文件按管理权限从详情读取。`POST /announcements/{id}/preview` 返回当前版本的标题、正文、人数、样本和摘要，发布携带 `version` 与 `digest`。列表及 `GET /announcements/{id}/receipts` 使用 `page/pageSize/items/total`，回执明细由候选版的 `rows` 改为 `items`。`delivered/read/acknowledged` 为全授权范围统计，翻页不变。
+- **F03-C**　`GET /files/purposes` 返回当前注册的文件用途。文件列表中的 `canDownload` 和 `canPreview` 分别控制通用下载与预览。公告附件由 `GET /me/announcements/{id}/files/{fileId}` 校验当前可见性，撤回后原地址返回 `404`。
+
 ## 2. 错误响应契约（`application/problem+json`，任务 00.2）
 
 所有 4xx / 5xx API 错误（含自动模型校验、未认证、未授权、路由未命中、并发冲突、限流与未预期异常）统一返回 `Content-Type: application/problem+json`：
@@ -96,6 +113,9 @@
 | `SYSTEM_ROLE_PROTECTED` | 403 | 受保护系统角色禁止普通管理员修改 |
 | `ROLE_VERSION_CONFLICT` | 409 | 角色授权并发修改冲突 |
 | `DEPARTMENT_VERSION_CONFLICT` / `DICTIONARY_ITEM_VERSION_CONFLICT` / `SETTING_VERSION_CONFLICT` | 409 | 部门、字典项或系统参数版本已变更 |
+| `SOURCE_FILE_UNAVAILABLE` / `SOURCE_FILE_MISSING` | 409 | 源文件无效或文件内容已清理，需重新上传预览。替换未发布 S2 候选版的 `CSV_FILE` / `CSV_MISSING` |
+| `SOURCE_FILE_IN_USE` | 409 | 源文件已由其他批次认领 |
+| `CONFIRM_CONFLICT` / `PREVIEW_INVALID` / `PREVIEW_CHANGED` / `CSV_VERSION` | 409 | 预览绑定冲突、失效、文件或规则变动，需重新预览 |
 | `JOB_BATCH_EXISTS` | 409 | 同一批次已有活动任务或成功记录 |
 | `EXPORT_PERMISSION_REVOKED` | 403 | 导出权限已被收回或范围缩小，拒绝下载历史结果文件 |
 | `FILE_INVALID` / `PAYLOAD_TOO_LARGE` | 400 / 413 | 文件扩展名、内容或大小不合规 |

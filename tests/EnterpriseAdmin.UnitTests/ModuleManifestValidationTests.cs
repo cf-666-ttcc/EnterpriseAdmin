@@ -14,6 +14,14 @@ namespace EnterpriseAdmin.UnitTests;
 public sealed class ModuleManifestValidationTests
 {
     [Fact]
+    public void S2_Announcement_audit_does_not_depend_on_transfers()
+    {
+        var withoutTransfers = ModuleCatalog.All.Where(m => m.Key != "transfers").ToList();
+        Assert.Contains(withoutTransfers, m => m.Key == "announcements");
+        Assert.Contains("jobId", withoutTransfers.SelectMany(m => m.AuditMetadataKeys ?? []));
+    }
+
+    [Fact]
     public void ModuleCatalog_ExportsValidatedFrontendContract()
     {
         Assert.Empty(ModuleManifestValidator.Validate(ModuleCatalog.All, PermissionCatalog.AllCodes));
@@ -42,7 +50,8 @@ public sealed class ModuleManifestValidationTests
 #if !INCLUDE_EXAMPLE_MODULES
         Assert.Equal("framework", ModuleCatalog.Edition);
         Assert.DoesNotContain(ModuleCatalog.All, m => m.Key is "expenses" or "assets");
-        Assert.Empty(jobTypes);
+        Assert.Equal(["announcements.deliver", "positions.errors", "positions.export", "positions.import"],
+            jobTypes.Order(StringComparer.Ordinal));
 #else
         Assert.Equal("full", ModuleCatalog.Edition);
         Assert.Contains(ModuleCatalog.All, m => m.Key == "expenses");
@@ -73,25 +82,11 @@ public sealed class ModuleManifestValidationTests
         var handlers = services.Where(d => d.ServiceType == typeof(IJobHandler)).ToArray();
         Assert.All(handlers, d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
         Assert.Equal(types.Where(t => !t.IsAbstract && typeof(IJobHandler).IsAssignableFrom(t)).OrderBy(t => t.Name),
-            handlers.Select(d => d.KeyedImplementationType!).OrderBy(t => t.Name));
-#if INCLUDE_EXAMPLE_MODULES
+            handlers.Select(d => d.KeyedImplementationType!).Distinct().OrderBy(t => t.Name));
+        Assert.Equal(handlers.Length, handlers.Select(h => h.ServiceKey).Distinct().Count());
         var duplicate = Assert.Throws<InvalidOperationException>(() => services.AddEnterpriseAdminModules());
         Assert.Contains("后台任务类型重复注册", duplicate.Message);
-#else
-        Assert.Empty(handlers);
-        services.AddJobHandler<DummyHandler>("dup");
-        var duplicate = Assert.Throws<InvalidOperationException>(() => services.AddJobHandler<DummyHandler>("dup"));
-        Assert.Contains("后台任务类型重复注册", duplicate.Message);
-#endif
     }
-
-#if !INCLUDE_EXAMPLE_MODULES
-    private sealed class DummyHandler : IJobHandler
-    {
-        public Task AuthorizeRetryAsync(EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob job, CancellationToken ct) => Task.CompletedTask;
-        public Task<JobFile?> ExecuteAsync(EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob job, CancellationToken ct) => Task.FromResult<JobFile?>(null);
-    }
-#endif
 
     [Theory]
     [InlineData(null, null, "7")]

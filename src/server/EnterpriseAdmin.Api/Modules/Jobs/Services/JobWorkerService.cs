@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
@@ -42,10 +44,16 @@ public sealed partial class JobWorkerService(
                     var fileStorage = scope.ServiceProvider.GetService<IFileStorage>();
                     if (fileStorage is not null)
                     {
-                        var cleaned = await CleanupExpiredFilesAsync(db, fileStorage, now, ct, logger);
+                        var policies = scope.ServiceProvider.GetServices<FailedSourceRetention>();
+                        var cleaned = await CleanupExpiredFilesAsync(db, fileStorage, now, ct, logger, policies);
                         if (cleaned > 0) LogExpiredFilesCleaned(logger, cleaned);
                     }
-                    if (now.Hour == 2) await ApplyRetentionAsync(db, retention.Value, now, ct);
+                    if (now.Hour == 2)
+                    {
+                        await ApplyRetentionAsync(db, retention.Value, now, ct);
+                        var inbox = scope.ServiceProvider.GetRequiredService<IInbox>();
+                        await inbox.DeleteExpiredAsync(now.AddDays(-retention.Value.ReadNotificationsKeepDays), ct);
+                    }
                     await Task.Delay(TimeSpan.FromMinutes(10), clock, stop);
                 }
                 failures = 0;
@@ -67,7 +75,6 @@ public sealed partial class JobWorkerService(
     internal static async Task ApplyRetentionAsync(AppDbContext db, RetentionOptions retention, DateTime now, CancellationToken ct)
     {
         var jobsBefore = now.AddDays(-retention.SucceededJobsKeepDays);
-        var readBefore = now.AddDays(-retention.ReadNotificationsKeepDays);
         // Move keys in the same statement as the delete, so a lookup always sees the job or its receipt.
         await db.Database.ExecuteSqlAsync($"""
             WITH expired AS (
@@ -87,8 +94,6 @@ public sealed partial class JobWorkerService(
             """, ct);
         await db.OutboxMessages.Where(m => m.ProcessedAtUtc < jobsBefore)
             .OrderBy(m => m.ProcessedAtUtc).Take(5000).ExecuteDeleteAsync(ct);
-        await db.Notifications.Where(n => n.IsRead && n.ReadAtUtc < readBefore)
-            .OrderBy(n => n.ReadAtUtc).Take(5000).ExecuteDeleteAsync(ct);
     }
 
     /// <summary>
@@ -100,26 +105,38 @@ public sealed partial class JobWorkerService(
         IFileStorage fileStorage,
         DateTime utcNow,
         CancellationToken ct,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        IEnumerable<FailedSourceRetention>? policies = null)
     {
         const int batchSize = 50;
         const int maxBatchesPerSweep = 10;
         var totalCleaned = 0;
         var isRelational = db.Database.IsRelational();
+        foreach (var policy in policies ?? [])
+        {
+            await db.FileLinks.Where(l => l.ResourceType == policy.ResourceType && l.Purpose == policy.Purpose &&
+                    l.File!.ExpiresAtUtc <= utcNow && db.Jobs.Any(j => j.JobType == policy.JobType &&
+                        j.DeduplicationKey == l.ResourceId && j.Status == BackgroundJobStatus.Failed))
+                .ExecuteDeleteAsync(ct);
+        }
+
+        // Staging belongs to one job attempt. A replacement lease cannot keep an old copy alive.
+        var reclaimable = db.Files.Where(f => !db.FileLinks.Any(l => l.FileId == f.Id) && (
+            ((f.Status == "Active" || f.Status == "Deleted") && f.ExpiresAtUtc <= utcNow) ||
+            (f.Status == "Staging" && f.RelatedResourceType == "Job" && f.RelatedResourceId != null
+                && !db.Jobs.Any(j => j.ResultFileId == f.Id)
+                && !db.Jobs.Any(j => j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc > utcNow
+                    && j.Id.ToString() + "/" + j.RowVersion.ToString() == f.RelatedResourceId))));
 
         for (var batch = 0; batch < maxBatchesPerSweep; batch++)
         {
             if (isRelational)
             {
-                var candidates = await db.Files
+                var candidates = await reclaimable
                     .AsNoTracking()
-                    .Where(f => (f.Status == "Active" || f.Status == "Deleted")
-                        && f.ExpiresAtUtc != null
-                        && f.ExpiresAtUtc <= utcNow
-                        && !db.FileLinks.Any(l => l.FileId == f.Id))
                     .OrderBy(f => f.ExpiresAtUtc)
                     .Take(batchSize)
-                    .Select(f => new { f.Id, f.StorageKey })
+                    .Select(f => new { f.Id, f.StorageKey, f.RelatedResourceId })
                     .ToListAsync(ct);
 
                 if (candidates.Count == 0)
@@ -133,12 +150,8 @@ public sealed partial class JobWorkerService(
                     // Short per-file transaction holds the row lock across physical deletion:
                     // concurrent restore/link blocks on the row lock, and IOException rolls back so the next sweep retries.
                     await using var tx = await db.Database.BeginTransactionAsync(ct);
-                    var claimed = await db.Files
-                        .Where(f => f.Id == candidate.Id
-                            && (f.Status == "Active" || f.Status == "Deleted")
-                            && f.ExpiresAtUtc != null
-                            && f.ExpiresAtUtc <= utcNow
-                            && !db.FileLinks.Any(l => l.FileId == f.Id))
+                    var claimed = await reclaimable
+                        .Where(f => f.Id == candidate.Id)
                         .ExecuteUpdateAsync(s => s
                             .SetProperty(f => f.Status, "Expired")
                             .SetProperty(f => f.ExpiresAtUtc, (DateTime?)null), ct);
@@ -160,7 +173,7 @@ public sealed partial class JobWorkerService(
                         await tx.RollbackAsync(ct);
                         if (logger is not null)
                         {
-                            LogSkippedLockedExpiredFile(logger, candidate.Id, candidate.StorageKey, ex);
+                            LogSkippedLockedExpiredFile(logger, candidate.Id, candidate.RelatedResourceId, ex);
                         }
                     }
                 }
@@ -173,11 +186,7 @@ public sealed partial class JobWorkerService(
             }
             else
             {
-                var expiredFiles = await db.Files
-                    .Where(f => (f.Status == "Active" || f.Status == "Deleted")
-                        && f.ExpiresAtUtc != null
-                        && f.ExpiresAtUtc <= utcNow
-                        && !db.FileLinks.Any(l => l.FileId == f.Id))
+                var expiredFiles = await reclaimable
                     .OrderBy(f => f.ExpiresAtUtc)
                     .Take(batchSize)
                     .ToListAsync(ct);
@@ -201,7 +210,7 @@ public sealed partial class JobWorkerService(
                     {
                         if (logger is not null)
                         {
-                            LogSkippedLockedExpiredFile(logger, file.Id, file.StorageKey, ex);
+                            LogSkippedLockedExpiredFile(logger, file.Id, file.RelatedResourceId, ex);
                         }
                     }
                 }
@@ -228,7 +237,7 @@ public sealed partial class JobWorkerService(
     [LoggerMessage(Level = LogLevel.Information, Message = "Cleaned up {Count} expired private files.")]
     private static partial void LogExpiredFilesCleaned(ILogger logger, int count);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Skipped locked expired file {FileId} ({StorageKey}).")]
-    private static partial void LogSkippedLockedExpiredFile(ILogger logger, Guid fileId, string storageKey, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Skipped locked file {FileId} for resource {ResourceId}.")]
+    private static partial void LogSkippedLockedExpiredFile(ILogger logger, Guid fileId, string? resourceId, Exception exception);
 
 }

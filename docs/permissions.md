@@ -44,6 +44,14 @@
 | `departments.manage` | Organization | 新增、编辑、移动、停用部门 | 否 |
 | `users.read` | Organization | 查看用户列表与详情 | 是 |
 | `users.manage` | Organization | 创建、编辑、启停用户与分配可委派角色 | 是 |
+| `positions.read` | Organization | 查询岗位列表和详情 | 是 |
+| `positions.manage` | Organization | 新增、编辑和停用岗位 | 是 |
+| `positions.import` | Transfers | 下载模板、预检、确认导入和查看错误报告 | 是 |
+| `positions.export` | Transfers | 导出岗位 CSV 和下载结果 | 是 |
+| `announcements.manage` | Announcements | 管理本人草稿及附件 | 是 |
+| `announcements.publish` | Announcements | 预览受众、发布和申请投递重试 | 是 |
+| `announcements.withdraw` | Announcements | 撤回已发布公告 | 是 |
+| `announcements.receipts` | Announcements | 查看授权范围内的回执与统计 | 是 |
 | `roles.read` | Permissions | 查看角色列表、详情与权限目录 | 否 |
 | `roles.manage` | Permissions | 创建/编辑角色、配置权限与数据范围（受保护系统角色受限） | 否 |
 | `audit.read` | Audit | 只读查询审计事件列表与详情（默认不授予 `SystemAdmin`） | 否 |
@@ -140,6 +148,23 @@
 | `POST /api/v1/assets` | `assets.manage` | `btn.assets.create` |
 | `PUT /api/v1/assets/{id}` | `assets.manage` | `btn.assets.edit` |
 | `POST /api/v1/assets/{id}/deactivate` | `assets.manage` | `btn.assets.deactivate`，仅在用资产显示 |
+
+### 4.7 岗位批处理与站内公告
+
+下表路径省略 `/api/v1`。`RequirePermission` 同时声明多个码时按任一匹配。需要权限交集的操作由业务服务逐项校验并计算范围交集。初始 `SystemAdmin` 权限由引导和开发种子共用显式清单，S2 仅加入已注册模块中经 `SodPolicyValidator` 批准的权限码。菜单可见性不参与授权计算。
+
+| 编号和操作 | 权限及数据范围 | 服务端约束 |
+| --- | --- | --- |
+| F02　`POST /users/batches/preview`、`POST /users/batches/{id}/confirm` | `users.manage`，本人批次且每位目标用户均在范围内 | 1 至 100 人。确认时重查版本、目标部门、岗位及最后管理员规则，冲突整批回滚，调岗保留角色 |
+| F06-A/B　岗位模板、预览、批次、确认和错误报告 | `positions.import` 与 `positions.manage` 的范围交集 | 文件和预览限本人。执行时重核权限、部门和编码，只新增且不授予角色 |
+| F06-C　`POST /exports` | `positions.export` 与 `positions.read` 的范围交集 | 保存筛选及范围快照，执行时重算覆盖范围。已选岗位不完整或超限则失败 |
+| F06　`GET /jobs/{id}/result`、任务重试 | 任务所有者及对应的导入或导出权限交集 | 下载和手动重试各自重查当前范围对快照的覆盖。通用文件接口不提供任务结果或报告 |
+| F04-A　`GET /announcements` | 四个公告操作各自可见范围的并集 | 仅返回摘要。有管理权限且为作者的可编辑草稿才显示编辑入口 |
+| F04-A　创建、编辑、`GET /announcements/{id}` | `announcements.manage`，操作范围内的本人公告 | 仅草稿可改，更新检查版本。附件必须是作者上传的有效文件 |
+| F04-A　`POST /announcements/{id}/preview` 和 `publish` | `announcements.publish`，公告和收件人均在范围内 | 部门、角色、指定用户按并集去重，仅含启用用户。空选、空结果和越界拒绝。全员须显式选择且具有公司范围。发布时重算并校验版本及摘要，冻结收件人 |
+| F04-B　`POST /announcements/{id}/withdraw` | `announcements.withdraw`，授权范围内的已发布版本 | 撤回终止后续投递，保留历史回执与审计 |
+| F04-B　`GET /announcements/{id}/receipts` | `announcements.receipts`，先限制公告，再按发布时的收件人和部门快照应用当前范围 | 汇总与明细同范围，跨页总数一致。只读回执权限不授予编辑详情 |
+| F03-C、F04-B　`/me/announcements/{id}`、确认及附件 | 已登录且为该版本已送达的收件人 | 已读与确认分别记录。确认限需确认的有效版本并保留首次时间。读取附件同时验证精确引用及可见性，撤回后详情和原链接均为 `404` |
 
 ## 5. 跨模块验收账号矩阵（Acceptance Accounts）
 

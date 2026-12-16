@@ -1,3 +1,4 @@
+import { PositionTransfers } from './PositionTransfers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import {
@@ -360,13 +361,17 @@ export const PositionsPage: React.FC = () => {
     <PageContainer
       title={<h1>岗位管理</h1>}
       content="岗位属于单个部门且编码全局唯一；岗位仅描述组织职责，不隐式授予任何系统角色"
-      extra={
-        canCreate && (
+      extra={<Space wrap>
+        <PositionTransfers filter={listParams} current={listQuery.data?.items.map(item => item.id) ?? []}
+          selected={selectedRowKeys.map(String)} refresh={() => void listQuery.refetch()}
+          canImport={canManage && hasPermission('positions.import') && hasButton(BUTTON_CODES.POSITIONS_IMPORT)}
+          canExport={hasPermission('positions.export') && hasButton(BUTTON_CODES.POSITIONS_EXPORT)} />
+        {canCreate && (
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             新建岗位
           </Button>
-        )
-      }
+        )}
+      </Space>}
     >
       <div className="page-stack">
         <SearchForm<PositionSearchValues>

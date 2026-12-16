@@ -61,13 +61,32 @@ try {
   assert.equal(new Set(routes.map((r) => r.componentKey)).size, routes.length, 'Duplicate component key');
   assert.deepEqual([...jobLabels.keys()].sort(), contract.jobTypes.sort());
 
+  const openApi = JSON.parse(await readFile(edition === 'framework' ? 'openapi.framework.json' : 'openapi.json', 'utf8'));
+  for (const [path, status] of [
+    ['/api/v1/imports/{id}/confirm', '202'], ['/api/v1/imports/{id}/errors', '202'],
+    ['/api/v1/exports', '202'], ['/api/v1/announcements', '201'], ['/api/v1/announcements/{id}/publish', '202'],
+  ]) {
+    const responses = openApi.paths[path].post.responses;
+    assert.deepEqual(Object.keys(responses).filter(code => code.startsWith('2')), [status], path);
+    assert.equal(responses[status].headers.Location.required, true, path);
+  }
+  for (const page of ['notifications/AnnouncementsPage', 'notifications/NotificationsPage',
+    'organization/PositionTransfers', 'organization/UserBatchModal']) {
+    const source = await readFile(`src/features/${page}.tsx`, 'utf8');
+    assert.doesNotMatch(source, /\bapiRequest\b|\/api\/v1\/|queryKey:\s*\[|btn\.(announcements|positions)\./, page);
+  }
+  const filesPage = await readFile('src/features/files/FilesPage.tsx', 'utf8');
+  assert.doesNotMatch(filesPage, /['"](?:announcement|positions-csv)['"]/);
+
   if (edition === 'framework') {
     assert.equal(
       routes.some((r) => r.path.startsWith('/expenses') || r.path.startsWith('/assets')),
       false,
       'Framework edition must not register example routes',
     );
-    assert.equal(jobLabels.size, 0, 'Framework edition must not register example job labels');
+    assert.deepEqual([...jobLabels.keys()].sort(), [
+      'announcements.deliver', 'positions.errors', 'positions.export', 'positions.import',
+    ], 'Framework edition must only register framework job labels');
   }
 
   for (const route of featureRoutes) {

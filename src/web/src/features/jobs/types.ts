@@ -1,3 +1,7 @@
+import type { components } from '@openapi-schema';
+
+export type EnqueuedJobResponse = components['schemas']['EnqueuedJobResponse'];
+
 export type JobStatus = 'Pending' | 'Running' | 'Succeeded' | 'Failed';
 
 export interface BackgroundJobDto {

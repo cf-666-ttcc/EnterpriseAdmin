@@ -42,21 +42,21 @@ internal sealed class ExpenseExportHandler(
         }
     }
 
-    public async Task<string> AuthorizeDownloadAsync(BackgroundJob job, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<Guid, JobResultDecision>> EvaluateDownloadsAsync(
+        Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct)
     {
-        var (ctx, effective) = await authScope.EvaluateExpenseExportScopeAsync(job.OwnerId, ct);
+        var (ctx, effective) = await authScope.EvaluateExpenseExportScopeAsync(ownerId, ct);
         if (!effective.HasPermission)
         {
             throw ApiException.Forbidden("EXPORT_PERMISSION_REVOKED", "导出权限已变更或撤销，无法下载历史导出文件");
         }
 
-        var exportPayload = ReadPayload(job.PayloadJson);
-        if (exportPayload?.ScopeSnapshot is not null && !effective.Covers(exportPayload.ScopeSnapshot, ctx.DepartmentId))
+        return results.ToDictionary(r => r.Id, r =>
         {
-            throw ApiException.Forbidden("EXPORT_SCOPE_NARROWED", "导出数据范围已缩小，无法下载历史更宽范围的导出文件");
-        }
-
-        return ctx.DisplayName;
+            var snapshot = ReadPayload(r.PayloadJson)?.ScopeSnapshot;
+            return new JobResultDecision(ctx.DisplayName, snapshot is not null && !effective.Covers(snapshot, ctx.DepartmentId)
+                ? ApiException.Forbidden("EXPORT_SCOPE_NARROWED", "导出数据范围已缩小，无法下载历史更宽范围的导出文件") : null);
+        });
     }
 
     private static ExpenseExportJobPayload? ReadPayload(string? json) =>

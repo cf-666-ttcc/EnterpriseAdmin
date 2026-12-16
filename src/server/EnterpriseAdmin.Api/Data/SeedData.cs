@@ -1,10 +1,6 @@
 using EnterpriseAdmin.Api.Modules.Audit;
-using EnterpriseAdmin.Api.Modules.Jobs;
-using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
-using EnterpriseAdmin.Api.Modules.System;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -55,19 +51,8 @@ public static partial class SeedData
         var employeeRole = await EnsureRoleAsync(roleManager, "Employee", "普通员工", false, utcNow);
         var auditorRole = await EnsureRoleAsync(roleManager, "Auditor", "审计专员（只读审计日志）", false, utcNow);
 
-        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.DepartmentsRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.DepartmentsManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.PositionsRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.PositionsManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.UsersRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.UsersManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.RolesRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.RolesManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.MenusRead, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.MenusManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, SystemModule.DictionariesManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, SystemModule.SettingsManage, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, sysAdminRole.Id, JobsModule.FilesManage, DataScopeType.Company, false);
+        foreach (var permission in ProductionAdminBootstrap.SystemAdminPermissions)
+            await EnsureGrantAsync(db, sysAdminRole.Id, permission, DataScopeType.Company, false);
 
         await EnsureGrantAsync(db, auditorRole.Id, AuditModule.Read, DataScopeType.Company, false);
 

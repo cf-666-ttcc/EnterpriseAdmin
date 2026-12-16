@@ -146,7 +146,7 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
         var created = await service.CreateAsync(user.Id, new CreateExpenseRequest("100.00", "CNY", "初始事由"), "trace-create", CancellationToken.None);
         var updated = await service.UpdateAsync(user.Id, created.Id, new UpdateExpenseRequest("250.00", "CNY", "更新后的事由", created.RowVersion), "trace-update", CancellationToken.None);
 
@@ -244,13 +244,13 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
         var draft = await service.CreateAsync(empA.Id, new CreateExpenseRequest("500.00", "CNY", "差旅"), "t1", CancellationToken.None);
         await service.SubmitAsync(empA.Id, draft.Id, new ExpenseActionRequest(draft.RowVersion), "t2", CancellationToken.None);
 
         Assert.Empty(await db.Notifications.ToListAsync());
         var message = await db.OutboxMessages.SingleAsync();
-        var handler = new ExpenseSubmittedHandler(db, new AuthorizationScopeService(db), new NotificationWriter(db));
+        var handler = new ExpenseSubmittedHandler(db, new AuthorizationScopeService(db), new NotificationWriter(db, []));
         await handler.HandleAsync(message.PayloadJson, message.CreatedAtUtc, CancellationToken.None);
         await db.SaveChangesAsync();
         await handler.HandleAsync(message.PayloadJson, message.CreatedAtUtc, CancellationToken.None);
@@ -307,7 +307,8 @@ public sealed class RemediationTests
     {
         public long MaxUploadSizeBytes => LocalFileStorage.MaxUploadBytes;
         public List<string> DeletedKeys { get; } = [];
-        public Task<string> SaveAsync(Stream content, string extension, CancellationToken ct) => Task.FromResult("key");
+        public string CreateKey(string extension) => throw new NotSupportedException();
+        public Task WriteAsync(string storageKey, Stream content, CancellationToken ct) => throw new NotSupportedException();
         public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct) => Task.FromResult<Stream?>(null);
         public Task DeleteAsync(string storageKey, CancellationToken ct)
         {

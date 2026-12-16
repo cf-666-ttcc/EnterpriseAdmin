@@ -41,6 +41,8 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
     private readonly SaveBarrier _saveBarrier = new();
 
     public void SynchronizeAvatarWrites() => _saveBarrier.SynchronizeAvatars = true;
+    internal Action<AppDbContext>? AfterTransactionalSave { set => _saveBarrier.AfterTransactionalSave = value; }
+    internal bool DisableFileStorage { get; init; }
 
     public PostgresApp() : this(seedDatabase: true)
     {
@@ -74,6 +76,8 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             // Tests explicitly advance one job at a time.
+            if (DisableFileStorage)
+                services.Remove(services.Single(s => s.ServiceType == typeof(IFileStorage)));
             services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
                 && s.ImplementationType == typeof(JobWorkerService)));
             services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
@@ -120,10 +124,9 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         if (_schemaCreated)
         {
             await using var db = CreateDb();
-            var storage = Services.GetRequiredService<IFileStorage>();
             foreach (var key in await db.Files.Select(f => f.StorageKey).ToListAsync())
             {
-                await storage.DeleteAsync(key, default);
+                await Services.GetRequiredService<IFileStorage>().DeleteAsync(key, default);
             }
             // Only this fixture's randomly named schema belongs to the test run.
             await using var connection = new NpgsqlConnection(ConnectionString);
@@ -164,8 +167,17 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
     private sealed class SaveBarrier : SaveChangesInterceptor
     {
         public bool SynchronizeAvatars { get; set; }
+        public Action<AppDbContext>? AfterTransactionalSave { get; set; }
         private readonly TaskCompletionSource _bothSaving = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _arrivals;
+
+        public override ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result,
+            CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context is AppDbContext db && db.Database.CurrentTransaction != null)
+                AfterTransactionalSave?.Invoke(db);
+            return ValueTask.FromResult(result);
+        }
 
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
             DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)

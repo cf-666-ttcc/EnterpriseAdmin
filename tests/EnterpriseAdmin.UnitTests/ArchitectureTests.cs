@@ -8,7 +8,34 @@ namespace EnterpriseAdmin.UnitTests;
 
 public sealed partial class ArchitectureTests
 {
+    [Fact]
+    public void S2_Public_services_do_not_own_business_rules()
+    {
+        var root = Path.Combine(FindRepoRoot(), "src", "server", "EnterpriseAdmin.Api", "Modules");
+        foreach (var file in Directory.GetFiles(Path.Combine(root, "Jobs"), "*.cs", SearchOption.AllDirectories))
+        {
+            var source = File.ReadAllText(file);
+            foreach (var literal in new[] { "announcement:", "positions.import", "TransferBatch", "positions-csv", "\"announcement\"", "\"CSV_" })
+                Assert.DoesNotContain(literal, source);
+        }
+        foreach (var module in new[] { "Announcements", "Transfers" })
+        {
+            var dir = Path.Combine(root, module);
+            foreach (var file in Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
+            {
+                var source = File.ReadAllText(file);
+                foreach (var dependency in new[] { "db.Files", "db.FileLinks", "db.Notifications", "FilesController." })
+                    Assert.DoesNotContain(dependency, source);
+            }
+        }
+    }
+
     [Theory]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.System(\..*)?$", "EnterpriseAdmin.Api.Modules.Announcements")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.Announcements(\..*)?$", "EnterpriseAdmin.Api.Modules.System.Services")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.(Announcements|Transfers)(\..*)?$", "EnterpriseAdmin.Api.Modules.Jobs.Controllers")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.Transfers(\..*)?$", "EnterpriseAdmin.Api.Modules.Organization.Services")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.(Announcements|Transfers)\.Services(\..*)?$", "Microsoft.AspNetCore.Mvc")]
     [InlineData(@".*\.Entities$", "Microsoft.AspNetCore.Mvc")]
     [InlineData(@".*\.Domain$", "Microsoft.AspNetCore.Mvc")]
     [InlineData(@".*\.Services$", "Microsoft.AspNetCore.Mvc")]
@@ -46,7 +73,7 @@ public sealed partial class ArchitectureTests
         };
 
         var violations = new List<string>();
-        foreach (var module in new[] { "Expenses", "Assets", "Organization" })
+        foreach (var module in new[] { "Expenses", "Assets", "Organization", "Announcements", "Transfers" })
         {
             var moduleDir = Path.Combine(apiRoot, module);
             if (!Directory.Exists(moduleDir))

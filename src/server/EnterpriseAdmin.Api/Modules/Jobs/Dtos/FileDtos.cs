@@ -34,6 +34,7 @@ public sealed record FileListItemDto(
     string Purpose,
     string Status,
     bool CanPreview,
+    bool CanDownload,
     int LinkCount,
     IReadOnlyList<FileLinkSummaryDto> Links,
     DateTime CreatedAtUtc,

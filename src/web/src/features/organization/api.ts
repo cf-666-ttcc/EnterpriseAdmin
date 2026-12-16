@@ -1,5 +1,10 @@
 import { apiRequest } from '@/api/client';
+import type { EnqueuedJobResponse } from '@/features/jobs/types';
 import type {
+  ImportPreview,
+  PositionTask,
+  UserBatchInput,
+  UserBatchPreview,
   CreateDepartmentInput,
   CreatePositionInput,
   CreateUserInput,
@@ -33,6 +38,34 @@ export const organizationApi = {
       body: input,
       suppressValidationError: true,
     }),
+
+  positionTemplateUrl: '/api/v1/transfers/positions/template',
+
+  previewPositions: (fileId: string) =>
+    apiRequest<ImportPreview>('/api/v1/imports/preview', {
+      method: 'POST', body: { fileId, version: 'positions-v1' },
+    }),
+
+  getPositionBatch: (id: string, signal?: AbortSignal) =>
+    apiRequest<ImportPreview>(`/api/v1/imports/${encodeURIComponent(id)}`, { signal }),
+
+  enqueuePositionTask: (task: PositionTask) => {
+    if (task.action === 'export') {
+      return apiRequest<EnqueuedJobResponse>('/api/v1/exports', { method: 'POST', body: task.filter });
+    }
+    const { id, fileId, digest, version } = task.preview;
+    return apiRequest<EnqueuedJobResponse>(`/api/v1/imports/${encodeURIComponent(id)}/${task.action}`, {
+      method: 'POST', body: task.action === 'confirm' ? { fileId, digest, version } : undefined,
+    });
+  },
+
+  previewUserBatch: (body: UserBatchInput) =>
+    apiRequest<UserBatchPreview>('/api/v1/users/batches/preview', {
+      method: 'POST', body, suppressValidationError: true,
+    }),
+
+  confirmUserBatch: (id: string) =>
+    apiRequest<void>(`/api/v1/users/batches/${encodeURIComponent(id)}/confirm`, { method: 'POST' }),
 
   listPositions: (params: PositionListParams, signal?: AbortSignal) =>
     apiRequest<PagedResult<PositionDto>>('/api/v1/positions', {

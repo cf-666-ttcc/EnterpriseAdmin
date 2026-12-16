@@ -8,7 +8,8 @@ namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
 public interface IFileStorage
 {
     long MaxUploadSizeBytes { get; }
-    Task<string> SaveAsync(Stream content, string extension, CancellationToken ct);
+    string CreateKey(string extension);
+    Task WriteAsync(string storageKey, Stream content, CancellationToken ct);
     Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct);
     Task DeleteAsync(string storageKey, CancellationToken ct);
 }
@@ -212,11 +213,15 @@ public sealed class LocalFileStorage : IFileStorage
         }
     }
 
-    public async Task<string> SaveAsync(Stream content, string extension, CancellationToken ct)
+    public string CreateKey(string extension)
     {
         var safeExt = AllowedExtensions.Contains(extension) ? extension.ToLowerInvariant() : ".bin";
-        var key = $"{_timeProvider.GetUtcNow().UtcDateTime:yyyyMMdd}/{Guid.CreateVersion7():N}{safeExt}";
-        var fullPath = ResolveSafePath(key);
+        return $"{_timeProvider.GetUtcNow().UtcDateTime:yyyyMMdd}/{Guid.CreateVersion7():N}{safeExt}";
+    }
+
+    public async Task WriteAsync(string storageKey, Stream content, CancellationToken ct)
+    {
+        var fullPath = ResolveSafePath(storageKey);
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 
         var temporary = fullPath + ".tmp";
@@ -228,7 +233,6 @@ public sealed class LocalFileStorage : IFileStorage
             }
             ct.ThrowIfCancellationRequested();
             File.Move(temporary, fullPath);
-            return key;
         }
         finally
         {
@@ -251,9 +255,15 @@ public sealed class LocalFileStorage : IFileStorage
     public Task DeleteAsync(string storageKey, CancellationToken ct)
     {
         var fullPath = ResolveSafePath(storageKey);
-        if (File.Exists(fullPath))
+        try
         {
+            File.Delete(fullPath + ".tmp");
             File.Delete(fullPath);
+        }
+        catch (DirectoryNotFoundException)
+        {
+            // A reserved key can be reclaimed before its directory was ever created.
+            return Task.CompletedTask;
         }
         return Task.CompletedTask;
     }

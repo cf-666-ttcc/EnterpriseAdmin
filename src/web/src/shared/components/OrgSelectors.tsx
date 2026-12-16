@@ -50,8 +50,9 @@ function mapDeptTree(nodes: DepartmentOptionNode[], disableInactive: boolean, ke
 }
 
 export interface DepartmentTreeSelectProps {
-  value?: string | null;
-  onChange?: (value: string | undefined) => void;
+  value?: string | string[] | null;
+  onChange?: (value: string | string[] | undefined) => void;
+  multiple?: boolean;
   placeholder?: string;
   allowClear?: boolean;
   disabled?: boolean;
@@ -62,6 +63,7 @@ export interface DepartmentTreeSelectProps {
 export const DepartmentTreeSelect: React.FC<DepartmentTreeSelectProps> = ({
   value,
   onChange,
+  multiple = false,
   placeholder = '请选择部门',
   allowClear = true,
   disabled = false,
@@ -78,12 +80,13 @@ export const DepartmentTreeSelect: React.FC<DepartmentTreeSelectProps> = ({
   });
 
   const treeData = useMemo(
-    () => mapDeptTree(query.data ?? [], disableInactive, value),
+    () => mapDeptTree(query.data ?? [], disableInactive, typeof value === 'string' ? value : undefined),
     [disableInactive, query.data, value],
   );
 
   return (
     <TreeSelect
+      multiple={multiple}
       value={value ?? undefined}
       onChange={(next) => onChange?.(next ?? undefined)}
       treeData={treeData}

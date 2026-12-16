@@ -105,8 +105,12 @@ test.describe('S1 岗位调岗、文件中心与通用组件回归', () => {
       const posBRow = page.getByRole('row').filter({ hasText: codeB });
       await expect(posBRow).toContainText('1 人');
       await posBRow.getByRole('button', { name: /停\s*用/ }).click();
+      const disableResponse = page.waitForResponse(
+        (response) => response.request().method() === 'PATCH' && response.url().includes('/api/v1/positions/'),
+      );
       await page.getByRole('tooltip').getByRole('button', { name: /确\s*认/ }).click();
-      await expect(page.getByText(/仍有 1 名在岗人员/)).toBeVisible();
+      expect((await disableResponse).status()).toBe(409);
+      await expect(page.getByText(/该岗位仍有 1 名在岗人员，无法直接停用/)).toBeVisible();
       await expect(posBRow).toContainText('启用');
     } finally {
       if (empTransferred) {

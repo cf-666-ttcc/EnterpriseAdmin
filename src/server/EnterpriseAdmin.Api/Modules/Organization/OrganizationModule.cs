@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -48,12 +49,14 @@ public static class OrganizationModule
             services.AddScoped<UserWriteService>();
             services.AddScoped<DepartmentService>();
             services.AddScoped<PositionService>();
+            services.AddScoped<IPositionOperations>(sp => sp.GetRequiredService<PositionService>());
         },
         ConfigureModel: model =>
         {
             model.ApplyConfiguration(new DepartmentConfiguration());
             model.ApplyConfiguration(new PositionConfiguration());
             model.ApplyConfiguration(new UserAssignmentHistoryConfiguration());
+            model.ApplyConfiguration(new UserBatchConfiguration());
         },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
@@ -64,4 +67,5 @@ public static class OrganizationModule
         AuditMetadataKeys: ["userName", "targetUserId", "roleName", "positionId", "positionCode", "fromDepartmentId", "toDepartmentId", "fromPositionId", "toPositionId"],
         IsRequired: true,
         Dependencies: ["core", "audit"]);
+
 }

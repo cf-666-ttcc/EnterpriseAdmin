@@ -101,7 +101,6 @@ public sealed partial class JobProcessor(
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = execution.Token;
         var heartbeat = RenewLeaseAsync(jobId, claimedRowVersion, execution);
-        string? createdStorageKey = null;
 
         using var activity = StartJobActivity(job);
         using var logScope = logger.BeginScope(new Dictionary<string, object>
@@ -116,33 +115,60 @@ public sealed partial class JobProcessor(
             var handler = scope.ServiceProvider.GetKeyedService<IJobHandler>(jobType)
                 ?? throw new PermanentJobException($"不支持的后台任务类型（所属模块未装入）：{jobType}");
             var result = await handler.ExecuteAsync(job, ct);
+            await using var content = result?.Content;
+            IFileStorage? storage = null;
+            string? attempt = null;
             if (result is not null)
             {
-                await using var content = result.Content;
                 if (handler is not IJobResultAccess)
                 {
                     throw new PermanentJobException($"任务类型 {jobType} 缺少结果访问策略。");
                 }
 
-                var settings = scope.ServiceProvider.GetRequiredService<SystemSettingValidator>();
-                var days = int.Parse(await settings.GetValueAsync(db, ExportsOptions.RetentionKey, ct), CultureInfo.InvariantCulture);
-                var storage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
-                createdStorageKey = await storage.SaveAsync(content, Path.GetExtension(result.FileName), ct);
-                var createdAt = timeProvider.GetUtcNow().UtcDateTime;
-                db.Files.Add(new StoredFile
+                // Persist ownership before writing bytes, without committing the handler's pending changes.
+                storage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
+                attempt = $"{jobId}/{claimedRowVersion}";
+                using var registration = scopeFactory.CreateScope();
+                var registry = registration.ServiceProvider.GetRequiredService<AppDbContext>();
+                registry.Files.Add(new StoredFile
                 {
                     Id = result.Id,
-                    StorageKey = createdStorageKey,
+                    StorageKey = storage.CreateKey(Path.GetExtension(result.FileName)),
                     OriginalFileName = result.FileName,
                     ContentType = result.ContentType,
-                    SizeBytes = content.Length,
+                    SizeBytes = result.Content.Length,
                     OwnerId = job.OwnerId,
+                    Status = "Staging",
                     RelatedResourceType = "Job",
-                    RelatedResourceId = job.Id.ToString(),
-                    CreatedAtUtc = createdAt,
-                    ExpiresAtUtc = createdAt.AddDays(days)
+                    RelatedResourceId = attempt,
+                    CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
                 });
-                job.ResultFileId = result.Id;
+                await registry.SaveChangesAsync(ct);
+            }
+
+            await using var publication = result is not null && db.Database.IsRelational()
+                ? await db.Database.BeginTransactionAsync(ct) : null;
+            if (result is not null)
+            {
+                // Hold the same row that cleanup must claim, through both the write and publication.
+                var files = publication is null ? db.Files : db.Files.FromSqlInterpolated(
+                    $"""SELECT * FROM files WHERE "Id" = {result.Id} FOR UPDATE""");
+                var file = await files.SingleAsync(f => f.Id == result.Id && f.Status == "Staging"
+                    && f.RelatedResourceType == "Job" && f.RelatedResourceId == attempt, ct);
+                var settings = scope.ServiceProvider.GetRequiredService<SystemSettingValidator>();
+                var days = int.Parse(await settings.GetValueAsync(db, ExportsOptions.RetentionKey, ct), CultureInfo.InvariantCulture);
+                await storage!.WriteAsync(file.StorageKey, result.Content, ct);
+
+                var now = timeProvider.GetUtcNow().UtcDateTime;
+                if (!await db.Jobs.AnyAsync(j => j.Id == jobId && j.RowVersion == claimedRowVersion
+                        && j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc > now, ct))
+                    throw new DbUpdateConcurrencyException("任务结果发布时执行租约已失效。");
+
+                file.Status = "Active";
+                file.RelatedResourceId = jobId.ToString();
+                file.CreatedAtUtc = now;
+                file.ExpiresAtUtc = now.AddDays(days);
+                job.ResultFileId = file.Id;
             }
 
             job.ErrorMessage = null;
@@ -152,6 +178,7 @@ public sealed partial class JobProcessor(
             job.RowVersion = Guid.NewGuid();
             job.UpdatedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
             await db.SaveChangesAsync(ct);
+            if (publication is not null) await publication.CommitAsync(ct);
             metrics.RecordJobCompleted(jobType);
             activity?.SetStatus(ActivityStatusCode.Ok);
         }
@@ -159,20 +186,7 @@ public sealed partial class JobProcessor(
         {
             activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
 
-            // Clean up any physical file written before a failed DB commit
-            if (!string.IsNullOrWhiteSpace(createdStorageKey))
-            {
-                try
-                {
-                    var fileStorage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
-                    await fileStorage.DeleteAsync(createdStorageKey, CancellationToken.None);
-                }
-                catch (Exception cleanupEx)
-                {
-                    LogOrphanCleanupFailed(logger, createdStorageKey, cleanupEx);
-                }
-            }
-
+            // A commit can succeed even if its acknowledgement is lost. Only reclaim persisted staging rows.
             // Discard all staged handler changes before persisting failure or retry.
             db.ChangeTracker.Clear();
 
@@ -267,9 +281,6 @@ public sealed partial class JobProcessor(
 
         return activity;
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to clean up orphan export file {StorageKey}.")]
-    private static partial void LogOrphanCleanupFailed(ILogger logger, string storageKey, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Job {JobId} lease was taken over by another worker; skipping error state write.")]
     private static partial void LogJobLeaseTakenOver(ILogger logger, Guid jobId);

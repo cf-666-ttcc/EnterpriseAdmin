@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 
@@ -12,9 +13,21 @@ public interface IJobHandler
     Task AuthorizeRetryAsync(BackgroundJob job, CancellationToken ct);
 }
 
+public sealed record JobResultRequest(Guid Id, string? PayloadJson);
+public sealed record JobResultDecision(string ActorName, ApiException? Denial = null);
+
 public interface IJobResultAccess
 {
-    Task<string> AuthorizeDownloadAsync(BackgroundJob job, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, JobResultDecision>> EvaluateDownloadsAsync(
+        Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct);
+
+    async Task<string> AuthorizeDownloadAsync(BackgroundJob job, CancellationToken ct)
+    {
+        var decisions = await EvaluateDownloadsAsync(job.OwnerId, job.JobType, [new(job.Id, job.PayloadJson)], ct);
+        var decision = decisions[job.Id];
+        if (decision.Denial is not null) throw decision.Denial;
+        return decision.ActorName;
+    }
 }
 
 public sealed class PermanentJobException(string message) : Exception(message);

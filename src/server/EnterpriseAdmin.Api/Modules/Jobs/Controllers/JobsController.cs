@@ -60,8 +60,7 @@ public sealed class JobsController : ControllerBase
 
         var query = _dbContext.Jobs.AsNoTracking().Where(j => j.OwnerId == userId);
         var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
-        var rows = await SelectJobs(window.Query).ToListAsync(ct);
-        var items = rows.Select(ApplyHandlerCapabilities).ToList();
+        var items = await SelectJobsAsync(window.Query, userId, ct);
 
         return Ok(window.Result(items, x => (x.CreatedAtUtc, x.Id)));
     }
@@ -71,8 +70,8 @@ public sealed class JobsController : ControllerBase
     {
         var userId = User.GetRequiredUserId();
         var query = _dbContext.Jobs.AsNoTracking().Where(j => j.Id == id && j.OwnerId == userId);
-        var job = await SelectJobs(query).SingleOrDefaultAsync(ct);
-        if (job is not null) return Ok(ApplyHandlerCapabilities(job));
+        var job = (await SelectJobsAsync(query, userId, ct)).SingleOrDefault();
+        if (job is not null) return Ok(job);
 
         var receipt = await _dbContext.JobReceipts.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id && r.OwnerId == userId, ct)
             ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
@@ -165,25 +164,45 @@ public sealed class JobsController : ControllerBase
         return File(stream, file.ContentType, file.OriginalFileName);
     }
 
-    private IQueryable<BackgroundJobDto> SelectJobs(IQueryable<BackgroundJob> jobs)
+    private async Task<List<BackgroundJobDto>> SelectJobsAsync(IQueryable<BackgroundJob> jobs, Guid ownerId, CancellationToken ct)
     {
         var now = _timeProvider.GetUtcNow().UtcDateTime;
-        return jobs.Select(j => new BackgroundJobDto(
-            j.Id, j.JobType, j.Status.ToString(), j.Progress, j.Attempts, j.MaxAttempts,
-            j.ResultFileId, j.ErrorMessage, j.CreatedAtUtc, j.UpdatedAtUtc,
-            j.Status == BackgroundJobStatus.Failed,
-            j.Status == BackgroundJobStatus.Succeeded && j.ResultFileId.HasValue &&
-                _dbContext.Files.Any(f => f.Id == j.ResultFileId && f.OwnerId == j.OwnerId &&
-                    f.Status == "Active" && (f.ExpiresAtUtc == null || f.ExpiresAtUtc > now))));
-    }
-
-    private BackgroundJobDto ApplyHandlerCapabilities(BackgroundJobDto job)
-    {
-        var handler = HttpContext.RequestServices.GetKeyedService<IJobHandler>(job.JobType);
-        return job with
+        var rows = await jobs.Select(j => new
         {
-            CanRetry = job.CanRetry && handler is not null,
-            CanDownloadResult = job.CanDownloadResult && handler is IJobResultAccess && _fileStorage is not null
-        };
+            Job = new BackgroundJobDto(j.Id, j.JobType, j.Status.ToString(), j.Progress, j.Attempts, j.MaxAttempts,
+                j.ResultFileId, j.ErrorMessage, j.CreatedAtUtc, j.UpdatedAtUtc, j.Status == BackgroundJobStatus.Failed, false),
+            Result = j.Status == BackgroundJobStatus.Succeeded && j.ResultFileId.HasValue &&
+                _dbContext.Files.Any(f => f.Id == j.ResultFileId && f.OwnerId == j.OwnerId &&
+                    f.Status == "Active" && (f.ExpiresAtUtc == null || f.ExpiresAtUtc > now))
+                    ? new JobResultRequest(j.Id, j.PayloadJson) : null
+        }).ToListAsync(ct);
+
+        var retryableTypes = new HashSet<string>();
+        var downloadable = new HashSet<Guid>();
+        foreach (var group in rows.GroupBy(row => row.Job.JobType))
+        {
+            var handler = HttpContext.RequestServices.GetKeyedService<IJobHandler>(group.Key);
+            if (handler is not null) retryableTypes.Add(group.Key);
+            if (_fileStorage is null || handler is not IJobResultAccess access) continue;
+            var results = group.Select(row => row.Result).OfType<JobResultRequest>().ToArray();
+            if (results.Length == 0) continue;
+
+            try
+            {
+                var decisions = await access.EvaluateDownloadsAsync(ownerId, group.Key, results, ct);
+                foreach (var result in results)
+                    if (decisions[result.Id].Denial is null) downloadable.Add(result.Id);
+            }
+            catch (ApiException ex) when (ex.StatusCode == StatusCodes.Status403Forbidden)
+            {
+                // A revoked permission denies this type's downloads, not access to the user's task history.
+                continue;
+            }
+        }
+        return rows.Select(row => row.Job with
+        {
+            CanRetry = row.Job.CanRetry && retryableTypes.Contains(row.Job.JobType),
+            CanDownloadResult = downloadable.Contains(row.Job.Id)
+        }).ToList();
     }
 }

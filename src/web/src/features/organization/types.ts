@@ -1,3 +1,5 @@
+import type { components } from '@openapi-schema';
+
 export interface DepartmentNode {
   id: string;
   name: string;
@@ -129,3 +131,23 @@ export interface UpdateUserInput {
 export interface UpdateUserRolesInput {
   roleIds: string[];
 }
+
+export type ImportPreview = components['schemas']['ImportPreview'];
+export type UserBatchPreview = components['schemas']['UserBatchPreview'];
+
+export interface UserBatchInput {
+  ids: string[];
+  action: 'transfer' | 'enable' | 'disable';
+  departmentId?: string;
+  positionId?: string;
+  reason?: string;
+}
+
+export interface PositionExport extends Omit<PositionListParams, 'page' | 'pageSize'> {
+  mode: 'page' | 'selected' | 'all';
+  ids?: string[];
+}
+
+export type PositionTask =
+  | { action: 'export'; filter: PositionExport }
+  | { action: 'confirm' | 'errors'; preview: ImportPreview };

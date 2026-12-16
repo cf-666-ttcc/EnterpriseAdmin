@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.Jobs;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -19,7 +20,7 @@ public static partial class ProductionAdminBootstrap
     public const string SystemAdminRoleName = "SystemAdmin";
     public const string SystemAdminNormalizedRoleName = "SYSTEMADMIN";
 
-    private static readonly string[] SystemAdminPermissions =
+    internal static readonly IReadOnlyList<string> SystemAdminPermissions =
     [
         OrganizationModule.DepartmentsRead,
         OrganizationModule.DepartmentsManage,
@@ -33,7 +34,10 @@ public static partial class ProductionAdminBootstrap
         PermissionsModule.MenusManage,
         SystemModule.DictionariesManage,
         SystemModule.SettingsManage,
-        JobsModule.FilesManage
+        JobsModule.FilesManage,
+        .. ModuleCatalog.All.SelectMany(module => module.Permissions
+            .Where(permission => SodPolicyValidator.IsOptionalSystemAdminGrant(module.Key, permission.Code))
+            .Select(permission => permission.Code))
     ];
 
     public sealed record BootstrapOptions(

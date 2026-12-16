@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
@@ -12,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Organization.Services;
 
-public sealed class PositionService
+public sealed class PositionService : IPositionOperations
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
@@ -46,35 +47,8 @@ public sealed class PositionService
         var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.PositionsRead, ct);
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
 
-        var query = ApplyPositionReadScope(_dbContext.Positions.AsNoTracking(), actor, scope);
-
-        if (departmentId.HasValue)
-        {
-            query = query.Where(pos => pos.DepartmentId == departmentId.Value);
-        }
-
-        if (isActive.HasValue)
-        {
-            query = query.Where(pos => pos.IsActive == isActive.Value);
-        }
-
-        if (!string.IsNullOrWhiteSpace(keyword))
-        {
-            var kw = SearchPattern.ContainsLiteral(keyword.Trim());
-            query = query.Where(pos => EF.Functions.ILike(pos.Code, kw, "!") || EF.Functions.ILike(pos.Name, kw, "!"));
-        }
-
-        var total = await query.CountAsync(ct);
-        var desc = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
-        var ordered = (sortBy?.Trim().ToLowerInvariant()) switch
-        {
-            "code" => desc ? query.OrderByDescending(x => x.Code).ThenBy(x => x.Id) : query.OrderBy(x => x.Code).ThenBy(x => x.Id),
-            "name" => desc ? query.OrderByDescending(x => x.Name).ThenBy(x => x.Id) : query.OrderBy(x => x.Name).ThenBy(x => x.Id),
-            "createdatutc" => desc ? query.OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id) : query.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id),
-            _ => desc
-                ? query.OrderByDescending(x => x.SortOrder).ThenByDescending(x => x.Code).ThenBy(x => x.Id)
-                : query.OrderBy(x => x.SortOrder).ThenBy(x => x.Code).ThenBy(x => x.Id)
-        };
+        var ordered = Query(actor, scope, departmentId, isActive, keyword, sortBy, sortDir);
+        var total = await ordered.CountAsync(ct);
 
         var rows = await ordered
             .Skip((p - 1) * ps)
@@ -168,6 +142,98 @@ public sealed class PositionService
             row.UpdatedAtUtc);
     }
 
+    public async Task<(Dictionary<string, Guid> Departments, HashSet<string> UsedCodes)> ResolveCodesAsync(
+        string[] departments, string[] codes, EffectiveDataScope scope, CancellationToken ct)
+    {
+        var active = _dbContext.Departments.AsNoTracking().Where(d => d.IsActive && departments.Contains(d.Code));
+        if (!scope.IsCompanyWide)
+        {
+            var allowed = scope.AllowedDepartmentIds.ToArray();
+            active = active.Where(d => allowed.Contains(d.Id));
+        }
+        var map = await active.ToDictionaryAsync(d => d.Code, d => d.Id, ct);
+        var used = await _dbContext.Positions.Where(p => codes.Contains(p.Code)).Select(p => p.Code).ToHashSetAsync(ct);
+        return (map, used);
+    }
+
+    public IQueryable<PositionExportRow> QueryForExport(UserAuthContext actor, EffectiveDataScope scope,
+        Guid? departmentId, bool? isActive, string? keyword, string? sortBy, string? sortDir) =>
+        Query(actor, scope, departmentId, isActive, keyword, sortBy, sortDir)
+            .Select(p => new PositionExportRow
+            {
+                Id = p.Id, Code = p.Code, Name = p.Name, Department = p.Department!.Code, SortOrder = p.SortOrder
+            });
+
+    Guid IPositionOperations.StageCreation(Guid owner, string actorName, string trace, CreatePositionRequest request) =>
+        StageCreation(owner, actorName, trace, request).Id;
+
+    private IQueryable<Position> Query(UserAuthContext actor, EffectiveDataScope scope,
+        Guid? departmentId, bool? isActive, string? keyword, string? sortBy, string? sortDir)
+    {
+        var query = ApplyPositionReadScope(_dbContext.Positions.AsNoTracking(), actor, scope);
+
+        if (departmentId.HasValue)
+        {
+            query = query.Where(pos => pos.DepartmentId == departmentId.Value);
+        }
+
+        if (isActive.HasValue)
+        {
+            query = query.Where(pos => pos.IsActive == isActive.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = SearchPattern.ContainsLiteral(keyword.Trim());
+            query = query.Where(pos => EF.Functions.ILike(pos.Code, kw, "!") || EF.Functions.ILike(pos.Name, kw, "!"));
+        }
+
+        var desc = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
+        return (sortBy?.Trim().ToLowerInvariant()) switch
+        {
+            "code" => desc ? query.OrderByDescending(x => x.Code).ThenBy(x => x.Id) : query.OrderBy(x => x.Code).ThenBy(x => x.Id),
+            "name" => desc ? query.OrderByDescending(x => x.Name).ThenBy(x => x.Id) : query.OrderBy(x => x.Name).ThenBy(x => x.Id),
+            "createdatutc" => desc ? query.OrderByDescending(x => x.CreatedAtUtc).ThenByDescending(x => x.Id) : query.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id),
+            _ => desc
+                ? query.OrderByDescending(x => x.SortOrder).ThenByDescending(x => x.Code).ThenBy(x => x.Id)
+                : query.OrderBy(x => x.SortOrder).ThenBy(x => x.Code).ThenBy(x => x.Id)
+        };
+    }
+
+    private Position StageCreation(Guid currentUserId, string actorName, string traceId, CreatePositionRequest request)
+    {
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        var position = new Position
+        {
+            Id = Guid.CreateVersion7(),
+            Code = request.Code.Trim(),
+            Name = request.Name.Trim(),
+            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            DepartmentId = request.DepartmentId,
+            SortOrder = request.SortOrder,
+            IsActive = true,
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow
+        };
+
+        _dbContext.Positions.Add(position);
+        _auditWriter.Stage(
+            currentUserId,
+            actorName,
+            "positions.create",
+            "Position",
+            position.Id.ToString(),
+            "Success",
+            traceId,
+            new Dictionary<string, object?>
+            {
+                ["positionId"] = position.Id,
+                ["positionCode"] = position.Code,
+                ["departmentId"] = position.DepartmentId
+            });
+        return position;
+    }
+
     public async Task<PositionDto> CreateAsync(Guid currentUserId, string traceId, CreatePositionRequest request, CancellationToken ct)
     {
         var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.PositionsManage, ct);
@@ -205,35 +271,7 @@ public sealed class PositionService
                 throw ApiException.Conflict("POSITION_CODE_EXISTS", $"岗位编码 {code} 已存在");
             }
 
-            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-            var position = new Position
-            {
-                Id = Guid.CreateVersion7(),
-                Code = code,
-                Name = name,
-                Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
-                DepartmentId = dept.Id,
-                SortOrder = request.SortOrder,
-                IsActive = true,
-                CreatedAtUtc = utcNow,
-                UpdatedAtUtc = utcNow
-            };
-
-            _dbContext.Positions.Add(position);
-            _auditWriter.Stage(
-                currentUserId,
-                actor.DisplayName,
-                "positions.create",
-                "Position",
-                position.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["positionId"] = position.Id,
-                    ["positionCode"] = position.Code,
-                    ["departmentId"] = position.DepartmentId
-                });
+            var position = StageCreation(currentUserId, actor.DisplayName, traceId, request);
 
             await _dbContext.SaveChangesAsync(token);
 

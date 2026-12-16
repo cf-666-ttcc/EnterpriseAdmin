@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Extensions;
@@ -157,7 +158,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             ContentType = "image/png",
             SizeBytes = 128,
             OwnerId = user.Id,
-            Purpose = FilesController.PurposeAvatar,
+            Purpose = FilePurpose.Avatar,
             Status = "Active",
             CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
             ExpiresAtUtc = clock.GetUtcNow().UtcDateTime.AddHours(24)
@@ -170,7 +171,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             ContentType = "image/png",
             SizeBytes = 128,
             OwnerId = user.Id,
-            Purpose = FilesController.PurposeAvatar,
+            Purpose = FilePurpose.Avatar,
             Status = "Active",
             CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
             ExpiresAtUtc = clock.GetUtcNow().UtcDateTime.AddHours(24)
@@ -243,7 +244,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new AuditWriter(db, timeProvider: clock), fileStorage: null, timeProvider: clock);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new AuditWriter(db, timeProvider: clock), [], fileStorage: null, timeProvider: clock);
         var purposes = fileCenter.GetPurposes();
         Assert.False(purposes.FileStorageEnabled);
 
@@ -290,7 +291,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             ContentType = "image/png",
             SizeBytes = 128,
             OwnerId = user.Id,
-            Purpose = FilesController.PurposeGeneral,
+            Purpose = FilePurpose.General,
             Status = "Deleted",
             CreatedAtUtc = clock.GetUtcNow().UtcDateTime.AddHours(-30),
             DeletedAtUtc = clock.GetUtcNow().UtcDateTime.AddHours(-25),
@@ -320,7 +321,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         Assert.Equal(400, capEx.StatusCode);
 
         // Restore rejects recycled file past its 24h retention window
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new AuditWriter(db, timeProvider: clock), storage, clock);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new AuditWriter(db, timeProvider: clock), [], storage, clock);
         var expEx = await Assert.ThrowsAsync<ApiException>(() =>
             fileCenter.RestoreMineAsync(user.Id, expiredDeleted.Id, "trace-expired-restore", default));
         Assert.Equal(409, expEx.StatusCode);
@@ -331,7 +332,8 @@ public sealed class PersonalCenterAndDefaultsUnitTests
     {
         public Dictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
         public long MaxUploadSizeBytes => 10 * 1024 * 1024;
-        public Task<string> SaveAsync(Stream content, string extension, CancellationToken ct) => throw new NotSupportedException();
+        public string CreateKey(string extension) => throw new NotSupportedException();
+        public Task WriteAsync(string storageKey, Stream content, CancellationToken ct) => throw new NotSupportedException();
         public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct) =>
             Task.FromResult<Stream?>(Files.TryGetValue(storageKey, out var bytes) ? new MemoryStream(bytes) : null);
         public Task DeleteAsync(string storageKey, CancellationToken ct)

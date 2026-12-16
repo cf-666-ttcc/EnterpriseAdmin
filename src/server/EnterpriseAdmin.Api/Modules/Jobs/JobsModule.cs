@@ -48,6 +48,7 @@ public static class JobsModule
             services.AddSingleton<JobProcessor>();
             services.AddScoped<JobQueue>();
             services.AddScoped<FileCenterService>();
+            services.AddScoped<IFileReferences, FileReferences>();
             services.AddSingleton<IFileStorage, LocalFileStorage>();
             services.AddHostedService<JobWorkerService>();
             services.AddSingleton(Channel.CreateBounded<bool>(1));
@@ -75,7 +76,7 @@ public static class JobsModule
                 entity.HasIndex(r => new { r.OwnerId, r.JobType, r.DeduplicationKey }).IsUnique();
             });
         },
-        AuditMetadataKeys: ["jobType", "fileId", "fileName", "sizeBytes"],
+        AuditMetadataKeys: ["jobId", "jobType", "fileId", "fileName", "sizeBytes"],
         IsRequired: true,
         Dependencies: ["core", "system", "audit"]);
 }

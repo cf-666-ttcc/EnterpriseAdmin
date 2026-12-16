@@ -4,6 +4,7 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -22,10 +23,6 @@ namespace EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 [Authorize]
 public sealed class FilesController : ControllerBase
 {
-    public const string PurposeGeneral = "general";
-    public const string PurposeAvatar = "avatar";
-    public const long MaxAvatarUploadBytes = 2 * 1024 * 1024; // 2 MB
-
     private static readonly HashSet<string> AvatarExtensions =
         new([".png", ".jpg", ".jpeg"], StringComparer.OrdinalIgnoreCase);
 
@@ -119,24 +116,22 @@ public sealed class FilesController : ControllerBase
 
         var userId = User.GetRequiredUserId();
         var normalizedPurpose = string.IsNullOrWhiteSpace(purpose)
-            ? PurposeGeneral
+            ? FilePurpose.General
             : purpose.Trim().ToLowerInvariant();
 
-        if (normalizedPurpose is not (PurposeGeneral or PurposeAvatar))
-        {
-            throw ApiException.BadRequest("INVALID_FILE_PURPOSE", $"不支持的文件用途：{purpose}");
-        }
-
+        var spec = _fileCenter.GetPurpose(normalizedPurpose);
         var originalFileName = LocalFileStorage.ValidateFileNameLength(file.FileName);
         string safeContentType;
         var ext = Path.GetExtension(originalFileName);
-        if (normalizedPurpose == PurposeAvatar)
+        if (spec.Extensions != null && spec.ExtensionError != null && !spec.Extensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
+            throw ApiException.BadRequest(spec.ExtensionError, spec.ExtensionMessage!);
+        if (normalizedPurpose == FilePurpose.Avatar)
         {
             if (file.Length <= 0)
             {
                 throw ApiException.BadRequest("FILE_EMPTY", "上传文件不能为空");
             }
-            var avatarLimit = Math.Min(_fileStorage.MaxUploadSizeBytes, MaxAvatarUploadBytes);
+            var avatarLimit = Math.Min(_fileStorage.MaxUploadSizeBytes, FilePurpose.MaxAvatarBytes);
             if (file.Length > avatarLimit)
             {
                 throw new ApiException(
@@ -160,14 +155,13 @@ public sealed class FilesController : ControllerBase
 
         await using var stream = file.OpenReadStream();
         await LocalFileStorage.ValidateUploadContentAsync(stream, ext, ct);
-        var storageKey = await _fileStorage.SaveAsync(stream, ext, ct);
+        var storageKey = _fileStorage.CreateKey(ext);
+        await _fileStorage.WriteAsync(storageKey, stream, ct);
 
         try
         {
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-            var expiresAtUtc = normalizedPurpose == PurposeAvatar
-                ? utcNow.AddHours(FileCenterService.AvatarStagingRetentionHours)
-                : utcNow.AddHours(FileCenterService.GeneralRetentionHours);
+            var expiresAtUtc = utcNow.AddHours(spec.RetentionHours);
             var entity = new StoredFile
             {
                 Id = Guid.CreateVersion7(),
@@ -227,6 +221,7 @@ public sealed class FilesController : ControllerBase
         var userId = User.GetRequiredUserId();
         var file = await _dbContext.Files.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id, ct);
         if (file is null
+            || !_fileCenter.AllowsOwnerDownload(file.Purpose)
             || string.Equals(file.RelatedResourceType, "Job", StringComparison.OrdinalIgnoreCase)
             || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
             || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= _timeProvider.GetUtcNow().UtcDateTime))
@@ -270,6 +265,7 @@ public sealed class FilesController : ControllerBase
         // so export permission revocation, scope narrowing, expiry, and audit controls cannot be bypassed.
         if (file is null
             || file.OwnerId != userId
+            || !_fileCenter.AllowsOwnerDownload(file.Purpose)
             || string.Equals(file.RelatedResourceType, "Job", StringComparison.OrdinalIgnoreCase)
             || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
             || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= _timeProvider.GetUtcNow().UtcDateTime))

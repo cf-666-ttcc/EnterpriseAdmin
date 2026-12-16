@@ -168,6 +168,14 @@ public sealed class ModuleJobTests
         await db.SaveChangesAsync();
         Assert.True(await worker.ProcessNextJobAsync(default));
         var path = $"/api/v1/jobs/{job.Id}";
+        async Task CheckAvailabilityAsync(bool expected)
+        {
+            var detail = await client.GetFromJsonAsync<BackgroundJobDto>(path);
+            var page = await client.GetFromJsonAsync<PagedResult<BackgroundJobDto>>("/api/v1/jobs");
+            Assert.Equal(expected, detail!.CanDownloadResult);
+            Assert.Equal(expected, page!.Items.Single(j => j.Id == job.Id).CanDownloadResult);
+        }
+        await CheckAvailabilityAsync(true);
         var csv = await client.GetStringAsync($"{path}/result");
         Assert.Contains("[B1]", csv);
         Assert.DoesNotContain("[A1]", csv);
@@ -177,12 +185,14 @@ public sealed class ModuleJobTests
         var read = await db.RolePermissionGrants.SingleAsync(g => g.Role.Name == "Finance" && g.PermissionCode == ExpensesModule.Read);
         read.ScopeType = DataScopeType.Self;
         await db.SaveChangesAsync();
+        await CheckAvailabilityAsync(false);
         var denied = await client.GetAsync($"{path}/result");
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         Assert.Equal("EXPORT_SCOPE_NARROWED", (await denied.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
 
         db.RolePermissionGrants.Remove(read);
         await db.SaveChangesAsync();
+        await CheckAvailabilityAsync(false);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"{path}/result")).StatusCode);
         job.Status = BackgroundJobStatus.Failed;
         await db.SaveChangesAsync();

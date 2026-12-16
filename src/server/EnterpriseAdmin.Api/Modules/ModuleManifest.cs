@@ -90,6 +90,8 @@ public static partial class ModuleCatalog
             PermissionsModule.Manifest,
             SystemModule.Manifest,
             JobsModule.Manifest,
+            Transfers.TransfersModule.Manifest,
+            Announcements.AnnouncementsModule.Manifest,
             ProfileModule.Manifest,
         };
         CollectOptionalModules(modules);

@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Persistence;
@@ -32,6 +33,7 @@ public static class SystemModule
         {
             services.AddScoped<DictionaryService>();
             services.AddScoped<NotificationWriter>();
+            services.AddScoped<IInbox>(sp => sp.GetRequiredService<NotificationWriter>());
             services.AddSingleton(new SettingDefinition(SystemSettingValidator.SiteName,
                 "企业后台管理框架", "string", "系统显示名称",
                 value => value.Length is >= 1 and <= 60 ? value : null,

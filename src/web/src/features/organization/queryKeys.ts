@@ -7,6 +7,7 @@ export const departmentsKeys = {
 
 export const positionsKeys = {
   all: ['positions'] as const,
+  batch: (id?: string) => ['positions', 'batch', id] as const,
   list: (params: PositionListParams) => ['positions', 'list', params] as const,
   detail: (id: string) => ['positions', 'detail', id] as const,
 };

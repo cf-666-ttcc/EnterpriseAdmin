@@ -17,6 +17,7 @@ using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.OpenApi;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -132,6 +133,20 @@ public static class ServiceCollectionExtensions
         });
         services.AddOpenApi("v1", options => options.AddOperationTransformer((operation, context, _) =>
         {
+            if (operation.Responses != null)
+            {
+                foreach (var (code, response) in operation.Responses)
+                {
+                    if (code is not ("201" or "202") || response is not OpenApiResponse success) continue;
+                    success.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                    success.Headers["Location"] = new OpenApiHeader
+                    {
+                        Required = true,
+                        Description = code == "201" ? "新资源地址" : "任务状态地址，与 statusUrl 一致",
+                        Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uri-reference" }
+                    };
+                }
+            }
             var requirement = context.Description.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>().SingleOrDefault();
             if (requirement is not null)
             {

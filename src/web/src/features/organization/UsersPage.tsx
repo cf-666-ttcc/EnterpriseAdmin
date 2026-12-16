@@ -34,6 +34,7 @@ import { SearchForm } from '@/shared/components/SearchForm';
 import { UserDetailDrawer } from './UserDetailDrawer';
 import { UserEditDrawer } from './UserEditDrawer';
 import { UserRolesModal } from './UserRolesModal';
+import { UserBatchModal } from './UserBatchModal';
 
 interface UserSearchValues {
   keyword?: string;
@@ -278,13 +279,20 @@ export const UsersPage: React.FC = () => {
   return (
     <PageContainer
       title={<h1>用户管理</h1>}
-      extra={
-        canCreate && (
+      extra={<Space wrap>
+        {(canEdit || canToggle) && <UserBatchModal ids={selectedRowKeys.map(String)} edit={canEdit} toggle={canToggle}
+          refresh={() => {
+            setSelectedRowKeys([]);
+            void qc.invalidateQueries({ queryKey: usersKeys.all });
+            void qc.invalidateQueries({ queryKey: positionsKeys.all });
+            void refreshUser();
+          }} />}
+        {canCreate && (
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
             新建用户
           </Button>
-        )
-      }
+        )}
+      </Space>}
     >
       <div className="page-stack">
         <SearchForm<UserSearchValues>

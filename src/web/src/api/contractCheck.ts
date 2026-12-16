@@ -25,6 +25,8 @@ import type {
   CreateUserInput,
   DepartmentNode,
   PositionDto,
+  PositionExport,
+  UserBatchInput,
   UpdatePositionInput,
   UpdateUserInput,
   UpdateUserRolesInput,
@@ -58,7 +60,7 @@ import type {
   UpdateRoleGrantsInput,
   UpdateRoleInput,
 } from '@/features/permissions/types';
-import type { NotificationDto, UnreadCountResponse } from '@/features/notifications/types';
+import type { AnnouncementSummary, NotificationDto, UnreadCountResponse } from '@/features/notifications/types';
 import type {
   PatchPreferenceGroupInput,
   PreferenceGroupDto,
@@ -253,6 +255,12 @@ export type _CheckPagedUsers = Expect<
     PagedResult<UserSummaryDto>,
     Schemas['PagedResultOfUserSummaryDto']
   >
+>;
+
+export type _CheckPositionExport = Expect<IsRequestContract<PositionExport, Schemas['PositionExport']>>;
+export type _CheckUserBatch = Expect<IsRequestContract<UserBatchInput, Schemas['UserBatchInput']>>;
+export type _CheckPagedAnnouncements = Expect<
+  IsResponseContract<PagedResult<AnnouncementSummary>, Schemas['PagedResultOfAnnouncementSummary']>
 >;
 
 export type _CheckPagedPositions = Expect<

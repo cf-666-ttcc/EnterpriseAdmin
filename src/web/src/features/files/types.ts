@@ -27,6 +27,7 @@ export interface FileListItemDto {
   purpose: string;
   status: string;
   canPreview: boolean;
+  canDownload: boolean;
   linkCount: number;
   links: FileLinkSummaryDto[];
   createdAtUtc: string;

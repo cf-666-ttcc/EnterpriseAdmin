@@ -4,7 +4,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -19,7 +19,7 @@ namespace EnterpriseAdmin.Api.Modules.Profile.Services;
 public sealed class ProfileService
 {
     public const string AvatarResourceType = "UserAvatar";
-    public const string AvatarPurpose = FilesController.PurposeAvatar;
+    public const string AvatarPurpose = FilePurpose.Avatar;
     public const string GroupAppearance = PreferenceSchemaValidator.GroupAppearance;
     public const string GroupLocale = PreferenceSchemaValidator.GroupLocale;
     public const string GroupHome = PreferenceSchemaValidator.GroupHome;

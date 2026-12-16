@@ -423,7 +423,7 @@ public sealed class Phase0UpgradeTests
         var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
         var storage = new CapturingFileStorage();
         var auditWriter = new AuditWriter(db, timeProvider: fakeTime);
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), auditWriter, storage, fakeTime);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), auditWriter, [], storage, fakeTime);
         var controller = new FilesController(db, auditWriter, fileCenter, storage, fakeTime)
         {
             ControllerContext = CreateControllerContext(userId, "emp.a")
@@ -480,10 +480,12 @@ public sealed class Phase0UpgradeTests
         public int SaveCount { get; private set; }
         public long MaxUploadSizeBytes => LocalFileStorage.MaxUploadBytes;
 
-        public Task<string> SaveAsync(Stream content, string extension, CancellationToken ct)
+        public string CreateKey(string extension) => $"20261215/{Guid.CreateVersion7():N}{extension}";
+
+        public Task WriteAsync(string storageKey, Stream content, CancellationToken ct)
         {
             SaveCount++;
-            return Task.FromResult($"20261215/{Guid.CreateVersion7():N}{extension}");
+            return Task.CompletedTask;
         }
 
         public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct) => Task.FromResult<Stream?>(null);

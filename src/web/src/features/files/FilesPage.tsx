@@ -61,11 +61,6 @@ const STATUS_META: Record<string, { color: string; label: string }> = {
   Missing: { color: 'error', label: '内容缺失' },
 };
 
-const PURPOSE_LABELS: Record<string, string> = {
-  general: '通用文件',
-  avatar: '个人头像',
-};
-
 export const FilesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { hasPermission } = useAuth();
@@ -205,6 +200,10 @@ export const FilesPage: React.FC = () => {
     }
   }, []);
 
+  const purposeLabels = useMemo(() => new Map(
+    purposesQuery.data?.purposes.map(({ purpose, label }) => [purpose, label]),
+  ), [purposesQuery.data]);
+
   const activePurposeSpec = useMemo(() => {
     const list = purposesQuery.data?.purposes ?? [];
     return list.find((p) => p.purpose === uploadPurpose) ?? list[0];
@@ -220,7 +219,7 @@ export const FilesPage: React.FC = () => {
         dataIndex: 'purpose',
         key: 'purpose',
         width: 110,
-        render: (p: string) => <Tag>{PURPOSE_LABELS[p] ?? p}</Tag>,
+        render: (p: string) => <Tag>{purposeLabels.get(p) ?? p}</Tag>,
       },
       { title: '类型', dataIndex: 'contentType', key: 'contentType', width: 150, ellipsis: true },
       {
@@ -272,36 +271,38 @@ export const FilesPage: React.FC = () => {
             <Button type="link" size="small" icon={<InfoCircleOutlined />} onClick={() => setDetailFile(record)}>
               详情
             </Button>
+            {record.canPreview && (
+              <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setPreviewFile(record)}>
+                预览
+              </Button>
+            )}
+            {record.canDownload && (
+              <Button
+                type="link"
+                size="small"
+                icon={<DownloadOutlined />}
+                loading={downloadingId === record.id}
+                onClick={() => void handleDownload(record)}
+              >
+                下载
+              </Button>
+            )}
             {record.status === 'Active' && (
-              <>
-                <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setPreviewFile(record)}>
-                  预览
+              <Popconfirm
+                title={`确认删除文件「${record.originalFileName}」？`}
+                description={
+                  record.linkCount > 0
+                    ? `该文件当前存在 ${record.linkCount} 处有效引用，请先解除引用。`
+                    : '删除后文件将进入回收站并在 24 小时后由后台清理任务回收。'
+                }
+                onConfirm={() => deleteMutation.mutate(record.id)}
+                okText="确认"
+                cancelText="取消"
+              >
+                <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+                  删除
                 </Button>
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<DownloadOutlined />}
-                  loading={downloadingId === record.id}
-                  onClick={() => void handleDownload(record)}
-                >
-                  下载
-                </Button>
-                <Popconfirm
-                  title={`确认删除文件「${record.originalFileName}」？`}
-                  description={
-                    record.linkCount > 0
-                      ? `该文件当前存在 ${record.linkCount} 处有效引用，请先解除引用。`
-                      : '删除后文件将进入回收站并在 24 小时后由后台清理任务回收。'
-                  }
-                  onConfirm={() => deleteMutation.mutate(record.id)}
-                  okText="确认"
-                  cancelText="取消"
-                >
-                  <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-                    删除
-                  </Button>
-                </Popconfirm>
-              </>
+              </Popconfirm>
             )}
             {record.status === 'Deleted' && (
               <Button
@@ -318,7 +319,7 @@ export const FilesPage: React.FC = () => {
         ),
       },
     ],
-    [deleteMutation, downloadingId, formatDateTime, handleDownload, restoreMutation],
+    [deleteMutation, downloadingId, formatDateTime, handleDownload, purposeLabels, restoreMutation],
   );
 
   return (
@@ -497,7 +498,7 @@ export const FilesPage: React.FC = () => {
                 value={uploadPurpose}
                 onChange={setUploadPurpose}
                 style={{ width: 180 }}
-                options={(purposesQuery.data?.purposes ?? []).map((p) => ({
+                options={(purposesQuery.data?.purposes ?? []).filter(p => p.purpose === 'general' || p.purpose === 'avatar').map((p) => ({
                   value: p.purpose,
                   label: p.label,
                 }))}
@@ -507,7 +508,10 @@ export const FilesPage: React.FC = () => {
               <FileUpload
                 purposeSpec={activePurposeSpec}
                 disabled={!fileStorageEnabled}
-                onUploaded={() => void qc.invalidateQueries({ queryKey: filesKeys.all })}
+                onUploaded={async () => {
+                  await qc.cancelQueries({ queryKey: filesKeys.list(listParams) });
+                  await qc.invalidateQueries({ queryKey: filesKeys.all });
+                }}
               />
             )}
           </Space>
@@ -523,7 +527,7 @@ export const FilesPage: React.FC = () => {
               <Descriptions bordered size="small" column={1}>
                 <Descriptions.Item label="文件名">{detailFile.originalFileName}</Descriptions.Item>
                 <Descriptions.Item label="用途">
-                  {PURPOSE_LABELS[detailFile.purpose] ?? detailFile.purpose}
+                  {purposeLabels.get(detailFile.purpose) ?? detailFile.purpose}
                 </Descriptions.Item>
                 <Descriptions.Item label="MIME 类型">{detailFile.contentType}</Descriptions.Item>
                 <Descriptions.Item label="文件大小">{formatFileSize(detailFile.sizeBytes)}</Descriptions.Item>

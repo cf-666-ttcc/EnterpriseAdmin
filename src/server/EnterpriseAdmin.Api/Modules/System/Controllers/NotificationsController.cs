@@ -2,6 +2,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -14,9 +15,10 @@ public sealed record NotificationDto(
     string? LinkUrl,
     bool IsRead,
     DateTime CreatedAtUtc,
-    DateTime? ReadAtUtc);
+    DateTime? ReadAtUtc,
+    bool PendingAcknowledgement);
 
-public sealed record UnreadCountDto(int Count);
+public sealed record UnreadCountDto(int Count, int PendingAcknowledgement);
 
 [ApiController]
 [Asp.Versioning.ApiVersion(1.0)]
@@ -27,9 +29,12 @@ public sealed class NotificationsController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly TimeProvider _timeProvider;
 
-    public NotificationsController(AppDbContext dbContext, TimeProvider? timeProvider = null)
+    private readonly IEnumerable<INotificationReceipts> _receipts;
+
+    public NotificationsController(AppDbContext dbContext, IEnumerable<INotificationReceipts> receipts, TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
+        _receipts = receipts;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -39,20 +44,24 @@ public sealed class NotificationsController : ControllerBase
         [FromQuery] int? pageSize,
         [FromQuery] bool? unreadOnly,
         CancellationToken ct,
-        [FromQuery] string? cursor = null)
+        [FromQuery] string? cursor = null,
+        [FromQuery] string? filter = null)
     {
         var userId = User.GetRequiredUserId();
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
 
         var query = _dbContext.Notifications.AsNoTracking().Where(n => n.RecipientId == userId);
-        if (unreadOnly == true)
+        var pending = Pending(userId);
+        if (filter == "pending") query = query.Where(n => pending.Contains(n.Id));
+        if (filter == "read") query = query.Where(n => n.IsRead);
+        if (unreadOnly == true || filter == "unread")
         {
             query = query.Where(n => !n.IsRead);
         }
 
         var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
         var items = await window.Query
-            .Select(n => new NotificationDto(n.Id, n.Title, n.LinkUrl, n.IsRead, n.CreatedAtUtc, n.ReadAtUtc))
+            .Select(n => new NotificationDto(n.Id, n.Title, n.LinkUrl, n.IsRead, n.CreatedAtUtc, n.ReadAtUtc, pending.Contains(n.Id)))
             .ToListAsync(ct);
 
         return Ok(window.Result(items, x => (x.CreatedAtUtc, x.Id)));
@@ -63,23 +72,34 @@ public sealed class NotificationsController : ControllerBase
     {
         var userId = User.GetRequiredUserId();
         var count = await _dbContext.Notifications.AsNoTracking().CountAsync(n => n.RecipientId == userId && !n.IsRead, ct);
-        return Ok(new UnreadCountDto(count));
+        return Ok(new UnreadCountDto(count, await Pending(userId).CountAsync(ct)));
+    }
+
+    private IQueryable<Guid?> Pending(Guid userId) => _receipts.Aggregate(
+        _dbContext.Notifications.Where(_ => false).Select(n => (Guid?)n.Id),
+        (ids, source) => ids.Union(source.Pending(userId)));
+
+    [HttpPost("read-all")]
+    public async Task<IActionResult> ReadAll([FromQuery] DateTimeOffset before, CancellationToken ct)
+    {
+        var user = User.GetRequiredUserId();
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var cutoff = before.UtcDateTime;
+        await _dbContext.Notifications.Where(n => n.RecipientId == user && !n.IsRead && n.CreatedAtUtc <= cutoff)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAtUtc, now), ct);
+        return NoContent();
     }
 
     [HttpPost("{id:guid}/read")]
     public async Task<IActionResult> MarkAsRead(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var notification = await _dbContext.Notifications
-            .FirstOrDefaultAsync(n => n.Id == id && n.RecipientId == userId, ct)
-            ?? throw ApiException.NotFound("NOTIFICATION_NOT_FOUND", "通知不存在或无权访问");
-
-        if (!notification.IsRead)
-        {
-            notification.IsRead = true;
-            notification.ReadAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-            await _dbContext.SaveChangesAsync(ct);
-        }
+        var notification = _dbContext.Notifications.Where(n => n.Id == id && n.RecipientId == userId);
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var updated = await notification.Where(n => !n.IsRead).ExecuteUpdateAsync(
+            s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAtUtc, now), ct);
+        if (updated == 0 && !await notification.AnyAsync(ct))
+            throw ApiException.NotFound("NOTIFICATION_NOT_FOUND", "通知不存在或无权访问");
 
         return NoContent();
     }

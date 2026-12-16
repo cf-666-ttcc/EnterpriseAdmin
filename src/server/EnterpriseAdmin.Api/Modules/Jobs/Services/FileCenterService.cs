@@ -4,7 +4,7 @@ using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Organization;
@@ -18,7 +18,7 @@ public sealed class FileCenterService
 {
     public const int RecycleRetentionHours = 24;
     public const int GeneralRetentionHours = 30 * 24;
-    public const int AvatarStagingRetentionHours = 24;
+    public const int StagingRetentionHours = 24;
 
     private static readonly HashSet<string> PreviewableContentTypes =
         new(["image/png", "image/jpeg", "application/pdf"], StringComparer.OrdinalIgnoreCase);
@@ -29,13 +29,20 @@ public sealed class FileCenterService
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
 
+    private readonly Dictionary<string, FilePurpose> _purposes;
+
     public FileCenterService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
+        IEnumerable<FilePurpose> purposes,
         IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null)
     {
+        _purposes = purposes.Concat([
+            new FilePurpose(FilePurpose.General, "通用文件", null, GeneralRetentionHours, true),
+            new FilePurpose(FilePurpose.Avatar, "个人头像", [".jpeg", ".jpg", ".png"], StagingRetentionHours, true)
+        ]).ToDictionary(p => p.Code, StringComparer.Ordinal);
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
@@ -49,25 +56,18 @@ public sealed class FileCenterService
     public FilePurposesResponseDto GetPurposes()
     {
         var maxGeneral = _fileStorage?.MaxUploadSizeBytes ?? LocalFileStorage.MaxUploadBytes;
-        var maxAvatar = Math.Min(maxGeneral, FilesController.MaxAvatarUploadBytes);
-        return new FilePurposesResponseDto(
-            FileStorageEnabled: _fileStorage is not null,
-            Purposes:
-            [
-                new FilePurposeSpecDto(
-                    FilesController.PurposeGeneral,
-                    "通用文件",
-                    maxGeneral,
-                    LocalFileStorage.AllowedExtensions.OrderBy(e => e, StringComparer.OrdinalIgnoreCase).ToList(),
-                    GeneralRetentionHours),
-                new FilePurposeSpecDto(
-                    FilesController.PurposeAvatar,
-                    "个人头像",
-                    maxAvatar,
-                    [".jpeg", ".jpg", ".png"],
-                    AvatarStagingRetentionHours)
-            ]);
+        return new FilePurposesResponseDto(_fileStorage is not null, _purposes.Values
+            .OrderByDescending(p => p.Code == FilePurpose.General)
+            .Select(p => new FilePurposeSpecDto(p.Code, p.Label,
+                p.Code == FilePurpose.Avatar ? Math.Min(maxGeneral, FilePurpose.MaxAvatarBytes) : maxGeneral,
+                p.Extensions ?? LocalFileStorage.AllowedExtensions.OrderBy(e => e, StringComparer.OrdinalIgnoreCase).ToArray(),
+                p.RetentionHours)).ToList());
     }
+
+    public FilePurpose GetPurpose(string code) => _purposes.TryGetValue(code, out var purpose) ? purpose
+        : throw ApiException.BadRequest("INVALID_FILE_PURPOSE", $"不支持的文件用途：{code}");
+
+    public bool AllowsOwnerDownload(string code) => _purposes.TryGetValue(code, out var purpose) && purpose.AllowOwnerDownload;
 
     public async Task<string> GetActorDisplayNameAsync(Guid userId, CancellationToken ct) =>
         (await _authScope.GetCurrentUserContextAsync(userId, ct)).DisplayName;
@@ -77,7 +77,7 @@ public sealed class FileCenterService
     {
         var resourceId = await _dbContext.FileLinks
             .AsNoTracking()
-            .Where(l => l.FileId == fileId && l.ResourceType == "UserAvatar" && l.Purpose == FilesController.PurposeAvatar)
+            .Where(l => l.FileId == fileId && l.ResourceType == "UserAvatar" && l.Purpose == FilePurpose.Avatar)
             .Select(l => l.ResourceId)
             .FirstOrDefaultAsync(ct);
 
@@ -350,9 +350,7 @@ public sealed class FileCenterService
             file.Status = "Active";
             file.DeletedAtUtc = null;
             file.DeletedById = null;
-            file.ExpiresAtUtc = string.Equals(file.Purpose, FilesController.PurposeAvatar, StringComparison.OrdinalIgnoreCase)
-                ? utcNow.AddHours(AvatarStagingRetentionHours)
-                : utcNow.AddHours(GeneralRetentionHours);
+            file.ExpiresAtUtc = utcNow.AddHours(GetPurpose(file.Purpose).RetentionHours);
 
             _auditWriter.Stage(
                 userId,
@@ -419,11 +417,12 @@ public sealed class FileCenterService
             PendingCleanupCount: pendingCleanupCount);
     }
 
-    private static FileListItemDto MapFile(StoredFile file, List<FileLinkSummaryDto> links, DateTime utcNow)
+    private FileListItemDto MapFile(StoredFile file, List<FileLinkSummaryDto> links, DateTime utcNow)
     {
         var isActive = string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase);
         var notExpired = !file.ExpiresAtUtc.HasValue || file.ExpiresAtUtc.Value > utcNow;
-        var canPreview = isActive && notExpired && IsPreviewableContentType(file.ContentType);
+        var canDownload = isActive && notExpired && AllowsOwnerDownload(file.Purpose) &&
+            !string.Equals(file.RelatedResourceType, "Job", StringComparison.OrdinalIgnoreCase);
         return new FileListItemDto(
             file.Id,
             file.OriginalFileName,
@@ -431,7 +430,8 @@ public sealed class FileCenterService
             file.SizeBytes,
             file.Purpose,
             file.Status,
-            canPreview,
+            canDownload && IsPreviewableContentType(file.ContentType),
+            canDownload,
             links.Count,
             links,
             file.CreatedAtUtc,

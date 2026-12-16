@@ -238,7 +238,7 @@ public sealed class AuditRemediationVerificationTests
 
         var storage = new StubFileStorage();
         var audit = new AuditWriter(db);
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), audit, storage);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), audit, [], storage);
         var controller = new FilesController(db, audit, fileCenter, storage);
         controller.ControllerContext = CreateControllerContext(ownerId, "finance");
 
@@ -307,7 +307,7 @@ public sealed class AuditRemediationVerificationTests
 
         var auth = new AuthorizationScopeService(db);
         var queries = new ExpenseQueries(db, auth);
-        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
 
         // CreateAsync must NOT fail with 403 when user lacks expenses.read
         var created = await service.CreateAsync(creator.Id, new CreateExpenseRequest("123.45", "CNY", "测试创建"), "trace-1", CancellationToken.None);
@@ -371,7 +371,8 @@ public sealed class AuditRemediationVerificationTests
     private sealed class StubFileStorage : IFileStorage
     {
         public long MaxUploadSizeBytes => LocalFileStorage.MaxUploadBytes;
-        public Task<string> SaveAsync(Stream content, string extension, CancellationToken ct) => Task.FromResult("k");
+        public string CreateKey(string extension) => throw new NotSupportedException();
+        public Task WriteAsync(string storageKey, Stream content, CancellationToken ct) => throw new NotSupportedException();
         public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct) => Task.FromResult<Stream?>(new MemoryStream());
         public Task DeleteAsync(string storageKey, CancellationToken ct) => Task.CompletedTask;
     }
@@ -379,7 +380,8 @@ public sealed class AuditRemediationVerificationTests
     private sealed class LockingStubFileStorage(string lockedKey) : IFileStorage
     {
         public long MaxUploadSizeBytes => LocalFileStorage.MaxUploadBytes;
-        public Task<string> SaveAsync(Stream content, string extension, CancellationToken ct) => Task.FromResult("k");
+        public string CreateKey(string extension) => throw new NotSupportedException();
+        public Task WriteAsync(string storageKey, Stream content, CancellationToken ct) => throw new NotSupportedException();
         public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct) => Task.FromResult<Stream?>(null);
         public Task DeleteAsync(string storageKey, CancellationToken ct)
         {

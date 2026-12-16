@@ -9,6 +9,9 @@ export const jobsApi = {
       signal,
     }),
 
+  get: (id: string, signal?: AbortSignal) =>
+    apiRequest<BackgroundJobDto>(`/api/v1/jobs/${encodeURIComponent(id)}`, { signal }),
+
   retry: (id: string) =>
     apiRequest<BackgroundJobDto>(`/api/v1/jobs/${encodeURIComponent(id)}/retry`, {
       method: 'POST',

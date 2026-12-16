@@ -1,6 +1,11 @@
 import { page } from '@/app/featureRoute';
 
 export const organizationFeature = {
+  jobLabels: {
+    'positions.import': '岗位导入',
+    'positions.errors': '岗位错误报告',
+    'positions.export': '岗位导出',
+  },
   routes: [
     page('/organization/departments', 'DepartmentsPage', 'departments.read', () => import('./DepartmentsPage'), {
       title: '部门管理',

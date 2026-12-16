@@ -4,6 +4,260 @@
  */
 
 export interface paths {
+    "/api/v1/transfers/positions/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） positions.import。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） positions.import。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportRequest"];
+                    "text/json": components["schemas"]["ImportRequest"];
+                    "application/*+json": components["schemas"]["ImportRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ImportPreview"];
+                        "application/json": components["schemas"]["ImportPreview"];
+                        "text/json": components["schemas"]["ImportPreview"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） positions.import。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ImportPreview"];
+                        "application/json": components["schemas"]["ImportPreview"];
+                        "text/json": components["schemas"]["ImportPreview"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） positions.import。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConfirmImport"];
+                    "text/json": components["schemas"]["ConfirmImport"];
+                    "application/*+json": components["schemas"]["ConfirmImport"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EnqueuedJobResponse"];
+                        "application/json": components["schemas"]["EnqueuedJobResponse"];
+                        "text/json": components["schemas"]["EnqueuedJobResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/errors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） positions.import。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EnqueuedJobResponse"];
+                        "application/json": components["schemas"]["EnqueuedJobResponse"];
+                        "text/json": components["schemas"]["EnqueuedJobResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） positions.export。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PositionExport"];
+                    "text/json": components["schemas"]["PositionExport"];
+                    "application/*+json": components["schemas"]["PositionExport"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EnqueuedJobResponse"];
+                        "application/json": components["schemas"]["EnqueuedJobResponse"];
+                        "text/json": components["schemas"]["EnqueuedJobResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dictionaries": {
         parameters: {
             query?: never;
@@ -217,6 +471,7 @@ export interface paths {
                     pageSize?: number;
                     unreadOnly?: boolean;
                     cursor?: string;
+                    filter?: string;
                 };
                 header?: never;
                 path?: never;
@@ -276,6 +531,41 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    before?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -874,6 +1164,86 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/v1/users/batches/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UserBatchInput"];
+                    "text/json": components["schemas"]["UserBatchInput"];
+                    "application/*+json": components["schemas"]["UserBatchInput"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["UserBatchPreview"];
+                        "application/json": components["schemas"]["UserBatchPreview"];
+                        "text/json": components["schemas"]["UserBatchPreview"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/batches/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/users": {
@@ -2998,6 +3368,432 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） announcements.manage, announcements.publish, announcements.withdraw, announcements.receipts。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfAnnouncementSummary"];
+                        "application/json": components["schemas"]["PagedResultOfAnnouncementSummary"];
+                        "text/json": components["schemas"]["PagedResultOfAnnouncementSummary"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） announcements.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Draft"];
+                    "text/json": components["schemas"]["Draft"];
+                    "application/*+json": components["schemas"]["Draft"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AnnouncementDto"];
+                        "application/json": components["schemas"]["AnnouncementDto"];
+                        "text/json": components["schemas"]["AnnouncementDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） announcements.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AnnouncementDto"];
+                        "application/json": components["schemas"]["AnnouncementDto"];
+                        "text/json": components["schemas"]["AnnouncementDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） announcements.manage。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Draft"];
+                    "text/json": components["schemas"]["Draft"];
+                    "application/*+json": components["schemas"]["Draft"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AnnouncementDto"];
+                        "application/json": components["schemas"]["AnnouncementDto"];
+                        "text/json": components["schemas"]["AnnouncementDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/announcements/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） announcements.publish。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AudiencePreview"];
+                        "application/json": components["schemas"]["AudiencePreview"];
+                        "text/json": components["schemas"]["AudiencePreview"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） announcements.publish。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PublishInput"];
+                    "text/json": components["schemas"]["PublishInput"];
+                    "application/*+json": components["schemas"]["PublishInput"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EnqueuedJobResponse"];
+                        "application/json": components["schemas"]["EnqueuedJobResponse"];
+                        "text/json": components["schemas"]["EnqueuedJobResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） announcements.withdraw。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: {
+                    versionId?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/announcements/{id}/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） announcements.receipts。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ReceiptReport"];
+                        "application/json": components["schemas"]["ReceiptReport"];
+                        "text/json": components["schemas"]["ReceiptReport"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/announcements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PersonalAnnouncement"];
+                        "application/json": components["schemas"]["PersonalAnnouncement"];
+                        "text/json": components["schemas"]["PersonalAnnouncement"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/announcements/{id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    versionId?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": string;
+                        "application/json": string;
+                        "text/json": string;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/announcements/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    fileId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3011,6 +3807,38 @@ export interface components {
             componentKey: null | string;
             parentTitles: string[];
             isVisible: boolean;
+        };
+        AnnouncementDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            version: string;
+            title: string;
+            body: string;
+            summary: null | string;
+            audience: components["schemas"]["Audience"];
+            requireAcknowledgement: boolean;
+            files: string[];
+            /** Format: date-time */
+            publishedAtUtc: null | string;
+            /** Format: date-time */
+            withdrawnAtUtc: null | string;
+        };
+        AnnouncementSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            version: string;
+            title: string;
+            summary: null | string;
+            requireAcknowledgement: boolean;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            publishedAtUtc: null | string;
+            /** Format: date-time */
+            withdrawnAtUtc: null | string;
+            canEdit: boolean;
         };
         AssetDetailDto: {
             /** Format: uuid */
@@ -3050,6 +3878,27 @@ export interface components {
         AssignUserRolesRequest: {
             roles?: null | string[];
             roleIds?: null | string[];
+        };
+        Attachment: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        Audience: {
+            all: boolean;
+            departments: string[];
+            roles: string[];
+            users: string[];
+        };
+        AudiencePreview: {
+            /** Format: uuid */
+            version: string;
+            digest: string;
+            /** Format: int32 */
+            count: number;
+            sample: string[];
+            title: string;
+            body: string;
         };
         AuditEventDto: {
             /** Format: uuid */
@@ -3092,6 +3941,12 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
+        };
+        ConfirmImport: {
+            /** Format: uuid */
+            fileId: string;
+            version: string;
+            digest: string;
         };
         CreateAssetRequest: {
             assetCode: string;
@@ -3252,6 +4107,16 @@ export interface components {
             isActive: boolean;
             items: components["schemas"]["DictionaryItemDto"][];
         };
+        Draft: {
+            title: string;
+            body: string;
+            audience: components["schemas"]["Audience"];
+            requireAcknowledgement: boolean;
+            files: string[];
+            /** Format: uuid */
+            version?: null | string;
+            summary?: null | string;
+        };
         EnqueuedJobResponse: {
             /** Format: uuid */
             jobId: string;
@@ -3330,6 +4195,7 @@ export interface components {
             purpose: string;
             status: string;
             canPreview: boolean;
+            canDownload: boolean;
             /** Format: int32 */
             linkCount: number;
             links: components["schemas"]["FileLinkSummaryDto"][];
@@ -3372,6 +4238,31 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        ImportPreview: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fileId: string;
+            fileName: string;
+            version: string;
+            digest: string;
+            /** Format: date-time */
+            expiresAtUtc: string;
+            /** Format: int32 */
+            valid: number;
+            /** Format: int32 */
+            invalid: number;
+            errors: components["schemas"]["RowError"][];
+            /** Format: uuid */
+            jobId: null | string;
+            /** Format: int32 */
+            written: number;
+        };
+        ImportRequest: {
+            /** Format: uuid */
+            fileId: string;
+            version: string;
+        };
         LoginRequest: {
             userName: string;
             password: string;
@@ -3408,9 +4299,20 @@ export interface components {
             createdAtUtc: string;
             /** Format: date-time */
             readAtUtc: null | string;
+            pendingAcknowledgement: boolean;
         };
         OptionalOfGuid: unknown;
         OptionalOfstring: unknown;
+        PagedResultOfAnnouncementSummary: {
+            items: components["schemas"]["AnnouncementSummary"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
         PagedResultOfAssetSummaryDto: {
             items: components["schemas"]["AssetSummaryDto"][];
             /** Format: int32 */
@@ -3515,6 +4417,18 @@ export interface components {
             displayName: string;
             supportsDataScope: boolean;
         };
+        PersonalAnnouncement: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            version: string;
+            title: string;
+            body: string;
+            requireAcknowledgement: boolean;
+            /** Format: date-time */
+            acknowledgedAtUtc: null | string;
+            files: components["schemas"]["Attachment"][];
+        };
         PositionDto: {
             /** Format: uuid */
             id: string;
@@ -3535,6 +4449,16 @@ export interface components {
             /** Format: date-time */
             updatedAtUtc: string;
         };
+        PositionExport: {
+            mode: string;
+            ids: null | string[];
+            /** Format: uuid */
+            departmentId: null | string;
+            isActive: null | boolean;
+            keyword: null | string;
+            sortBy: null | string;
+            sortDir: null | string;
+        };
         PreferenceGroupDto: {
             group: string;
             /** Format: int32 */
@@ -3545,6 +4469,37 @@ export interface components {
             effective: Record<string, never>;
             /** Format: date-time */
             updatedAtUtc: null | string;
+        };
+        PublishInput: {
+            /** Format: uuid */
+            version: string;
+            digest: string;
+        };
+        Receipt: {
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            /** Format: date-time */
+            deliveredAtUtc: null | string;
+            /** Format: date-time */
+            readAtUtc: null | string;
+            /** Format: date-time */
+            acknowledgedAtUtc: null | string;
+        };
+        ReceiptReport: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            delivered: number;
+            /** Format: int32 */
+            read: number;
+            /** Format: int32 */
+            acknowledged: number;
+            items: components["schemas"]["Receipt"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
         };
         RoleGrantDto: {
             permissionCode: string;
@@ -3568,6 +4523,13 @@ export interface components {
             rowVersion: string;
             grants: components["schemas"]["RoleGrantDto"][];
             menuIds: string[];
+        };
+        RowError: {
+            /** Format: int64 */
+            line: number;
+            field: string;
+            code: string;
+            suggestion: string;
         };
         SiteDefaultsDto: {
             siteName: string;
@@ -3599,6 +4561,8 @@ export interface components {
         UnreadCountDto: {
             /** Format: int32 */
             count: number;
+            /** Format: int32 */
+            pendingAcknowledgement: number;
         };
         UpdateAssetRequest: {
             name: string;
@@ -3709,6 +4673,30 @@ export interface components {
             batchId: null | string;
             /** Format: date-time */
             createdAtUtc: string;
+        };
+        UserBatchInput: {
+            ids: string[];
+            action: string;
+            /** Format: uuid */
+            departmentId: null | string;
+            /** Format: uuid */
+            positionId: null | string;
+            reason: null | string;
+        };
+        UserBatchPreview: {
+            /** Format: uuid */
+            id: string;
+            rows: components["schemas"]["UserChange"][];
+        };
+        UserChange: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            department: null | string;
+            position: null | string;
+            roles: string[];
+            version: string;
+            blocked: null | string;
         };
         UserMenuNodeDto: {
             /** Format: uuid */
