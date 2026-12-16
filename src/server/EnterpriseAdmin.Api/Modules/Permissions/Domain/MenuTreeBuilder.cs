@@ -11,6 +11,13 @@ namespace EnterpriseAdmin.Api.Modules.Permissions.Domain;
 /// </summary>
 public static partial class MenuTreeBuilder
 {
+    private static readonly HashSet<string> ComponentKeys = ModuleCatalog.AllMenus
+        .Select(m => m.ComponentKey).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+    internal static bool IsAvailable(MenuItem item) =>
+        (string.IsNullOrEmpty(item.PermissionCode) || PermissionCatalog.AllCodes.Contains(item.PermissionCode))
+        && (string.IsNullOrEmpty(item.ComponentKey) || ComponentKeys.Contains(item.ComponentKey));
+
     [GeneratedRegex("^[a-zA-Z0-9._:-]{2,100}$", RegexOptions.Compiled)]
     private static partial Regex CodeRegex();
 
@@ -247,7 +254,7 @@ public static partial class MenuTreeBuilder
             }
 
             // Cascading disable: inactive node suppresses its entire subtree
-            if (!node.IsActive)
+            if (!node.IsActive || !IsAvailable(node))
             {
                 return null;
             }
@@ -327,7 +334,7 @@ public static partial class MenuTreeBuilder
                 {
                     if (child.Type == MenuType.Button)
                     {
-                        if (!visited.Add(child.Id) || !child.IsActive)
+                        if (!visited.Add(child.Id) || !child.IsActive || !IsAvailable(child))
                         {
                             continue;
                         }

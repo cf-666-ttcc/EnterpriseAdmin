@@ -1,5 +1,7 @@
 using EnterpriseAdmin.Api.Data;
+#if INCLUDE_EXAMPLE_MODULES
 using EnterpriseAdmin.Api.Modules.Expenses;
+#endif
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -58,7 +60,9 @@ public sealed class ProductionMenuInitializerTests
         Assert.True(first.MenusCreated > 0);
         Assert.True(first.RoleMenusCreated > 0);
         Assert.Contains("SYSTEMADMIN", first.MatchedRoles);
+#if INCLUDE_EXAMPLE_MODULES
         Assert.Contains("EMPLOYEE", first.MatchedRoles);
+#endif
         Assert.DoesNotContain("CUSTOMVIEWER", first.MatchedRoles);
 
         // Custom role must receive zero automatic menu bindings
@@ -99,10 +103,14 @@ public sealed class ProductionMenuInitializerTests
             PermissionsModule.MenusRead, PermissionsModule.MenusManage,
             OrganizationModule.UsersRead, OrganizationModule.UsersManage
         };
+#if INCLUDE_EXAMPLE_MODULES
         var empPerms = new[]
         {
             ExpensesModule.Read, ExpensesModule.Create
         };
+#else
+        var empPerms = Array.Empty<string>();
+#endif
 
         // State 1: Empty menus -> AccessibleRoutes is empty (MenuRouteGuard falls back to fallbackPermissions)
         var emptyNav = await service.GetUserNavigationAsync([sysAdminRole.Id], adminPerms, CancellationToken.None);
@@ -144,9 +152,15 @@ public sealed class ProductionMenuInitializerTests
         Assert.DoesNotContain(fullAdminNav.AccessibleRoutes, r => r.Path == "/audit");
 
         var fullEmpNav = await service.GetUserNavigationAsync([employeeRole.Id], empPerms, CancellationToken.None);
+#if INCLUDE_EXAMPLE_MODULES
         Assert.Contains(fullEmpNav.AccessibleRoutes, r => r.Path == "/expenses");
         Assert.Contains("btn.expenses.create", fullEmpNav.ButtonCodes);
         Assert.Contains("btn.expenses.delete", fullEmpNav.ButtonCodes);
+#else
+        Assert.Contains(fullEmpNav.AccessibleRoutes, r => r.Path == "/");
+        Assert.Contains(fullEmpNav.AccessibleRoutes, r => r.Path == "/profile");
+        Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/expenses");
+#endif
         Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/permissions/roles");
         Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/audit");
     }
@@ -186,10 +200,10 @@ public sealed class ProductionMenuInitializerTests
 
         await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
 
-        var expensesMenu = await db.MenuItems.SingleAsync(m => m.Code == "menu.expenses");
-        expensesMenu.Title = "自定义费用入口";
-        expensesMenu.SortOrder = 999;
-        expensesMenu.IsActive = false;
+        var targetMenu = await db.MenuItems.SingleAsync(m => m.Code == "menu.users");
+        targetMenu.Title = "自定义用户入口";
+        targetMenu.SortOrder = 999;
+        targetMenu.IsActive = false;
         await db.SaveChangesAsync();
 
         var rerun = await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow.AddMinutes(5));
@@ -197,8 +211,8 @@ public sealed class ProductionMenuInitializerTests
         Assert.Equal(0, rerun.MenusCreated);
         Assert.Equal(0, rerun.RoleMenusCreated);
 
-        var reloaded = await db.MenuItems.AsNoTracking().SingleAsync(m => m.Code == "menu.expenses");
-        Assert.Equal("自定义费用入口", reloaded.Title);
+        var reloaded = await db.MenuItems.AsNoTracking().SingleAsync(m => m.Code == "menu.users");
+        Assert.Equal("自定义用户入口", reloaded.Title);
         Assert.Equal(999, reloaded.SortOrder);
         Assert.False(reloaded.IsActive);
     }

@@ -10,12 +10,15 @@ public sealed record CreateUserRequest(
     [Required(ErrorMessage = "初始密码不能为空")] [MinLength(8)] [MaxLength(128)] string InitialPassword,
     Guid? DepartmentId,
     IReadOnlyList<string>? Roles = null,
-    IReadOnlyList<Guid>? RoleIds = null);
+    IReadOnlyList<Guid>? RoleIds = null,
+    Guid? PositionId = null);
 
 public sealed record UpdateUserRequest(
     [MaxLength(100)] string? DisplayName,
     [EmailAddress] [MaxLength(256)] string? Email,
-    Optional<Guid?> DepartmentId);
+    Optional<Guid?> DepartmentId,
+    Optional<Guid?> PositionId,
+    [MaxLength(500)] string? TransferReason = null);
 
 public sealed record AssignUserRolesRequest(
     IReadOnlyList<string>? Roles = null,

@@ -64,5 +64,7 @@ public static class ExpensesModule
             ["DEPTMANAGER"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.delete", "btn.expenses.copy", "menu.expenses.pending", "btn.expenses.approve", "btn.expenses.reject"],
             ["FINANCE"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.export"]
         },
-        AuditMetadataKeys: ["amount", "currency", "fromStatus", "toStatus"]);
+        AuditMetadataKeys: ["amount", "currency", "fromStatus", "toStatus"],
+        IsRequired: false,
+        Dependencies: ["core", "organization", "permissions", "jobs", "system", "audit"]);
 }

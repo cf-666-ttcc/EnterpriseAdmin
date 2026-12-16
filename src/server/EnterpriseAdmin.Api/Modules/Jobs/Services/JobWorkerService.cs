@@ -39,8 +39,12 @@ public sealed partial class JobWorkerService(
                     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                     var now = clock.GetUtcNow().UtcDateTime;
                     metrics.SetQueueBacklog(await db.Jobs.CountAsync(j => j.Status == BackgroundJobStatus.Pending, ct));
-                    var cleaned = await CleanupExpiredFilesAsync(db, scope.ServiceProvider.GetRequiredService<IFileStorage>(), now, ct, logger);
-                    if (cleaned > 0) LogExpiredFilesCleaned(logger, cleaned);
+                    var fileStorage = scope.ServiceProvider.GetService<IFileStorage>();
+                    if (fileStorage is not null)
+                    {
+                        var cleaned = await CleanupExpiredFilesAsync(db, fileStorage, now, ct, logger);
+                        if (cleaned > 0) LogExpiredFilesCleaned(logger, cleaned);
+                    }
                     if (now.Hour == 2) await ApplyRetentionAsync(db, retention.Value, now, ct);
                     await Task.Delay(TimeSpan.FromMinutes(10), clock, stop);
                 }
@@ -69,6 +73,7 @@ public sealed partial class JobWorkerService(
             WITH expired AS (
                 SELECT j."Id" FROM jobs j
                 WHERE j."Status" = {(int)BackgroundJobStatus.Succeeded} AND j."UpdatedAtUtc" < {jobsBefore}
+                  AND j."JobType" = ANY({retention.RegisteredJobTypes.ToArray()})
                   AND NOT EXISTS (SELECT 1 FROM files f WHERE f."Id" = j."ResultFileId" AND f."Status" = 'Active')
                 ORDER BY j."UpdatedAtUtc", j."Id" LIMIT 5000 FOR UPDATE SKIP LOCKED
             ), removed AS (
@@ -87,8 +92,8 @@ public sealed partial class JobWorkerService(
     }
 
     /// <summary>
-    /// Deletes physical files past ExpiresAtUtc and marks their metadata rows as Expired.
-    /// Skips individually locked files instead of aborting the batch or leaving partial state.
+    /// Atomically transitions unlinked expired files to Expired before deleting physical bytes,
+    /// preventing concurrent restore/link races and partial-batch DB desync.
     /// </summary>
     public static async Task<int> CleanupExpiredFilesAsync(
         AppDbContext db,
@@ -97,41 +102,124 @@ public sealed partial class JobWorkerService(
         CancellationToken ct,
         ILogger? logger = null)
     {
-        var expiredFiles = await db.Files
-            .Where(f => f.Status == "Active" && f.ExpiresAtUtc != null && f.ExpiresAtUtc <= utcNow)
-            .OrderBy(f => f.ExpiresAtUtc)
-            .Take(50)
-            .ToListAsync(ct);
+        const int batchSize = 50;
+        const int maxBatchesPerSweep = 10;
+        var totalCleaned = 0;
+        var isRelational = db.Database.IsRelational();
 
-        if (expiredFiles.Count == 0)
+        for (var batch = 0; batch < maxBatchesPerSweep; batch++)
         {
-            return 0;
-        }
+            if (isRelational)
+            {
+                var candidates = await db.Files
+                    .AsNoTracking()
+                    .Where(f => (f.Status == "Active" || f.Status == "Deleted")
+                        && f.ExpiresAtUtc != null
+                        && f.ExpiresAtUtc <= utcNow
+                        && !db.FileLinks.Any(l => l.FileId == f.Id))
+                    .OrderBy(f => f.ExpiresAtUtc)
+                    .Take(batchSize)
+                    .Select(f => new { f.Id, f.StorageKey })
+                    .ToListAsync(ct);
 
-        var cleanedCount = 0;
-        foreach (var file in expiredFiles)
-        {
-            try
-            {
-                await fileStorage.DeleteAsync(file.StorageKey, ct);
-                file.Status = "Expired";
-                cleanedCount++;
-            }
-            catch (IOException ex)
-            {
-                // File may currently be open for download (especially on Windows); retry on next sweep
-                if (logger is not null)
+                if (candidates.Count == 0)
                 {
-                    LogSkippedLockedExpiredFile(logger, file.Id, file.StorageKey, ex);
+                    break;
+                }
+
+                var batchCleaned = 0;
+                foreach (var candidate in candidates)
+                {
+                    // Short per-file transaction holds the row lock across physical deletion:
+                    // concurrent restore/link blocks on the row lock, and IOException rolls back so the next sweep retries.
+                    await using var tx = await db.Database.BeginTransactionAsync(ct);
+                    var claimed = await db.Files
+                        .Where(f => f.Id == candidate.Id
+                            && (f.Status == "Active" || f.Status == "Deleted")
+                            && f.ExpiresAtUtc != null
+                            && f.ExpiresAtUtc <= utcNow
+                            && !db.FileLinks.Any(l => l.FileId == f.Id))
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(f => f.Status, "Expired")
+                            .SetProperty(f => f.ExpiresAtUtc, (DateTime?)null), ct);
+
+                    if (claimed == 0)
+                    {
+                        await tx.RollbackAsync(ct);
+                        continue;
+                    }
+
+                    try
+                    {
+                        await fileStorage.DeleteAsync(candidate.StorageKey, ct);
+                        await tx.CommitAsync(ct);
+                        batchCleaned++;
+                    }
+                    catch (IOException ex)
+                    {
+                        await tx.RollbackAsync(ct);
+                        if (logger is not null)
+                        {
+                            LogSkippedLockedExpiredFile(logger, candidate.Id, candidate.StorageKey, ex);
+                        }
+                    }
+                }
+
+                totalCleaned += batchCleaned;
+                if (candidates.Count < batchSize || batchCleaned == 0)
+                {
+                    break;
+                }
+            }
+            else
+            {
+                var expiredFiles = await db.Files
+                    .Where(f => (f.Status == "Active" || f.Status == "Deleted")
+                        && f.ExpiresAtUtc != null
+                        && f.ExpiresAtUtc <= utcNow
+                        && !db.FileLinks.Any(l => l.FileId == f.Id))
+                    .OrderBy(f => f.ExpiresAtUtc)
+                    .Take(batchSize)
+                    .ToListAsync(ct);
+
+                if (expiredFiles.Count == 0)
+                {
+                    break;
+                }
+
+                var batchCleaned = 0;
+                foreach (var file in expiredFiles)
+                {
+                    try
+                    {
+                        await fileStorage.DeleteAsync(file.StorageKey, ct);
+                        file.Status = "Expired";
+                        file.ExpiresAtUtc = null;
+                        batchCleaned++;
+                    }
+                    catch (IOException ex)
+                    {
+                        if (logger is not null)
+                        {
+                            LogSkippedLockedExpiredFile(logger, file.Id, file.StorageKey, ex);
+                        }
+                    }
+                }
+
+                if (batchCleaned > 0)
+                {
+                    await db.SaveChangesAsync(ct);
+                    totalCleaned += batchCleaned;
+                }
+
+                if (expiredFiles.Count < batchSize || batchCleaned == 0)
+                {
+                    break;
                 }
             }
         }
 
-        if (cleanedCount > 0)
-        {
-            await db.SaveChangesAsync(ct);
-        }
-        return cleanedCount;
+        return totalCleaned;
     }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "JobWorker polling failed (consecutiveFailures={ConsecutiveFailures}, backoffSeconds={BackoffSeconds}).")]

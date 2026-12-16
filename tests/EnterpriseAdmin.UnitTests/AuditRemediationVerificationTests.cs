@@ -236,7 +236,10 @@ public sealed class AuditRemediationVerificationTests
         db.Files.Add(exportFile);
         await db.SaveChangesAsync();
 
-        var controller = new FilesController(db, new StubFileStorage(), new AuditWriter(db));
+        var storage = new StubFileStorage();
+        var audit = new AuditWriter(db);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), audit, storage);
+        var controller = new FilesController(db, audit, fileCenter, storage);
         controller.ControllerContext = CreateControllerContext(ownerId, "finance");
 
         var ex = await Assert.ThrowsAsync<ApiException>(() => controller.Download(exportFile.Id, CancellationToken.None));

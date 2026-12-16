@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -29,5 +30,6 @@ public static class JobHandlerRegistration
         }
 
         services.AddKeyedScoped<IJobHandler, T>(jobType);
+        services.Configure<RetentionOptions>(options => options.RegisteredJobTypes.Add(jobType));
     }
 }

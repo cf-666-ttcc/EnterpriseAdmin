@@ -52,5 +52,7 @@ public static class PermissionsModule
         {
             ["SYSTEMADMIN"] = ["dir.permissions", "menu.roles", "btn.roles.create", "btn.roles.edit", "btn.roles.grant", "menu.menus", "btn.menus.create", "btn.menus.edit", "btn.menus.delete"]
         },
-        AuditMetadataKeys: ["roleName", "grantCount", "menuCount", "code", "type", "isActive"]);
+        AuditMetadataKeys: ["roleName", "grantCount", "menuCount", "code", "type", "isActive"],
+        IsRequired: true,
+        Dependencies: ["core", "organization", "audit"]);
 }

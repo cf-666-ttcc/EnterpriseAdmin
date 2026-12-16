@@ -2,8 +2,11 @@ using System.Net.Http.Json;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+#if INCLUDE_EXAMPLE_MODULES
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
+#endif
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -30,11 +33,29 @@ public sealed class PostgresFactAttribute : FactAttribute
 
 public sealed class PostgresApp : WebApplicationFactory<Program>
 {
+    private readonly bool _seedDatabase;
     private readonly string _schema = $"suite_{Guid.NewGuid():N}";
     private readonly string _password = $"Test1!{Guid.NewGuid():N}";
     private bool _schemaCreated;
     private int _commandCount;
+    private readonly SaveBarrier _saveBarrier = new();
+
+    public void SynchronizeAvatarWrites() => _saveBarrier.SynchronizeAvatars = true;
+
+    public PostgresApp() : this(seedDatabase: true)
+    {
+    }
+
+    private PostgresApp(bool seedDatabase)
+    {
+        _seedDatabase = seedDatabase;
+    }
+
+    public static PostgresApp CreateUnseeded() => new(seedDatabase: false);
+
     internal int CommandCount => Volatile.Read(ref _commandCount);
+    internal string SchemaName => _schema;
+    internal string SeedPassword => _password;
     internal static string TestConnection => Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION")
         ?? throw new InvalidOperationException("TEST_POSTGRES_CONNECTION is required in CI.");
     private string ConnectionString => new NpgsqlConnectionStringBuilder(TestConnection)
@@ -58,7 +79,6 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
                 && s.ImplementationType == typeof(OutboxDispatcherService)));
             services.AddSingleton<OutboxDispatcherService>();
-            var barrier = new ApprovalBarrier();
             var dbDescriptors = services
                 .Where(s => s.ServiceType == typeof(AppDbContext)
                     || s.ServiceType == typeof(DbContextOptions<AppDbContext>)
@@ -72,7 +92,7 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             }
             services.AddDbContext<AppDbContext>((sp, options) => options.UseNpgsql(ConnectionString)
                 .LogTo((eventId, _) => eventId == RelationalEventId.CommandExecuted, _ => Interlocked.Increment(ref _commandCount))
-                .AddInterceptors(sp.GetRequiredService<AuthCommitInterceptor>(), sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(), barrier));
+                .AddInterceptors(sp.GetRequiredService<AuthCommitInterceptor>(), sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(), _saveBarrier));
         });
     }
 
@@ -87,8 +107,11 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         command.ExecuteNonQuery();
         _schemaCreated = true;
         db.Database.Migrate();
-        SeedData.RunAsync(host.Services, host.Services.GetRequiredService<IConfiguration>(), NullLogger.Instance)
-            .GetAwaiter().GetResult();
+        if (_seedDatabase)
+        {
+            SeedData.RunAsync(host.Services, host.Services.GetRequiredService<IConfiguration>(), NullLogger.Instance)
+                .GetAwaiter().GetResult();
+        }
         return host;
     }
 
@@ -119,7 +142,9 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             .AddInterceptors(Services.GetRequiredService<AuthCommitInterceptor>(), Services.GetRequiredService<AuditingAndConcurrencyInterceptor>()).Options);
     }
 
-    public async Task<HttpClient> LoginAsync(string userName)
+    public Task<HttpClient> LoginAsync(string userName) => LoginAsync(userName, _password);
+
+    public async Task<HttpClient> LoginAsync(string userName, string password)
     {
         var client = CreateClient();
         async Task RefreshTokenAsync()
@@ -130,22 +155,29 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         }
 
         await RefreshTokenAsync();
-        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { userName, password = _password });
+        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { userName, password });
         login.EnsureSuccessStatusCode();
         await RefreshTokenAsync();
         return client;
     }
 
-    private sealed class ApprovalBarrier : SaveChangesInterceptor
+    private sealed class SaveBarrier : SaveChangesInterceptor
     {
+        public bool SynchronizeAvatars { get; set; }
         private readonly TaskCompletionSource _bothSaving = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _arrivals;
 
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
             DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
         {
-            if (eventData.Context!.ChangeTracker.Entries<ExpenseAction>()
-                .Any(e => e.State == EntityState.Added && e.Entity.Action == "Approved"))
+            var tracker = eventData.Context!.ChangeTracker;
+            var synchronize = SynchronizeAvatars && tracker.Entries<ApplicationUser>()
+                .Any(e => e.Property(u => u.AvatarRowVersion).IsModified);
+#if INCLUDE_EXAMPLE_MODULES
+            synchronize |= tracker.Entries<ExpenseAction>()
+                .Any(e => e.State == EntityState.Added && e.Entity.Action == "Approved");
+#endif
+            if (synchronize)
             {
                 if (Interlocked.Increment(ref _arrivals) == 2) _bothSaving.SetResult();
                 await _bothSaving.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);

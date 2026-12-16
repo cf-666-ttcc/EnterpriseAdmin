@@ -2,7 +2,23 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <IncludeExampleModules Condition="'$(IncludeExampleModules)' == ''">true</IncludeExampleModules>
+    <DefineConstants Condition="'$(IncludeExampleModules)' == 'true'">$(DefineConstants);INCLUDE_EXAMPLE_MODULES</DefineConstants>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(IncludeExampleModules)' == 'false'">
+    <Compile Remove="AcceptanceMatrixTests.cs" />
+    <Compile Remove="AssetsModuleTests.cs" />
+    <Compile Remove="AuditRemediationVerificationTests.cs" />
+    <Compile Remove="BatchBUnitTests.cs" />
+    <Compile Remove="ExpenseServiceInMemoryTests.cs" />
+    <Compile Remove="ExpenseStateMachineTests.cs" />
+    <Compile Remove="MenuAuthorizationTests.cs" />
+    <Compile Remove="Phase0UpgradeTests.cs" />
+    <Compile Remove="ProductionAdminBootstrapTests.cs" />
+    <Compile Remove="RemediationTests.cs" />
+    <Compile Remove="ScopeEvaluatorTests.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="NetArchTest.Rules" />

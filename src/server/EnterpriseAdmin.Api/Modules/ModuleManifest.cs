@@ -1,10 +1,9 @@
-using EnterpriseAdmin.Api.Modules.Assets;
 using EnterpriseAdmin.Api.Modules.Audit;
-using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Jobs;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.Profile;
 using EnterpriseAdmin.Api.Modules.System;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,44 +41,69 @@ public sealed record ModuleManifest(
     Action<IServiceCollection>? RegisterServices = null,
     Action<ModelBuilder>? ConfigureModel = null,
     IReadOnlyCollection<string>? AuditMetadataKeys = null,
-    IReadOnlyDictionary<string, string[]>? BuiltInRoleMenus = null);
+    IReadOnlyDictionary<string, string[]>? BuiltInRoleMenus = null,
+    string Version = "1.0.0",
+    bool IsRequired = false,
+    IReadOnlyList<string>? Dependencies = null);
 
 public sealed record ManifestValidationError(string Rule, string Target, string Message);
 
 /// <summary>
 /// Authoritative registry of all code-registered modules and their default menu specifications.
+/// Optional / example modules hook in at compile time via <see cref="CollectOptionalModules"/>.
 /// </summary>
-public static class ModuleCatalog
+public static partial class ModuleCatalog
 {
-    public static readonly IReadOnlyList<ModuleManifest> All =
-    [
-        new(
-            Key: "core",
-            DisplayName: "核心工作台",
-            Permissions: [],
-            Menus:
-            [
-                new("menu.dashboard", MenuType.Menu, "工作台", null, "/", "DashboardPage", "DashboardOutlined", null, 10, IsVisible: true, IsPublic: true),
-            ]),
-        ExpensesModule.Manifest,
-        AuditModule.Manifest,
-        OrganizationModule.Manifest,
-        PermissionsModule.Manifest,
-        SystemModule.Manifest,
-        AssetsModule.Manifest,
-        JobsModule.Manifest,
-    ];
+    public static string Edition { get; } = ResolveEdition();
+
+    public static readonly IReadOnlyList<ModuleManifest> All = BuildCatalog();
 
     public static IReadOnlyList<ModuleMenuSpec> AllMenus { get; } =
         All.SelectMany(m => m.Menus).ToList();
 
     public static IReadOnlyList<ModuleMenuSpec> ProductionDefaultMenus { get; } =
         AllMenus.Where(m => m.EnabledInProductionMenuByDefault).ToList();
+
+    private static string ResolveEdition()
+    {
+        var edition = "framework";
+        GetEditionName(ref edition);
+        return edition;
+    }
+
+    private static List<ModuleManifest> BuildCatalog()
+    {
+        var modules = new List<ModuleManifest>
+        {
+            new(
+                Key: "core",
+                DisplayName: "核心工作台",
+                Permissions: [],
+                Menus:
+                [
+                    new("menu.dashboard", MenuType.Menu, "工作台", null, "/", "DashboardPage", "DashboardOutlined", null, 10, IsVisible: true, IsPublic: true),
+                ],
+                IsRequired: true,
+                Dependencies: []),
+            AuditModule.Manifest,
+            OrganizationModule.Manifest,
+            PermissionsModule.Manifest,
+            SystemModule.Manifest,
+            JobsModule.Manifest,
+            ProfileModule.Manifest,
+        };
+        CollectOptionalModules(modules);
+        return modules;
+    }
+
+    static partial void GetEditionName(ref string edition);
+    static partial void CollectOptionalModules(List<ModuleManifest> modules);
 }
 
 /// <summary>
 /// Validates module manifests for CI gates: duplicate keys/codes, unknown permission codes,
-/// parent-child cycles or invalid parents, route path collisions, and unbound frontend ComponentKeys.
+/// missing or cyclic module dependencies, parent-child cycles or invalid parents,
+/// route path collisions, and unbound frontend ComponentKeys.
 /// </summary>
 public static class ModuleManifestValidator
 {
@@ -88,13 +112,15 @@ public static class ModuleManifestValidator
         IReadOnlySet<string> validPermissionCodes,
         IReadOnlySet<string>? registeredFrontendComponentKeys = null)
     {
+        var manifestList = manifests.ToList();
         var errors = new List<ManifestValidationError>();
         var permissionOwners = new HashSet<string>(StringComparer.Ordinal);
         var seenModuleKeys = new HashSet<string>(StringComparer.Ordinal);
+        var modulesByKey = new Dictionary<string, ModuleManifest>(StringComparer.Ordinal);
         var menuByCode = new Dictionary<string, ModuleMenuSpec>(StringComparer.Ordinal);
         var pathOwnerByPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var manifest in manifests)
+        foreach (var manifest in manifestList)
         {
             errors.AddRange(SodPolicyValidator.Validate(manifest));
             if (string.IsNullOrWhiteSpace(manifest.Key))
@@ -104,6 +130,10 @@ public static class ModuleManifestValidator
             else if (!seenModuleKeys.Add(manifest.Key))
             {
                 errors.Add(new("MODULE_KEY_DUPLICATE", manifest.Key, $"Duplicate module key '{manifest.Key}'."));
+            }
+            else
+            {
+                modulesByKey[manifest.Key] = manifest;
             }
 
             foreach (var definition in manifest.Permissions)
@@ -165,6 +195,74 @@ public static class ModuleManifestValidator
                         errors.Add(new("COMPONENT_KEY_UNREGISTERED", menu.Code, $"Menu '{menu.Code}' references unregistered frontend ComponentKey '{menu.ComponentKey}'."));
                     }
                 }
+            }
+        }
+
+        // Validate module dependencies (missing dependencies and full cycle chains)
+        var cycleReported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var manifest in modulesByKey.Values)
+        {
+            if (manifest.Dependencies is null)
+            {
+                continue;
+            }
+
+            foreach (var dep in manifest.Dependencies)
+            {
+                if (string.IsNullOrWhiteSpace(dep) || !modulesByKey.ContainsKey(dep))
+                {
+                    errors.Add(new(
+                        "DEPENDENCY_NOT_FOUND",
+                        manifest.Key,
+                        $"Module '{manifest.Key}' depends on missing module '{dep}'."));
+                }
+            }
+        }
+
+        var visitState = new Dictionary<string, int>(StringComparer.Ordinal); // 0=unvisited, 1=visiting, 2=done
+        var stack = new List<string>();
+        void DetectCycle(string key)
+        {
+            visitState[key] = 1;
+            stack.Add(key);
+            if (modulesByKey.TryGetValue(key, out var current) && current.Dependencies is not null)
+            {
+                foreach (var dep in current.Dependencies)
+                {
+                    if (!modulesByKey.ContainsKey(dep))
+                    {
+                        continue;
+                    }
+
+                    var state = visitState.GetValueOrDefault(dep);
+                    if (state == 1)
+                    {
+                        var startIdx = stack.IndexOf(dep);
+                        var chain = string.Join(" -> ", stack.Skip(startIdx).Append(dep));
+                        if (cycleReported.Add(chain))
+                        {
+                            errors.Add(new(
+                                "DEPENDENCY_CYCLE",
+                                dep,
+                                $"Circular module dependency detected: {chain}."));
+                        }
+                    }
+                    else if (state == 0)
+                    {
+                        DetectCycle(dep);
+                    }
+                }
+            }
+
+            stack.RemoveAt(stack.Count - 1);
+            visitState[key] = 2;
+        }
+
+        foreach (var key in modulesByKey.Keys)
+        {
+            if (visitState.GetValueOrDefault(key) == 0)
+            {
+                DetectCycle(key);
             }
         }
 

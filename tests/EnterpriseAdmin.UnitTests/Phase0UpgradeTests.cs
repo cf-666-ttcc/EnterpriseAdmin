@@ -15,6 +15,7 @@ using EnterpriseAdmin.Api.Modules.Audit;
 using EnterpriseAdmin.Api.Modules.Audit.Controllers;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
+using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization;
@@ -421,7 +422,9 @@ public sealed class Phase0UpgradeTests
         var userId = Guid.CreateVersion7();
         var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
         var storage = new CapturingFileStorage();
-        var controller = new FilesController(db, storage, new AuditWriter(db, timeProvider: fakeTime), fakeTime)
+        var auditWriter = new AuditWriter(db, timeProvider: fakeTime);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), auditWriter, storage, fakeTime);
+        var controller = new FilesController(db, auditWriter, fileCenter, storage, fakeTime)
         {
             ControllerContext = CreateControllerContext(userId, "emp.a")
         };

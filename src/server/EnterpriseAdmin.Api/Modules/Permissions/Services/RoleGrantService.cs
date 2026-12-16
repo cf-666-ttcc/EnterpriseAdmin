@@ -2,6 +2,7 @@ using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +24,7 @@ public sealed class RoleGrantService(
         var role = await dbContext.Roles
             .AsSplitQuery()
             .Include(r => r.PermissionGrants)
-            .Include(r => r.RoleMenus)
+            .Include(r => r.RoleMenus).ThenInclude(rm => rm.MenuItem)
             .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
 
@@ -82,8 +83,9 @@ public sealed class RoleGrantService(
         var existingGrantsByCode = role.PermissionGrants.ToDictionary(g => g.PermissionCode, StringComparer.Ordinal);
         var incomingGrantCodes = request.Grants.Select(g => g.PermissionCode).ToHashSet(StringComparer.Ordinal);
 
+        // A different edition may still own grants and bindings absent from this editor.
         var grantsToRemove = role.PermissionGrants
-            .Where(g => !incomingGrantCodes.Contains(g.PermissionCode))
+            .Where(g => PermissionCatalog.AllCodes.Contains(g.PermissionCode) && !incomingGrantCodes.Contains(g.PermissionCode))
             .ToList();
         if (grantsToRemove.Count > 0)
         {
@@ -121,7 +123,7 @@ public sealed class RoleGrantService(
         {
             var incomingMenuIdSet = distinctMenuIds.ToHashSet();
             var menusToRemove = role.RoleMenus
-                .Where(rm => !incomingMenuIdSet.Contains(rm.MenuItemId))
+                .Where(rm => MenuTreeBuilder.IsAvailable(rm.MenuItem) && !incomingMenuIdSet.Contains(rm.MenuItemId))
                 .ToList();
             if (menusToRemove.Count > 0)
             {
@@ -198,6 +200,7 @@ public sealed class RoleGrantService(
         r.IsSystemProtected,
         r.RowVersion.ToString(),
         r.PermissionGrants
+            .Where(g => PermissionCatalog.AllCodes.Contains(g.PermissionCode))
             .OrderBy(g => g.PermissionCode)
             .Select(g => new RoleGrantDto(
                 g.PermissionCode,

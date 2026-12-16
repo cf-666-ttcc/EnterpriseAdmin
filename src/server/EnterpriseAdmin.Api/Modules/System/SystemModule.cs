@@ -36,10 +36,18 @@ public static class SystemModule
                 "企业后台管理框架", "string", "系统显示名称",
                 value => value.Length is >= 1 and <= 60 ? value : null,
                 "系统名称长度须在 1 到 60 个字符之间"));
+            services.AddSingleton(new SettingDefinition(SystemSettingValidator.DefaultLocale,
+                "zh-CN", "string", "站点默认语言与地区",
+                value => SystemSettingValidator.SupportedLocales.Contains(value) ? value : null,
+                "仅支持 zh-CN 或 en-US 语言标识"));
             services.AddSingleton(new SettingDefinition(SystemSettingValidator.DefaultTimezone,
                 "Asia/Shanghai", "string", "默认显示时区",
-                value => value.Length is >= 2 and <= 64 && TimeZoneInfo.TryFindSystemTimeZoneById(value, out _) ? value : null,
-                "无效的时区标识"));
+                value => SystemSettingValidator.TryNormalizeIanaTimezone(value, out var iana) ? iana : null,
+                "无效的 IANA 时区标识（例如 Asia/Shanghai、UTC）"));
+            services.AddSingleton(new SettingDefinition(SystemSettingValidator.DefaultDateFormat,
+                "YYYY-MM-DD", "string", "默认日期格式",
+                value => SystemSettingValidator.SupportedDateFormats.Contains(value) ? value : null,
+                "仅支持 YYYY-MM-DD、YYYY/MM/DD 或 MM/DD/YYYY 日期格式"));
             services.AddSingleton<SystemSettingValidator>();
         },
         ConfigureModel: model =>
@@ -53,5 +61,7 @@ public static class SystemModule
         {
             ["SYSTEMADMIN"] = ["dir.system", "menu.dictionaries", "btn.dictionaries.manage", "menu.settings", "btn.settings.save"]
         },
-        AuditMetadataKeys: ["settingKey"]);
+        AuditMetadataKeys: ["settingKey"],
+        IsRequired: true,
+        Dependencies: ["core", "permissions", "audit"]);
 }

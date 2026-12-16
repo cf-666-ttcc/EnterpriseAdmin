@@ -14,8 +14,10 @@ public sealed partial class ArchitectureTests
     [InlineData(@".*\.Services$", "Microsoft.AspNetCore.Mvc")]
     [InlineData(@".*\.Dtos$", "Microsoft.EntityFrameworkCore")]
     [InlineData(@".*\.Persistence$", "Microsoft.AspNetCore.Mvc")]
+#if INCLUDE_EXAMPLE_MODULES
     [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.Assets(\..*)?$", "EnterpriseAdmin.Api.Modules.Expenses")]
     [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.Expenses(\..*)?$", "EnterpriseAdmin.Api.Modules.Assets")]
+#endif
     public void Module_dependencies_respect_boundaries(string layer, string forbidden)
     {
         var selected = Types.InAssembly(typeof(AppDbContext).Assembly).That().ResideInNamespaceMatching(layer);
@@ -47,6 +49,10 @@ public sealed partial class ArchitectureTests
         foreach (var module in new[] { "Expenses", "Assets", "Organization" })
         {
             var moduleDir = Path.Combine(apiRoot, module);
+            if (!Directory.Exists(moduleDir))
+            {
+                continue;
+            }
             foreach (var file in Directory.EnumerateFiles(moduleDir, "*.cs", SearchOption.AllDirectories))
             {
                 var rel = Path.GetRelativePath(moduleDir, file).Replace('\\', '/');
@@ -99,7 +105,9 @@ public sealed partial class ArchitectureTests
             .Where(et => typeof(ISoftDeletable).IsAssignableFrom(et.ClrType))
             .ToList();
 
+#if INCLUDE_EXAMPLE_MODULES
         Assert.NotEmpty(softDeletableTypes);
+#endif
         foreach (var entityType in softDeletableTypes)
         {
             Assert.Contains(entityType.GetDeclaredQueryFilters(), f => f.Key == QueryFilterNames.SoftDelete);

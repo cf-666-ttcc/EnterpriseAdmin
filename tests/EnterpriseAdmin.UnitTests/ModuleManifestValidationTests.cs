@@ -18,13 +18,36 @@ public sealed class ModuleManifestValidationTests
     {
         Assert.Empty(ModuleManifestValidator.Validate(ModuleCatalog.All, PermissionCatalog.AllCodes));
         var services = new ServiceCollection().AddEnterpriseAdminModules();
+        var modules = ModuleCatalog.All.Select(m => new
+        {
+            m.Key,
+            m.DisplayName,
+            m.Version,
+            m.IsRequired,
+            Dependencies = m.Dependencies ?? []
+        }).ToArray();
         var routes = ModuleCatalog.AllMenus.Where(menu => menu.Type == MenuType.Menu)
             .Select(menu => new { menu.Path, menu.ComponentKey, menu.PermissionCode }).ToArray();
         Assert.NotEmpty(routes);
         var jobTypes = services.Where(d => d.ServiceType == typeof(IJobHandler))
             .Select(d => Assert.IsType<string>(d.ServiceKey)).ToArray();
-        var contract = JsonSerializer.Serialize(new { routes, jobTypes }, JsonSerializerOptions.Web);
-        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "module-contract.json"), contract);
+        var contract = JsonSerializer.Serialize(
+            new { edition = ModuleCatalog.Edition, modules, routes, jobTypes },
+            JsonSerializerOptions.Web);
+        var contractFileName = ModuleCatalog.Edition == "framework"
+            ? "module-contract.framework.json"
+            : "module-contract.json";
+        File.WriteAllText(Path.Combine(AppContext.BaseDirectory, contractFileName), contract);
+
+#if !INCLUDE_EXAMPLE_MODULES
+        Assert.Equal("framework", ModuleCatalog.Edition);
+        Assert.DoesNotContain(ModuleCatalog.All, m => m.Key is "expenses" or "assets");
+        Assert.Empty(jobTypes);
+#else
+        Assert.Equal("full", ModuleCatalog.Edition);
+        Assert.Contains(ModuleCatalog.All, m => m.Key == "expenses");
+        Assert.Contains(ModuleCatalog.All, m => m.Key == "assets");
+#endif
     }
 
     [Fact]
@@ -51,9 +74,24 @@ public sealed class ModuleManifestValidationTests
         Assert.All(handlers, d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
         Assert.Equal(types.Where(t => !t.IsAbstract && typeof(IJobHandler).IsAssignableFrom(t)).OrderBy(t => t.Name),
             handlers.Select(d => d.KeyedImplementationType!).OrderBy(t => t.Name));
+#if INCLUDE_EXAMPLE_MODULES
         var duplicate = Assert.Throws<InvalidOperationException>(() => services.AddEnterpriseAdminModules());
         Assert.Contains("后台任务类型重复注册", duplicate.Message);
+#else
+        Assert.Empty(handlers);
+        services.AddJobHandler<DummyHandler>("dup");
+        var duplicate = Assert.Throws<InvalidOperationException>(() => services.AddJobHandler<DummyHandler>("dup"));
+        Assert.Contains("后台任务类型重复注册", duplicate.Message);
+#endif
     }
+
+#if !INCLUDE_EXAMPLE_MODULES
+    private sealed class DummyHandler : IJobHandler
+    {
+        public Task AuthorizeRetryAsync(EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob job, CancellationToken ct) => Task.CompletedTask;
+        public Task<JobFile?> ExecuteAsync(EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob job, CancellationToken ct) => Task.FromResult<JobFile?>(null);
+    }
+#endif
 
     [Theory]
     [InlineData(null, null, "7")]
@@ -88,7 +126,7 @@ public sealed class ModuleManifestValidationTests
         }
         Assert.NotNull(directory);
         var api = Path.Combine(directory.FullName, "src", "server", "EnterpriseAdmin.Api");
-        foreach (var folder in new[] { "Common", "Modules/Jobs", "Modules/Permissions", "Modules/System", "Modules/Audit" })
+        foreach (var folder in new[] { "Common", "Modules/Jobs", "Modules/Permissions", "Modules/System", "Modules/Audit", "Modules/Profile" })
         {
             foreach (var file in Directory.EnumerateFiles(Path.Combine(api, folder), "*.cs", SearchOption.AllDirectories))
             {
@@ -99,6 +137,15 @@ public sealed class ModuleManifestValidationTests
                 Assert.DoesNotContain("\"ExpenseExport\"", source);
                 Assert.DoesNotContain("\"ExpenseImport\"", source);
             }
+        }
+
+        foreach (var coreFile in new[] { "Data/AppDbContext.cs", "Data/SeedData.cs", "Data/ProductionMenuInitializer.cs", "Modules/ModuleManifest.cs" })
+        {
+            var source = File.ReadAllText(Path.Combine(api, coreFile));
+            Assert.DoesNotContain("Modules.Expenses", source);
+            Assert.DoesNotContain("Modules.Assets", source);
+            Assert.DoesNotContain("ExpenseRequest", source);
+            Assert.DoesNotContain("AssetItem", source);
         }
     }
 
@@ -179,5 +226,32 @@ public sealed class ModuleManifestValidationTests
         var errors = ModuleManifestValidator.Validate(manifests, PermissionCatalog.AllCodes, frontendKeys);
         Assert.Contains(errors, e => e.Rule == "COMPONENT_KEY_MISSING" && e.Target == "menu.missing");
         Assert.Contains(errors, e => e.Rule == "COMPONENT_KEY_UNREGISTERED" && e.Target == "menu.unknown");
+    }
+
+    [Fact]
+    public void Validator_DetectsMissingModuleDependency()
+    {
+        var manifests = new[]
+        {
+            new ModuleManifest("core", "Core", [], [], IsRequired: true, Dependencies: []),
+            new ModuleManifest("feature", "Feature", [], [], Dependencies: ["core", "missing_dep"])
+        };
+
+        var errors = ModuleManifestValidator.Validate(manifests, PermissionCatalog.AllCodes);
+        Assert.Contains(errors, e => e.Rule == "DEPENDENCY_NOT_FOUND" && e.Target == "feature" && e.Message.Contains("missing_dep"));
+    }
+
+    [Fact]
+    public void Validator_DetectsCircularModuleDependencyWithFullChain()
+    {
+        var manifests = new[]
+        {
+            new ModuleManifest("a", "A", [], [], Dependencies: ["b"]),
+            new ModuleManifest("b", "B", [], [], Dependencies: ["c"]),
+            new ModuleManifest("c", "C", [], [], Dependencies: ["a"])
+        };
+
+        var errors = ModuleManifestValidator.Validate(manifests, PermissionCatalog.AllCodes);
+        Assert.Contains(errors, e => e.Rule == "DEPENDENCY_CYCLE" && e.Message.Contains("a -> b -> c -> a"));
     }
 }

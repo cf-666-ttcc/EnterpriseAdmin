@@ -45,171 +45,270 @@ public sealed class UserWriteService
             throw ApiException.Forbidden("USER_DEPARTMENT_SCOPE_FORBIDDEN", "无权在所选部门下创建用户");
         }
 
-        string? departmentName = null;
-        if (request.DepartmentId.HasValue)
+        return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
-            var dept = await _dbContext.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == request.DepartmentId.Value, ct)
-                ?? throw ApiException.BadRequest("DEPARTMENT_NOT_FOUND", "所属部门不存在");
-            if (!dept.IsActive)
+            string? departmentName = null;
+            if (request.DepartmentId.HasValue)
             {
-                throw ApiException.Conflict("DEPARTMENT_INACTIVE", "无法将用户归属到已停用的部门");
+                var dept = await _dbContext.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == request.DepartmentId.Value, token)
+                    ?? throw ApiException.BadRequest("DEPARTMENT_NOT_FOUND", "所属部门不存在");
+                if (!dept.IsActive)
+                {
+                    throw ApiException.Conflict("DEPARTMENT_INACTIVE", "无法将用户归属到已停用的部门");
+                }
+                departmentName = dept.Name;
             }
-            departmentName = dept.Name;
-        }
 
-        var userName = request.UserName.Trim();
-        if (await _userManager.FindByNameAsync(userName) is not null)
-        {
-            throw ApiException.Conflict("USER_ALREADY_EXISTS", "用户名已存在");
-        }
-
-        var email = request.Email.Trim();
-        if (await _userManager.FindByEmailAsync(email) is not null)
-        {
-            throw ApiException.Conflict("EMAIL_ALREADY_EXISTS", "邮箱已被其他账号使用");
-        }
-
-        var resolvedRoles = await ResolveTargetRoleNamesAsync(request.Roles, request.RoleIds, ct);
-        if (resolvedRoles.Count > 0)
-        {
-            EnsureCanDelegateRoles(actor.Roles, resolvedRoles);
-            await EnsureNonSysAdminDoesNotEscalatePermissionsAsync(actor, resolvedRoles, ct);
-        }
-
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var user = new ApplicationUser
-        {
-            Id = Guid.CreateVersion7(),
-            UserName = userName,
-            DisplayName = request.DisplayName.Trim(),
-            Email = email,
-            EmailConfirmed = true,
-            DepartmentId = request.DepartmentId,
-            IsActive = true,
-            CreatedAtUtc = utcNow,
-            UpdatedAtUtc = utcNow
-        };
-
-        await using var tx = _dbContext.Database.IsRelational()
-            ? await _dbContext.Database.BeginTransactionAsync(ct)
-            : null;
-
-        var createResult = await _userManager.CreateAsync(user, request.InitialPassword);
-        if (!createResult.Succeeded)
-        {
-            throw ApiException.BadRequest("USER_CREATE_FAILED", "创建用户失败", new Dictionary<string, string[]>
+            string? positionName = null;
+            if (request.PositionId.HasValue)
             {
-                ["initialPassword"] = createResult.Errors.Select(e => e.Description).ToArray(),
-                ["user"] = createResult.Errors.Select(e => e.Description).ToArray()
-            });
-        }
+                var pos = await _dbContext.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == request.PositionId.Value, token);
+                if (pos is null || (!manageScope.IsCompanyWide && !manageScope.AllowedDepartmentIds.Contains(pos.DepartmentId)))
+                {
+                    throw ApiException.BadRequest("POSITION_NOT_FOUND", "所属岗位不存在");
+                }
+                if (!request.DepartmentId.HasValue || pos.DepartmentId != request.DepartmentId.Value)
+                {
+                    throw ApiException.BadRequest("POSITION_DEPARTMENT_MISMATCH", "主岗位必须属于用户所在的主部门");
+                }
+                if (!pos.IsActive)
+                {
+                    throw ApiException.Conflict("POSITION_INACTIVE", "无法分配已停用的岗位");
+                }
+                positionName = pos.Name;
+            }
 
-        if (resolvedRoles.Count > 0)
-        {
-            EnsureIdentitySucceeded(await _userManager.AddToRolesAsync(user, resolvedRoles), "USER_ROLE_ASSIGN_FAILED", "分配初始角色失败");
-        }
+            var userName = request.UserName.Trim();
+            if (await _userManager.FindByNameAsync(userName) is not null)
+            {
+                throw ApiException.Conflict("USER_ALREADY_EXISTS", "用户名已存在");
+            }
 
-        _auditWriter.Stage(currentUserId, actor.DisplayName, "users.create", "User", user.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["userName"] = user.UserName, ["targetUserId"] = user.Id });
-        await _dbContext.SaveChangesAsync(ct);
+            var email = request.Email.Trim();
+            if (await _userManager.FindByEmailAsync(email) is not null)
+            {
+                throw ApiException.Conflict("EMAIL_ALREADY_EXISTS", "邮箱已被其他账号使用");
+            }
 
-        if (tx is not null)
-        {
-            await tx.CommitAsync(ct);
-        }
+            var resolvedRoles = await ResolveTargetRoleNamesAsync(request.Roles, request.RoleIds, token);
+            if (resolvedRoles.Count > 0)
+            {
+                EnsureCanDelegateRoles(actor.Roles, resolvedRoles);
+                await EnsureNonSysAdminDoesNotEscalatePermissionsAsync(actor, resolvedRoles, token);
+            }
 
-        var roles = await _userManager.GetRolesAsync(user);
-        return MapUser(user, departmentName, roles);
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            var user = new ApplicationUser
+            {
+                Id = Guid.CreateVersion7(),
+                UserName = userName,
+                DisplayName = request.DisplayName.Trim(),
+                Email = email,
+                EmailConfirmed = true,
+                DepartmentId = request.DepartmentId,
+                PositionId = request.PositionId,
+                IsActive = true,
+                CreatedAtUtc = utcNow,
+                UpdatedAtUtc = utcNow
+            };
+
+            var createResult = await _userManager.CreateAsync(user, request.InitialPassword);
+            if (!createResult.Succeeded)
+            {
+                throw ApiException.BadRequest("USER_CREATE_FAILED", "创建用户失败", new Dictionary<string, string[]>
+                {
+                    ["initialPassword"] = createResult.Errors.Select(e => e.Description).ToArray(),
+                    ["user"] = createResult.Errors.Select(e => e.Description).ToArray()
+                });
+            }
+
+            if (resolvedRoles.Count > 0)
+            {
+                EnsureIdentitySucceeded(await _userManager.AddToRolesAsync(user, resolvedRoles), "USER_ROLE_ASSIGN_FAILED", "分配初始角色失败");
+            }
+
+            if (user.DepartmentId.HasValue || user.PositionId.HasValue)
+            {
+                _dbContext.UserAssignmentHistory.Add(new UserAssignmentHistory
+                {
+                    Id = Guid.CreateVersion7(),
+                    UserId = user.Id,
+                    ToDepartmentId = user.DepartmentId,
+                    ToDepartmentName = departmentName,
+                    ToPositionId = user.PositionId,
+                    ToPositionName = positionName,
+                    Reason = "入职分配",
+                    OperatorId = currentUserId,
+                    OperatorName = actor.DisplayName,
+                    CreatedAtUtc = utcNow
+                });
+            }
+
+            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.create", "User", user.Id.ToString(), "Success", traceId,
+                new Dictionary<string, object?> { ["userName"] = user.UserName, ["targetUserId"] = user.Id });
+            await _dbContext.SaveChangesAsync(token);
+
+            var roles = await _userManager.GetRolesAsync(user);
+            return MapUser(user, departmentName, positionName, roles);
+        }, ct);
     }
 
     public async Task<UserSummaryDto> UpdateAsync(Guid currentUserId, Guid id, UpdateUserRequest request, string traceId, CancellationToken ct)
     {
         var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
 
-        var user = await _dbContext.Users.Include(u => u.Department).FirstOrDefaultAsync(u => u.Id == id, ct);
-        if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
+        return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
-            throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
-        }
-
-        var currentRoles = (await _userManager.GetRolesAsync(user)).ToList();
-        EnsureCanModifyTargetUser(actor.Roles, currentRoles);
-
-        if (!string.IsNullOrWhiteSpace(request.DisplayName))
-        {
-            user.DisplayName = request.DisplayName.Trim();
-        }
-
-        string? nextEmailToSet = null;
-        if (!string.IsNullOrWhiteSpace(request.Email))
-        {
-            var nextEmail = request.Email.Trim();
-            if (!string.Equals(nextEmail, user.Email, StringComparison.OrdinalIgnoreCase))
+            var user = await _dbContext.Users
+                .Include(u => u.Department)
+                .Include(u => u.Position)
+                .FirstOrDefaultAsync(u => u.Id == id, token);
+            if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
             {
-                var normalizedEmail = _userManager.NormalizeEmail(nextEmail);
-                var emailTaken = await _dbContext.Users
-                    .AsNoTracking()
-                    .AnyAsync(u => u.Id != user.Id && u.NormalizedEmail == normalizedEmail, ct);
-                if (emailTaken)
-                {
-                    throw ApiException.Conflict("EMAIL_ALREADY_EXISTS", "邮箱已被其他账号使用");
-                }
-                nextEmailToSet = nextEmail;
+                throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
             }
-        }
 
-        string? departmentName = user.Department?.Name;
-        if (request.DepartmentId.IsSpecified && request.DepartmentId.Value != user.DepartmentId)
-        {
-            var nextDeptId = request.DepartmentId.Value;
-            if (nextDeptId.HasValue)
+            var currentRoles = (await _userManager.GetRolesAsync(user)).ToList();
+            EnsureCanModifyTargetUser(actor.Roles, currentRoles);
+
+            if (!string.IsNullOrWhiteSpace(request.DisplayName))
             {
-                if (!manageScope.IsCompanyWide && !manageScope.AllowedDepartmentIds.Contains(nextDeptId.Value))
-                {
-                    throw ApiException.Forbidden("USER_DEPARTMENT_SCOPE_FORBIDDEN", "无权将用户调动至数据范围之外的部门");
-                }
-
-                var dept = await _dbContext.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == nextDeptId.Value, ct)
-                    ?? throw ApiException.BadRequest("DEPARTMENT_NOT_FOUND", "目标部门不存在");
-                if (user.IsActive && !dept.IsActive)
-                {
-                    throw ApiException.Conflict("DEPARTMENT_INACTIVE", "无法将启用状态的用户调动至已停用的部门");
-                }
-                user.DepartmentId = dept.Id;
-                departmentName = dept.Name;
+                user.DisplayName = request.DisplayName.Trim();
             }
-            else
+
+            string? nextEmailToSet = null;
+            if (!string.IsNullOrWhiteSpace(request.Email))
             {
-                if (!manageScope.IsCompanyWide)
+                var nextEmail = request.Email.Trim();
+                if (!string.Equals(nextEmail, user.Email, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw ApiException.Forbidden("USER_DEPARTMENT_SCOPE_FORBIDDEN", "无权清除用户所属部门");
+                    var normalizedEmail = _userManager.NormalizeEmail(nextEmail);
+                    var emailTaken = await _dbContext.Users
+                        .AsNoTracking()
+                        .AnyAsync(u => u.Id != user.Id && u.NormalizedEmail == normalizedEmail, token);
+                    if (emailTaken)
+                    {
+                        throw ApiException.Conflict("EMAIL_ALREADY_EXISTS", "邮箱已被其他账号使用");
+                    }
+                    nextEmailToSet = nextEmail;
                 }
-
-                user.DepartmentId = null;
-                departmentName = null;
             }
-        }
 
-        await using var tx = _dbContext.Database.IsRelational()
-            ? await _dbContext.Database.BeginTransactionAsync(ct)
-            : null;
+            var oldDepartmentId = user.DepartmentId;
+            var oldDepartmentName = user.Department?.Name;
+            var oldPositionId = user.PositionId;
+            var oldPositionName = user.Position?.Name;
 
-        if (nextEmailToSet is not null)
-        {
-            EnsureIdentitySucceeded(await _userManager.SetEmailAsync(user, nextEmailToSet), "USER_UPDATE_FAILED", "更新邮箱失败");
-        }
+            string? departmentName = oldDepartmentName;
+            var departmentChanged = request.DepartmentId.IsSpecified && request.DepartmentId.Value != oldDepartmentId;
+            if (departmentChanged)
+            {
+                var nextDeptId = request.DepartmentId.Value;
+                if (nextDeptId.HasValue)
+                {
+                    if (!manageScope.IsCompanyWide && !manageScope.AllowedDepartmentIds.Contains(nextDeptId.Value))
+                    {
+                        throw ApiException.Forbidden("USER_DEPARTMENT_SCOPE_FORBIDDEN", "无权将用户调动至数据范围之外的部门");
+                    }
 
-        user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(currentUserId, actor.DisplayName, "users.update", "User", user.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["targetUserId"] = user.Id, ["departmentId"] = user.DepartmentId });
-        await _dbContext.SaveChangesAsync(ct);
+                    var dept = await _dbContext.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == nextDeptId.Value, token)
+                        ?? throw ApiException.BadRequest("DEPARTMENT_NOT_FOUND", "目标部门不存在");
+                    if (user.IsActive && !dept.IsActive)
+                    {
+                        throw ApiException.Conflict("DEPARTMENT_INACTIVE", "无法将启用状态的用户调动至已停用的部门");
+                    }
+                    user.DepartmentId = dept.Id;
+                    departmentName = dept.Name;
+                }
+                else
+                {
+                    if (!manageScope.IsCompanyWide)
+                    {
+                        throw ApiException.Forbidden("USER_DEPARTMENT_SCOPE_FORBIDDEN", "无权清除用户所属部门");
+                    }
 
-        if (tx is not null)
-        {
-            await tx.CommitAsync(ct);
-        }
+                    user.DepartmentId = null;
+                    departmentName = null;
+                }
+            }
 
-        return MapUser(user, departmentName, currentRoles);
+            string? positionName = oldPositionName;
+            var nextPositionId = request.PositionId.IsSpecified ? request.PositionId.Value : oldPositionId;
+            if (departmentChanged && oldPositionId.HasValue && !request.PositionId.IsSpecified)
+            {
+                throw ApiException.BadRequest("POSITION_TRANSFER_REQUIRED", "变更主部门时，请明确更换为目标部门的有效岗位或清空原岗位");
+            }
+
+            var positionChanged = nextPositionId != oldPositionId;
+            if (positionChanged || (departmentChanged && nextPositionId.HasValue))
+            {
+                if (nextPositionId.HasValue)
+                {
+                    var targetPos = await _dbContext.Positions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == nextPositionId.Value, token);
+                    if (targetPos is null || (!manageScope.IsCompanyWide && !manageScope.AllowedDepartmentIds.Contains(targetPos.DepartmentId)))
+                    {
+                        throw ApiException.BadRequest("POSITION_NOT_FOUND", "目标岗位不存在");
+                    }
+                    if (!user.DepartmentId.HasValue || targetPos.DepartmentId != user.DepartmentId.Value)
+                    {
+                        throw ApiException.BadRequest("POSITION_DEPARTMENT_MISMATCH", "主岗位必须属于用户所在的主部门");
+                    }
+                    if (!targetPos.IsActive)
+                    {
+                        throw ApiException.Conflict("POSITION_INACTIVE", "无法分配已停用的岗位");
+                    }
+                    user.PositionId = targetPos.Id;
+                    positionName = targetPos.Name;
+                }
+                else
+                {
+                    user.PositionId = null;
+                    positionName = null;
+                }
+            }
+
+            if (nextEmailToSet is not null)
+            {
+                EnsureIdentitySucceeded(await _userManager.SetEmailAsync(user, nextEmailToSet), "USER_UPDATE_FAILED", "更新邮箱失败");
+            }
+
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            user.UpdatedAtUtc = utcNow;
+            if (departmentChanged || positionChanged)
+            {
+                _dbContext.UserAssignmentHistory.Add(new UserAssignmentHistory
+                {
+                    Id = Guid.CreateVersion7(),
+                    UserId = user.Id,
+                    FromDepartmentId = oldDepartmentId,
+                    FromDepartmentName = oldDepartmentName,
+                    ToDepartmentId = user.DepartmentId,
+                    ToDepartmentName = departmentName,
+                    FromPositionId = oldPositionId,
+                    FromPositionName = oldPositionName,
+                    ToPositionId = user.PositionId,
+                    ToPositionName = positionName,
+                    Reason = string.IsNullOrWhiteSpace(request.TransferReason) ? null : request.TransferReason.Trim(),
+                    OperatorId = currentUserId,
+                    OperatorName = actor.DisplayName,
+                    CreatedAtUtc = utcNow
+                });
+            }
+
+            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.update", "User", user.Id.ToString(), "Success", traceId,
+                new Dictionary<string, object?>
+                {
+                    ["targetUserId"] = user.Id,
+                    ["departmentId"] = user.DepartmentId,
+                    ["fromDepartmentId"] = oldDepartmentId,
+                    ["toDepartmentId"] = user.DepartmentId,
+                    ["fromPositionId"] = oldPositionId,
+                    ["toPositionId"] = user.PositionId
+                });
+            await _dbContext.SaveChangesAsync(token);
+
+            return MapUser(user, departmentName, positionName, currentRoles);
+        }, ct);
     }
 
     public async Task DisableAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
@@ -245,33 +344,53 @@ public sealed class UserWriteService
     {
         var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
 
-        var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
-        if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
+        await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
-            throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
-        }
-
-        var targetRoles = (await _userManager.GetRolesAsync(user)).ToList();
-        EnsureCanModifyTargetUser(actor.Roles, targetRoles);
-
-        if (user.DepartmentId.HasValue)
-        {
-            var deptActive = await _dbContext.Departments
-                .AsNoTracking()
-                .Where(d => d.Id == user.DepartmentId.Value)
-                .Select(d => d.IsActive)
-                .FirstOrDefaultAsync(ct);
-            if (!deptActive)
+            var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == id, token);
+            if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
             {
-                throw ApiException.Conflict("DEPARTMENT_INACTIVE", "用户所属部门已停用，请先启用部门或调整用户部门");
+                throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
             }
-        }
 
-        user.IsActive = true;
-        user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(currentUserId, actor.DisplayName, "users.enable", "User", user.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["targetUserId"] = user.Id });
-        await _dbContext.SaveChangesAsync(ct);
+            var targetRoles = (await _userManager.GetRolesAsync(user)).ToList();
+            EnsureCanModifyTargetUser(actor.Roles, targetRoles);
+
+            if (user.DepartmentId.HasValue)
+            {
+                var deptActive = await _dbContext.Departments
+                    .AsNoTracking()
+                    .Where(d => d.Id == user.DepartmentId.Value)
+                    .Select(d => d.IsActive)
+                    .FirstOrDefaultAsync(token);
+                if (!deptActive)
+                {
+                    throw ApiException.Conflict("DEPARTMENT_INACTIVE", "用户所属部门已停用，请先启用部门或调整用户部门");
+                }
+            }
+
+            if (user.PositionId.HasValue)
+            {
+                var pos = await _dbContext.Positions
+                    .AsNoTracking()
+                    .Where(p => p.Id == user.PositionId.Value)
+                    .Select(p => new { p.IsActive, p.DepartmentId })
+                    .FirstOrDefaultAsync(token);
+                if (pos is null || !pos.IsActive)
+                {
+                    throw ApiException.Conflict("POSITION_INACTIVE", "用户主岗位已停用，请先更换有效岗位或清空岗位后再恢复账号");
+                }
+                if (!user.DepartmentId.HasValue || pos.DepartmentId != user.DepartmentId.Value)
+                {
+                    throw ApiException.Conflict("POSITION_DEPARTMENT_MISMATCH", "用户主岗位与所属部门不一致，请先调整组织归属");
+                }
+            }
+
+            user.IsActive = true;
+            user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.enable", "User", user.Id.ToString(), "Success", traceId,
+                new Dictionary<string, object?> { ["targetUserId"] = user.Id });
+            await _dbContext.SaveChangesAsync(token);
+        }, ct);
     }
 
     public async Task<UserSummaryDto> AssignRolesAsync(Guid currentUserId, Guid id, AssignUserRolesRequest request, string traceId, CancellationToken ct)
@@ -290,7 +409,10 @@ public sealed class UserWriteService
 
         return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
-            var user = await _dbContext.Users.Include(u => u.Department).FirstOrDefaultAsync(u => u.Id == id, token);
+            var user = await _dbContext.Users
+                .Include(u => u.Department)
+                .Include(u => u.Position)
+                .FirstOrDefaultAsync(u => u.Id == id, token);
             if (user is null || !manageScope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
             {
                 throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
@@ -330,7 +452,7 @@ public sealed class UserWriteService
             await _dbContext.SaveChangesAsync(token);
 
             var updatedRoles = await _userManager.GetRolesAsync(user);
-            return MapUser(user, user.Department?.Name, updatedRoles);
+            return MapUser(user, user.Department?.Name, user.Position?.Name, updatedRoles);
         }, ct);
     }
 
@@ -460,7 +582,7 @@ public sealed class UserWriteService
         }
     }
 
-    internal static UserSummaryDto MapUser(ApplicationUser user, string? departmentName, IEnumerable<string> roles) => new(
+    internal static UserSummaryDto MapUser(ApplicationUser user, string? departmentName, string? positionName, IEnumerable<string> roles) => new(
         user.Id,
         user.UserName ?? string.Empty,
         user.DisplayName,
@@ -469,7 +591,9 @@ public sealed class UserWriteService
         departmentName,
         user.IsActive,
         roles.ToList(),
-        user.CreatedAtUtc);
+        user.CreatedAtUtc,
+        user.PositionId,
+        positionName);
 
     public static void EnsureNotLastActiveAdmin(Guid targetUserId, IReadOnlyCollection<Guid> activeAdminIds)
     {

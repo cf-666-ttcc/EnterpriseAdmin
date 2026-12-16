@@ -24,4 +24,5 @@ public sealed record CurrentUserDto(
     IReadOnlyList<string> Permissions,
     IReadOnlyList<UserMenuNodeDto> Menus,
     IReadOnlyList<string> ButtonCodes,
-    IReadOnlyList<AccessibleRouteDto> AccessibleRoutes);
+    IReadOnlyList<AccessibleRouteDto> AccessibleRoutes,
+    string? AvatarUrl = null);

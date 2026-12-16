@@ -28,5 +28,7 @@ public static class AssetsModule
         ],
         RegisterServices: services => services.AddScoped<AssetService>(),
         ConfigureModel: model => model.ApplyConfiguration(new AssetItemConfiguration()),
-        AuditMetadataKeys: ["assetCode"]);
+        AuditMetadataKeys: ["assetCode"],
+        IsRequired: false,
+        Dependencies: ["core", "organization", "permissions", "audit"]);
 }

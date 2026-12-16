@@ -63,7 +63,11 @@ public sealed class MenuUpgradeTests
         Assert.Contains("/permissions/menus", adminRoutes);
         Assert.DoesNotContain("/expenses", adminRoutes);
         Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/v1/roles")).StatusCode);
+#if INCLUDE_EXAMPLE_MODULES
         Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.GetAsync("/api/v1/expenses")).StatusCode);
+#else
+        Assert.Equal(HttpStatusCode.NotFound, (await adminClient.GetAsync("/api/v1/expenses")).StatusCode);
+#endif
 
         // Verify Employee only gets allowed routes/buttons and cannot access admin APIs
         using var empClient = await app.LoginAsync("emp.a");
@@ -71,9 +75,16 @@ public sealed class MenuUpgradeTests
         var empRoutes = empMe.GetProperty("accessibleRoutes").EnumerateArray()
             .Select(r => r.GetProperty("path").GetString())
             .ToHashSet(StringComparer.Ordinal);
+#if INCLUDE_EXAMPLE_MODULES
         Assert.Contains("/expenses", empRoutes);
-        Assert.DoesNotContain("/permissions/roles", empRoutes);
         Assert.Equal(HttpStatusCode.OK, (await empClient.GetAsync("/api/v1/expenses")).StatusCode);
+#else
+        Assert.Contains("/", empRoutes);
+        Assert.Contains("/profile", empRoutes);
+        Assert.DoesNotContain("/expenses", empRoutes);
+        Assert.Equal(HttpStatusCode.NotFound, (await empClient.GetAsync("/api/v1/expenses")).StatusCode);
+#endif
+        Assert.DoesNotContain("/permissions/roles", empRoutes);
         Assert.Equal(HttpStatusCode.Forbidden, (await empClient.GetAsync("/api/v1/roles")).StatusCode);
     }
 

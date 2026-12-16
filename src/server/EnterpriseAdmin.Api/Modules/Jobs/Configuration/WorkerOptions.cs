@@ -13,6 +13,7 @@ public sealed class WorkerOptions
 
 public sealed class RetentionOptions
 {
+    internal List<string> RegisteredJobTypes { get; } = [];
     [Range(1, 36500)] public int AuditKeepDays { get; set; } = 365;
     [Range(1, 36500)] public int SucceededJobsKeepDays { get; set; } = 30;
     [Range(1, 36500)] public int ReadNotificationsKeepDays { get; set; } = 90;

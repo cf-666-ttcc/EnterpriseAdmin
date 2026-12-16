@@ -47,6 +47,10 @@ public sealed class SettingsController : ControllerBase
         return Ok(BuildDtos(saved));
     }
 
+    [HttpGet("defaults")]
+    public async Task<ActionResult<SiteDefaultsDto>> GetDefaults(CancellationToken ct) =>
+        Ok(await _settings.GetSiteDefaultsAsync(_dbContext, ct));
+
     [HttpPatch]
     [RequirePermission(SystemModule.SettingsManage)]
     public async Task<ActionResult<IReadOnlyList<SystemSettingDto>>> Update([FromBody] UpdateSettingsRequest? request, CancellationToken ct)

@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Jobs;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -22,6 +23,8 @@ public static partial class ProductionAdminBootstrap
     [
         OrganizationModule.DepartmentsRead,
         OrganizationModule.DepartmentsManage,
+        OrganizationModule.PositionsRead,
+        OrganizationModule.PositionsManage,
         OrganizationModule.UsersRead,
         OrganizationModule.UsersManage,
         PermissionsModule.RolesRead,
@@ -29,7 +32,8 @@ public static partial class ProductionAdminBootstrap
         PermissionsModule.MenusRead,
         PermissionsModule.MenusManage,
         SystemModule.DictionariesManage,
-        SystemModule.SettingsManage
+        SystemModule.SettingsManage,
+        JobsModule.FilesManage
     ];
 
     public sealed record BootstrapOptions(

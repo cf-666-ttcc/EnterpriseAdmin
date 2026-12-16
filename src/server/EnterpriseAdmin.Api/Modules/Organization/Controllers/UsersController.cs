@@ -42,6 +42,7 @@ public sealed class UsersController : ControllerBase
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
         [FromQuery] Guid? departmentId,
+        [FromQuery] Guid? positionId,
         [FromQuery] bool? isActive,
         [FromQuery] string? keyword,
         CancellationToken ct)
@@ -58,6 +59,11 @@ public sealed class UsersController : ControllerBase
         if (departmentId.HasValue)
         {
             query = query.Where(u => u.DepartmentId == departmentId.Value);
+        }
+
+        if (positionId.HasValue)
+        {
+            query = query.Where(u => u.PositionId == positionId.Value);
         }
 
         if (isActive.HasValue)
@@ -85,6 +91,8 @@ public sealed class UsersController : ControllerBase
                 u.Email,
                 u.DepartmentId,
                 DepartmentName = u.Department != null ? u.Department.Name : null,
+                u.PositionId,
+                PositionName = u.Position != null ? u.Position.Name : null,
                 u.IsActive,
                 u.CreatedAtUtc
             })
@@ -114,7 +122,9 @@ public sealed class UsersController : ControllerBase
             u.DepartmentName,
             u.IsActive,
             roleLookup[u.Id].Where(r => !string.IsNullOrEmpty(r)).ToList(),
-            u.CreatedAtUtc
+            u.CreatedAtUtc,
+            u.PositionId,
+            u.PositionName
         )).ToList();
 
         return Ok(new PagedResult<UserSummaryDto>(items, p, ps, total));
@@ -130,6 +140,7 @@ public sealed class UsersController : ControllerBase
         var user = await _dbContext.Users
             .AsNoTracking()
             .Include(u => u.Department)
+            .Include(u => u.Position)
             .FirstOrDefaultAsync(u => u.Id == id, ct);
 
         if (user is null || !scope.CanAccess(currentUserId, user.Id, user.DepartmentId ?? Guid.Empty))
@@ -138,7 +149,61 @@ public sealed class UsersController : ControllerBase
         }
 
         var roles = await _userManager.GetRolesAsync(user);
-        return Ok(UserWriteService.MapUser(user, user.Department?.Name, roles));
+        return Ok(UserWriteService.MapUser(user, user.Department?.Name, user.Position?.Name, roles));
+    }
+
+    [HttpGet("{id:guid}/assignment-history")]
+    [RequirePermission(OrganizationModule.UsersRead)]
+    public async Task<ActionResult<PagedResult<UserAssignmentHistoryDto>>> GetAssignmentHistory(
+        Guid id,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken ct)
+    {
+        var currentUserId = User.GetRequiredUserId();
+        var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, OrganizationModule.UsersRead, ct);
+
+        var target = await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => new { u.Id, u.DepartmentId })
+            .FirstOrDefaultAsync(ct);
+
+        if (target is null || !scope.CanAccess(currentUserId, target.Id, target.DepartmentId ?? Guid.Empty))
+        {
+            throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
+        }
+
+        var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+        var query = _dbContext.UserAssignmentHistory
+            .AsNoTracking()
+            .Where(h => h.UserId == id);
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(h => h.CreatedAtUtc)
+            .ThenByDescending(h => h.Id)
+            .Skip((p - 1) * ps)
+            .Take(ps)
+            .Select(h => new UserAssignmentHistoryDto(
+                h.Id,
+                h.UserId,
+                h.FromDepartmentId,
+                h.FromDepartmentName,
+                h.ToDepartmentId,
+                h.ToDepartmentName,
+                h.FromPositionId,
+                h.FromPositionName,
+                h.ToPositionId,
+                h.ToPositionName,
+                h.Reason,
+                h.OperatorId,
+                h.OperatorName,
+                h.BatchId,
+                h.CreatedAtUtc))
+            .ToListAsync(ct);
+
+        return Ok(new PagedResult<UserAssignmentHistoryDto>(items, p, ps, total));
     }
 
     [HttpPost]

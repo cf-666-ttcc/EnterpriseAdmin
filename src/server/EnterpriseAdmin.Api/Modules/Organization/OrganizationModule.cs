@@ -9,6 +9,8 @@ public static class OrganizationModule
 {
     public const string DepartmentsRead = "departments.read";
     public const string DepartmentsManage = "departments.manage";
+    public const string PositionsRead = "positions.read";
+    public const string PositionsManage = "positions.manage";
     public const string UsersRead = "users.read";
     public const string UsersManage = "users.manage";
 
@@ -19,6 +21,8 @@ public static class OrganizationModule
         [
             new(DepartmentsRead, "departments", "read", "查看部门组织", true),
             new(DepartmentsManage, "departments", "manage", "管理部门组织", true),
+            new(PositionsRead, "positions", "read", "查看岗位列表", true),
+            new(PositionsManage, "positions", "manage", "管理岗位信息", true),
             new(UsersRead, "users", "read", "查看用户列表", true),
             new(UsersManage, "users", "manage", "管理用户账号", true),
         ],
@@ -29,6 +33,10 @@ public static class OrganizationModule
             new("btn.departments.create", MenuType.Button, "新建部门", "menu.departments", null, null, null, DepartmentsManage, 10),
             new("btn.departments.edit", MenuType.Button, "编辑部门", "menu.departments", null, null, null, DepartmentsManage, 20),
             new("btn.departments.toggle", MenuType.Button, "启停部门", "menu.departments", null, null, null, DepartmentsManage, 30),
+            new("menu.positions", MenuType.Menu, "岗位管理", "dir.organization", "/organization/positions", "PositionsPage", "IdcardOutlined", PositionsRead, 15),
+            new("btn.positions.create", MenuType.Button, "新建岗位", "menu.positions", null, null, null, PositionsManage, 10),
+            new("btn.positions.edit", MenuType.Button, "编辑岗位", "menu.positions", null, null, null, PositionsManage, 20),
+            new("btn.positions.toggle", MenuType.Button, "启停岗位", "menu.positions", null, null, null, PositionsManage, 30),
             new("menu.users", MenuType.Menu, "用户管理", "dir.organization", "/organization/users", "UsersPage", "TeamOutlined", UsersRead, 20),
             new("btn.users.create", MenuType.Button, "新建用户", "menu.users", null, null, null, UsersManage, 10),
             new("btn.users.edit", MenuType.Button, "编辑用户", "menu.users", null, null, null, UsersManage, 20),
@@ -39,13 +47,21 @@ public static class OrganizationModule
         {
             services.AddScoped<UserWriteService>();
             services.AddScoped<DepartmentService>();
+            services.AddScoped<PositionService>();
         },
-        ConfigureModel: model => model.ApplyConfiguration(new DepartmentConfiguration()),
+        ConfigureModel: model =>
+        {
+            model.ApplyConfiguration(new DepartmentConfiguration());
+            model.ApplyConfiguration(new PositionConfiguration());
+            model.ApplyConfiguration(new UserAssignmentHistoryConfiguration());
+        },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["SYSTEMADMIN"] = ["dir.organization", "menu.departments", "btn.departments.create", "btn.departments.edit", "btn.departments.toggle", "menu.users", "btn.users.create", "btn.users.edit", "btn.users.assign_roles", "btn.users.toggle"],
+            ["SYSTEMADMIN"] = ["dir.organization", "menu.departments", "btn.departments.create", "btn.departments.edit", "btn.departments.toggle", "menu.positions", "btn.positions.create", "btn.positions.edit", "btn.positions.toggle", "menu.users", "btn.users.create", "btn.users.edit", "btn.users.assign_roles", "btn.users.toggle"],
             ["DEPTMANAGER"] = ["dir.organization", "menu.departments"],
             ["FINANCE"] = ["dir.organization", "menu.departments"]
         },
-        AuditMetadataKeys: ["userName", "targetUserId", "roleName"]);
+        AuditMetadataKeys: ["userName", "targetUserId", "roleName", "positionId", "positionCode", "fromDepartmentId", "toDepartmentId", "fromPositionId", "toPositionId"],
+        IsRequired: true,
+        Dependencies: ["core", "audit"]);
 }

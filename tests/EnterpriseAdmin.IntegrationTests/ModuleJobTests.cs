@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Observability;
+using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Expenses.Jobs;
@@ -15,6 +16,7 @@ using EnterpriseAdmin.Api.Modules.System.Controllers;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace EnterpriseAdmin.IntegrationTests;
 
@@ -45,7 +47,7 @@ public sealed class ModuleJobTests
         Assert.Equal(original, await ImportAsync(client));
         var status = await client.GetFromJsonAsync<BackgroundJobDto>(original.StatusUrl);
         Assert.Equal("Succeeded", status!.Status);
-        var retention = new RetentionOptions();
+        var retention = app.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
         var now = DateTime.UtcNow.AddDays(retention.SucceededJobsKeepDays + 1);
         await JobWorkerService.ApplyRetentionAsync(db, retention, now, default);
         Assert.False(await db.Jobs.AnyAsync(j => j.Id == original.JobId));
@@ -77,7 +79,8 @@ public sealed class ModuleJobTests
         var replacement = await queue.EnqueueAsync(owner.Id, failed.JobType, rows, failed.DeduplicationKey, default);
         Assert.NotEqual(failed.Id, replacement);
         Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
-        await JobWorkerService.ApplyRetentionAsync(db, new RetentionOptions(), DateTime.UtcNow.AddDays(31), default);
+        var retention = app.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
+        await JobWorkerService.ApplyRetentionAsync(db, retention, DateTime.UtcNow.AddDays(31), default);
         Assert.Equal(replacement, await queue.EnqueueAsync(owner.Id, failed.JobType, rows, failed.DeduplicationKey, default));
         var retry = await client.PostAsync($"/api/v1/jobs/{failed.Id}/retry", null);
         Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
@@ -114,6 +117,38 @@ public sealed class ModuleJobTests
         Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
         await VerifyDays(3);
         Assert.Single(await db.AuditEvents.Where(a => a.Action == "settings.update").ToListAsync());
+    }
+
+    [PostgresFact]
+    public async Task Export_CapabilitiesMatchResultLifetimeInBothViews()
+    {
+        await using var app = new PostgresApp();
+        using var client = await app.LoginAsync("finance");
+        await using var db = app.CreateDb();
+        var response = await client.PostAsJsonAsync("/api/v1/expenses/exports", new { });
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        var job = (await response.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
+        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+        var file = await db.Files.SingleAsync(f => f.RelatedResourceId == job.JobId.ToString());
+
+        async Task VerifyAsync(bool available)
+        {
+            var detail = await client.GetFromJsonAsync<BackgroundJobDto>(job.StatusUrl);
+            var list = await client.GetFromJsonAsync<PagedResult<BackgroundJobDto>>("/api/v1/jobs?page=1&pageSize=20");
+            Assert.Equal(available, detail!.CanDownloadResult);
+            Assert.Equal(available, list!.Items.Single(j => j.Id == job.JobId).CanDownloadResult);
+            using var result = await client.GetAsync($"{job.StatusUrl}/result");
+            Assert.Equal(available ? HttpStatusCode.OK : HttpStatusCode.NotFound, result.StatusCode);
+            if (available) Assert.NotEmpty(await result.Content.ReadAsByteArrayAsync());
+        }
+
+        await VerifyAsync(true);
+        file.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+        await VerifyAsync(false);
+        Assert.Equal(1, await JobWorkerService.CleanupExpiredFilesAsync(db,
+            app.Services.GetRequiredService<IFileStorage>(), DateTime.UtcNow, default));
+        await VerifyAsync(false);
     }
 
     [PostgresFact]

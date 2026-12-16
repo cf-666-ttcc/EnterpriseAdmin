@@ -99,45 +99,47 @@ public sealed class DepartmentService
             throw ApiException.Forbidden("DEPARTMENT_SCOPE_FORBIDDEN", "无权在所选上级部门下创建部门");
         }
 
-        var code = request.Code.Trim();
-        if (await _dbContext.Departments.AnyAsync(d => d.Code == code, ct))
+        return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
-            throw ApiException.Conflict("DEPARTMENT_CODE_EXISTS", "部门编码已存在");
-        }
-
-        if (request.ParentId.HasValue)
-        {
-            var parent = await _dbContext.Departments
-                .AsNoTracking()
-                .FirstOrDefaultAsync(d => d.Id == request.ParentId.Value, ct)
-                ?? throw ApiException.BadRequest("PARENT_DEPARTMENT_NOT_FOUND", "上级部门不存在");
-
-            if (!parent.IsActive)
+            var code = request.Code.Trim();
+            if (await _dbContext.Departments.AnyAsync(d => d.Code == code, token))
             {
-                throw ApiException.Conflict("PARENT_DEPARTMENT_INACTIVE", "无法在已停用的上级部门下创建子部门");
+                throw ApiException.Conflict("DEPARTMENT_CODE_EXISTS", "部门编码已存在");
             }
-        }
 
-        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var dept = new Department
-        {
-            Id = Guid.CreateVersion7(),
-            Name = request.Name.Trim(),
-            Code = code,
-            ParentId = request.ParentId,
-            IsActive = true,
-            SortOrder = request.SortOrder,
-            CreatedAtUtc = utcNow,
-            UpdatedAtUtc = utcNow
-        };
+            if (request.ParentId.HasValue)
+            {
+                var parent = await _dbContext.Departments
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(d => d.Id == request.ParentId.Value, token)
+                    ?? throw ApiException.BadRequest("PARENT_DEPARTMENT_NOT_FOUND", "上级部门不存在");
 
-        _dbContext.Departments.Add(dept);
-        _auditWriter.Stage(userId, actor.DisplayName, "departments.create", "Department", dept.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["departmentId"] = dept.Id });
-        await _dbContext.SaveChangesAsync(ct);
+                if (!parent.IsActive)
+                {
+                    throw ApiException.Conflict("PARENT_DEPARTMENT_INACTIVE", "无法在已停用的上级部门下创建子部门");
+                }
+            }
 
-        var dto = new DepartmentNodeDto(dept.Id, dept.Name, dept.Code, dept.ParentId, dept.IsActive, dept.SortOrder, [], dept.RowVersion.ToString());
-        return dto;
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            var dept = new Department
+            {
+                Id = Guid.CreateVersion7(),
+                Name = request.Name.Trim(),
+                Code = code,
+                ParentId = request.ParentId,
+                IsActive = true,
+                SortOrder = request.SortOrder,
+                CreatedAtUtc = utcNow,
+                UpdatedAtUtc = utcNow
+            };
+
+            _dbContext.Departments.Add(dept);
+            _auditWriter.Stage(userId, actor.DisplayName, "departments.create", "Department", dept.Id.ToString(), "Success", traceId,
+                new Dictionary<string, object?> { ["departmentId"] = dept.Id });
+            await _dbContext.SaveChangesAsync(token);
+
+            return new DepartmentNodeDto(dept.Id, dept.Name, dept.Code, dept.ParentId, dept.IsActive, dept.SortOrder, [], dept.RowVersion.ToString());
+        }, ct);
     }
 
     public async Task<DepartmentNodeDto> UpdateAsync(Guid userId, string traceId, Guid id, UpdateDepartmentRequest request, CancellationToken ct)
@@ -147,7 +149,7 @@ public sealed class DepartmentService
         Task<DepartmentNodeDto> ApplyUpdateAsync(CancellationToken token) =>
             ExecuteDepartmentUpdateAsync(id, userId, actor.DisplayName, traceId, manageScope, request, token);
 
-        var updated = request.ParentId.IsSpecified
+        var updated = request.ParentId.IsSpecified || request.IsActive.HasValue
             ? await PostgresRetry.ExecuteSerializableAsync(_dbContext, ApplyUpdateAsync, ct)
             : await ApplyUpdateAsync(ct);
 
@@ -220,6 +222,12 @@ public sealed class DepartmentService
             if (hasActiveUsers)
             {
                 throw ApiException.Conflict("DEPARTMENT_HAS_ACTIVE_USERS", "该部门存在启用状态的用户，请先转移人员后再停用");
+            }
+
+            var hasActivePositions = await _dbContext.Positions.AnyAsync(p => p.DepartmentId == id && p.IsActive, ct);
+            if (hasActivePositions)
+            {
+                throw ApiException.Conflict("DEPARTMENT_HAS_ACTIVE_POSITIONS", "该部门存在启用状态的岗位，请先停用或迁移岗位后再停用部门");
             }
 
             dept.IsActive = false;

@@ -36,9 +36,24 @@ public sealed class ConcurrentEditTests(PostgresApp app) : IClassFixture<Postgre
     public async Task DictionaryItem_RequiresCurrentVersionAndPreservesNewerLabel()
     {
         using var client = await app.LoginAsync("sysadmin");
-        var type = (await client.GetFromJsonAsync<DictionaryTypeDto>("/api/v1/dictionaries/expense_category"))!;
-        var item = type.Items.Single(i => i.Value == "travel");
-        var url = $"/api/v1/dictionaries/{type.Code}/items/{item.Id}";
+        var dictCode = $"test_dict_{Guid.NewGuid():N}"[..24];
+        var createType = await client.PostAsJsonAsync("/api/v1/dictionaries", new
+        {
+            code = dictCode,
+            name = "并发测试字典",
+            description = "用于并发编辑验证"
+        });
+        createType.EnsureSuccessStatusCode();
+        var createItem = await client.PostAsJsonAsync($"/api/v1/dictionaries/{dictCode}/items", new
+        {
+            value = "item_a",
+            label = "初始标签",
+            sortOrder = 1,
+            isActive = true
+        });
+        createItem.EnsureSuccessStatusCode();
+        var item = (await createItem.Content.ReadFromJsonAsync<DictionaryItemDto>())!;
+        var url = $"/api/v1/dictionaries/{dictCode}/items/{item.Id}";
         var saved = await client.PatchAsJsonAsync(url, new { label = "New label", item.RowVersion });
         saved.EnsureSuccessStatusCode();
         var updated = (await saved.Content.ReadFromJsonAsync<DictionaryItemDto>())!;

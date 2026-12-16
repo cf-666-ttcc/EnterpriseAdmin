@@ -1,6 +1,5 @@
 using EnterpriseAdmin.Api.Modules.Audit;
-using EnterpriseAdmin.Api.Modules.Expenses;
-using EnterpriseAdmin.Api.Modules.Expenses.Entities;
+using EnterpriseAdmin.Api.Modules.Jobs;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -14,10 +13,24 @@ namespace EnterpriseAdmin.Api.Data;
 
 /// <summary>
 /// Explicit, idempotent development seed command (`dotnet run -- --seed`).
-/// Creates Dept A, Dept B, acceptance accounts, roles, permission grants, and sample A1/B1 expenses.
+/// Core framework builds seed only departments, framework roles, acceptance accounts, and core settings;
+/// full builds with example modules additionally hook in sample business roles, expenses, and dictionaries.
 /// </summary>
 public static partial class SeedData
 {
+    public sealed record SeedContext(
+        AppDbContext Db,
+        UserManager<ApplicationUser> UserManager,
+        RoleManager<ApplicationRole> RoleManager,
+        Department Headquarters,
+        Department DeptA,
+        Department DeptB,
+        ApplicationRole EmployeeRole,
+        ApplicationUser EmpA,
+        ApplicationUser EmpB,
+        string SeedPassword,
+        DateTime UtcNow);
+
     public static async Task RunAsync(IServiceProvider services, IConfiguration configuration, ILogger logger)
     {
         using var scope = services.CreateScope();
@@ -37,15 +50,15 @@ public static partial class SeedData
         var deptB = await EnsureDepartmentAsync(db, "DEPT-B", "市场部（B部门）", hq.Id, 2, utcNow);
         await db.SaveChangesAsync();
 
-        // 2. Roles & Permission Grants (strictly matching Section 12 acceptance matrix)
-        var sysAdminRole = await EnsureRoleAsync(roleManager, "SystemAdmin", "系统管理员（默认无费用与审计权限）", true, utcNow);
+        // 2. Core Roles & Permission Grants
+        var sysAdminRole = await EnsureRoleAsync(roleManager, "SystemAdmin", "系统管理员（组织、权限与系统配置）", true, utcNow);
         var employeeRole = await EnsureRoleAsync(roleManager, "Employee", "普通员工", false, utcNow);
-        var deptManagerRole = await EnsureRoleAsync(roleManager, "DeptManager", "部门主管", false, utcNow);
-        var financeRole = await EnsureRoleAsync(roleManager, "Finance", "财务", false, utcNow);
         var auditorRole = await EnsureRoleAsync(roleManager, "Auditor", "审计专员（只读审计日志）", false, utcNow);
 
         await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.DepartmentsRead, DataScopeType.Company, false);
         await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.DepartmentsManage, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.PositionsRead, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.PositionsManage, DataScopeType.Company, false);
         await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.UsersRead, DataScopeType.Company, false);
         await EnsureGrantAsync(db, sysAdminRole.Id, OrganizationModule.UsersManage, DataScopeType.Company, false);
         await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.RolesRead, DataScopeType.Company, false);
@@ -54,61 +67,32 @@ public static partial class SeedData
         await EnsureGrantAsync(db, sysAdminRole.Id, PermissionsModule.MenusManage, DataScopeType.Company, false);
         await EnsureGrantAsync(db, sysAdminRole.Id, SystemModule.DictionariesManage, DataScopeType.Company, false);
         await EnsureGrantAsync(db, sysAdminRole.Id, SystemModule.SettingsManage, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, sysAdminRole.Id, JobsModule.FilesManage, DataScopeType.Company, false);
 
         await EnsureGrantAsync(db, auditorRole.Id, AuditModule.Read, DataScopeType.Company, false);
 
-        await EnsureGrantAsync(db, employeeRole.Id, ExpensesModule.Read, DataScopeType.Self, false);
-        await EnsureGrantAsync(db, employeeRole.Id, ExpensesModule.Create, DataScopeType.Self, false);
-
-        await EnsureGrantAsync(db, deptManagerRole.Id, ExpensesModule.Read, DataScopeType.Department, false);
-        await EnsureGrantAsync(db, deptManagerRole.Id, ExpensesModule.Create, DataScopeType.Self, false);
-        await EnsureGrantAsync(db, deptManagerRole.Id, ExpensesModule.Approve, DataScopeType.Department, false);
-        await EnsureGrantAsync(db, deptManagerRole.Id, OrganizationModule.DepartmentsRead, DataScopeType.Department, false);
-
-        await EnsureGrantAsync(db, financeRole.Id, ExpensesModule.Read, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, financeRole.Id, ExpensesModule.Export, DataScopeType.Company, false);
-        await EnsureGrantAsync(db, financeRole.Id, OrganizationModule.DepartmentsRead, DataScopeType.Company, false);
-
         await db.SaveChangesAsync();
 
-        // 2b. Database-driven Menu & Button Resource Tree + Initial RoleMenu Grants (idempotent)
-        await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
-
-        // 3. Acceptance Accounts
+        // 3. Core Acceptance Accounts
         await EnsureUserAsync(userManager, "sysadmin", "系统管理员", "sysadmin@example.local", hq.Id, seedPassword, ["SystemAdmin"], utcNow);
         var empA = await EnsureUserAsync(userManager, "emp.a", "A部门员工", "emp.a@example.local", deptA.Id, seedPassword, ["Employee"], utcNow);
         var empB = await EnsureUserAsync(userManager, "emp.b", "B部门员工", "emp.b@example.local", deptB.Id, seedPassword, ["Employee"], utcNow);
-        await EnsureUserAsync(userManager, "mgr.a", "A部门主管", "mgr.a@example.local", deptA.Id, seedPassword, ["DeptManager"], utcNow);
-        await EnsureUserAsync(userManager, "mgr.b", "B部门主管", "mgr.b@example.local", deptB.Id, seedPassword, ["DeptManager"], utcNow);
-        await EnsureUserAsync(userManager, "finance", "财务专员", "finance@example.local", hq.Id, seedPassword, ["Finance"], utcNow);
         await EnsureUserAsync(userManager, "auditor", "审计专员", "auditor@example.local", hq.Id, seedPassword, ["Auditor"], utcNow);
         await EnsureUserAsync(userManager, "disabled_user", "已停用测试账号", "disabled@example.local", deptA.Id, seedPassword, ["Employee"], utcNow, isActive: false);
 
-        // 4. Sample submitted expenses A1 & B1 (idempotent by reason prefix)
-        await EnsureSampleExpenseAsync(db, empA, deptA.Id, 1280.50m, "CNY", "[A1] 研发部云主机测试费用报销", utcNow);
-        await EnsureSampleExpenseAsync(db, empB, deptB.Id, 3500.00m, "CNY", "[B1] 市场部展会物料采购费用", utcNow);
-
-        // 5. Default Dictionary & Non-Sensitive System Settings (idempotent)
-        if (!await db.DictionaryTypes.AnyAsync(d => d.Code == "expense_category"))
+        // 4. Optional example module roles, accounts, sample data & dictionaries (Full build only)
+        var seedContext = new SeedContext(db, userManager, roleManager, hq, deptA, deptB, employeeRole, empA, empB, seedPassword, utcNow);
+        Task? exampleSeedTask = null;
+        SeedExampleModules(seedContext, ref exampleSeedTask);
+        if (exampleSeedTask is not null)
         {
-            var dictType = new DictionaryType
-            {
-                Id = Guid.CreateVersion7(),
-                Code = "expense_category",
-                Name = "费用类别",
-                Description = "费用申请业务分类",
-                IsActive = true,
-                CreatedAtUtc = utcNow,
-                UpdatedAtUtc = utcNow
-            };
-            db.DictionaryTypes.Add(dictType);
-            db.DictionaryItems.AddRange(
-                new DictionaryItem { Id = Guid.CreateVersion7(), DictionaryTypeId = dictType.Id, Value = "cloud", Label = "云资源与服务器", SortOrder = 1, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow },
-                new DictionaryItem { Id = Guid.CreateVersion7(), DictionaryTypeId = dictType.Id, Value = "travel", Label = "差旅交通", SortOrder = 2, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow },
-                new DictionaryItem { Id = Guid.CreateVersion7(), DictionaryTypeId = dictType.Id, Value = "marketing", Label = "市场推广", SortOrder = 3, IsActive = true, CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow }
-            );
+            await exampleSeedTask;
         }
 
+        // 5. Database-driven Menu & Button Resource Tree + Initial RoleMenu Grants (idempotent)
+        await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
+
+        // 6. Core Non-Sensitive System Settings (idempotent)
         await EnsureSettingAsync(db, "SiteName", "企业级后台管理系统", "系统显示名称", utcNow);
         await EnsureSettingAsync(db, "DefaultTimezone", "Asia/Shanghai", "默认显示时区", utcNow);
 
@@ -116,6 +100,8 @@ public static partial class SeedData
 
         LogDevelopmentSeedCompleted(logger);
     }
+
+    static partial void SeedExampleModules(SeedContext context, ref Task? seedTask);
 
     private static async Task<Department> EnsureDepartmentAsync(
         AppDbContext db, string code, string name, Guid? parentId, int sortOrder, DateTime utcNow)
@@ -141,7 +127,7 @@ public static partial class SeedData
         return dept;
     }
 
-    private static async Task<ApplicationRole> EnsureRoleAsync(
+    internal static async Task<ApplicationRole> EnsureRoleAsync(
         RoleManager<ApplicationRole> roleManager, string name, string description, bool isProtected, DateTime utcNow)
     {
         var existing = await roleManager.FindByNameAsync(name);
@@ -167,7 +153,7 @@ public static partial class SeedData
         return role;
     }
 
-    private static async Task EnsureGrantAsync(
+    internal static async Task EnsureGrantAsync(
         AppDbContext db, Guid roleId, string permissionCode, DataScopeType scopeType, bool includeSubDepartments)
     {
         var exists = await db.RolePermissionGrants
@@ -185,7 +171,7 @@ public static partial class SeedData
         }
     }
 
-    private static async Task<ApplicationUser> EnsureUserAsync(
+    internal static async Task<ApplicationUser> EnsureUserAsync(
         UserManager<ApplicationUser> userManager,
         string userName,
         string displayName,
@@ -247,41 +233,6 @@ public static partial class SeedData
         }
     }
 
-    private static async Task EnsureSampleExpenseAsync(
-        AppDbContext db, ApplicationUser applicant, Guid deptId, decimal amount, string currency, string reason, DateTime utcNow)
-    {
-        var exists = await db.ExpenseRequests.AnyAsync(e => e.Reason == reason);
-        if (exists)
-        {
-            return;
-        }
-
-        var expense = new ExpenseRequest
-        {
-            Id = Guid.CreateVersion7(),
-            ApplicantId = applicant.Id,
-            DepartmentIdSnapshot = deptId,
-            Amount = amount,
-            Currency = currency,
-            Reason = reason,
-            Status = ExpenseStatus.PendingApproval,
-            RowVersion = Guid.NewGuid(),
-            CreatedAtUtc = utcNow,
-            UpdatedAtUtc = utcNow,
-            SubmittedAtUtc = utcNow
-        };
-        db.ExpenseRequests.Add(expense);
-        db.ExpenseActions.Add(new ExpenseAction
-        {
-            Id = Guid.CreateVersion7(),
-            ExpenseRequestId = expense.Id,
-            Action = "Submitted",
-            ActorId = applicant.Id,
-            ActorName = applicant.DisplayName,
-            CreatedAtUtc = utcNow
-        });
-    }
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Development seed completed idempotently (Dept A, Dept B, 7 active + 1 disabled acceptance accounts, A1/B1 expenses).")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Development seed completed idempotently.")]
     private static partial void LogDevelopmentSeedCompleted(ILogger logger);
 }

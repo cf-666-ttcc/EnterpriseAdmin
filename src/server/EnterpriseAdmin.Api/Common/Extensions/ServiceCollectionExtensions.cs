@@ -47,6 +47,11 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(LimitsOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<Microsoft.AspNetCore.Http.Features.FormOptions>()
+            .Configure<Microsoft.Extensions.Options.IOptions<LimitsOptions>>((formOptions, limits) =>
+            {
+                formOptions.MultipartBodyLengthLimit = limits.Value.EffectiveUploadRequestBodyLimitBytes;
+            });
         services.AddOptions<RateLimitingOptions>()
             .BindConfiguration(RateLimitingOptions.SectionName)
             .ValidateDataAnnotations()
@@ -275,6 +280,26 @@ public static class ServiceCollectionExtensions
             {
                 options.InvalidModelStateResponseFactory = context =>
                 {
+                    // FormValueProviderFactory catches Kestrel 413 / MultipartBodyLengthLimit exceptions into ModelState;
+                    // surface them as 413 FILE_TOO_LARGE instead of 400 VALIDATION_ERROR.
+                    if (IsPayloadTooLargeModelState(context.ModelState))
+                    {
+                        var limits = context.HttpContext.RequestServices
+                            .GetService<Microsoft.Extensions.Options.IOptions<LimitsOptions>>()?.Value;
+                        var maxBytes = limits?.MaxUploadFileBytes ?? EnterpriseAdmin.Api.Modules.Jobs.Services.LocalFileStorage.MaxUploadBytes;
+                        var limitText = EnterpriseAdmin.Api.Modules.Jobs.Services.LocalFileStorage.FormatLimitText(maxBytes);
+                        var tooLargeProblem = GlobalExceptionHandler.CreateProblem(
+                            StatusCodes.Status413PayloadTooLarge,
+                            "FILE_TOO_LARGE",
+                            $"上传文件超过 {limitText} 上限",
+                            context.HttpContext.TraceIdentifier);
+                        return new ObjectResult(tooLargeProblem)
+                        {
+                            StatusCode = StatusCodes.Status413PayloadTooLarge,
+                            ContentTypes = { "application/problem+json" }
+                        };
+                    }
+
                     var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
                     foreach (var kv in context.ModelState.Where(x => x.Value?.Errors.Count > 0))
                     {
@@ -305,6 +330,36 @@ public static class ServiceCollectionExtensions
                     };
                 };
             });
+    }
+
+    private static bool IsPayloadTooLargeModelState(Microsoft.AspNetCore.Mvc.ModelBinding.ModelStateDictionary modelState)
+    {
+        foreach (var entry in modelState.Values)
+        {
+            foreach (var err in entry.Errors)
+            {
+                for (var ex = err.Exception; ex is not null; ex = ex.InnerException)
+                {
+                    if (ex is Microsoft.AspNetCore.Http.BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge })
+                    {
+                        return true;
+                    }
+                    if (ex is InvalidDataException && ex.Message.Contains("Multipart body length limit", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(err.ErrorMessage)
+                    && (err.ErrorMessage.Contains("Multipart body length limit", StringComparison.OrdinalIgnoreCase)
+                        || err.ErrorMessage.Contains("Request body too large", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static void AddRateLimitingPolicies(IServiceCollection services, IConfiguration configuration)

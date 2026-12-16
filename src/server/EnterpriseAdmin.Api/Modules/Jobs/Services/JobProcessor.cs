@@ -114,7 +114,7 @@ public sealed partial class JobProcessor(
         try
         {
             var handler = scope.ServiceProvider.GetKeyedService<IJobHandler>(jobType)
-                ?? throw new PermanentJobException($"不支持的后台任务类型：{jobType}");
+                ?? throw new PermanentJobException($"不支持的后台任务类型（所属模块未装入）：{jobType}");
             var result = await handler.ExecuteAsync(job, ct);
             if (result is not null)
             {

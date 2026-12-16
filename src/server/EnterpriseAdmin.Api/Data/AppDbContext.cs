@@ -1,7 +1,5 @@
 using EnterpriseAdmin.Api.Modules;
-using EnterpriseAdmin.Api.Modules.Assets.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -12,20 +10,21 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Data;
 
-public sealed class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>
+public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
     }
 
     public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Position> Positions => Set<Position>();
+    public DbSet<UserAssignmentHistory> UserAssignmentHistory => Set<UserAssignmentHistory>();
     public DbSet<RolePermissionGrant> RolePermissionGrants => Set<RolePermissionGrant>();
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
     public DbSet<RoleMenu> RoleMenus => Set<RoleMenu>();
-    public DbSet<ExpenseRequest> ExpenseRequests => Set<ExpenseRequest>();
-    public DbSet<ExpenseAction> ExpenseActions => Set<ExpenseAction>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
+    public DbSet<FileLink> FileLinks => Set<FileLink>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<BackgroundJob> Jobs => Set<BackgroundJob>();
     internal DbSet<JobReceipt> JobReceipts => Set<JobReceipt>();
@@ -33,7 +32,6 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
     public DbSet<DictionaryItem> DictionaryItems => Set<DictionaryItem>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<Notification> Notifications => Set<Notification>();
-    public DbSet<AssetItem> Assets => Set<AssetItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -43,12 +41,19 @@ public sealed class AppDbContext : IdentityDbContext<ApplicationUser, Applicatio
         {
             entity.ToTable("users");
             entity.Property(u => u.DisplayName).HasMaxLength(100).IsRequired();
+            entity.Property(u => u.AvatarRowVersion).IsConcurrencyToken();
             entity.HasOne(u => u.Department)
                 .WithMany()
                 .HasForeignKey(u => u.DepartmentId)
                 .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(u => u.Position)
+                .WithMany()
+                .HasForeignKey(u => u.PositionId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(u => u.DepartmentId);
             entity.HasIndex(u => new { u.DepartmentId, u.IsActive });
+            entity.HasIndex(u => u.PositionId);
+            entity.HasIndex(u => new { u.PositionId, u.IsActive });
             entity.HasIndex(u => u.IsActive);
         });
 

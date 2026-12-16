@@ -12,13 +12,19 @@ namespace EnterpriseAdmin.Api.Modules.Jobs;
 
 public static class JobsModule
 {
+    public const string FilesManage = "files.manage";
+
     public static readonly ModuleManifest Manifest = new(
         Key: "jobs",
         DisplayName: "后台任务",
-        Permissions: [],
+        Permissions:
+        [
+            new(FilesManage, "files", "manage", "查看文件存储容量与清理统计", false),
+        ],
         Menus:
         [
             new("menu.jobs", MenuType.Menu, "任务中心", null, "/jobs", "JobsPage", "CloudSyncOutlined", null, 30, IsVisible: true, IsPublic: true),
+            new("menu.files", MenuType.Menu, "我的文件", null, "/files", "FilesPage", "FolderOpenOutlined", null, 32, IsVisible: true, IsPublic: true),
         ],
         RegisterServices: services =>
         {
@@ -41,6 +47,7 @@ public static class JobsModule
             services.AddSingleton<IJobWakeupSignal, JobWakeupSignal>();
             services.AddSingleton<JobProcessor>();
             services.AddScoped<JobQueue>();
+            services.AddScoped<FileCenterService>();
             services.AddSingleton<IFileStorage, LocalFileStorage>();
             services.AddHostedService<JobWorkerService>();
             services.AddSingleton(Channel.CreateBounded<bool>(1));
@@ -58,6 +65,7 @@ public static class JobsModule
                 entity.HasIndex(m => new { m.AvailableAtUtc, m.Id }).HasFilter("\"ProcessedAtUtc\" IS NULL");
             });
             model.ApplyConfiguration(new StoredFileConfiguration());
+            model.ApplyConfiguration(new FileLinkConfiguration());
             model.ApplyConfiguration(new BackgroundJobConfiguration());
             model.Entity<JobReceipt>(entity =>
             {
@@ -67,5 +75,7 @@ public static class JobsModule
                 entity.HasIndex(r => new { r.OwnerId, r.JobType, r.DeduplicationKey }).IsUnique();
             });
         },
-        AuditMetadataKeys: ["jobType", "fileId", "fileName", "sizeBytes"]);
+        AuditMetadataKeys: ["jobType", "fileId", "fileName", "sizeBytes"],
+        IsRequired: true,
+        Dependencies: ["core", "system", "audit"]);
 }

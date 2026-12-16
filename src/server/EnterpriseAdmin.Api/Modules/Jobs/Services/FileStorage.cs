@@ -65,8 +65,43 @@ public sealed class LocalFileStorage : IFileStorage
         Directory.CreateDirectory(_rootPath);
     }
 
+    public const int MaxOriginalFileNameLength = 256;
+
+    public static string FormatLimitText(long bytes)
+    {
+        if (bytes >= 1024 * 1024 && bytes % (1024 * 1024) == 0)
+        {
+            return $"{bytes / (1024 * 1024)}MB";
+        }
+        if (bytes >= 1024 * 1024)
+        {
+            return $"{bytes / (1024d * 1024d):0.##}MB";
+        }
+        if (bytes >= 1024)
+        {
+            return $"{bytes / 1024d:0.##}KB";
+        }
+        return $"{bytes}B";
+    }
+
+    public static string ValidateFileNameLength(string fileName)
+    {
+        var safeName = Path.GetFileName(fileName);
+        if (string.IsNullOrWhiteSpace(safeName))
+        {
+            throw ApiException.BadRequest("FILE_NAME_REQUIRED", "文件名不能为空");
+        }
+        if (safeName.Length > MaxOriginalFileNameLength)
+        {
+            throw ApiException.BadRequest("FILE_NAME_TOO_LONG", $"文件名长度不能超过 {MaxOriginalFileNameLength} 个字符");
+        }
+        return safeName;
+    }
+
     public static string ValidateUpload(string fileName, long sizeBytes, long maxBytes = MaxUploadBytes)
     {
+        ValidateFileNameLength(fileName);
+
         if (sizeBytes <= 0)
         {
             throw ApiException.BadRequest("FILE_EMPTY", "上传文件不能为空");
@@ -74,7 +109,7 @@ public sealed class LocalFileStorage : IFileStorage
 
         if (sizeBytes > maxBytes)
         {
-            throw new ApiException(StatusCodes.Status413PayloadTooLarge, "FILE_TOO_LARGE", $"上传文件超过 {maxBytes / (1024 * 1024)}MB 上限");
+            throw new ApiException(StatusCodes.Status413PayloadTooLarge, "FILE_TOO_LARGE", $"上传文件超过 {FormatLimitText(maxBytes)} 上限");
         }
 
         var ext = Path.GetExtension(fileName);

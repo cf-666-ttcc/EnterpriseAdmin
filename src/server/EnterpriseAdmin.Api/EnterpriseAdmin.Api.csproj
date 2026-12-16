@@ -6,7 +6,32 @@
     <StaticWebAssetEndpointExclusionPattern>$(StaticWebAssetEndpointExclusionPattern);index.html</StaticWebAssetEndpointExclusionPattern>
     <OpenApiGenerateDocumentsOnBuild Condition="'$(OpenApiGenerateDocumentsOnBuild)' == ''">false</OpenApiGenerateDocumentsOnBuild>
     <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/obj/openapi</OpenApiDocumentsDirectory>
+    <!-- Dual build profile: IncludeExampleModules=true (Full dev/regression edition) vs false (Framework-only edition). -->
+    <IncludeExampleModules Condition="'$(IncludeExampleModules)' == ''">true</IncludeExampleModules>
+    <MigrationSet Condition="'$(MigrationSet)' == '' and '$(IncludeExampleModules)' == 'false'">Framework</MigrationSet>
+    <MigrationSet Condition="'$(MigrationSet)' == ''">Full</MigrationSet>
+    <DefineConstants Condition="'$(IncludeExampleModules)' == 'true'">$(DefineConstants);INCLUDE_EXAMPLE_MODULES</DefineConstants>
   </PropertyGroup>
+
+  <Target Name="ValidateEdition" BeforeTargets="CoreCompile">
+    <Error Condition="! (('$(IncludeExampleModules)' == 'true' and '$(MigrationSet)' == 'Full') or ('$(IncludeExampleModules)' == 'false' and '$(MigrationSet)' == 'Framework'))"
+           Text="IncludeExampleModules=true requires MigrationSet=Full. IncludeExampleModules=false requires MigrationSet=Framework. Upgrade legacy databases with a separate Full build." />
+  </Target>
+
+  <ItemGroup Condition="'$(IncludeExampleModules)' == 'false'">
+    <Compile Remove="Modules\Expenses\**\*.cs" />
+    <Compile Remove="Modules\Assets\**\*.cs" />
+    <Compile Remove="Modules\Examples\**\*.cs" />
+    <Compile Remove="Data\ExampleSeedData.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MigrationSet)' == 'Framework'">
+    <Compile Remove="Data\Migrations\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MigrationSet)' != 'Framework'">
+    <Compile Remove="Data\FrameworkMigrations\**\*.cs" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="EnterpriseAdmin.IntegrationTests" />

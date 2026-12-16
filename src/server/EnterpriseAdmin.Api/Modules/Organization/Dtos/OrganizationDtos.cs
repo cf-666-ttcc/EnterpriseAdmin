@@ -19,4 +19,6 @@ public sealed record UserSummaryDto(
     string? DepartmentName,
     bool IsActive,
     IReadOnlyList<string> Roles,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    Guid? PositionId = null,
+    string? PositionName = null);

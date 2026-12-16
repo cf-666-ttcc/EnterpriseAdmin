@@ -341,6 +341,46 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.ToTable("jobs", (string)null);
                 });
 
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.FileLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedById")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResourceType", "ResourceId", "Purpose");
+
+                    b.HasIndex("FileId", "ResourceType", "ResourceId", "Purpose")
+                        .IsUnique();
+
+                    b.ToTable("file_links", (string)null);
+                });
+
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.JobReceipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -436,6 +476,12 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeletedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeletedById")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -446,6 +492,13 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasDefaultValue("general");
 
                     b.Property<string>("RelatedResourceId")
                         .HasColumnType("text");
@@ -475,6 +528,8 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.HasIndex("Status", "ExpiresAtUtc");
 
+                    b.HasIndex("OwnerId", "Status", "CreatedAtUtc");
+
                     b.ToTable("files", (string)null);
                 });
 
@@ -486,6 +541,13 @@ namespace EnterpriseAdmin.Api.Data.Migrations
 
                     b.Property<int>("AccessFailedCount")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("AvatarFileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AvatarRowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
 
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
@@ -535,6 +597,9 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
@@ -561,7 +626,11 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
+                    b.HasIndex("PositionId");
+
                     b.HasIndex("DepartmentId", "IsActive");
+
+                    b.HasIndex("PositionId", "IsActive");
 
                     b.ToTable("users", (string)null);
                 });
@@ -609,6 +678,121 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.HasIndex("ParentId", "SortOrder");
 
                     b.ToTable("departments", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Organization.Entities.Position", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("DepartmentId", "IsActive");
+
+                    b.HasIndex("DepartmentId", "SortOrder");
+
+                    b.ToTable("positions", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Organization.Entities.UserAssignmentHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("BatchId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("FromDepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FromDepartmentName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("FromPositionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FromPositionName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("OperatorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("OperatorName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("ToDepartmentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ToDepartmentName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("ToPositionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ToPositionName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BatchId");
+
+                    b.HasIndex("UserId", "CreatedAtUtc");
+
+                    b.ToTable("user_assignment_history", (string)null);
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.ApplicationRole", b =>
@@ -787,6 +971,45 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("role_permission_scopes", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Profile.Entities.UserPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Group")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ValuesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Group")
+                        .IsUnique();
+
+                    b.ToTable("user_preferences", (string)null);
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.System.Entities.DictionaryItem", b =>
@@ -1090,6 +1313,17 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                     b.Navigation("DepartmentSnapshot");
                 });
 
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.FileLink", b =>
+                {
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Jobs.Entities.StoredFile", "File")
+                        .WithMany()
+                        .HasForeignKey("FileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("File");
+                });
+
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Organization.Entities.ApplicationUser", b =>
                 {
                     b.HasOne("EnterpriseAdmin.Api.Modules.Organization.Entities.Department", "Department")
@@ -1097,7 +1331,14 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                         .HasForeignKey("DepartmentId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Organization.Entities.Position", "Position")
+                        .WithMany()
+                        .HasForeignKey("PositionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Department");
+
+                    b.Navigation("Position");
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Organization.Entities.Department", b =>
@@ -1108,6 +1349,17 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Organization.Entities.Position", b =>
+                {
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Organization.Entities.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Department");
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Permissions.Entities.MenuItem", b =>
@@ -1148,6 +1400,15 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Profile.Entities.UserPreference", b =>
+                {
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Organization.Entities.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.System.Entities.DictionaryItem", b =>

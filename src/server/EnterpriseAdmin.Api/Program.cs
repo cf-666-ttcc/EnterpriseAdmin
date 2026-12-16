@@ -1,3 +1,5 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Extensions;
 using EnterpriseAdmin.Api.Data;
@@ -17,6 +19,11 @@ builder.Logging.AddJsonConsole(options =>
     options.IncludeScopes = true;
     options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
     options.UseUtcTimestamp = true;
+    options.JsonWriterOptions = new JsonWriterOptions
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Indented = builder.Environment.IsDevelopment()
+    };
 });
 
 // Request size limit driven by Limits:MaxRequestBodyBytes (default 1 MB)
@@ -31,6 +38,13 @@ builder.Services
     .AddEnterpriseAdminModules();
 
 var app = builder.Build();
+
+if (args.Contains("--migrate", StringComparer.OrdinalIgnoreCase))
+{
+    using var scope = app.Services.CreateScope();
+    await DatabaseMigration.ApplyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    return;
+}
 
 // Explicit CLI one-time production admin bootstrap: `dotnet EnterpriseAdmin.Api.dll --bootstrap-admin`
 if (args.Contains("--bootstrap-admin", StringComparer.OrdinalIgnoreCase))

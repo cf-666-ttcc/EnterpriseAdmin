@@ -26,5 +26,7 @@ public static class AuditModule
         {
             ["AUDITOR"] = ["menu.audit"]
         },
-        AuditMetadataKeys: ["failureCode", "reason", "departmentId"]);
+        AuditMetadataKeys: ["failureCode", "reason", "departmentId"],
+        IsRequired: true,
+        Dependencies: ["core"]);
 }

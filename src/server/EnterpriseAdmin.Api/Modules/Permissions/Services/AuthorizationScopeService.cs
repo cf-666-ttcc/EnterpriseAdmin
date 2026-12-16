@@ -17,7 +17,8 @@ public sealed record UserAuthContext(
     IReadOnlyList<DepartmentLink> AllDepartments,
     string? Email = null,
     IReadOnlyList<Guid>? RoleIds = null,
-    string? SecurityStamp = null)
+    string? SecurityStamp = null,
+    Guid? AvatarFileId = null)
 {
     public IReadOnlyList<string> PermissionCodes =>
         Grants.Select(g => g.PermissionCode).Distinct(StringComparer.Ordinal).OrderBy(x => x).ToList();
@@ -97,6 +98,7 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
                 u.DepartmentId,
                 DepartmentName = u.Department != null ? u.Department.Name : null,
                 u.SecurityStamp,
+                u.AvatarFileId,
                 u.IsActive
             })
             .FirstOrDefaultAsync(ct);
@@ -120,7 +122,8 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
             [],
             user.Email,
             roleIds,
-            user.SecurityStamp);
+            user.SecurityStamp,
+            user.AvatarFileId);
     }
 
     // HybridCache can share this read-only snapshot by reference across all users.
@@ -143,6 +146,7 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
             .Select(r => new { r.Name, r.PermissionGrants }).ToListAsync(ct);
         var names = roles.Select(r => r.Name).OfType<string>().Where(n => n.Length > 0).Distinct().ToList();
         var grants = roles.SelectMany(r => r.PermissionGrants)
+            .Where(g => PermissionCatalog.AllCodes.Contains(g.PermissionCode))
             .Select(g => new GrantRule(g.PermissionCode, g.ScopeType, g.IncludeSubDepartments,
                 ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson))).ToList();
         return new(names, grants);

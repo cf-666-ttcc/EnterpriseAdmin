@@ -25,12 +25,16 @@ public sealed class AuthOptions
 public sealed class LimitsOptions
 {
     public const string SectionName = "Limits";
+    public const long UploadMultipartOverheadBytes = 256 * 1024; // 256 KB headroom for multipart boundaries & headers
 
     [Range(64 * 1024, 100L * 1024 * 1024)]
     public long MaxRequestBodyBytes { get; set; } = 1 * 1024 * 1024;
 
     [Range(1024, 500L * 1024 * 1024)]
     public long MaxUploadFileBytes { get; set; } = 10 * 1024 * 1024;
+
+    public long EffectiveUploadRequestBodyLimitBytes =>
+        checked((MaxUploadFileBytes > 0 ? MaxUploadFileBytes : 10L * 1024 * 1024) + UploadMultipartOverheadBytes);
 }
 
 public sealed class RateLimitingOptions

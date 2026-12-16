@@ -96,7 +96,8 @@ public sealed class AuthController : ControllerBase
             ctx.PermissionCodes,
             nav.Menus,
             nav.ButtonCodes,
-            nav.AccessibleRoutes));
+            nav.AccessibleRoutes,
+            FormatAvatarUrl(ctx.AvatarFileId)));
     }
 
     [HttpPost("logout")]
@@ -169,6 +170,10 @@ public sealed class AuthController : ControllerBase
             ctx.PermissionCodes,
             nav.Menus,
             nav.ButtonCodes,
-            nav.AccessibleRoutes));
+            nav.AccessibleRoutes,
+            FormatAvatarUrl(ctx.AvatarFileId)));
     }
+
+    private static string? FormatAvatarUrl(Guid? avatarFileId) =>
+        avatarFileId.HasValue ? $"/api/v1/files/{avatarFileId.Value}/preview" : null;
 }

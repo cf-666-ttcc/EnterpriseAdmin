@@ -21,7 +21,9 @@ public sealed record BackgroundJobDto(
     Guid? ResultFileId,
     string? ErrorMessage,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    bool CanRetry = false,
+    bool CanDownloadResult = false);
 
 [ApiController]
 [Asp.Versioning.ApiVersion(1.0)]
@@ -30,19 +32,19 @@ public sealed record BackgroundJobDto(
 public sealed class JobsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
-    private readonly IFileStorage _fileStorage;
+    private readonly IFileStorage? _fileStorage;
     private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public JobsController(
         AppDbContext dbContext,
-        IFileStorage fileStorage,
         IAuditWriter auditWriter,
+        IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
-        _fileStorage = fileStorage;
         _auditWriter = auditWriter;
+        _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -58,11 +60,8 @@ public sealed class JobsController : ControllerBase
 
         var query = _dbContext.Jobs.AsNoTracking().Where(j => j.OwnerId == userId);
         var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
-        var items = await window.Query
-            .Select(j => new BackgroundJobDto(
-                j.Id, j.JobType, j.Status.ToString(), j.Progress, j.Attempts, j.MaxAttempts,
-                j.ResultFileId, j.ErrorMessage, j.CreatedAtUtc, j.UpdatedAtUtc))
-            .ToListAsync(ct);
+        var rows = await SelectJobs(window.Query).ToListAsync(ct);
+        var items = rows.Select(ApplyHandlerCapabilities).ToList();
 
         return Ok(window.Result(items, x => (x.CreatedAtUtc, x.Id)));
     }
@@ -71,13 +70,14 @@ public sealed class JobsController : ControllerBase
     public async Task<ActionResult<BackgroundJobDto>> GetById(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var j = await _dbContext.Jobs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct);
-        if (j is not null) return Ok(MapJob(j));
+        var query = _dbContext.Jobs.AsNoTracking().Where(j => j.Id == id && j.OwnerId == userId);
+        var job = await SelectJobs(query).SingleOrDefaultAsync(ct);
+        if (job is not null) return Ok(ApplyHandlerCapabilities(job));
 
         var receipt = await _dbContext.JobReceipts.AsNoTracking().SingleOrDefaultAsync(r => r.Id == id && r.OwnerId == userId, ct)
             ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
         return Ok(new BackgroundJobDto(receipt.Id, receipt.JobType, nameof(BackgroundJobStatus.Succeeded), 100,
-            receipt.Attempts, receipt.MaxAttempts, null, null, receipt.CreatedAtUtc, receipt.UpdatedAtUtc));
+            receipt.Attempts, receipt.MaxAttempts, null, null, receipt.CreatedAtUtc, receipt.UpdatedAtUtc, false, false));
     }
 
     [HttpPost("{id:guid}/retry")]
@@ -110,7 +110,8 @@ public sealed class JobsController : ControllerBase
         await _dbContext.SaveChangesAsync(ct);
         HttpContext.RequestServices.GetRequiredService<IJobWakeupSignal>().Notify(job.JobType);
 
-        return Ok(MapJob(job));
+        return Ok(new BackgroundJobDto(job.Id, job.JobType, job.Status.ToString(), job.Progress, job.Attempts,
+            job.MaxAttempts, job.ResultFileId, job.ErrorMessage, job.CreatedAtUtc, job.UpdatedAtUtc));
     }
 
     [HttpGet("{id:guid}/result")]
@@ -126,7 +127,7 @@ public sealed class JobsController : ControllerBase
         }
         var actorName = await access.AuthorizeDownloadAsync(job, ct);
 
-        if (!job.ResultFileId.HasValue)
+        if (job.Status != BackgroundJobStatus.Succeeded || !job.ResultFileId.HasValue)
         {
             throw ApiException.NotFound("JOB_RESULT_NOT_READY", "任务尚未生成可下载结果");
         }
@@ -140,18 +141,49 @@ public sealed class JobsController : ControllerBase
             throw ApiException.NotFound("FILE_EXPIRED", "导出结果文件已过期，请重新发起导出");
         }
 
+        if (_fileStorage is null)
+        {
+            throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法下载结果文件");
+        }
+
         var stream = await _fileStorage.OpenReadAsync(file.StorageKey, ct)
             ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "结果文件已清理");
 
-        _auditWriter.Stage(userId, actorName, "jobs.download_result", "BackgroundJob", job.Id.ToString(), "Success", HttpContext.TraceIdentifier,
-            new Dictionary<string, object?> { ["fileId"] = file.Id, ["jobType"] = job.JobType });
-        await _dbContext.SaveChangesAsync(ct);
+        try
+        {
+            _auditWriter.Stage(userId, actorName, "jobs.download_result", "BackgroundJob", job.Id.ToString(), "Success", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["fileId"] = file.Id, ["jobType"] = job.JobType });
+            await _dbContext.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
 
         Response.Headers.CacheControl = "no-store, private";
         return File(stream, file.ContentType, file.OriginalFileName);
     }
 
-    private static BackgroundJobDto MapJob(BackgroundJob j) => new(
-        j.Id, j.JobType, j.Status.ToString(), j.Progress, j.Attempts, j.MaxAttempts,
-        j.ResultFileId, j.ErrorMessage, j.CreatedAtUtc, j.UpdatedAtUtc);
+    private IQueryable<BackgroundJobDto> SelectJobs(IQueryable<BackgroundJob> jobs)
+    {
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        return jobs.Select(j => new BackgroundJobDto(
+            j.Id, j.JobType, j.Status.ToString(), j.Progress, j.Attempts, j.MaxAttempts,
+            j.ResultFileId, j.ErrorMessage, j.CreatedAtUtc, j.UpdatedAtUtc,
+            j.Status == BackgroundJobStatus.Failed,
+            j.Status == BackgroundJobStatus.Succeeded && j.ResultFileId.HasValue &&
+                _dbContext.Files.Any(f => f.Id == j.ResultFileId && f.OwnerId == j.OwnerId &&
+                    f.Status == "Active" && (f.ExpiresAtUtc == null || f.ExpiresAtUtc > now))));
+    }
+
+    private BackgroundJobDto ApplyHandlerCapabilities(BackgroundJobDto job)
+    {
+        var handler = HttpContext.RequestServices.GetKeyedService<IJobHandler>(job.JobType);
+        return job with
+        {
+            CanRetry = job.CanRetry && handler is not null,
+            CanDownloadResult = job.CanDownloadResult && handler is IJobResultAccess && _fileStorage is not null
+        };
+    }
 }

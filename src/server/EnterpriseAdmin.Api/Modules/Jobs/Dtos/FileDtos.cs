@@ -1,0 +1,51 @@
+namespace EnterpriseAdmin.Api.Modules.Jobs.Dtos;
+
+public sealed record StoredFileDto(
+    Guid Id,
+    string OriginalFileName,
+    string ContentType,
+    long SizeBytes,
+    DateTime CreatedAtUtc,
+    string Purpose = "general");
+
+public sealed record FilePurposeSpecDto(
+    string Purpose,
+    string Label,
+    long MaxSizeBytes,
+    IReadOnlyList<string> AllowedExtensions,
+    int RetentionHours);
+
+public sealed record FilePurposesResponseDto(
+    bool FileStorageEnabled,
+    IReadOnlyList<FilePurposeSpecDto> Purposes);
+
+public sealed record FileLinkSummaryDto(
+    Guid Id,
+    string ResourceType,
+    string ResourceId,
+    string Purpose,
+    DateTime CreatedAtUtc);
+
+public sealed record FileListItemDto(
+    Guid Id,
+    string OriginalFileName,
+    string ContentType,
+    long SizeBytes,
+    string Purpose,
+    string Status,
+    bool CanPreview,
+    int LinkCount,
+    IReadOnlyList<FileLinkSummaryDto> Links,
+    DateTime CreatedAtUtc,
+    DateTime? ExpiresAtUtc,
+    DateTime? DeletedAtUtc);
+
+public sealed record FileStorageStatsDto(
+    bool FileStorageEnabled,
+    long ActiveBytes,
+    int ActiveCount,
+    int LinkedCount,
+    int DeletedCount,
+    int ExpiredCount,
+    int MissingCount,
+    int PendingCleanupCount);

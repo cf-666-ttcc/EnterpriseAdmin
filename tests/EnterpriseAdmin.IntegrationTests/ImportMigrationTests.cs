@@ -8,6 +8,8 @@ using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace EnterpriseAdmin.IntegrationTests;
@@ -43,25 +45,31 @@ public sealed class ImportMigrationTests
         const string beforeReceipts = "20261215050658_AddConcurrencyAndOutbox";
         await using var app = new PostgresApp();
         await using var db = app.CreateDb();
+        var owner = await db.Users.AsNoTracking().SingleAsync(u => u.UserName == "emp.a");
+        db.ChangeTracker.Clear();
         await db.Database.MigrateAsync(beforeReceipts);
-        var owner = await db.Users.SingleAsync(u => u.UserName == "emp.a");
         var keyed = Import(owner, new ExpenseImportRowPayload(1, "12", "CNY", "Old batch"));
         keyed.DeduplicationKey = "before-upgrade";
         var unkeyed = Import(owner);
-        var file = new StoredFile { Id = Guid.NewGuid(), OwnerId = owner.Id, StorageKey = "active", CreatedAtUtc = Created };
+        var fileId = Guid.NewGuid();
         var active = new BackgroundJob
         {
             JobType = "ExpenseExport", OwnerId = owner.Id, Status = BackgroundJobStatus.Succeeded,
-            ResultFileId = file.Id, CreatedAtUtc = Created, UpdatedAtUtc = Created
+            ResultFileId = fileId, CreatedAtUtc = Created, UpdatedAtUtc = Created
         };
-        db.AddRange(keyed, unkeyed, file, active);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO files ("Id", "StorageKey", "OriginalFileName", "ContentType", "SizeBytes", "OwnerId", "Status", "CreatedAtUtc")
+            VALUES ({fileId}, 'active', '', 'application/octet-stream', 0, {owner.Id}, 'Active', {Created})
+            """);
+        db.AddRange(keyed, unkeyed, active);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
         await db.Database.MigrateAsync();
 
         var now = Created.AddDays(31);
-        await JobWorkerService.ApplyRetentionAsync(db, new RetentionOptions(), now, default);
-        await JobWorkerService.ApplyRetentionAsync(db, new RetentionOptions(), now, default);
+        var retention = app.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
+        await JobWorkerService.ApplyRetentionAsync(db, retention, now, default);
+        await JobWorkerService.ApplyRetentionAsync(db, retention, now, default);
         Assert.Equal(active.Id, await db.Jobs.Select(j => j.Id).SingleAsync());
         var receipt = await db.JobReceipts.AsNoTracking().SingleAsync();
         Assert.Equal(keyed.Id, receipt.Id);

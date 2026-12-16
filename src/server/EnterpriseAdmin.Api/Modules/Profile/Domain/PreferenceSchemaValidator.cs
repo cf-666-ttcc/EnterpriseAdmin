@@ -1,0 +1,350 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using EnterpriseAdmin.Api.Modules.Profile.Dtos;
+using EnterpriseAdmin.Api.Modules.Profile.Entities;
+using EnterpriseAdmin.Api.Modules.System.Domain;
+
+namespace EnterpriseAdmin.Api.Modules.Profile.Domain;
+
+public static partial class PreferenceSchemaValidator
+{
+    public const string GroupAppearance = "appearance";
+    public const string GroupLocale = "locale";
+    public const string GroupHome = "home";
+    public const string GroupNotifications = "notifications";
+    public const string GroupTables = "tables";
+    public const int CurrentSchemaVersion = 1;
+    public const int MaxTablePreferenceEntries = 100;
+    public const int MaxPreferenceJsonBytes = 64 * 1024;
+
+    private static readonly HashSet<string> ValidGroups = new(
+        [GroupAppearance, GroupLocale, GroupHome, GroupNotifications, GroupTables],
+        StringComparer.Ordinal);
+
+    public static bool IsValidGroup(string group) => ValidGroups.Contains(group);
+
+    public static PreferenceGroupDto BuildGroupDto(string group, UserPreference? row, SiteDefaultsDto siteDefaults)
+    {
+        var overrides = ParseStoredOverrides(row?.ValuesJson);
+        var effective = BuildDefaultsForGroup(group, siteDefaults);
+        foreach (var (key, value) in overrides)
+        {
+            if (TryValidateField(group, key, value, out var normalized, out _))
+            {
+                effective[key] = normalized;
+            }
+        }
+
+        return new PreferenceGroupDto(
+            group,
+            row?.SchemaVersion ?? CurrentSchemaVersion,
+            row?.RowVersion,
+            overrides,
+            effective,
+            row?.UpdatedAtUtc);
+    }
+
+    public static Dictionary<string, JsonElement> BuildDefaultsForGroup(string group, SiteDefaultsDto siteDefaults) =>
+        group switch
+        {
+            GroupAppearance => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["navTheme"] = JsonSerializer.SerializeToElement("light"),
+                ["colorPrimary"] = JsonSerializer.SerializeToElement("#1890ff"),
+                ["layout"] = JsonSerializer.SerializeToElement("mix"),
+                ["contentWidth"] = JsonSerializer.SerializeToElement("Fluid"),
+                ["fixedHeader"] = JsonSerializer.SerializeToElement(false),
+                ["fixSiderbar"] = JsonSerializer.SerializeToElement(true),
+                ["siderMenuType"] = JsonSerializer.SerializeToElement("sub"),
+                ["splitMenus"] = JsonSerializer.SerializeToElement(false),
+                ["footerRender"] = JsonSerializer.SerializeToElement(false),
+                ["menuHeaderRender"] = JsonSerializer.SerializeToElement(true),
+            },
+            GroupLocale => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["locale"] = JsonSerializer.SerializeToElement(siteDefaults.DefaultLocale),
+                ["timezone"] = JsonSerializer.SerializeToElement(siteDefaults.DefaultTimezone),
+                ["dateFormat"] = JsonSerializer.SerializeToElement(siteDefaults.DefaultDateFormat),
+            },
+            GroupHome => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["defaultHomePath"] = JsonSerializer.SerializeToElement("/"),
+            },
+            GroupNotifications => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            {
+                ["inAppEnabled"] = JsonSerializer.SerializeToElement(true),
+            },
+            _ => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+        };
+
+    public static Dictionary<string, JsonElement> ParseStoredOverrides(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        }
+
+        var parsed = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json);
+        return parsed is null
+            ? new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+            : new Dictionary<string, JsonElement>(parsed, StringComparer.Ordinal);
+    }
+
+    public static bool IsSupportedKey(string group, string key) =>
+        group switch
+        {
+            GroupAppearance => key is "navTheme" or "colorPrimary" or "layout" or "contentWidth"
+                or "fixedHeader" or "fixSiderbar" or "siderMenuType" or "splitMenus"
+                or "footerRender" or "menuHeaderRender",
+            GroupLocale => key is "locale" or "timezone" or "dateFormat",
+            GroupHome => key is "defaultHomePath",
+            GroupNotifications => key is "inAppEnabled",
+            GroupTables => TableKeyRegex().IsMatch(key),
+            _ => false
+        };
+
+    public static bool TryValidateField(
+        string group,
+        string key,
+        JsonElement raw,
+        out JsonElement normalized,
+        out string? error)
+    {
+        normalized = default;
+        error = null;
+
+        if (!IsSupportedKey(group, key))
+        {
+            error = $"分组 {group} 不支持配置项 {key}";
+            return false;
+        }
+
+        switch (group)
+        {
+            case GroupAppearance:
+                switch (key)
+                {
+                    case "navTheme":
+                        if (raw.ValueKind == JsonValueKind.String && raw.GetString() is "light" or "realDark")
+                        {
+                            normalized = JsonSerializer.SerializeToElement(raw.GetString());
+                            return true;
+                        }
+                        error = "主题模式仅支持 light 或 realDark";
+                        return false;
+                    case "colorPrimary":
+                        if (raw.ValueKind == JsonValueKind.String && HexColorRegex().IsMatch(raw.GetString() ?? string.Empty))
+                        {
+                            normalized = JsonSerializer.SerializeToElement(raw.GetString());
+                            return true;
+                        }
+                        error = "主题色须为 6 位十六进制色值（如 #1890ff）";
+                        return false;
+                    case "layout":
+                        if (raw.ValueKind == JsonValueKind.String && raw.GetString() is "side" or "top" or "mix")
+                        {
+                            normalized = JsonSerializer.SerializeToElement(raw.GetString());
+                            return true;
+                        }
+                        error = "布局模式仅支持 side、top 或 mix";
+                        return false;
+                    case "contentWidth":
+                        if (raw.ValueKind == JsonValueKind.String && raw.GetString() is "Fluid" or "Fixed")
+                        {
+                            normalized = JsonSerializer.SerializeToElement(raw.GetString());
+                            return true;
+                        }
+                        error = "内容宽度仅支持 Fluid 或 Fixed";
+                        return false;
+                    case "siderMenuType":
+                        if (raw.ValueKind == JsonValueKind.String && raw.GetString() is "sub" or "group")
+                        {
+                            normalized = JsonSerializer.SerializeToElement(raw.GetString());
+                            return true;
+                        }
+                        error = "菜单类型仅支持 sub 或 group";
+                        return false;
+                    case "fixedHeader" or "fixSiderbar" or "splitMenus" or "footerRender" or "menuHeaderRender":
+                        if (raw.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                        {
+                            normalized = JsonSerializer.SerializeToElement(raw.GetBoolean());
+                            return true;
+                        }
+                        error = $"{key} 必须为布尔值";
+                        return false;
+                }
+                break;
+
+            case GroupLocale:
+                switch (key)
+                {
+                    case "locale":
+                        var loc = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
+                        if (loc is not null && SystemSettingValidator.SupportedLocales.Contains(loc))
+                        {
+                            normalized = JsonSerializer.SerializeToElement(loc);
+                            return true;
+                        }
+                        error = "语言仅支持 zh-CN 或 en-US";
+                        return false;
+                    case "timezone":
+                        var tz = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
+                        if (SystemSettingValidator.TryNormalizeIanaTimezone(tz, out var iana))
+                        {
+                            normalized = JsonSerializer.SerializeToElement(iana);
+                            return true;
+                        }
+                        error = "无效的 IANA 时区标识（例如 Asia/Shanghai、UTC）";
+                        return false;
+                    case "dateFormat":
+                        var fmt = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
+                        if (fmt is not null && SystemSettingValidator.SupportedDateFormats.Contains(fmt))
+                        {
+                            normalized = JsonSerializer.SerializeToElement(fmt);
+                            return true;
+                        }
+                        error = "日期格式仅支持 YYYY-MM-DD、YYYY/MM/DD 或 MM/DD/YYYY";
+                        return false;
+                }
+                break;
+
+            case GroupHome:
+                var path = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
+                if (IsSafeHomePath(path))
+                {
+                    normalized = JsonSerializer.SerializeToElement(path!);
+                    return true;
+                }
+                error = "默认首页必须为合法的站内路径";
+                return false;
+
+            case GroupNotifications:
+                if (raw.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    normalized = JsonSerializer.SerializeToElement(raw.GetBoolean());
+                    return true;
+                }
+                error = "inAppEnabled 必须为布尔值";
+                return false;
+
+            case GroupTables:
+                return TryNormalizeTablePreference(raw, out normalized, out error);
+        }
+
+        error = $"配置项 {key} 值无效";
+        return false;
+    }
+
+    private static bool IsSafeHomePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Length > 128)
+        {
+            return false;
+        }
+        if (!path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) || path.Contains('\\'))
+        {
+            return false;
+        }
+        if (path.Equals("/login", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/login?", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        return true;
+    }
+
+    private static bool TryNormalizeTablePreference(JsonElement raw, out JsonElement normalized, out string? error)
+    {
+        normalized = default;
+        error = null;
+        if (raw.ValueKind != JsonValueKind.Object)
+        {
+            error = "表格偏好须为对象结构";
+            return false;
+        }
+
+        string? density = null;
+        List<string>? hiddenColumns = null;
+        List<string>? columnOrder = null;
+
+        foreach (var prop in raw.EnumerateObject())
+        {
+            switch (prop.Name)
+            {
+                case "density":
+                    if (prop.Value.ValueKind == JsonValueKind.Null) break;
+                    if (prop.Value.ValueKind != JsonValueKind.String
+                        || prop.Value.GetString() is not ("large" or "middle" or "small"))
+                    {
+                        error = "表格密度仅支持 large、middle 或 small";
+                        return false;
+                    }
+                    density = prop.Value.GetString();
+                    break;
+                case "hiddenColumns":
+                    if (!TryParseColumnKeys(prop.Value, out hiddenColumns, out error)) return false;
+                    break;
+                case "columnOrder":
+                    if (!TryParseColumnKeys(prop.Value, out columnOrder, out error)) return false;
+                    break;
+                default:
+                    error = $"表格偏好不支持字段 {prop.Name}";
+                    return false;
+            }
+        }
+
+        var output = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (density is not null) output["density"] = density;
+        if (hiddenColumns is not null) output["hiddenColumns"] = hiddenColumns;
+        if (columnOrder is not null) output["columnOrder"] = columnOrder;
+        normalized = JsonSerializer.SerializeToElement(output);
+        return true;
+    }
+
+    private static bool TryParseColumnKeys(JsonElement value, out List<string>? keys, out string? error)
+    {
+        keys = null;
+        error = null;
+        if (value.ValueKind == JsonValueKind.Null) return true;
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            error = "列键列表须为数组";
+            return false;
+        }
+
+        var list = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                error = "列键须为字符串";
+                return false;
+            }
+            var k = item.GetString()?.Trim();
+            if (string.IsNullOrWhiteSpace(k) || !TableKeyRegex().IsMatch(k))
+            {
+                error = $"无效的列键：{k}";
+                return false;
+            }
+            if (seen.Add(k))
+            {
+                list.Add(k);
+            }
+            if (list.Count > 50)
+            {
+                error = "单表列偏好最多保存 50 项";
+                return false;
+            }
+        }
+
+        keys = list;
+        return true;
+    }
+
+    [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
+    private static partial Regex HexColorRegex();
+
+    [GeneratedRegex("^[a-zA-Z0-9._-]{1,64}$")]
+    private static partial Regex TableKeyRegex();
+}

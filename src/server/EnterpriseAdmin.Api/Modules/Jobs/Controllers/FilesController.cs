@@ -1,21 +1,20 @@
+using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace EnterpriseAdmin.Api.Modules.Jobs.Controllers;
-
-public sealed record StoredFileDto(
-    Guid Id,
-    string OriginalFileName,
-    string ContentType,
-    long SizeBytes,
-    DateTime CreatedAtUtc);
 
 [ApiController]
 [Asp.Versioning.ApiVersion(1.0)]
@@ -23,32 +22,142 @@ public sealed record StoredFileDto(
 [Authorize]
 public sealed class FilesController : ControllerBase
 {
+    public const string PurposeGeneral = "general";
+    public const string PurposeAvatar = "avatar";
+    public const long MaxAvatarUploadBytes = 2 * 1024 * 1024; // 2 MB
+
+    private static readonly HashSet<string> AvatarExtensions =
+        new([".png", ".jpg", ".jpeg"], StringComparer.OrdinalIgnoreCase);
+
     private readonly AppDbContext _dbContext;
-    private readonly IFileStorage _fileStorage;
+    private readonly IFileStorage? _fileStorage;
     private readonly IAuditWriter _auditWriter;
+    private readonly FileCenterService _fileCenter;
     private readonly TimeProvider _timeProvider;
 
     public FilesController(
         AppDbContext dbContext,
-        IFileStorage fileStorage,
         IAuditWriter auditWriter,
+        FileCenterService fileCenter,
+        IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
-        _fileStorage = fileStorage;
         _auditWriter = auditWriter;
+        _fileCenter = fileCenter;
+        _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    [HttpGet("purposes")]
+    public ActionResult<FilePurposesResponseDto> GetPurposes()
+    {
+        return Ok(_fileCenter.GetPurposes());
+    }
+
+    [HttpGet("stats")]
+    [RequirePermission(JobsModule.FilesManage)]
+    public async Task<ActionResult<FileStorageStatsDto>> GetStats(CancellationToken ct)
+    {
+        return Ok(await _fileCenter.GetStatsAsync(User.GetRequiredUserId(), ct));
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<PagedResult<FileListItemDto>>> ListMine(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        [FromQuery] string? keyword,
+        [FromQuery] string? purpose,
+        [FromQuery] string? contentType,
+        [FromQuery] string? status,
+        [FromQuery] long? minSizeBytes,
+        [FromQuery] long? maxSizeBytes,
+        [FromQuery] DateTime? fromUtc,
+        [FromQuery] DateTime? toUtc,
+        CancellationToken ct)
+    {
+        return Ok(await _fileCenter.ListMineAsync(
+            User.GetRequiredUserId(),
+            page,
+            pageSize,
+            keyword,
+            purpose,
+            contentType,
+            status,
+            minSizeBytes,
+            maxSizeBytes,
+            fromUtc,
+            toUtc,
+            ct));
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await _fileCenter.DeleteMineAsync(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/restore")]
+    public async Task<ActionResult<FileListItemDto>> Restore(Guid id, CancellationToken ct)
+    {
+        return Ok(await _fileCenter.RestoreMineAsync(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier, ct));
     }
 
     [HttpPost]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("import")]
-    [RequestSizeLimit(LocalFileStorage.MaxUploadBytes)]
-    public async Task<ActionResult<StoredFileDto>> Upload(IFormFile file, CancellationToken ct)
+    [TypeFilter(typeof(UploadRequestSizeLimitFilter))]
+    public async Task<ActionResult<StoredFileDto>> Upload(
+        IFormFile file,
+        CancellationToken ct,
+        [FromQuery] string? purpose = null)
     {
-        var userId = User.GetRequiredUserId();
-        var safeContentType = LocalFileStorage.ValidateUpload(file.FileName, file.Length, _fileStorage.MaxUploadSizeBytes);
+        if (_fileStorage is null)
+        {
+            throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法上传文件");
+        }
 
-        var ext = Path.GetExtension(file.FileName);
+        var userId = User.GetRequiredUserId();
+        var normalizedPurpose = string.IsNullOrWhiteSpace(purpose)
+            ? PurposeGeneral
+            : purpose.Trim().ToLowerInvariant();
+
+        if (normalizedPurpose is not (PurposeGeneral or PurposeAvatar))
+        {
+            throw ApiException.BadRequest("INVALID_FILE_PURPOSE", $"不支持的文件用途：{purpose}");
+        }
+
+        var originalFileName = LocalFileStorage.ValidateFileNameLength(file.FileName);
+        string safeContentType;
+        var ext = Path.GetExtension(originalFileName);
+        if (normalizedPurpose == PurposeAvatar)
+        {
+            if (file.Length <= 0)
+            {
+                throw ApiException.BadRequest("FILE_EMPTY", "上传文件不能为空");
+            }
+            var avatarLimit = Math.Min(_fileStorage.MaxUploadSizeBytes, MaxAvatarUploadBytes);
+            if (file.Length > avatarLimit)
+            {
+                throw new ApiException(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "FILE_TOO_LARGE",
+                    $"头像文件超过 {LocalFileStorage.FormatLimitText(avatarLimit)} 上限");
+            }
+            if (string.IsNullOrWhiteSpace(ext) || !AvatarExtensions.Contains(ext))
+            {
+                throw new ApiException(
+                    StatusCodes.Status415UnsupportedMediaType,
+                    "UNSUPPORTED_MEDIA_TYPE",
+                    "头像仅支持 PNG、JPG、JPEG 图片格式");
+            }
+            safeContentType = LocalFileStorage.AllowedExtensionsWithContentType[ext];
+        }
+        else
+        {
+            safeContentType = LocalFileStorage.ValidateUpload(originalFileName, file.Length, _fileStorage.MaxUploadSizeBytes);
+        }
+
         await using var stream = file.OpenReadStream();
         await LocalFileStorage.ValidateUploadContentAsync(stream, ext, ct);
         var storageKey = await _fileStorage.SaveAsync(stream, ext, ct);
@@ -56,7 +165,9 @@ public sealed class FilesController : ControllerBase
         try
         {
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-            var originalFileName = Path.GetFileName(file.FileName);
+            var expiresAtUtc = normalizedPurpose == PurposeAvatar
+                ? utcNow.AddHours(FileCenterService.AvatarStagingRetentionHours)
+                : utcNow.AddHours(FileCenterService.GeneralRetentionHours);
             var entity = new StoredFile
             {
                 Id = Guid.CreateVersion7(),
@@ -65,16 +176,16 @@ public sealed class FilesController : ControllerBase
                 ContentType = safeContentType,
                 SizeBytes = file.Length,
                 OwnerId = userId,
+                Purpose = normalizedPurpose,
                 Status = "Active",
                 CreatedAtUtc = utcNow,
-                ExpiresAtUtc = utcNow.AddDays(30)
+                ExpiresAtUtc = expiresAtUtc
             };
 
             _dbContext.Files.Add(entity);
             _auditWriter.Stage(
                 userId,
-                (await HttpContext.RequestServices.GetRequiredService<EnterpriseAdmin.Api.Modules.Permissions.Services.IAuthorizationScopeService>()
-                    .GetCurrentUserContextAsync(userId, ct)).DisplayName,
+                await _fileCenter.GetActorDisplayNameAsync(userId, ct),
                 "files.upload",
                 "StoredFile",
                 entity.Id.ToString(),
@@ -88,7 +199,7 @@ public sealed class FilesController : ControllerBase
                 });
             await _dbContext.SaveChangesAsync(ct);
 
-            var dto = new StoredFileDto(entity.Id, entity.OriginalFileName, entity.ContentType, entity.SizeBytes, entity.CreatedAtUtc);
+            var dto = new StoredFileDto(entity.Id, entity.OriginalFileName, entity.ContentType, entity.SizeBytes, entity.CreatedAtUtc, entity.Purpose);
             return Created($"/api/v1/files/{entity.Id}/download", dto);
         }
         catch
@@ -105,9 +216,53 @@ public sealed class FilesController : ControllerBase
         }
     }
 
+    [HttpGet("{id:guid}/preview")]
+    public async Task<IActionResult> Preview(Guid id, CancellationToken ct)
+    {
+        if (_fileStorage is null)
+        {
+            throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法预览文件");
+        }
+
+        var userId = User.GetRequiredUserId();
+        var file = await _dbContext.Files.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id, ct);
+        if (file is null
+            || string.Equals(file.RelatedResourceType, "Job", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
+            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= _timeProvider.GetUtcNow().UtcDateTime))
+        {
+            throw ApiException.NotFound("FILE_NOT_FOUND", "文件不存在或已过期");
+        }
+
+        var isOwner = file.OwnerId == userId;
+        var canPreviewAvatar = !isOwner && await _fileCenter.CanPreviewAvatarAsync(userId, file.Id, ct);
+
+        if (!isOwner && !canPreviewAvatar)
+        {
+            throw ApiException.NotFound("FILE_NOT_FOUND", "文件不存在或无权预览");
+        }
+
+        if (!FileCenterService.IsPreviewableContentType(file.ContentType))
+        {
+            throw new ApiException(StatusCodes.Status415UnsupportedMediaType, "FILE_PREVIEW_UNSUPPORTED", "该文件格式不支持在线预览，请下载查看");
+        }
+
+        var stream = await _fileStorage.OpenReadAsync(file.StorageKey, ct)
+            ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "文件内容已过期或不存在");
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers.CacheControl = "private, no-cache";
+        return File(stream, file.ContentType);
+    }
+
     [HttpGet("{id:guid}/download")]
     public async Task<IActionResult> Download(Guid id, CancellationToken ct)
     {
+        if (_fileStorage is null)
+        {
+            throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法下载文件");
+        }
+
         var userId = User.GetRequiredUserId();
         var file = await _dbContext.Files.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id, ct);
 
@@ -127,5 +282,28 @@ public sealed class FilesController : ControllerBase
 
         Response.Headers.CacheControl = "no-store, private";
         return File(stream, file.ContentType, file.OriginalFileName);
+    }
+}
+
+/// <summary>
+/// Dynamically sets Kestrel's MaxRequestBodySize for file uploads using configured Limits:MaxUploadFileBytes
+/// plus multipart framing headroom so exact-limit L-byte uploads succeed and runtime config overrides take effect.
+/// </summary>
+public sealed class UploadRequestSizeLimitFilter(IOptions<LimitsOptions> limitsOptions) : IResourceFilter, IOrderedFilter
+{
+    // Match ASP.NET Core RequestSizeLimitFilter order (runs before FormValueProvider / model binding)
+    public int Order => 900;
+
+    public void OnResourceExecuting(ResourceExecutingContext context)
+    {
+        var feature = context.HttpContext.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (feature is not null && !feature.IsReadOnly)
+        {
+            feature.MaxRequestBodySize = limitsOptions.Value.EffectiveUploadRequestBodyLimitBytes;
+        }
+    }
+
+    public void OnResourceExecuted(ResourceExecutedContext context)
+    {
     }
 }

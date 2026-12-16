@@ -1,7 +1,7 @@
 namespace EnterpriseAdmin.Api.Modules.Permissions;
 
 /// <summary>Reviewed separation of duties for production default navigation.</summary>
-public static class SodPolicyValidator
+public static partial class SodPolicyValidator
 {
     public static IEnumerable<ManifestValidationError> Validate(ModuleManifest module)
     {
@@ -21,14 +21,17 @@ public static class SodPolicyValidator
                 {
                     "SYSTEMADMIN" => module.Key is "organization" or "permissions" or "system",
                     "AUDITOR" => module.Key == "audit",
-                    "EMPLOYEE" => module.Key == "expenses" && menu.PermissionCode is null or "expenses.read" or "expenses.create",
                     "DEPTMANAGER" or "FINANCE" when module.Key == "organization" => menu.PermissionCode is null or "departments.read",
-                    "DEPTMANAGER" => module.Key == "expenses" && menu.PermissionCode is null or "expenses.read" or "expenses.create" or "expenses.approve",
-                    "FINANCE" => module.Key == "expenses" && menu.PermissionCode is null or "expenses.read" or "expenses.export",
                     _ => false
                 };
+                if (!allowed)
+                {
+                    EvaluateOptionalBuiltInRoleMenu(role, module, menu, ref allowed);
+                }
                 if (!allowed) yield return new("SOD_VIOLATION", code, $"{role} cannot receive default menu {code}.");
             }
         }
     }
+
+    static partial void EvaluateOptionalBuiltInRoleMenu(string role, ModuleManifest module, ModuleMenuSpec menu, ref bool allowed);
 }
