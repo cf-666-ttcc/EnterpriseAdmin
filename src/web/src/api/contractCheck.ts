@@ -1,13 +1,14 @@
 /**
- * Compile-time API contract verification between ergonomic frontend DTOs (shared and feature types)
- * and schemas auto-generated from ASP.NET Core OpenAPI (`./openapi.generated.ts`).
+ * Compile-time API contract verification between ergonomic frontend DTOs (shared and core feature types)
+ * and schemas auto-generated from ASP.NET Core OpenAPI (`@openapi-schema`).
  *
- * Run `npm run api:generate` (against a running API) or `npm run api:generate:file`
- * followed by `npm run typecheck` to catch any backend/frontend DTO drift at build time.
+ * Works against both the Framework OpenAPI schema (`openapi.framework.generated.ts`)
+ * and the Full edition OpenAPI schema (`openapi.generated.ts`).
+ * Example module assertions live in `./contractCheck.examples.ts`.
  *
  * This file contains only type-level assertions and emits zero runtime JavaScript.
  */
-import type { components } from './openapi.generated';
+import type { components } from '@openapi-schema';
 import type {
   AccessibleRouteDto,
   CsrfTokenResponse,
@@ -16,31 +17,32 @@ import type {
   UserMenuNodeDto,
 } from '@/api/types';
 import type { AuditEventDto } from '@/features/audit/types';
-import type { BackgroundJobDto, JobEnqueuedResponse } from '@/features/jobs/types';
+import type { BackgroundJobDto } from '@/features/jobs/types';
 import type { ChangePasswordInput, LoginInput } from '@/features/auth/types';
 import type {
-  CreateExpenseInput,
-  ExpenseActionDto,
-  ExpenseActionInput,
-  ExpenseExportInput,
-  ExpenseImportInput,
-  ExpenseImportRowInput,
-  ExpenseRequestDto,
-  UpdateExpenseInput,
-} from '@/features/expenses/types';
-import type { DashboardSummary } from '@/features/dashboard/types';
-import type {
   CreateDepartmentInput,
+  CreatePositionInput,
   CreateUserInput,
   DepartmentNode,
+  PositionDto,
+  UpdatePositionInput,
   UpdateUserInput,
   UpdateUserRolesInput,
+  UserAssignmentHistoryDto,
   UserSummaryDto,
 } from '@/features/organization/types';
+import type {
+  FileLinkSummaryDto,
+  FileListItemDto,
+  FilePurposeSpecDto,
+  FilePurposesResponseDto,
+  FileStorageStatsDto,
+} from '@/features/files/types';
 import type {
   CreateDictionaryTypeInput,
   DictionaryItemDto,
   DictionaryTypeDto,
+  SiteDefaultsDto,
   SystemSettingDto,
   UpdateDictionaryItemInput,
   UpdateSystemSettingsInput,
@@ -58,27 +60,28 @@ import type {
 } from '@/features/permissions/types';
 import type { NotificationDto, UnreadCountResponse } from '@/features/notifications/types';
 import type {
-  AssetDetailDto,
-  AssetSummaryDto,
-  CreateAssetRequest,
-  DeactivateAssetRequest,
-  UpdateAssetRequest,
-} from '@/features/assets/api';
+  PatchPreferenceGroupInput,
+  PreferenceGroupDto,
+  StoredFileDto,
+  UpdateAvatarInput,
+  UserPreferencesDto,
+  UserProfileDto,
+} from '@/features/profile/types';
 
 type Schemas = components['schemas'];
 
 /** Fails `tsc --noEmit` whenever `T` evaluates to `false`. */
-type Expect<T extends true> = T;
+export type Expect<T extends true> = T;
 
 /** Evaluates to `true` iff `From` is assignable to `To`, otherwise `false`. */
-type IsAssignable<From, To> = [From] extends [To] ? true : false;
+export type IsAssignable<From, To> = [From] extends [To] ? true : false;
 
 /**
  * Evaluates to `true` iff:
  * 1) Every server schema value can be safely consumed as the frontend DTO (no missing/incompatible fields).
  * 2) Frontend and server DTOs have the exact same set of property keys (no typos or stale fields).
  */
-type IsResponseContract<FrontendDto, ServerSchema> =
+export type IsResponseContract<FrontendDto, ServerSchema> =
   IsAssignable<ServerSchema, FrontendDto> extends true
     ? IsAssignable<keyof FrontendDto, keyof ServerSchema> extends true
       ? IsAssignable<keyof ServerSchema, keyof FrontendDto>
@@ -86,7 +89,7 @@ type IsResponseContract<FrontendDto, ServerSchema> =
     : false;
 
 /** Widen client-side string literal unions back to `string` where OpenAPI emits plain `string`. */
-type Widen<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
+export type Widen<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
 
 /**
  * Allows omitting JSON properties whose OpenAPI schema accepts `null` (bound as null/default by ASP.NET Core),
@@ -99,12 +102,12 @@ type JsonRequestSchema<T> = {
   [K in NullableKeys<T>]?: T[K] | undefined;
 };
 
-type IsRequestContract<FrontendInput, ServerSchema> =
+export type IsRequestContract<FrontendInput, ServerSchema> =
   IsAssignable<keyof FrontendInput, keyof ServerSchema> extends true
     ? IsAssignable<FrontendInput, JsonRequestSchema<ServerSchema>>
     : false;
 
-/* ==================== Response DTO Contract Checks ==================== */
+/* ==================== Core Response DTO Contract Checks ==================== */
 
 export type _CheckAccessibleRoute = Expect<
   IsResponseContract<AccessibleRouteDto, Schemas['AccessibleRouteDto']>
@@ -135,29 +138,6 @@ export type _CheckCsrfToken = Expect<
   IsAssignable<Schemas['CsrfTokenResponse'], CsrfTokenResponse>
 >;
 
-export type _CheckExpenseRequest = Expect<
-  IsResponseContract<
-    Widen<ExpenseRequestDto, 'currency' | 'status'>,
-    Schemas['ExpenseRequestDto']
-  >
->;
-
-export type _CheckExpenseAction = Expect<
-  IsResponseContract<ExpenseActionDto, Schemas['ExpenseActionDto']>
->;
-
-export type _CheckDashboardSummary = Expect<
-  IsResponseContract<DashboardSummary, Schemas['DashboardSummaryDto']>
->;
-
-export type _CheckAssetSummary = Expect<
-  IsResponseContract<AssetSummaryDto, Schemas['AssetSummaryDto']>
->;
-
-export type _CheckAssetDetail = Expect<
-  IsResponseContract<AssetDetailDto, Schemas['AssetDetailDto']>
->;
-
 export type _CheckDepartmentNode = Expect<
   IsResponseContract<
     Omit<DepartmentNode, 'children'>,
@@ -167,6 +147,34 @@ export type _CheckDepartmentNode = Expect<
 
 export type _CheckUserSummary = Expect<
   IsResponseContract<UserSummaryDto, Schemas['UserSummaryDto']>
+>;
+
+export type _CheckPosition = Expect<
+  IsResponseContract<PositionDto, Schemas['PositionDto']>
+>;
+
+export type _CheckUserAssignmentHistory = Expect<
+  IsResponseContract<UserAssignmentHistoryDto, Schemas['UserAssignmentHistoryDto']>
+>;
+
+export type _CheckFilePurposeSpec = Expect<
+  IsResponseContract<FilePurposeSpecDto, Schemas['FilePurposeSpecDto']>
+>;
+
+export type _CheckFilePurposesResponse = Expect<
+  IsResponseContract<FilePurposesResponseDto, Schemas['FilePurposesResponseDto']>
+>;
+
+export type _CheckFileLinkSummary = Expect<
+  IsResponseContract<FileLinkSummaryDto, Schemas['FileLinkSummaryDto']>
+>;
+
+export type _CheckFileListItem = Expect<
+  IsResponseContract<FileListItemDto, Schemas['FileListItemDto']>
+>;
+
+export type _CheckFileStorageStats = Expect<
+  IsResponseContract<FileStorageStatsDto, Schemas['FileStorageStatsDto']>
 >;
 
 export type _CheckPermissionCatalogItem = Expect<
@@ -198,8 +206,8 @@ export type _CheckBackgroundJob = Expect<
   >
 >;
 
-export type _CheckJobEnqueued = Expect<
-  IsResponseContract<JobEnqueuedResponse, Schemas['EnqueuedJobResponse']>
+export type _CheckStoredFile = Expect<
+  IsResponseContract<StoredFileDto, Schemas['StoredFileDto']>
 >;
 
 export type _CheckDictionaryItem = Expect<
@@ -214,12 +222,28 @@ export type _CheckSystemSetting = Expect<
   IsResponseContract<SystemSettingDto, Schemas['SystemSettingDto']>
 >;
 
+export type _CheckSiteDefaults = Expect<
+  IsResponseContract<SiteDefaultsDto, Schemas['SiteDefaultsDto']>
+>;
+
 export type _CheckNotification = Expect<
   IsResponseContract<NotificationDto, Schemas['NotificationDto']>
 >;
 
 export type _CheckUnreadCount = Expect<
   IsResponseContract<UnreadCountResponse, Schemas['UnreadCountDto']>
+>;
+
+export type _CheckUserProfile = Expect<
+  IsResponseContract<UserProfileDto, Schemas['UserProfileDto']>
+>;
+
+export type _CheckPreferenceGroup = Expect<
+  IsResponseContract<PreferenceGroupDto, Schemas['PreferenceGroupDto']>
+>;
+
+export type _CheckUserPreferences = Expect<
+  IsResponseContract<UserPreferencesDto, Schemas['UserPreferencesDto']>
 >;
 
 /* ==================== Paged Envelope Contract Checks ==================== */
@@ -231,15 +255,25 @@ export type _CheckPagedUsers = Expect<
   >
 >;
 
-export type _CheckPagedExpenses = Expect<
+export type _CheckPagedPositions = Expect<
   IsResponseContract<
-    PagedResult<Widen<ExpenseRequestDto, 'currency' | 'status'>>,
-    Schemas['PagedResultOfExpenseRequestDto']
+    PagedResult<PositionDto>,
+    Schemas['PagedResultOfPositionDto']
   >
 >;
 
-export type _CheckPagedAssets = Expect<
-  IsResponseContract<PagedResult<AssetSummaryDto>, Schemas['PagedResultOfAssetSummaryDto']>
+export type _CheckPagedAssignmentHistory = Expect<
+  IsResponseContract<
+    PagedResult<UserAssignmentHistoryDto>,
+    Schemas['PagedResultOfUserAssignmentHistoryDto']
+  >
+>;
+
+export type _CheckPagedFiles = Expect<
+  IsResponseContract<
+    PagedResult<FileListItemDto>,
+    Schemas['PagedResultOfFileListItemDto']
+  >
 >;
 
 export type _CheckPagedAudit = Expect<
@@ -271,44 +305,38 @@ export type _CheckLoginInput = Expect<
 export type _CheckChangePasswordInput = Expect<
   IsAssignable<ChangePasswordInput, Schemas['ChangePasswordRequest']>
 >;
-export type _CheckCreateExpenseInput = Expect<
-  IsAssignable<CreateExpenseInput, Schemas['CreateExpenseRequest']>
->;
-export type _CheckUpdateExpenseInput = Expect<
-  IsAssignable<UpdateExpenseInput, Schemas['UpdateExpenseRequest']>
->;
-export type _CheckExpenseImportRowInput = Expect<
-  IsAssignable<ExpenseImportRowInput, Schemas['ExpenseImportRowPayload']>
->;
-export type _CheckCreateAssetRequest = Expect<
-  IsAssignable<CreateAssetRequest, Schemas['CreateAssetRequest']>
->;
-export type _CheckUpdateAssetRequest = Expect<
-  IsAssignable<UpdateAssetRequest, Schemas['UpdateAssetRequest']>
->;
-export type _CheckDeactivateAssetRequest = Expect<
-  IsAssignable<DeactivateAssetRequest, Schemas['DeactivateAssetRequest']>
->;
 export type _CheckUpsertDictionaryItemInput = Expect<
   IsAssignable<UpsertDictionaryItemInput, Schemas['CreateDictionaryItemRequest']>
 >;
-export type _CheckExpenseActionInput = Expect<
-  IsRequestContract<ExpenseActionInput, Schemas['ExpenseActionRequest']>
+export type _CheckUpdateAvatarInput = Expect<
+  IsAssignable<UpdateAvatarInput, Schemas['UpdateAvatarRequest']>
 >;
-export type _CheckExpenseExportInput = Expect<
-  IsRequestContract<ExpenseExportInput, Schemas['EnqueueExpenseExportRequest']>
->;
-export type _CheckExpenseImportInput = Expect<
-  IsRequestContract<ExpenseImportInput, Schemas['EnqueueExpenseImportRequest']>
+export type _CheckPatchPreferenceGroupInput = Expect<
+  IsRequestContract<
+    Omit<PatchPreferenceGroupInput, 'values' | 'resetToDefault'>,
+    Omit<Schemas['PatchPreferenceGroupRequest'], 'values' | 'resetToDefault'>
+  >
 >;
 export type _CheckCreateDepartmentInput = Expect<
   IsRequestContract<Omit<CreateDepartmentInput, 'sortOrder'>, Omit<Schemas['CreateDepartmentRequest'], 'sortOrder'>>
+>;
+export type _CheckCreatePositionInput = Expect<
+  IsRequestContract<Omit<CreatePositionInput, 'sortOrder'>, Omit<Schemas['CreatePositionRequest'], 'sortOrder'>>
+>;
+export type _CheckUpdatePositionInput = Expect<
+  IsRequestContract<
+    Omit<UpdatePositionInput, 'description' | 'sortOrder'>,
+    Omit<Schemas['UpdatePositionRequest'], 'description' | 'sortOrder'>
+  >
 >;
 export type _CheckCreateUserInput = Expect<
   IsRequestContract<CreateUserInput, Schemas['CreateUserRequest']>
 >;
 export type _CheckUpdateUserInput = Expect<
-  IsRequestContract<Omit<UpdateUserInput, 'departmentId'>, Omit<Schemas['UpdateUserRequest'], 'departmentId'>>
+  IsRequestContract<
+    Omit<UpdateUserInput, 'departmentId' | 'positionId'>,
+    Omit<Schemas['UpdateUserRequest'], 'departmentId' | 'positionId'>
+  >
 >;
 export type _CheckUpdateUserRolesInput = Expect<
   IsRequestContract<UpdateUserRolesInput, Schemas['AssignUserRolesRequest']>

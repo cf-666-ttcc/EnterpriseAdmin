@@ -31,9 +31,18 @@ export function page<K extends string>(
 
 export type FeatureRoute = ReturnType<typeof page>;
 
+export interface DashboardShortcutSpec {
+  path: string;
+  name: string;
+  iconKey: string;
+  permissionCode?: string;
+}
+
 export interface Feature {
   routes: FeatureRoute[];
   jobLabels?: Record<string, string>;
+  dashboardWidget?: () => Promise<{ default: ComponentType }>;
+  dashboardShortcuts?: DashboardShortcutSpec[];
 }
 
 export interface RouteValidationIssue {

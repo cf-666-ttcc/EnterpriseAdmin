@@ -78,8 +78,8 @@ test.describe('核心费用申请端到端闭环 (Batch C)', () => {
     await loginAs(page, ACCOUNTS.auditor, E2E_PASSWORD);
     await page.goto('/audit');
     await expect(page.getByText('审计日志（只读）')).toBeVisible();
-    await page.getByPlaceholder('按动作过滤（如 expenses.approve）').fill('expenses.approve');
-    await page.getByPlaceholder('按动作过滤（如 expenses.approve）').press('Enter');
+    await page.getByPlaceholder('按动作过滤（如 users.update）').fill('expenses.approve');
+    await page.getByPlaceholder('按动作过滤（如 users.update）').press('Enter');
     const approval = page.getByRole('row').filter({ hasText: `ExpenseRequest #${expenseId.slice(0, 8)}` });
     await expect(approval.getByRole('cell', { name: 'expenses.approve' })).toBeVisible();
     await expect(approval.getByRole('cell', { name: 'Success' })).toBeVisible();

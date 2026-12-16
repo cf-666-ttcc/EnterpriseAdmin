@@ -1,62 +1,56 @@
-import React from 'react';
-import { Alert, Button, Col, Row, Skeleton, Space, Statistic, Tag, Typography } from 'antd';
+import React, { Suspense } from 'react';
+import { Alert, Avatar, Col, Row, Skeleton, Space, Tag, Typography } from 'antd';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProCard } from '@ant-design/pro-components/card';
 import {
   ArrowRightOutlined,
-  AuditOutlined,
   BellOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
-  EditOutlined,
-  FileTextOutlined,
-  ReloadOutlined,
   ScheduleOutlined,
+  UserOutlined,
 } from '@ant-design/icons';
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { dashboardKeys } from './queryKeys';
-import { dashboardApi } from './api';
 import { useAuth } from '@/app/AuthContext';
-import { formatCurrency } from '@/shared/format';
-import { formatApiErrorDescription } from '@/shared/formErrors';
+import { ErrorBoundary } from '@/app/ErrorBoundary';
+import { dashboardShortcuts, dashboardWidgets } from '@/app/features';
 import { isSafeInternalPath } from '@/shared/navigation';
 import { renderMenuIcon } from '@/shared/iconRegistry';
 
 export const DashboardPage: React.FC = () => {
   const { user, hasPermission, accessibleRoutes, hasMenuPath, menus } = useAuth();
-  const canRead = hasPermission('expenses.read');
-  const canApprove = hasPermission('expenses.approve');
-  const showSummary = canRead || canApprove;
-  const canOpenPendingQueue =
-    canApprove && (!accessibleRoutes.length || hasMenuPath('/expenses/pending'));
 
-  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: dashboardKeys.summary,
-    queryFn: ({ signal }) => dashboardApi.getSummary(signal),
-    enabled: showSummary,
-  });
+  const moduleShortcuts = dashboardShortcuts
+    .filter(({ permissionCode, path }) => {
+      const permitted = !permissionCode || hasPermission(permissionCode);
+      const routeAllowed = !accessibleRoutes.length || hasMenuPath(path);
+      return permitted && routeAllowed;
+    })
+    .map(({ path, name, iconKey }) => ({
+      path,
+      name,
+      icon: renderMenuIcon(iconKey),
+    }));
 
-  const shortcuts = [
-    { path: '/expenses/pending', name: '待我审批', icon: <AuditOutlined />, enabled: canApprove },
-    { path: '/expenses', name: '费用申请', icon: <FileTextOutlined />, enabled: canRead },
-    { path: '/jobs', name: '任务中心', icon: <ScheduleOutlined />, enabled: true },
-    { path: '/notifications', name: '站内通知', icon: <BellOutlined />, enabled: true },
-  ].filter(({ path, enabled }) => enabled && (!accessibleRoutes.length || hasMenuPath(path)));
+  const coreShortcuts = [
+    { path: '/profile', name: '个人中心', icon: <UserOutlined /> },
+    { path: '/jobs', name: '任务中心', icon: <ScheduleOutlined /> },
+    { path: '/notifications', name: '站内通知', icon: <BellOutlined /> },
+  ].filter(({ path }) => !accessibleRoutes.length || hasMenuPath(path));
 
-  const progress = [
-    { status: 'Draft', name: '我的草稿', count: data?.myDraftCount, icon: <EditOutlined /> },
-    { status: 'PendingApproval', name: '我的待审批', count: data?.myPendingCount, icon: <ClockCircleOutlined /> },
-    { status: 'Approved', name: '我的已通过', count: data?.myApprovedCount, icon: <CheckCircleOutlined /> },
-  ];
-
+  const shortcuts = [...moduleShortcuts, ...coreShortcuts];
   const authorizedGroups = menus.filter((group) => group.children.length > 0);
+  const topLevelAuthorizedLinks = menus.filter(
+    (item) => item.children.length === 0 && isSafeInternalPath(item.path) && item.path !== '/',
+  );
+  const userInitial = (user?.displayName || user?.userName || 'U').slice(0, 1).toUpperCase();
 
   return (
     <PageContainer
       title={<h1>欢迎回来，{user?.displayName || user?.userName}</h1>}
       content={
         <Space size={8} wrap>
+          <Avatar size="small" src={user?.avatarUrl ?? undefined}>
+            {userInitial}
+          </Avatar>
           <span>{user?.departmentName || '未分配部门'}</span>
           {(user?.roles ?? []).map((role) => (
             <Tag key={role} color="blue">
@@ -65,111 +59,63 @@ export const DashboardPage: React.FC = () => {
           ))}
         </Space>
       }
-      extra={
-        <Space wrap>
-          {canOpenPendingQueue && (
-            <Link to="/expenses/pending">
-              <Button type="primary" icon={<AuditOutlined />}>
-                进入待审队列{data ? ` (${data.pendingApprovalCount})` : ''}
-              </Button>
-            </Link>
-          )}
-          {showSummary && (
-            <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isFetching}>
-              刷新数据
-            </Button>
-          )}
-        </Space>
-      }
     >
       <Row gutter={[24, 16]}>
         <Col xs={24} lg={shortcuts.length ? 16 : 24}>
           <div className="page-stack">
-            {!showSummary && (
-              <ProCard title="授权管理入口">
-                {authorizedGroups.map((group) => (
-                  <div key={group.code} className="dashboard-group">
-                    <Typography.Text strong>
-                      {renderMenuIcon(group.icon)} {group.title}
-                    </Typography.Text>
-                    {group.children.map(
-                      (item) =>
-                        isSafeInternalPath(item.path) && (
-                          <Link key={item.code} to={item.path}>
-                            {item.title}
-                          </Link>
-                        ),
-                    )}
-                  </div>
-                ))}
-                <Alert showIcon type="info" title="当前账号暂无费用业务数据权限，以上仅展示您已获授权的功能模块" />
-              </ProCard>
-            )}
+            {dashboardWidgets.map((Widget, index) => (
+              <ErrorBoundary key={`widget-${index}`}>
+                <Suspense
+                  fallback={
+                    <ProCard>
+                      <Skeleton active />
+                    </ProCard>
+                  }
+                >
+                  <Widget />
+                </Suspense>
+              </ErrorBoundary>
+            ))}
 
-            {isLoading && (
-              <ProCard>
-                <Skeleton active />
-              </ProCard>
-            )}
+            <ProCard title="已授权功能入口">
+              {authorizedGroups.map((group) => (
+                <div key={group.code} className="dashboard-group">
+                  <Typography.Text strong>
+                    {renderMenuIcon(group.icon)} {group.title}
+                  </Typography.Text>
+                  {group.children.map(
+                    (item) =>
+                      isSafeInternalPath(item.path) && (
+                        <Link key={item.code} to={item.path}>
+                          {item.title}
+                        </Link>
+                      ),
+                  )}
+                </div>
+              ))}
 
-            {isError && (
-              <Alert
-                type="error"
-                showIcon
-                title="工作台统计加载失败"
-                description={formatApiErrorDescription(error)}
-                action={<Button onClick={() => void refetch()}>重试</Button>}
-              />
-            )}
+              {topLevelAuthorizedLinks.length > 0 && (
+                <div className="dashboard-group">
+                  <Typography.Text strong>常用页面</Typography.Text>
+                  {topLevelAuthorizedLinks.map(
+                    (item) =>
+                      isSafeInternalPath(item.path) && (
+                        <Link key={item.code} to={item.path}>
+                          {item.title}
+                        </Link>
+                      ),
+                  )}
+                </div>
+              )}
 
-            {data && (
-              <>
-                <ProCard title="授权范围内费用汇总" className="expense-summary">
-                  <Row gutter={[16, 20]}>
-                    {canRead && (
-                      <>
-                        <Col xs={24} sm={12}>
-                          <Statistic
-                            title="可见人民币费用总额"
-                            value={formatCurrency(data.visibleTotalAmountCny, 'CNY')}
-                          />
-                        </Col>
-                        <Col flex="auto">
-                          <Statistic title="可见费用申请总数" value={data.visibleTotalCount} />
-                        </Col>
-                      </>
-                    )}
-                    {canApprove && (
-                      <Col flex="auto">
-                        <Statistic title="待我审批" value={data.pendingApprovalCount} />
-                        {canOpenPendingQueue && (
-                          <Link className="dashboard-pending-link" to="/expenses/pending">
-                            直达待审批队列 <ArrowRightOutlined />
-                          </Link>
-                        )}
-                      </Col>
-                    )}
-                  </Row>
-                </ProCard>
-
-                {canRead && (
-                  <ProCard title="我的申请">
-                    {progress.map(({ status, name, count, icon }) => (
-                      <Link
-                        key={status}
-                        className="dashboard-link"
-                        to={`/expenses?mineOnly=true&status=${status}`}
-                      >
-                        {icon}
-                        <span>{name}</span>
-                        <strong>{count}</strong>
-                        <ArrowRightOutlined />
-                      </Link>
-                    ))}
-                  </ProCard>
-                )}
-              </>
-            )}
+              {authorizedGroups.length === 0 && topLevelAuthorizedLinks.length === 0 && (
+                <Alert
+                  showIcon
+                  type="info"
+                  title="当前账号已登录基础工作台，可通过右侧快捷入口管理个人资料、偏好、任务和通知"
+                />
+              )}
+            </ProCard>
           </div>
         </Col>
 

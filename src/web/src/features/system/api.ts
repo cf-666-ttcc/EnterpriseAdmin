@@ -3,6 +3,7 @@ import type {
   CreateDictionaryTypeInput,
   DictionaryItemDto,
   DictionaryTypeDto,
+  SiteDefaultsDto,
   SystemSettingDto,
   UpdateDictionaryItemInput,
   UpdateSystemSettingsInput,
@@ -42,6 +43,9 @@ export const systemApi = {
 
   getSettings: (signal?: AbortSignal) =>
     apiRequest<SystemSettingDto[]>('/api/v1/settings', { signal }),
+
+  getDefaults: (signal?: AbortSignal) =>
+    apiRequest<SiteDefaultsDto>('/api/v1/settings/defaults', { signal }),
 
   updateSettings: (input: UpdateSystemSettingsInput) =>
     apiRequest<SystemSettingDto[]>('/api/v1/settings', {

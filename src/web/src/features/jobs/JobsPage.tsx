@@ -9,6 +9,7 @@ import {
   Progress,
   Space,
   Tag,
+  Typography,
 } from 'antd';
 import {
   CheckCircleOutlined,
@@ -24,7 +25,7 @@ import { downloadProtectedFile } from '@/api/client';
 import { jobLabels } from '@/app/features';
 import { jobsApi } from './api';
 import type { BackgroundJobDto, JobStatus } from './types';
-import { formatDateTime } from '@/shared/format';
+import { useDisplayFormat } from '@/app/UserPreferencesContext';
 import { formatApiErrorDescription } from '@/shared/formErrors';
 import { jobsKeys } from './queryKeys';
 
@@ -36,6 +37,7 @@ const JOB_STATUS_META: Record<JobStatus, { label: string; color: string; icon: R
 };
 
 export const JobsPage: React.FC = () => {
+  const { formatDateTime } = useDisplayFormat();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -82,8 +84,16 @@ export const JobsPage: React.FC = () => {
         title: '任务类型',
         dataIndex: 'jobType',
         key: 'jobType',
-        width: 190,
-        render: (_, { jobType }) => jobLabels.get(jobType) ?? jobType,
+        width: 210,
+        render: (_, { jobType }) => {
+          const label = jobLabels.get(jobType);
+          return label ?? (
+            <Space size={4}>
+              <span>{jobType}</span>
+              <Tag color="default">未装入模块</Tag>
+            </Space>
+          );
+        },
       },
       {
         title: '状态',
@@ -138,7 +148,7 @@ export const JobsPage: React.FC = () => {
         fixed: 'right',
         render: (_, record) => (
           <Space size="small">
-            {record.status === 'Succeeded' && record.resultFileId && (
+            {record.status === 'Succeeded' && record.resultFileId && record.canDownloadResult && (
               <Button
                 type="link"
                 size="small"
@@ -149,7 +159,7 @@ export const JobsPage: React.FC = () => {
                 下载结果
               </Button>
             )}
-            {record.status === 'Failed' && (
+            {record.status === 'Failed' && record.canRetry && (
               <Button
                 type="link"
                 size="small"
@@ -160,11 +170,14 @@ export const JobsPage: React.FC = () => {
                 重试
               </Button>
             )}
+            {record.status === 'Failed' && !record.canRetry && (
+              <Typography.Text type="secondary">不可重试</Typography.Text>
+            )}
           </Space>
         ),
       },
     ],
-    [downloadingId, retryMutation],
+    [downloadingId, formatDateTime, retryMutation],
   );
 
   return (

@@ -290,10 +290,10 @@ export const DictionariesPage: React.FC = () => {
             <Alert type="error" showIcon title={typeFormError} style={{ marginBottom: 16 }} />
           )}
           <Form.Item label="类型编码" name="code" rules={[{ required: true, message: '请输入类型编码' }]}>
-            <Input placeholder="例如：expense_category" />
+            <Input placeholder="例如：employment_status" />
           </Form.Item>
           <Form.Item label="类型名称" name="name" rules={[{ required: true, message: '请输入类型名称' }]}>
-            <Input placeholder="例如：费用类别" />
+            <Input placeholder="例如：部门类别" />
           </Form.Item>
           <Form.Item label="说明" name="description">
             <Input.TextArea rows={2} />

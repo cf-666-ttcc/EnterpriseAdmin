@@ -6,19 +6,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi } from './api';
 import type { NotificationDto } from './types';
-import { formatDateTime } from '@/shared/format';
 import { isSafeInternalPath } from '@/shared/navigation';
 import { notificationsKeys } from './queryKeys';
+import { useDisplayFormat, useUserPreferences } from '@/app/UserPreferencesContext';
 
 export const NotificationsPopover: React.FC = () => {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { preferences, isLoading } = useUserPreferences();
+  const { formatDateTime } = useDisplayFormat();
+  const remindersEnabled = !isLoading && preferences?.notifications.effective.inAppEnabled !== false;
 
   const unreadQuery = useQuery({
     queryKey: notificationsKeys.unreadCount,
     queryFn: ({ signal }) => notificationsApi.getUnreadCount(signal),
-    refetchInterval: 30_000,
+    enabled: remindersEnabled,
+    refetchInterval: remindersEnabled ? 30_000 : false,
     refetchIntervalInBackground: false,
   });
 
@@ -130,7 +134,7 @@ export const NotificationsPopover: React.FC = () => {
       onOpenChange={setOpen}
     >
       <Button type="text" aria-label="站内通知" style={{ height: 40 }}>
-        <Badge count={unreadQuery.data?.count ?? 0} size="small">
+        <Badge count={remindersEnabled ? unreadQuery.data?.count : 0} size="small">
           <BellOutlined style={{ fontSize: 18 }} />
         </Badge>
       </Button>

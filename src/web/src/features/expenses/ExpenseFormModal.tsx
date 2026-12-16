@@ -8,7 +8,7 @@ import type { CurrencyCode } from '@/api/types';
 import type { ExpenseRequestDto } from './types';
 import { CURRENCY_OPTIONS, isValidDecimalAmount } from '@/shared/format';
 import { expensesKeys } from './queryKeys';
-import { dashboardKeys } from '@/features/dashboard/queryKeys';
+import { dashboardKeys } from './dashboardApi';
 
 interface ExpenseFormValues {
   amount: string;

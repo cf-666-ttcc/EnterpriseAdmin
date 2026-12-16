@@ -608,7 +608,7 @@ export const MenusPage: React.FC = () => {
               style={{ flex: 1 }}
               rules={[{ required: true, message: '请输入显示名称' }]}
             >
-              <Input placeholder="例如：费用申请 / 导出 CSV" maxLength={100} />
+              <Input placeholder="例如：用户管理 / 新建用户" maxLength={100} />
             </Form.Item>
 
             <Form.Item
@@ -625,7 +625,7 @@ export const MenusPage: React.FC = () => {
             >
               <Input
                 disabled={Boolean(editingNode?.isSystemProtected)}
-                placeholder="例如：menu.reports / btn.expenses.print"
+                placeholder="例如：menu.reports / btn.reports.export"
                 maxLength={100}
               />
             </Form.Item>
@@ -651,7 +651,7 @@ export const MenusPage: React.FC = () => {
               >
                 <Input
                   disabled={Boolean(editingNode?.isSystemProtected)}
-                  placeholder="例如：/expenses 或 /custom/report"
+                  placeholder="例如：/system/reports 或 /custom/report"
                   maxLength={200}
                 />
               </Form.Item>
@@ -661,7 +661,7 @@ export const MenusPage: React.FC = () => {
                 name="componentKey"
                 style={{ flex: 1 }}
               >
-                <Input placeholder="可选，如 ExpenseListPage" maxLength={100} />
+                <Input placeholder="可选，如 CustomReportPage" maxLength={100} />
               </Form.Item>
             </Space>
           )}

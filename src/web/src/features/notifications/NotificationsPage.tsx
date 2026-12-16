@@ -7,11 +7,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi } from './api';
 import type { NotificationDto } from './types';
-import { formatDateTime } from '@/shared/format';
+import { useDisplayFormat } from '@/app/UserPreferencesContext';
 import { isSafeInternalPath } from '@/shared/navigation';
 import { notificationsKeys } from './queryKeys';
 
 export const NotificationsPage: React.FC = () => {
+  const { formatDateTime } = useDisplayFormat();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const navigate = useNavigate();

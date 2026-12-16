@@ -1,25 +1,14 @@
 import React, { useEffect } from 'react';
 import { Button, Divider, Drawer, Select, Switch, Tooltip, theme as antdTheme } from 'antd';
 import { CheckOutlined, CloseOutlined, SettingOutlined, UndoOutlined } from '@ant-design/icons';
-import type {
-  ContentWidthMode,
-  LayoutMode,
-  LayoutPreferences,
-  NavThemeMode,
-  SiderMenuMode,
+import {
+  THEME_COLOR_LIST,
+  type ContentWidthMode,
+  type LayoutMode,
+  type LayoutPreferences,
+  type NavThemeMode,
+  type SiderMenuMode,
 } from './layoutSettings';
-
-const THEME_COLOR_LIST = [
-  { key: 'techBlue', color: '#1677FF', title: '科技蓝' },
-  { key: 'daybreak', color: '#1890ff', title: '拂晓蓝（默认）' },
-  { key: 'dust', color: '#F5222D', title: '薄暮红' },
-  { key: 'volcano', color: '#FA541C', title: '火山橙' },
-  { key: 'sunset', color: '#FAAD14', title: '日暮黄' },
-  { key: 'cyan', color: '#13C2C2', title: '明青' },
-  { key: 'green', color: '#52C41A', title: '极光绿' },
-  { key: 'geekblue', color: '#2F54EB', title: '极客蓝' },
-  { key: 'purple', color: '#722ED1', title: '酱紫' },
-] as const;
 
 const NAV_THEME_OPTIONS: { key: NavThemeMode; title: string }[] = [
   { key: 'light', title: '亮色菜单风格' },
@@ -51,7 +40,7 @@ export interface ProSettingDrawerProps {
  * - Keeping dark theme intact when switching to `mix` layout
  * - Omitting colorWeak (never mutates `document.body`)
  * - Never exposing toggles that hide the unique header/navigation/account controls
- * - Never writing preferences to URL query parameters or backend
+ * - Never writing preferences to URL query parameters
  */
 export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
   open,

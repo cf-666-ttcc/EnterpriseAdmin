@@ -46,3 +46,10 @@ export interface UpdateSystemSettingsInput {
   settings: Record<string, string>;
   rowVersions: Record<string, string | null>;
 }
+
+export interface SiteDefaultsDto {
+  siteName: string;
+  defaultLocale: string;
+  defaultTimezone: string;
+  defaultDateFormat: string;
+}

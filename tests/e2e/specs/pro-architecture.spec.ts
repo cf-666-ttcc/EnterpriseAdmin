@@ -370,7 +370,7 @@ test.describe('Ant Design Pro 架构核心不变量 (Mock Fixture)', () => {
     await expect.poll(() => auditUrls.length).toBeGreaterThanOrEqual(1);
     const countAfterAuditLoad = auditUrls.length;
 
-    await page.getByPlaceholder('按动作过滤（如 expenses.approve）').fill('approve');
+    await page.getByPlaceholder('按动作过滤（如 users.update）').fill('approve');
     await page.getByPlaceholder('按 TraceId 精准检索').fill('trace-exact-999');
     await page.getByRole('button', { name: /查\s*询/ }).click();
 

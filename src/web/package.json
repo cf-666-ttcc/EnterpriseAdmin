@@ -7,11 +7,16 @@
     "dev": "vite",
     "lint": "eslint . --max-warnings=0",
     "build": "tsc --noEmit && vite build",
+    "build:framework": "tsc -p tsconfig.framework.json --noEmit && node scripts/build-framework.mjs",
     "typecheck": "tsc --noEmit",
+    "typecheck:framework": "tsc -p tsconfig.framework.json --noEmit",
     "check:modules": "node scripts/check-modules.mjs",
+    "check:modules:framework": "node scripts/check-modules.mjs --edition=framework",
     "preview": "vite preview",
     "api:generate": "node scripts/generate-openapi.mjs",
-    "api:generate:file": "openapi-typescript openapi.json -o src/api/openapi.generated.ts"
+    "api:generate:framework": "node scripts/generate-openapi.mjs --edition=framework",
+    "api:generate:file": "openapi-typescript openapi.json -o src/api/openapi.generated.ts",
+    "api:generate:file:framework": "openapi-typescript openapi.framework.json -o src/api/openapi.framework.generated.ts"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",

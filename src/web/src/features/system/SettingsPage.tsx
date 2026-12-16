@@ -9,6 +9,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Select,
   Skeleton,
 } from 'antd';
 import { ReloadOutlined, SaveOutlined } from '@ant-design/icons';
@@ -16,14 +17,27 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { systemApi } from './api';
 import type { UpdateSystemSettingsInput } from './types';
 import { useAuth } from '@/app/AuthContext';
+import { useDisplayFormat } from '@/app/UserPreferencesContext';
 import { BUTTON_CODES } from './buttonCodes';
-import { formatDateTime } from '@/shared/format';
+import {
+  DATE_FORMAT_OPTIONS,
+  LOCALE_OPTIONS,
+  TIMEZONE_OPTIONS,
+} from '@/shared/format';
 import { settingsKeys } from './queryKeys';
+import { profileKeys } from '@/features/profile/queryKeys';
 import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
+
+const SETTING_SELECT_OPTIONS: Record<string, { value: string; label: string }[]> = {
+  DefaultLocale: LOCALE_OPTIONS,
+  DefaultTimezone: TIMEZONE_OPTIONS,
+  DefaultDateFormat: DATE_FORMAT_OPTIONS,
+};
 
 export const SettingsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { hasPermission, hasButton } = useAuth();
+  const { formatDateTime } = useDisplayFormat();
   const canSave = hasPermission('settings.manage') && hasButton(BUTTON_CODES.SETTINGS_SAVE);
   const qc = useQueryClient();
   const [form] = Form.useForm<Record<string, string | number>>();
@@ -49,7 +63,10 @@ export const SettingsPage: React.FC = () => {
     onSuccess: async () => {
       message.success('系统参数已保存并写入审计日志');
       setFormError(null);
-      await qc.invalidateQueries({ queryKey: settingsKeys.all });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: settingsKeys.all }),
+        qc.invalidateQueries({ queryKey: profileKeys.preferences }),
+      ]);
     },
     onError: (err) => {
       const applied = applyApiFormError(form, err, { fallbackMessage: '保存系统参数失败' });
@@ -109,21 +126,41 @@ export const SettingsPage: React.FC = () => {
               {formError && (
                 <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />
               )}
-              {(query.data ?? []).map((setting) => (
-                <Form.Item
-                  key={setting.key}
-                  label={`${setting.key}${setting.description ? ` — ${setting.description}` : ''}`}
-                  name={setting.key}
-                  extra={`类型：${setting.valueType} · 最后更新：${formatDateTime(setting.updatedAtUtc)}`}
-                  rules={[{ required: true, message: `请输入 ${setting.key}` }]}
-                >
-                  {setting.valueType === 'integer' ? (
-                    <InputNumber disabled={!canSave} style={{ width: '100%' }} precision={0} />
-                  ) : (
-                    <Input disabled={!canSave} />
-                  )}
-                </Form.Item>
-              ))}
+              {(query.data ?? []).map((setting) => {
+                const presetOptions = SETTING_SELECT_OPTIONS[setting.key];
+                const selectOptions = presetOptions
+                  ? setting.value && !presetOptions.some((opt) => opt.value === setting.value)
+                    ? [{ value: setting.value, label: setting.value }, ...presetOptions]
+                    : presetOptions
+                  : undefined;
+
+                return (
+                  <Form.Item
+                    key={setting.key}
+                    label={`${setting.key}${setting.description ? ` — ${setting.description}` : ''}`}
+                    name={setting.key}
+                    extra={`类型：${setting.valueType} · 最后更新：${formatDateTime(setting.updatedAtUtc)}`}
+                    rules={[
+                      {
+                        required: true,
+                        message: `${selectOptions ? '请选择' : '请输入'} ${setting.key}`,
+                      },
+                    ]}
+                  >
+                    {selectOptions ? (
+                      <Select
+                        disabled={!canSave}
+                        showSearch={setting.key === 'DefaultTimezone'}
+                        options={selectOptions}
+                      />
+                    ) : setting.valueType === 'integer' ? (
+                      <InputNumber disabled={!canSave} style={{ width: '100%' }} precision={0} />
+                    ) : (
+                      <Input disabled={!canSave} />
+                    )}
+                  </Form.Item>
+                );
+              })}
 
               {canSave && (
                 <Form.Item>

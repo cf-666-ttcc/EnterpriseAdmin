@@ -11,6 +11,8 @@ export interface BackgroundJobDto {
   errorMessage?: string | null;
   createdAtUtc: string;
   updatedAtUtc: string;
+  canRetry: boolean;
+  canDownloadResult: boolean;
 }
 
 export interface JobEnqueuedResponse {

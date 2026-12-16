@@ -2,10 +2,20 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
+const edition = process.env.VITE_EDITION === 'framework' ? 'framework' : 'full';
+const featureRegistryFile =
+  edition === 'framework' ? 'src/app/features.core.ts' : 'src/app/features.full.ts';
+const openApiSchemaFile =
+  edition === 'framework'
+    ? 'src/api/openapi.framework.generated.ts'
+    : 'src/api/openapi.generated.ts';
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@feature-registry': path.resolve(import.meta.dirname, featureRegistryFile),
+      '@openapi-schema': path.resolve(import.meta.dirname, openApiSchemaFile),
       '@': path.resolve(import.meta.dirname, 'src'),
     },
   },
@@ -25,7 +35,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist',
+    outDir: edition === 'framework' ? 'dist-framework' : 'dist',
     sourcemap: false,
     chunkSizeWarningLimit: 1200,
   },

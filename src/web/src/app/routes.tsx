@@ -1,10 +1,11 @@
 import React, { Suspense, lazy } from 'react';
-import { Alert, Button, Card, Descriptions, Result, Space, Spin, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Descriptions, Result, Space, Spin, Tag, Typography } from 'antd';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { useAuth } from './AuthContext';
-import { featureRoutes, registeredComponentKeys } from './features';
+import { featureRoutes, isHomeRoute, registeredComponentKeys } from './features';
+import { useUserPreferences } from './UserPreferencesContext';
 import { NotFoundPage } from './NotFoundPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { MenuRouteGuard } from '@/shared/MenuRouteGuard';
@@ -58,7 +59,7 @@ const AuthErrorPage: React.FC = () => {
         status="error"
         title="应用初始化失败"
         subTitle={
-          <Space direction="vertical" size={4}>
+          <Space orientation="vertical" size={4}>
             <span>{detail}</span>
             {(code || traceId) && (
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -93,11 +94,11 @@ const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     return <AuthErrorPage />;
   }
   if (status === 'unauthenticated') {
-    const candidate = `${location.pathname}${location.search}`;
+    const candidate = `${location.pathname}${location.search}${location.hash}`;
     return (
       <Navigate
         to="/login"
-        state={!suppressReturnPath && isSafeReturnPath(candidate) ? { from: candidate } : undefined}
+        state={!suppressReturnPath && candidate !== '/' && isSafeReturnPath(candidate) ? { from: candidate } : undefined}
         replace
       />
     );
@@ -156,11 +157,29 @@ const DynamicMenuFallback: React.FC = () => {
   );
 };
 
-export const AppRoutes: React.FC = () => {
-  const { status } = useAuth();
+const LoginRedirect: React.FC = () => {
+  const { accessibleRoutes } = useAuth();
+  const { preferences, isLoading } = useUserPreferences();
+  const { message } = App.useApp();
   const location = useLocation();
   const from = (location.state as { from?: unknown } | null)?.from;
-  const loginTarget = typeof from === 'string' && isSafeReturnPath(from) ? from : '/';
+  const target = typeof from === 'string' && isSafeReturnPath(from) ? from : undefined;
+  const home = preferences?.home.effective.defaultHomePath;
+  const available = typeof home === 'string' && accessibleRoutes.some((r) => r.path === home && isHomeRoute(r));
+  const unavailable = !target && !isLoading && home !== undefined && home !== '/' && !available;
+
+  React.useEffect(() => {
+    if (unavailable) {
+      void message.warning({ key: 'home-unavailable', content: '默认首页已不可用或无访问权限，已返回工作台' });
+    }
+  }, [message, unavailable]);
+
+  if (!target && isLoading) return <FullPageLoading />;
+  return <Navigate to={target ?? (available ? home : '/')} replace />;
+};
+
+export const AppRoutes: React.FC = () => {
+  const { status } = useAuth();
 
   return (
     <Suspense fallback={<PageLoadingFallback />}>
@@ -173,7 +192,7 @@ export const AppRoutes: React.FC = () => {
             ) : status === 'error' ? (
               <AuthErrorPage />
             ) : status === 'authenticated' ? (
-              <Navigate to={loginTarget} replace />
+              <LoginRedirect />
             ) : (
               <LoginPage />
             )

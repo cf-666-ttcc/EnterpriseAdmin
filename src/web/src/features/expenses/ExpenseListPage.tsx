@@ -32,7 +32,7 @@ import { formatCurrency, formatDateTime } from '@/shared/format';
 import { formatApiErrorDescription } from '@/shared/formErrors';
 import { BUTTON_CODES } from './buttonCodes';
 import { expensesKeys } from './queryKeys';
-import { dashboardKeys } from '@/features/dashboard/queryKeys';
+import { dashboardKeys } from './dashboardApi';
 import { jobsKeys } from '@/features/jobs/queryKeys';
 import { StatusTag } from './StatusTag';
 import { PermissionGuard } from '@/shared/PermissionGuard';

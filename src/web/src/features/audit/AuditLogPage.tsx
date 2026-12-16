@@ -15,7 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import dayjs, { type Dayjs } from 'dayjs';
 import { auditApi } from './api';
 import type { AuditEventDto } from './types';
-import { formatDateTime } from '@/shared/format';
+import { useDisplayFormat } from '@/app/UserPreferencesContext';
 import { formatApiErrorDescription } from '@/shared/formErrors';
 import { auditKeys } from './queryKeys';
 
@@ -32,6 +32,7 @@ function toUtcIso(value: Dayjs | string | null | undefined): string | undefined 
 }
 
 export const AuditLogPage: React.FC = () => {
+  const { formatDateTime } = useDisplayFormat();
   const formRef = useRef<ProFormInstance<AuditSearchValues> | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -84,7 +85,7 @@ export const AuditLogPage: React.FC = () => {
         key: 'action',
         width: 180,
         fieldProps: {
-          placeholder: '按动作过滤（如 expenses.approve）',
+          placeholder: '按动作过滤（如 users.update）',
           allowClear: true,
         },
       },
@@ -139,7 +140,7 @@ export const AuditLogPage: React.FC = () => {
         ),
       },
     ],
-    [],
+    [formatDateTime],
   );
 
   return (

@@ -24,6 +24,67 @@ export interface UpdateDepartmentInput {
   sortOrder?: number;
 }
 
+export interface PositionDto {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  departmentId: string;
+  departmentName: string;
+  sortOrder: number;
+  isActive: boolean;
+  activeUserCount: number;
+  rowVersion: string;
+  createdAtUtc: string;
+  updatedAtUtc: string;
+}
+
+export interface PositionListParams {
+  page?: number;
+  pageSize?: number;
+  departmentId?: string;
+  isActive?: boolean;
+  keyword?: string;
+  sortBy?: string;
+  sortDir?: string;
+}
+
+export interface CreatePositionInput {
+  code: string;
+  name: string;
+  description?: string | null;
+  departmentId: string;
+  sortOrder?: number;
+}
+
+export interface UpdatePositionInput {
+  rowVersion: string;
+  code?: string;
+  name?: string;
+  description?: string | null;
+  departmentId?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+export interface UserAssignmentHistoryDto {
+  id: string;
+  userId: string;
+  fromDepartmentId?: string | null;
+  fromDepartmentName?: string | null;
+  toDepartmentId?: string | null;
+  toDepartmentName?: string | null;
+  fromPositionId?: string | null;
+  fromPositionName?: string | null;
+  toPositionId?: string | null;
+  toPositionName?: string | null;
+  reason?: string | null;
+  operatorId: string;
+  operatorName: string;
+  batchId?: string | null;
+  createdAtUtc: string;
+}
+
 export interface UserSummaryDto {
   id: string;
   userName: string;
@@ -31,6 +92,8 @@ export interface UserSummaryDto {
   email?: string | null;
   departmentId?: string | null;
   departmentName?: string | null;
+  positionId?: string | null;
+  positionName?: string | null;
   isActive: boolean;
   roles: string[];
   createdAtUtc: string;
@@ -41,6 +104,7 @@ export interface UserListParams {
   pageSize?: number;
   keyword?: string;
   departmentId?: string;
+  positionId?: string;
   isActive?: boolean;
 }
 
@@ -49,6 +113,7 @@ export interface CreateUserInput {
   displayName: string;
   email: string;
   departmentId?: string | null;
+  positionId?: string | null;
   initialPassword: string;
   roleIds?: string[];
 }
@@ -57,6 +122,8 @@ export interface UpdateUserInput {
   displayName?: string;
   email?: string;
   departmentId?: string | null;
+  positionId?: string | null;
+  transferReason?: string | null;
 }
 
 export interface UpdateUserRolesInput {

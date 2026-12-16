@@ -61,6 +61,7 @@ export interface CurrentUser {
   menus: UserMenuNodeDto[];
   buttonCodes: string[];
   accessibleRoutes: AccessibleRouteDto[];
+  avatarUrl?: string | null;
 }
 
 export interface CsrfTokenResponse {

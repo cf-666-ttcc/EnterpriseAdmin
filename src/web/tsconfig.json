@@ -18,6 +18,8 @@
     "noUncheckedIndexedAccess": true,
     "baseUrl": ".",
     "paths": {
+      "@feature-registry": ["src/app/features.full.ts"],
+      "@openapi-schema": ["src/api/openapi.generated.ts"],
       "@/*": ["src/*"]
     }
   },

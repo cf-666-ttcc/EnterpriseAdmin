@@ -33,6 +33,11 @@ body,
   text-overflow: ellipsis;
 }
 
+/* Keep fixed-header account dropdown anchored without vertical scaleY drift during open */
+.ant-pro-layout-header-fixed-header .ant-dropdown {
+  animation-duration: 0s !important;
+}
+
 .ant-pro-page-container h1 {
   margin: 0;
   font-size: 20px;
@@ -86,7 +91,7 @@ body,
   background: #f6faff;
 }
 
-.expense-summary {
+.dashboard-highlight-card {
   background: linear-gradient(110deg, white 35%, #e6f4ff);
 }
 
@@ -142,7 +147,7 @@ body,
   background: rgba(22, 119, 255, 0.16);
 }
 
-:root[data-nav-theme='realDark'] .expense-summary {
+:root[data-nav-theme='realDark'] .dashboard-highlight-card {
   background: linear-gradient(110deg, #141414 35%, #111d2c);
 }
 

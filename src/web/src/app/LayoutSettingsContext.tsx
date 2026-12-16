@@ -1,19 +1,27 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   areLayoutPreferencesEqual,
   clearUserLayoutPreferences,
   DEFAULT_LAYOUT_PREFERENCES,
   loadUserLayoutPreferences,
   patchLayoutPreferences,
+  sanitizeLayoutPreferences,
   saveUserLayoutPreferences,
   type LayoutPreferences,
 } from './layoutSettings';
+
+interface AppearancePersistenceHandlers {
+  onPatch: (next: LayoutPreferences) => void;
+  onReset: () => void;
+}
 
 interface LayoutSettingsContextValue {
   settings: LayoutPreferences;
   bindUser: (userId: string | null) => void;
   updateSettings: (patch: Partial<LayoutPreferences>) => void;
   resetSettings: () => void;
+  applyRemoteSettings: (raw: Record<string, unknown>) => void;
+  registerPersistence: (handlers: AppearancePersistenceHandlers | null) => void;
 }
 
 const LayoutSettingsContext = createContext<LayoutSettingsContextValue | null>(null);
@@ -21,24 +29,47 @@ const LayoutSettingsContext = createContext<LayoutSettingsContextValue | null>(n
 export const LayoutSettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [activeUserId, setActiveUserId] = useState<string | null>(null);
   const [settings, setSettings] = useState<LayoutPreferences>(DEFAULT_LAYOUT_PREFERENCES);
+  const settingsRef = useRef<LayoutPreferences>(DEFAULT_LAYOUT_PREFERENCES);
+  const persistenceRef = useRef<AppearancePersistenceHandlers | null>(null);
+
+  const registerPersistence = useCallback((handlers: AppearancePersistenceHandlers | null) => {
+    persistenceRef.current = handlers;
+  }, []);
 
   const bindUser = useCallback((userId: string | null) => {
+    const next = userId ? loadUserLayoutPreferences(userId) : DEFAULT_LAYOUT_PREFERENCES;
+    settingsRef.current = next;
     setActiveUserId(userId);
-    setSettings(userId ? loadUserLayoutPreferences(userId) : DEFAULT_LAYOUT_PREFERENCES);
+    setSettings(next);
   }, []);
+
+  const applyRemoteSettings = useCallback(
+    (raw: Record<string, unknown>) => {
+      const sanitized = sanitizeLayoutPreferences(raw);
+      if (!areLayoutPreferencesEqual(settingsRef.current, sanitized)) {
+        settingsRef.current = sanitized;
+        setSettings(sanitized);
+      }
+      if (activeUserId) {
+        saveUserLayoutPreferences(activeUserId, sanitized);
+      }
+    },
+    [activeUserId],
+  );
 
   const updateSettings = useCallback(
     (patch: Partial<LayoutPreferences>) => {
-      setSettings((prev) => {
-        const next = patchLayoutPreferences(prev, patch);
-        if (areLayoutPreferencesEqual(prev, next)) {
-          return prev;
-        }
-        if (activeUserId) {
-          saveUserLayoutPreferences(activeUserId, next);
-        }
-        return next;
-      });
+      const prev = settingsRef.current;
+      const next = patchLayoutPreferences(prev, patch);
+      if (areLayoutPreferencesEqual(prev, next)) {
+        return;
+      }
+      settingsRef.current = next;
+      setSettings(next);
+      if (activeUserId) {
+        saveUserLayoutPreferences(activeUserId, next);
+      }
+      persistenceRef.current?.onPatch(next);
     },
     [activeUserId],
   );
@@ -47,7 +78,9 @@ export const LayoutSettingsProvider: React.FC<{ children: React.ReactNode }> = (
     if (activeUserId) {
       clearUserLayoutPreferences(activeUserId);
     }
+    settingsRef.current = DEFAULT_LAYOUT_PREFERENCES;
     setSettings(DEFAULT_LAYOUT_PREFERENCES);
+    persistenceRef.current?.onReset();
   }, [activeUserId]);
 
   useEffect(() => {
@@ -62,8 +95,15 @@ export const LayoutSettingsProvider: React.FC<{ children: React.ReactNode }> = (
   }, [activeUserId, settings.layout, settings.navTheme]);
 
   const value = useMemo<LayoutSettingsContextValue>(
-    () => ({ settings, bindUser, updateSettings, resetSettings }),
-    [bindUser, resetSettings, settings, updateSettings],
+    () => ({
+      settings,
+      bindUser,
+      updateSettings,
+      resetSettings,
+      applyRemoteSettings,
+      registerPersistence,
+    }),
+    [applyRemoteSettings, bindUser, registerPersistence, resetSettings, settings, updateSettings],
   );
 
   return <LayoutSettingsContext.Provider value={value}>{children}</LayoutSettingsContext.Provider>;

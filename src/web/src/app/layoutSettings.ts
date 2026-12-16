@@ -16,6 +16,18 @@ export interface LayoutPreferences {
   menuHeaderRender: false | undefined;
 }
 
+export const THEME_COLOR_LIST = [
+  { key: 'techBlue', color: '#1677FF', title: '科技蓝' },
+  { key: 'daybreak', color: '#1890ff', title: '拂晓蓝（默认）' },
+  { key: 'dust', color: '#F5222D', title: '薄暮红' },
+  { key: 'volcano', color: '#FA541C', title: '火山橙' },
+  { key: 'sunset', color: '#FAAD14', title: '日暮黄' },
+  { key: 'cyan', color: '#13C2C2', title: '明青' },
+  { key: 'green', color: '#52C41A', title: '极光绿' },
+  { key: 'geekblue', color: '#2F54EB', title: '极客蓝' },
+  { key: 'purple', color: '#722ED1', title: '酱紫' },
+] as const;
+
 export const DEFAULT_LAYOUT_PREFERENCES: LayoutPreferences = {
   navTheme: 'light',
   colorPrimary: '#1890ff',

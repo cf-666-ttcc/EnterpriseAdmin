@@ -236,4 +236,75 @@ export async function mockBaseAppApis(page: Page): Promise<void> {
   await page.route('**/api/v1/notifications/unread-count', (route) =>
     route.fulfill({ json: { count: 0 } }),
   );
+  await page.route('**/api/v1/me/preferences', (route) =>
+    route.fulfill({
+      json: {
+        siteDefaults: {
+          siteName: '企业后台管理',
+          defaultLocale: 'zh-CN',
+          defaultTimezone: 'Asia/Shanghai',
+          defaultDateFormat: 'YYYY-MM-DD',
+        },
+        appearance: {
+          group: 'appearance',
+          schemaVersion: 1,
+          rowVersion: null,
+          overrides: {},
+          effective: {
+            navTheme: 'light',
+            colorPrimary: '#1890ff',
+            layout: 'mix',
+            contentWidth: 'Fluid',
+            fixedHeader: false,
+            fixSiderbar: true,
+            siderMenuType: 'sub',
+            splitMenus: false,
+            footerRender: false,
+            menuHeaderRender: true,
+          },
+          updatedAtUtc: null,
+        },
+        locale: {
+          group: 'locale',
+          schemaVersion: 1,
+          rowVersion: null,
+          overrides: {},
+          effective: {
+            locale: 'zh-CN',
+            timezone: 'Asia/Shanghai',
+            dateFormat: 'YYYY-MM-DD',
+          },
+          updatedAtUtc: null,
+        },
+        home: {
+          group: 'home',
+          schemaVersion: 1,
+          rowVersion: null,
+          overrides: {},
+          effective: { defaultHomePath: '/' },
+          updatedAtUtc: null,
+        },
+        notifications: {
+          group: 'notifications',
+          schemaVersion: 1,
+          rowVersion: null,
+          overrides: {},
+          effective: { inAppEnabled: true },
+          updatedAtUtc: null,
+        },
+      },
+    }),
+  );
+  await page.route('**/api/v1/me/preferences/*', (route) =>
+    route.fulfill({
+      json: {
+        group: route.request().url().split('/').pop() ?? 'appearance',
+        schemaVersion: 1,
+        rowVersion: 'mock-pref-v1',
+        overrides: {},
+        effective: {},
+        updatedAtUtc: '2026-12-15T00:00:00Z',
+      },
+    }),
+  );
 }

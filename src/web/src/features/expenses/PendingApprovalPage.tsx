@@ -22,7 +22,7 @@ import { BUTTON_CODES } from './buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
 import { formatApiErrorDescription } from '@/shared/formErrors';
 import { expensesKeys } from './queryKeys';
-import { dashboardKeys } from '@/features/dashboard/queryKeys';
+import { dashboardKeys } from './dashboardApi';
 import { RejectExpenseModal } from './RejectExpenseModal';
 import { StatusTag } from './StatusTag';
 

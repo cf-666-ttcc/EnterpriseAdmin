@@ -170,6 +170,12 @@ export const AdminLayout: React.FC = () => {
       },
       { type: 'divider' },
       {
+        key: 'profile-center',
+        icon: <UserOutlined />,
+        label: '个人中心',
+        onClick: () => navigate('/profile'),
+      },
+      {
         key: 'change-password',
         icon: <KeyOutlined />,
         label: '修改密码',
@@ -185,7 +191,7 @@ export const AdminLayout: React.FC = () => {
         },
       },
     ],
-    [logout, user],
+    [logout, navigate, user],
   );
 
   return (
@@ -237,12 +243,23 @@ export const AdminLayout: React.FC = () => {
       pageTitleRender={() => documentTitle}
       actionsRender={(layoutProps) => {
         const hideAccountName = Boolean(layoutProps.collapsed && settings.layout === 'side');
+        const userInitial = (user?.displayName || user?.userName || 'U').slice(0, 1).toUpperCase();
         return [
           <NotificationsPopover key="notifications" />,
-          <Dropdown key="account" menu={{ items: userMenuItems }} placement="bottomRight" trigger={['click']}>
+          <Dropdown
+            key="account"
+            menu={{ items: userMenuItems }}
+            placement="bottomRight"
+            trigger={['click']}
+            getPopupContainer={(trigger) =>
+              trigger.closest<HTMLElement>('.ant-pro-layout-header-fixed-header') ?? document.body
+            }
+          >
             <Button type="text" aria-label="账户菜单" className="account-menu">
               <Space>
-                <Avatar size="small" icon={<UserOutlined />} />
+                <Avatar size="small" src={user?.avatarUrl ?? undefined}>
+                  {userInitial}
+                </Avatar>
                 {!hideAccountName && (
                   <span className="account-name">{user?.displayName || user?.userName}</span>
                 )}
