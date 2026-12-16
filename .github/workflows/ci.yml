@@ -66,7 +66,7 @@ jobs:
         run: |
           dotnet tool restore
           dotnet ef migrations has-pending-model-changes --project src/server/EnterpriseAdmin.Api -c AppDbContext --configuration Release --no-build
-          dotnet ef database update --project src/server/EnterpriseAdmin.Api --configuration Release --no-build
+          dotnet src/server/EnterpriseAdmin.Api/bin/Release/net10.0/EnterpriseAdmin.Api.dll --migrate
 
       - name: Run Integration Tests (PostgreSQL)
         env:
@@ -99,11 +99,15 @@ jobs:
       - name: Run Lint (if configured)
         run: npm run lint --if-present
 
-      - name: Run TypeScript strict typecheck
-        run: npm run typecheck
+      - name: Run TypeScript strict typecheck (Full & Framework)
+        run: |
+          npm run typecheck
+          npm run typecheck:framework
 
-      - name: Build production bundle
-        run: npm run build
+      - name: Build production bundles (Full & Framework)
+        run: |
+          npm run build
+          npm run build:framework
 
   openapi-contract:
     name: OpenAPI Contract (Build-Time, No DB)
@@ -132,13 +136,151 @@ jobs:
           dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
           dotnet build src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj -c Release --no-restore -p:OpenApiGenerateDocumentsOnBuild=true
 
-      - name: Verify OpenAPI snapshot and generated TypeScript types
+      - name: Verify OpenAPI snapshot and generated TypeScript types (Full)
         working-directory: src/web
         run: |
           npm ci
           npm run api:generate -- ../server/EnterpriseAdmin.Api/obj/openapi/EnterpriseAdmin.Api.json
           npm run typecheck
           git diff --exit-code -- openapi.json src/api/openapi.generated.ts
+
+      - name: Generate and verify Framework OpenAPI snapshot (No Example Modules)
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          OpenApi__Enabled: "true"
+        run: |
+          dotnet build src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj -c Release --no-restore -p:IncludeExampleModules=false -p:OpenApiGenerateDocumentsOnBuild=true
+          npm --prefix src/web run api:generate:framework -- ../server/EnterpriseAdmin.Api/obj/openapi/EnterpriseAdmin.Api.json
+          npm --prefix src/web run typecheck:framework
+          git diff --exit-code -- src/web/openapi.framework.json src/web/src/api/openapi.framework.generated.ts
+
+  framework-isolated-build:
+    name: Framework Edition (Isolated Without Example Source)
+    runs-on: ubuntu-latest
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_framework;Username=ea_fw_user;Password=ea_fw_test_password
+      SEED_DEFAULT_PASSWORD: ChangeMe!Dev123
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: enterprise_admin_framework
+          POSTGRES_USER: ea_fw_user
+          POSTGRES_PASSWORD: ea_fw_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ea_fw_user -d enterprise_admin_framework"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Prepare separate framework and previous release inputs
+        run: |
+          mkdir "$RUNNER_TEMP/framework" "$RUNNER_TEMP/previous"
+          git archive HEAD -- . \
+            ':(exclude)src/server/EnterpriseAdmin.Api/Modules/Expenses' \
+            ':(exclude)src/server/EnterpriseAdmin.Api/Modules/Assets' \
+            ':(exclude)src/server/EnterpriseAdmin.Api/Modules/Examples' \
+            ':(exclude)src/server/EnterpriseAdmin.Api/Data/ExampleSeedData.cs' \
+            ':(exclude)src/server/EnterpriseAdmin.Api/Data/Migrations' \
+            ':(exclude)src/web/src/features/expenses' ':(exclude)src/web/src/features/assets' \
+            ':(exclude)src/web/src/app/features.full.ts' ':(exclude)src/web/src/api/contractCheck.examples.ts' \
+            ':(exclude)src/web/openapi.json' ':(exclude)src/web/src/api/openapi.generated.ts' \
+            | tar -x -C "$RUNNER_TEMP/framework"
+          git archive 89c32d6bf6af2955ad289e4b1b105ddc70e3e081 | tar -x -C "$RUNNER_TEMP/previous"
+
+      - name: Build and test Framework backend without example sources
+        working-directory: ${{ runner.temp }}/framework
+        env:
+          IncludeExampleModules: "false"
+          MigrationSet: "Framework"
+          TEST_POSTGRES_CONNECTION: ${{ env.ConnectionStrings__DefaultConnection }}
+        run: |
+          dotnet restore EnterpriseAdmin.slnx
+          dotnet build EnterpriseAdmin.slnx -c Release --no-restore -p:IncludeExampleModules=false
+          dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj -c Release --no-build -p:IncludeExampleModules=false --verbosity normal
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/server/EnterpriseAdmin.Api -c AppDbContext --configuration Release --no-build
+          dotnet src/server/EnterpriseAdmin.Api/bin/Release/net10.0/EnterpriseAdmin.Api.dll --migrate
+          dotnet test tests/EnterpriseAdmin.IntegrationTests/EnterpriseAdmin.IntegrationTests.csproj -c Release --no-build -p:IncludeExampleModules=false --verbosity normal
+
+      - name: Upgrade a previous release database with Full and initialize Framework menus
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: ea_fw_user
+          PGPASSWORD: ea_fw_test_password
+          PGDATABASE: enterprise_admin_legacy
+          ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_legacy;Username=ea_fw_user;Password=ea_fw_test_password
+        run: |
+          api=src/server/EnterpriseAdmin.Api
+          dll="$api/bin/Release/net10.0/EnterpriseAdmin.Api.dll"
+          framework="$RUNNER_TEMP/framework/$dll"
+          createdb "$PGDATABASE"
+          dotnet tool restore
+          dotnet build "$api" -c Release
+          dotnet build "$RUNNER_TEMP/previous/$api" -c Release
+          dotnet ef database update --project "$RUNNER_TEMP/previous/$api" --configuration Release --no-build
+          dotnet "$RUNNER_TEMP/previous/$dll" --seed
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/upgrade/legacy-sample.sql
+          if output=$(dotnet "$framework" --migrate 2>&1) || [[ "$output" != *"迁移历史与 framework 构建不匹配"* ]]; then
+            echo "$output"
+            exit 1
+          fi
+          dotnet "$dll" --migrate
+          dotnet "$dll" --migrate
+          dotnet "$framework" --init-menus
+          dotnet "$framework" --init-menus
+          psql -X -v ON_ERROR_STOP=1 -f tests/upgrade/verify-legacy.sql
+
+      - name: Build and verify Framework frontend and module contract
+        working-directory: ${{ runner.temp }}/framework/src/web
+        run: |
+          npm ci
+          npm run lint
+          npm run check:modules:framework -- Release
+          npm run build:framework
+          if grep -REl 'Expense(List|Detail|Export|Import)|AssetListPage|/api/v1/(expenses|assets)|费用申请|费用类别' dist-framework; then
+            exit 1
+          fi
+
+      - name: Run same-origin Framework Playwright suite
+        working-directory: ${{ runner.temp }}/framework
+        env:
+          ASPNETCORE_URLS: http://127.0.0.1:5000
+          RateLimiting__LoginPermitLimit: "100"
+          E2E_BASE_URL: http://127.0.0.1:5000
+          E2E_EDITION: framework
+          E2E_SEED_PASSWORD: ${{ env.SEED_DEFAULT_PASSWORD }}
+        run: |
+          api=src/server/EnterpriseAdmin.Api/bin/Release/net10.0/EnterpriseAdmin.Api.dll
+          dotnet "$api" --seed
+          dotnet "$api" --webroot "$PWD/src/web/dist-framework" > "$RUNNER_TEMP/framework.log" 2>&1 &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 2 "$E2E_BASE_URL/health/ready"
+          cd tests/e2e
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run typecheck
+          npx playwright test personal-center.spec.ts system-settings.spec.ts s1-positions-and-files.spec.ts
 
   security-gates:
     name: Security Gates (Vulnerabilities & Secrets)
@@ -231,12 +373,13 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5000
           OpenApi__Enabled: 'true'
+          RateLimiting__LoginPermitLimit: '100'
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_e2e;Username=ea_e2e_user;Password=ea_e2e_test_password
           SEED_DEFAULT_PASSWORD: ChangeMe!Dev123
         run: |
           dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
           dotnet tool restore
-          dotnet ef database update --project src/server/EnterpriseAdmin.Api
+          dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api -- --migrate
           dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api -- --seed
           nohup dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api > /tmp/e2e-api.log 2>&1 < /dev/null &
           for i in $(seq 1 30); do
@@ -312,7 +455,7 @@ jobs:
         run: |
           dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
           dotnet tool restore
-          if output=$(dotnet ef database update --project src/server/EnterpriseAdmin.Api 2>&1); then
+          if output=$(dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api -- --migrate 2>&1); then
             echo "::error::Migration unexpectedly succeeded against invalid DB"
             exit 1
           elif [[ "$output" != *"28P01"* ]]; then
@@ -327,7 +470,7 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Production
           DataProtection__KeysDirectory: ${{ runner.temp }}/dataprotection-keys
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_prod_drill;Username=ea_prod_user;Password=ea_prod_drill_password
-        run: dotnet ef database update --project src/server/EnterpriseAdmin.Api
+        run: dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api -- --migrate
 
       - name: Run production image verification & backup drill
         env:

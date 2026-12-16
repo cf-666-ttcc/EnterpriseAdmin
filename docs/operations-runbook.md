@@ -23,6 +23,30 @@
 
 ## 2. 数据库迁移、发布与回退策略
 
+### S0 选择迁移工具
+
+先备份并在隔离库验证还原。由迁移账号检查目标 schema 的 `"__EFMigrationsHistory"`，按已有历史选择工具。以下命令从仓库根目录执行，在两个独立源码目录分别构建，避免复用另一版的 `bin` 或 `obj`。
+
+| 数据库 | 迁移工具 | 应用 |
+| --- | --- | --- |
+| 全新空库，目标为纯框架，或已有 `20261215110915_FrameworkInitialCreate` | Framework | Framework |
+| 全新空库，目标为含示例版 | Full | Full |
+| 已发布完整迁移链，包括以 `20261215082447_AddSoftDeleteSupport` 结尾的上一版 | Full，后续升级继续沿原链 | Full 或 Framework |
+
+```bash
+# 在框架副本执行
+dotnet build EnterpriseAdmin.slnx -c Release -p:IncludeExampleModules=false -p:MigrationSet=Framework
+npm --prefix src/web run build:framework
+
+# 在全量副本执行
+dotnet build EnterpriseAdmin.slnx -c Release -p:IncludeExampleModules=true -p:MigrationSet=Full
+npm --prefix src/web run build
+```
+
+停写并停止旧 Worker。将所选工具目录设为当前目录，使用其独立迁移凭据执行下方第 2.1 节的 `--migrate`。该命令在执行 DDL 前核对历史是否与内置迁移的有序前缀一致，拒绝混合、陌生、跳号历史和非空无记录的 schema。直接运行 `dotnet ef database update` 会绕过这项检查。误选时先核对连接、schema、备份和原迁移链，不删除历史或手工补写记录。
+
+旧完整库由 Full 从第 10 条升至 `20261215110852_AddPersonalCenterAndFileLinks`。再用目标应用执行 `--init-menus --preview` 和 `--init-menus`，不在旧库运行 `--seed`。框架运行包无需携带 Full 迁移工具。保留原有业务表、角色绑定和任务；当前未注册的任务不参与成功任务清理。重新部署 Full 可沿用原授权。框架新装库直接切到 Full 需要独立的数据迁移方案。
+
 ### 首次生产管理员一次性引导（仅空库首次部署）
 
 生产环境**严禁**执行开发种子命令 `--seed`（会创建演示账号与测试数据）。若目标库尚无任何 `SystemAdmin` 用户，可在完成 EF 迁移后执行一次性引导命令创建根部门、`SystemAdmin` 角色（含标准 SoD 权限）与唯一初始管理员账号：
@@ -107,7 +131,7 @@ WHERE "ImportJobId" IS NOT NULL
 2. 执行发布前数据库快照备份。
 3. 使用独立迁移步骤与 `ea_migrator` 凭据执行迁移（或经审核的幂等 SQL 迁移脚本）：
    ```bash
-   dotnet ef database update --connection "$MIGRATION_CONNECTION_STRING"
+   ConnectionStrings__DefaultConnection="$MIGRATION_CONNECTION_STRING" dotnet EnterpriseAdmin.Api.dll --migrate
    ```
 4. 滚动更新应用实例，观察 `/health/ready` 就绪后切流。
 
