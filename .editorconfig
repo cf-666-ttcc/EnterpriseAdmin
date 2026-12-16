@@ -1,7 +1,7 @@
 root = true
 
 # EF Core generated migration files use inline string[] arrays for composite index columns.
-[src/server/EnterpriseAdmin.Api/Data/Migrations/*.cs]
+[src/server/EnterpriseAdmin.Api/Data/{Migrations,FrameworkMigrations}/*.cs]
 dotnet_diagnostic.CA1861.severity = none
 
 # Test methods intentionally use underscores (Method_Scenario_Expected).
