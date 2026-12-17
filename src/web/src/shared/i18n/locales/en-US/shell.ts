@@ -94,6 +94,7 @@ const messages: LocaleMessages = {
   'shell.colorGreen': 'Polar Green',
   'shell.colorGeekblue': 'Geek Blue',
   'shell.colorPurple': 'Golden Purple',
+  'shell.workbenchTabs': 'Workbench Tabs',
 };
 
 export default messages;

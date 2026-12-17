@@ -1,14 +1,6 @@
 import type { components } from '@openapi-schema';
 
-export interface NotificationDto {
-  id: string;
-  title: string;
-  linkUrl?: string | null;
-  isRead: boolean;
-  pendingAcknowledgement: boolean;
-  createdAtUtc: string;
-  readAtUtc?: string | null;
-}
+export type NotificationDto = Schemas['NotificationDto'];
 
 export interface UnreadCountResponse {
   count: number;

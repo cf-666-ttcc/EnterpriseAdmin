@@ -93,6 +93,18 @@ const messages: LocaleMessages = {
   'notifications.cardPendingEmpty': '暂无待确认通知',
   'notifications.cardPendingError': '待确认通知加载失败',
   'notifications.cardPendingBadge': '{count} 条待确认',
+  'notifications.schedule.handlerNotFound': '计划「{name}」的任务处理器不可用（{jobType}）',
+  'notifications.schedule.payloadVersionUnsupported': '计划「{name}」的任务参数版本不受支持',
+  'notifications.schedule.expired': '计划任务「{name}」已过期未执行',
+  'notifications.schedule.runFailed': '计划「{name}」执行失败，请查看执行记录',
+  'notifications.announcement.publishFailed': '公告「{title}」预约发布失败：{reasonCode}',
+  'notifications.announcement.expired': '公告「{title}」已超过预约发布有效期',
+  'notifications.announcement.withdrawn': '该公告已撤回',
+  'notifications.reason.PUBLISHER_INACTIVE': '发布人账号已停用',
+  'notifications.reason.PUBLISHER_FORBIDDEN': '发布人无发布权限',
+  'notifications.reason.NO_RECIPIENTS': '没有可用收件人',
+  'notifications.reason.INVALID_AUDIENCE': '受众范围无效',
+  'notifications.reason.ATTACHMENT_INVALID': '附件不可用',
 };
 
 export default messages;

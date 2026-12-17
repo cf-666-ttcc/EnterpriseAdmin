@@ -93,6 +93,18 @@ const messages: LocaleMessages = {
   'notifications.cardPendingEmpty': 'No pending acknowledgements',
   'notifications.cardPendingError': 'Failed to load pending acknowledgements',
   'notifications.cardPendingBadge': '{count} pending',
+  'notifications.schedule.handlerNotFound': 'The handler for schedule “{name}” is unavailable ({jobType}).',
+  'notifications.schedule.payloadVersionUnsupported': 'Schedule “{name}” uses an unsupported payload version.',
+  'notifications.schedule.expired': 'Schedule “{name}” expired before it ran.',
+  'notifications.schedule.runFailed': 'Schedule “{name}” failed. Check the run history.',
+  'notifications.announcement.publishFailed': 'Scheduled publishing failed for “{title}”: {reasonCode}',
+  'notifications.announcement.expired': 'The publishing window for “{title}” expired.',
+  'notifications.announcement.withdrawn': 'This announcement was withdrawn.',
+  'notifications.reason.PUBLISHER_INACTIVE': 'Publisher account disabled',
+  'notifications.reason.PUBLISHER_FORBIDDEN': 'Publisher no longer has permission',
+  'notifications.reason.NO_RECIPIENTS': 'No eligible recipients',
+  'notifications.reason.INVALID_AUDIENCE': 'Invalid audience',
+  'notifications.reason.ATTACHMENT_INVALID': 'Attachment unavailable',
 };
 
 export default messages;

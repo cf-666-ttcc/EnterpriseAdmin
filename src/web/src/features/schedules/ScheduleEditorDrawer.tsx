@@ -21,7 +21,7 @@ import { ApiError } from '@/api/client';
 import { useDisplayFormat } from '@/app/UserPreferencesContext';
 import { EditDrawer } from '@/shared/components/EditDrawer';
 import { UserSelect } from '@/shared/components/OrgSelectors';
-import { TIMEZONE_OPTIONS } from '@/shared/format';
+import { getTimezoneOptions } from '@/shared/format';
 import { applyApiFormError } from '@/shared/formErrors';
 import { useDirtyGuard } from '@/shared/hooks/useDirtyGuard';
 import { useI18n } from '@/shared/i18n';
@@ -107,12 +107,12 @@ export const ScheduleEditorDrawer: React.FC<ScheduleEditorDrawerProps> = ({
   );
 
   const timezoneOptions = useMemo(() => {
-    const base = [...TIMEZONE_OPTIONS];
+    const base = getTimezoneOptions(t);
     if (selectedTimezone && !base.some((opt) => opt.value === selectedTimezone)) {
       base.unshift({ value: selectedTimezone, label: selectedTimezone });
     }
     return base;
-  }, [selectedTimezone]);
+  }, [selectedTimezone, t]);
 
   const [prevSessionKey, setPrevSessionKey] = useState<string>('');
   const sessionKey = open ? `${editingId ?? 'new'}:${detailQuery.data?.rowVersion ?? ''}` : 'closed';
@@ -147,9 +147,9 @@ export const ScheduleEditorDrawer: React.FC<ScheduleEditorDrawerProps> = ({
     });
   };
 
+  const first = creatableCatalog[0];
   useEffect(() => {
     if (!open || editingId) return;
-    const first = creatableCatalog[0];
     form.resetFields();
     form.setFieldsValue({
       name: '',
@@ -163,7 +163,7 @@ export const ScheduleEditorDrawer: React.FC<ScheduleEditorDrawerProps> = ({
       payloadJson: '{}',
       expiresLocal: null,
     });
-  }, [creatableCatalog, displayConfig.timezone, editingId, form, open]);
+  }, [first?.jobType, first?.defaultMisfirePolicy, displayConfig.timezone, editingId, form, open]);
 
   useEffect(() => {
     if (open && editingId && detailQuery.data) {
@@ -256,7 +256,7 @@ export const ScheduleEditorDrawer: React.FC<ScheduleEditorDrawerProps> = ({
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) {
-        setConflictMessage(err.problem?.detail || t('schedules.conflictDesc'));
+        setConflictMessage(err.localizedMessage || t('schedules.conflictDesc'));
         return;
       }
       const applied = applyApiFormError(form, err, {

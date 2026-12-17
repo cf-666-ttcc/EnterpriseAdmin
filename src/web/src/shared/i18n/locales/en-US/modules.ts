@@ -53,6 +53,20 @@ const messages: LocaleMessages = {
   'modules.loadError': 'Failed to load modules',
   'modules.previewFailed': 'Failed to preview module state change',
   'modules.executeFailed': 'Failed to update module state',
+  'modules.name.announcements': 'Announcements',
+  'modules.name.audit': 'Audit Log',
+  'modules.name.files': 'File Center',
+  'modules.name.jobs': 'Background Jobs',
+  'modules.name.organization': 'Organization',
+  'modules.name.permissions': 'Permissions',
+  'modules.name.profile': 'Profile',
+  'modules.name.schedules': 'Schedules',
+  'modules.name.system': 'System Management',
+  'modules.name.transfers': 'Position Batches',
+  'modules.blocker.MODULE_DEPENDENCY_BLOCKED': 'Disable the dependent module first: {module}.',
+  'modules.blocker.MODULE_DEPENDENCY_DISABLED': 'Enable the required dependency first: {module}.',
+  'modules.check.PENDING_MIGRATIONS': 'Apply pending database migrations before enabling the module.',
+  'modules.check.FILE_STORAGE_DISABLED': 'Configure and enable file storage first.',
 };
 
 export default messages;

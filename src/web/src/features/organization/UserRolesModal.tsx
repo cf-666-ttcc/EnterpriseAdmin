@@ -1,3 +1,4 @@
+import { useI18n } from '@/shared/i18n';
 import React, { useMemo, useState } from 'react';
 import { ModalForm, ProFormSelect } from '@ant-design/pro-components/form';
 import { Alert, App as AntdApp } from 'antd';
@@ -23,6 +24,7 @@ export const UserRolesModal: React.FC<UserRolesModalProps> = ({
   canReadRoles,
   onClose,
 }) => {
+  const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
 
@@ -53,7 +55,7 @@ export const UserRolesModal: React.FC<UserRolesModalProps> = ({
     mutationFn: ({ targetUserId, roleIds }: { targetUserId: string; roleIds: string[] }) =>
       organizationApi.updateUserRoles(targetUserId, { roleIds }),
     onSuccess: async () => {
-      message.success('用户角色已更新');
+      message.success(t('organization.userRolesUpdated'));
       setDraftState({ userId: null, ids: null });
       onClose();
       await qc.invalidateQueries({ queryKey: usersKeys.all });
@@ -62,7 +64,7 @@ export const UserRolesModal: React.FC<UserRolesModalProps> = ({
 
   return (
     <ModalForm
-      title={`分配角色：${user?.displayName ?? ''}`}
+      title={t('organization.userAssignRoles', { name: user?.displayName ?? '' })}
       open={Boolean(user)}
       width={520}
       onFinish={async () => {
@@ -71,7 +73,7 @@ export const UserRolesModal: React.FC<UserRolesModalProps> = ({
         }
       }}
       modalProps={{
-        okText: '保存角色',
+        okText: t('organization.userRolesSave'),
         destroyOnHidden: true,
         onCancel: () => {
           setDraftState({ userId: null, ids: null });
@@ -86,20 +88,20 @@ export const UserRolesModal: React.FC<UserRolesModalProps> = ({
         type="info"
         showIcon
         style={{ marginBottom: 16 }}
-        title="角色变更将记录审计日志并实时失效权限缓存；不可修改本人角色或移除最后一名有效系统管理员。"
+        title={t('organization.userRolesNotice')}
       />
       {rolesQuery.isError && (
         <Alert
           type="error"
           showIcon
           style={{ marginBottom: 12 }}
-          title="角色列表加载失败，暂不可保存"
+          title={t('organization.userRolesFailed')}
         />
       )}
       <ProFormSelect<string[]>
-        label="用户角色"
+        label={t('organization.userRolesLabel')}
         mode="multiple"
-        placeholder="搜索角色名称或描述"
+        placeholder={t('organization.userRolesSearch')}
         disabled={!rolesReady}
         fieldProps={{
           value: effectiveRoleIds,

@@ -13,10 +13,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuth } from '@/app/AuthContext';
 import { formatCurrency } from '@/shared/format';
+import { useI18n } from '@/shared/i18n';
 import { formatApiErrorDescription } from '@/shared/formErrors';
 import { dashboardKeys, expenseDashboardApi } from './dashboardApi';
 
 export const ExpenseDashboardWidget: React.FC = () => {
+  const { t } = useI18n();
   const { hasPermission, accessibleRoutes, hasMenuPath } = useAuth();
   const canRead = hasPermission('expenses.read');
   const canApprove = hasPermission('expenses.approve');
@@ -35,9 +37,9 @@ export const ExpenseDashboardWidget: React.FC = () => {
   }
 
   const progress = [
-    { status: 'Draft', name: '我的草稿', count: data?.myDraftCount, icon: <EditOutlined /> },
-    { status: 'PendingApproval', name: '我的待审批', count: data?.myPendingCount, icon: <ClockCircleOutlined /> },
-    { status: 'Approved', name: '我的已通过', count: data?.myApprovedCount, icon: <CheckCircleOutlined /> },
+    { status: 'Draft', name: t('expenses.dashboard.drafts'), count: data?.myDraftCount, icon: <EditOutlined /> },
+    { status: 'PendingApproval', name: t('expenses.dashboard.pending'), count: data?.myPendingCount, icon: <ClockCircleOutlined /> },
+    { status: 'Approved', name: t('expenses.dashboard.approved'), count: data?.myApprovedCount, icon: <CheckCircleOutlined /> },
   ];
 
   return (
@@ -52,28 +54,28 @@ export const ExpenseDashboardWidget: React.FC = () => {
         <Alert
           type="error"
           showIcon
-          title="工作台统计加载失败"
+          title={t('expenses.dashboard.loadError')}
           description={formatApiErrorDescription(error)}
-          action={<Button onClick={() => void refetch()}>重试</Button>}
+          action={<Button onClick={() => void refetch()}>{t('expenses.action.retry')}</Button>}
         />
       )}
 
       {data && (
         <>
           <ProCard
-            title="授权范围内费用汇总"
+            title={t('expenses.dashboard.summary')}
             className="dashboard-highlight-card"
             extra={
               <Space wrap>
                 {canOpenPendingQueue && (
                   <Link to="/expenses/pending">
                     <Button type="primary" size="small" icon={<AuditOutlined />}>
-                      进入待审队列 ({data.pendingApprovalCount})
+                      {t('expenses.dashboard.queue', { count: data.pendingApprovalCount })}
                     </Button>
                   </Link>
                 )}
                 <Button size="small" icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isFetching}>
-                  刷新数据
+                  {t('expenses.dashboard.refresh')}
                 </Button>
               </Space>
             }
@@ -83,21 +85,21 @@ export const ExpenseDashboardWidget: React.FC = () => {
                 <>
                   <Col xs={24} sm={12}>
                     <Statistic
-                      title="可见人民币费用总额"
+                      title={t('expenses.dashboard.amount')}
                       value={formatCurrency(data.visibleTotalAmountCny, 'CNY')}
                     />
                   </Col>
                   <Col flex="auto">
-                    <Statistic title="可见费用申请总数" value={data.visibleTotalCount} />
+                    <Statistic title={t('expenses.dashboard.count')} value={data.visibleTotalCount} />
                   </Col>
                 </>
               )}
               {canApprove && (
                 <Col flex="auto">
-                  <Statistic title="待我审批" value={data.pendingApprovalCount} />
+                  <Statistic title={t('expenses.pending.title')} value={data.pendingApprovalCount} />
                   {canOpenPendingQueue && (
                     <Link className="dashboard-pending-link" to="/expenses/pending">
-                      直达待审批队列 <ArrowRightOutlined />
+                      {t('expenses.dashboard.link')} <ArrowRightOutlined />
                     </Link>
                   )}
                 </Col>
@@ -106,7 +108,7 @@ export const ExpenseDashboardWidget: React.FC = () => {
           </ProCard>
 
           {canRead && (
-            <ProCard title="我的申请">
+            <ProCard title={t('expenses.list.mine')}>
               {progress.map(({ status, name, count, icon }) => (
                 <Link
                   key={status}

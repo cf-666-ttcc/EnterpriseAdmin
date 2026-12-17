@@ -135,7 +135,8 @@ public sealed partial class ScheduleProcessor(
                 AdvanceNextRunAfterFailureOrRun(schedule, dueSlotUtc, now);
                 schedule.LastRunAtUtc = now;
                 schedule.LastRunStatus = nameof(ScheduleRunStatus.Failed);
-                inbox.Stage(schedule.OwnerId, $"计划任务「{schedule.Name}」触发失败：{err}", "/operations/schedules",
+                inbox.Stage(schedule.OwnerId, new NotificationMessage("schedule.handlerNotFound",
+                    new() { ["name"] = schedule.Name, ["jobType"] = schedule.JobType }), "/operations/schedules",
                     $"schedule-fail:{schedule.Id}:{dueSlotUtc:O}", now);
                 await db.SaveChangesAsync(ct);
                 if (tx is not null) await tx.CommitAsync(ct);
@@ -149,7 +150,8 @@ public sealed partial class ScheduleProcessor(
                 AdvanceNextRunAfterFailureOrRun(schedule, dueSlotUtc, now);
                 schedule.LastRunAtUtc = now;
                 schedule.LastRunStatus = nameof(ScheduleRunStatus.Failed);
-                inbox.Stage(schedule.OwnerId, $"计划任务「{schedule.Name}」参数版本不兼容", "/operations/schedules",
+                inbox.Stage(schedule.OwnerId, new NotificationMessage("schedule.payloadVersionUnsupported",
+                    new() { ["name"] = schedule.Name }), "/operations/schedules",
                     $"schedule-fail:{schedule.Id}:{dueSlotUtc:O}", now);
                 await db.SaveChangesAsync(ct);
                 if (tx is not null) await tx.CommitAsync(ct);
@@ -170,7 +172,8 @@ public sealed partial class ScheduleProcessor(
                 {
                     await callback.OnScheduleExpiredAsync(db, schedule.SourceResourceId, expireReason, now, ct);
                 }
-                inbox.Stage(schedule.OwnerId, $"计划任务「{schedule.Name}」已过期未执行", "/operations/schedules",
+                inbox.Stage(schedule.OwnerId, new NotificationMessage("schedule.expired",
+                    new() { ["name"] = schedule.Name }), "/operations/schedules",
                     $"schedule-expired:{schedule.Id}:{dueSlotUtc:O}", now);
                 await db.SaveChangesAsync(ct);
                 if (tx is not null) await tx.CommitAsync(ct);

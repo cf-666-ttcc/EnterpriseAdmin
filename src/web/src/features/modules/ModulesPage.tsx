@@ -39,7 +39,7 @@ import { announcementsKeys, notificationsKeys } from '@/features/notifications/q
 import { schedulesKeys } from '@/features/schedules/queryKeys';
 import { settingsKeys } from '@/features/system/queryKeys';
 import { formatApiErrorDescription } from '@/shared/formErrors';
-import { useI18n } from '@/shared/i18n';
+import { hasTranslation, useI18n } from '@/shared/i18n';
 import { modulesApi } from './api';
 import { MODULE_BUTTON_CODES } from './buttonCodes';
 import { modulesKeys } from './queryKeys';
@@ -66,6 +66,15 @@ interface PendingToggleTarget {
 export const ModulesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { t } = useI18n();
+  const diagnostic = useCallback((text: string) => {
+    const code = /^\[([A-Z_]+)\]/.exec(text)?.[1];
+    const key = `modules.check.${code}`;
+    return code && hasTranslation(key) ? `[${code}] ${t(key)}` : text;
+  }, [t]);
+  const moduleName = useCallback((key: string, name: string) => {
+    const label = `modules.name.${key}`;
+    return hasTranslation(label) ? t(label) : name;
+  }, [t]);
   const { hasPermission, hasButton, refreshUser } = useAuth();
   const { formatDateTime } = useDisplayFormat();
   const qc = useQueryClient();
@@ -119,11 +128,11 @@ export const ModulesPage: React.FC = () => {
     if (finished.length > 0) {
       for (const key of finished) {
         const mod = items.find((m) => m.key === key);
-        message.info(t('modules.msgDrainFinished', { name: mod?.name ?? key }));
+        message.info(t('modules.msgDrainFinished', { name: moduleName(key, mod?.name ?? key) }));
       }
       void syncAfterModuleChange();
     }
-  }, [message, query.data, syncAfterModuleChange, t]);
+  }, [message, moduleName, query.data, syncAfterModuleChange, t]);
 
   const previewMutation = useMutation({
     mutationFn: ({ key, targetState }: { key: string; targetState: ModuleDesiredStatus }) =>
@@ -150,7 +159,7 @@ export const ModulesPage: React.FC = () => {
       });
     },
     onSuccess: async (updated) => {
-      const label = updated.name || target?.module.name || updated.key;
+      const label = moduleName(updated.key, updated.name || target?.module.name || updated.key);
       if (updated.status === 'Draining') {
         message.info(t('modules.msgDraining', { name: label }));
       } else if (updated.status === 'PendingRestart') {
@@ -170,7 +179,7 @@ export const ModulesPage: React.FC = () => {
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) {
         setConflictDetected(true);
-        setExecuteError(err.problem?.detail || t('modules.conflictDesc'));
+        setExecuteError(err.localizedMessage || t('modules.conflictDesc'));
         return;
       }
       setExecuteError(formatApiErrorDescription(err, t('modules.executeFailed')));
@@ -206,7 +215,7 @@ export const ModulesPage: React.FC = () => {
         render: (_, record) => (
           <Space orientation="vertical" size={2}>
             <Space size={6} wrap>
-              <Typography.Text strong>{record.name}</Typography.Text>
+              <Typography.Text strong>{moduleName(record.key, record.name)}</Typography.Text>
               <Tag color={record.isRequired ? 'gold' : 'blue'}>
                 {record.isRequired ? t('modules.badgeCore') : t('modules.badgeOptional')}
               </Tag>
@@ -299,7 +308,7 @@ export const ModulesPage: React.FC = () => {
           record.configHealthy ? (
             <Tag color="success">{t('modules.healthOk')}</Tag>
           ) : (
-            <Tooltip title={record.diagnostics.join('; ')}>
+            <Tooltip title={record.diagnostics.map(diagnostic).join('; ')}>
               <Tag color="error" icon={<ExclamationCircleOutlined />}>
                 {t('modules.healthError')}
               </Tag>
@@ -378,7 +387,7 @@ export const ModulesPage: React.FC = () => {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canManage, formatDateTime, t],
+    [canManage, diagnostic, formatDateTime, moduleName, t],
   );
 
   const renderSurfaceTags = (items: readonly string[]) =>
@@ -443,7 +452,7 @@ export const ModulesPage: React.FC = () => {
                   target.targetState === 'Enabled'
                     ? 'modules.previewTitleEnable'
                     : 'modules.previewTitleDisable',
-                  { name: target.module.name },
+                  { name: moduleName(target.module.key, target.module.name) },
                 )
               : ''
           }
@@ -530,9 +539,15 @@ export const ModulesPage: React.FC = () => {
                     title={t('modules.previewBlockersTitle')}
                     description={
                       <ul style={{ margin: 0, paddingLeft: 18 }}>
-                        {preview.blockers.map((blocker, idx) => (
-                          <li key={idx}>{blocker}</li>
-                        ))}
+                        {preview.blockers.map((blocker, idx) => {
+                          const [code, dependency] = blocker.split(':');
+                          const key = `modules.blocker.${code}`;
+                          if (dependency && hasTranslation(key)) {
+                            const name = moduleName(dependency, dependency);
+                            return <li key={idx}>{t(key, { module: name === dependency ? name : `${name} (${dependency})` })}</li>;
+                          }
+                          return <li key={idx}>{hasTranslation(`errors.${blocker}`) ? t(`errors.${blocker}`) : diagnostic(blocker)}</li>;
+                        })}
                       </ul>
                     }
                   />

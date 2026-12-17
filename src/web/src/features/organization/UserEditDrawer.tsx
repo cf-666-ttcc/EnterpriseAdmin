@@ -1,3 +1,4 @@
+import { useI18n } from '@/shared/i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, App as AntdApp, Form, Input } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,6 +37,7 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = ({
   onClose,
   onRefreshCurrentUser,
 }) => {
+  const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
 
@@ -97,7 +99,7 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = ({
     mutationFn: async ({ values, targetId }: { values: UserFormValues; targetId?: string }) => {
       if (targetId) {
         if (!editUserDetailQuery.data || editUserDetailQuery.isError) {
-          throw new Error('用户详情尚未加载完成，请重试后再保存');
+          throw new Error(t('organization.userNotReady'));
         }
         return organizationApi.updateUser(targetId, {
           displayName: values.displayName.trim(),
@@ -117,7 +119,7 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = ({
       });
     },
     onSuccess: async (_, variables) => {
-      message.success(variables.targetId ? '用户信息与归属已更新' : '用户已创建');
+      message.success(variables.targetId ? t('organization.userUpdated') : t('organization.userCreated'));
       handleClose();
       await Promise.all([
         qc.invalidateQueries({ queryKey: usersKeys.all }),
@@ -131,7 +133,7 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = ({
       const applied = applyApiFormError(userForm, err, {
         validFields: new Set(['userName', 'displayName', 'email', 'departmentId', 'positionId', 'transferReason', 'initialPassword']),
         fieldAlias: { password: 'initialPassword' },
-        fallbackMessage: '保存用户失败',
+        fallbackMessage: t('organization.userSaveFailed'),
       });
       setUserFormError(applied.bannerMessage);
     },
@@ -146,7 +148,7 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = ({
   return (
     <EditDrawer
       open={open}
-      title={editingUserId ? '编辑用户 / 调岗' : '新建用户'}
+      title={editingUserId ? t('organization.userEditTitle') : t('organization.userCreate')}
       loading={Boolean(editingUserId) && (editUserDetailQuery.isLoading || editUserDetailQuery.isFetching)}
       loadError={editingUserId && editUserDetailQuery.isError ? editUserDetailQuery.error : undefined}
       onRetryLoad={() => {
@@ -179,37 +181,37 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = ({
         }}
       >
         <Form.Item
-          label="用户名"
+          label={t('organization.userName')}
           name="userName"
-          rules={[{ required: true, message: '请输入用户名' }]}
+          rules={[{ required: true, message: t('organization.userNameRequired') }]}
         >
-          <Input disabled={Boolean(editingUserId)} placeholder="例如：zhangsan" />
+          <Input disabled={Boolean(editingUserId)} placeholder={t('organization.userNamePlaceholder')} />
         </Form.Item>
         <Form.Item
-          label="显示姓名"
+          label={t('organization.userDisplayLabel')}
           name="displayName"
-          rules={[{ required: true, message: '请输入姓名' }]}
+          rules={[{ required: true, message: t('organization.userDisplayRequired') }]}
         >
-          <Input placeholder="例如：张三" />
+          <Input placeholder={t('organization.userDisplayPlaceholder')} />
         </Form.Item>
         <Form.Item
-          label="邮箱"
+          label={t('organization.userEmail')}
           name="email"
           rules={[
-            { required: true, message: '请输入邮箱地址' },
-            { type: 'email', message: '请输入有效的邮箱格式' },
+            { required: true, message: t('organization.userEmailRequired') },
+            { type: 'email', message: t('organization.userEmailInvalid') },
           ]}
         >
-          <Input placeholder="例如：zhangsan@company.local" />
+          <Input placeholder={t('organization.userEmailPlaceholder')} />
         </Form.Item>
-        <Form.Item label="主部门" name="departmentId">
-          <DepartmentTreeSelect disableInactive allowClear placeholder="选择主部门" />
+        <Form.Item label={t('organization.userPrimaryDepartment')} name="departmentId">
+          <DepartmentTreeSelect disableInactive allowClear placeholder={t('organization.userSelectDepartment')} />
         </Form.Item>
-        <Form.Item label="主岗位" name="positionId" extra="可选，须属于所选主部门的有效岗位">
+        <Form.Item label={t('organization.userPrimaryPosition')} name="positionId" extra={t('organization.userPositionHint')}>
           <PositionSelect
             departmentId={watchedDepartmentId}
             fallbackLabel={editingUser?.positionName}
-            placeholder="选择同部门有效岗位"
+            placeholder={t('organization.userSelectPosition')}
           />
         </Form.Item>
         {assignmentChanged && editingUser && (
@@ -218,25 +220,25 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = ({
               type="info"
               showIcon
               style={{ marginBottom: 16 }}
-              title="即将记录组织与岗位变更历史"
-              description={`当前角色（${editingUser.roles.join('、') || '无'}）不会被自动修改；跨部门调岗后将按新部门重新计算数据范围，请按需在角色分配中复核授权。`}
+              title={t('organization.userTransferNotice')}
+              description={t('organization.userTransferRoles', { roles: editingUser.roles.join(t('common.listSeparator')) || t('common.none') })}
             />
-            <Form.Item label="调岗原因" name="transferReason">
-              <Input.TextArea rows={2} maxLength={500} placeholder="可选：记录本次调岗或归属调整说明" />
+            <Form.Item label={t('organization.userBatchReason')} name="transferReason">
+              <Input.TextArea rows={2} maxLength={500} placeholder={t('organization.userTransferHint')} />
             </Form.Item>
           </>
         )}
         {!editingUserId && (
           <Form.Item
-            label="初始密码"
+            label={t('organization.userPassword')}
             name="initialPassword"
-            extra="至少 8 位，需同时包含大写字母、小写字母与数字"
+            extra={t('organization.userPasswordHint')}
             rules={[
-              { required: true, message: '请设置初始密码' },
+              { required: true, message: t('organization.userPasswordRequired') },
               { validator: (_, value: string | undefined) => validatePasswordComplexity(value) },
             ]}
           >
-            <Input.Password placeholder="至少 8 位，包含大小写字母与数字" />
+            <Input.Password placeholder={t('organization.userPasswordPlaceholder')} />
           </Form.Item>
         )}
       </Form>

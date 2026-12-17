@@ -85,7 +85,7 @@ public sealed partial class UserWriteService
             }
             catch (ApiException ex) when (preview)
             {
-                row = row with { Blocked = ex.Message };
+                row = row with { Blocked = ex.Code };
             }
             rows.Add(row);
         }
@@ -93,7 +93,7 @@ public sealed partial class UserWriteService
             !(await ActiveSystemAdminIdsAsync(ct)).Except(input.Ids).Any())
         {
             rows = rows.Select(r => r.Roles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase)
-                ? r with { Blocked = "至少保留一名有效系统管理员" } : r).ToList();
+                ? r with { Blocked = "LAST_SYSTEM_ADMIN_PROTECTED" } : r).ToList();
         }
         return rows;
     }

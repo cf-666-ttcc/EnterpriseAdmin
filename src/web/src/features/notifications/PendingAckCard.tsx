@@ -10,6 +10,7 @@ import { formatApiErrorDescription } from '@/shared/formErrors';
 import { useI18n } from '@/shared/i18n';
 import { isSafeInternalPath } from '@/shared/navigation';
 import { notificationsApi } from './api';
+import { notificationTitle } from './notificationTitle';
 import { notificationsKeys } from './queryKeys';
 
 export const PendingAckCard: React.FC = () => {
@@ -99,7 +100,7 @@ export const PendingAckCard: React.FC = () => {
                   to={target}
                   style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 >
-                  {item.title}
+                  {notificationTitle(item)}
                 </Link>
                 <Typography.Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
                   {formatDateTime(item.createdAtUtc)}

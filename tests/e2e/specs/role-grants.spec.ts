@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { mockBaseAppApis } from '../fixtures/mockAuth';
 
 const role = {
   id: 'reviewer', name: 'Reviewer', isSystemProtected: false, rowVersion: '7',
@@ -133,4 +134,72 @@ test('分配角色回显异步加载的角色并保存新增项', async ({ page 
   await modal.getByRole('button', { name: '保存角色' }).click();
   expect((await request).postDataJSON()).toEqual({ roleIds: ['reviewer', 'owner'] });
   await expect(modal).toBeHidden();
+});
+
+test('切换语言时翻译菜单、按钮与授权页，保留自定义名称和编辑原值', async ({ page }) => {
+  await mockBaseAppApis(page);
+  const menus = {
+    ...menu, id: 'menus', code: 'menu.menus', title: '菜单与按钮管理', path: '/permissions/menus',
+    componentKey: 'MenusPage', permissionCode: 'menus.read', sortOrder: 10, rowVersion: 'v1',
+    children: [{
+      ...menu, type: 'Button', id: 'create', code: 'btn.menus.create', title: '新建菜单/按钮',
+      parentId: 'menus', permissionCode: 'menus.manage',
+    }],
+  };
+  const roles = { ...menu, id: 'roles', code: 'menu.roles', title: '角色与权限', path: '/permissions/roles', componentKey: 'RolesPage' };
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: {
+    id: 'admin', userName: 'admin', displayName: 'Admin', roles: ['Owner'],
+    permissions: ['menus.read', 'menus.manage', 'roles.read', 'roles.manage', 'departments.read'],
+    buttonCodes: ['btn.menus.create', 'btn.menus.edit', 'btn.roles.grant'],
+    menus: [{ ...menus, children: [] }, roles],
+    accessibleRoutes: [menus, roles].map((item) => ({ ...item, menuId: item.id, parentTitles: [] })),
+  } }));
+  await page.route('**/api/v1/me/preferences/locale', (route) => route.fulfill({ json: {
+    group: 'locale', rowVersion: 'v2', effective: route.request().postDataJSON().values,
+  } }));
+  await page.route('**/api/v1/menus/tree', (route) => route.fulfill({ json: [
+    menus, { ...roles, title: '财务角色' },
+  ] }));
+  await page.route('**/api/v1/permissions/catalog', (route) => route.fulfill({ json: [
+    { code: 'menus.read', displayName: '查看菜单与按钮配置', resource: 'menus', operation: 'read', supportsDataScope: false },
+  ] }));
+  await page.route('**/api/v1/menus/menus', (route) => route.fulfill({ json: menus }));
+  await page.goto('/permissions/menus');
+  await expect(page.getByRole('heading', { name: '菜单与按钮管理' })).toBeVisible();
+  const search = page.getByPlaceholder('搜索名称、编码、路径或权限码');
+  await search.fill('menu.menus');
+  await page.getByTestId('header-locale-btn').click();
+  await page.getByRole('menuitem', { name: /English/ }).click();
+  await expect(page.getByRole('heading', { name: 'Menus & Buttons' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Menus & Buttons' })).toBeVisible();
+  const englishSearch = page.getByPlaceholder('Search name, code, path or permission');
+  await expect(englishSearch).toHaveValue('menu.menus');
+  await englishSearch.fill('Create Menu or Button');
+  await expect(page.getByRole('row').filter({ hasText: 'btn.menus.create' })).toContainText('Create Menu or Button');
+  await englishSearch.clear();
+  await expect(page.getByText('财务角色', { exact: true })).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: 'menu.menus' });
+  await row.getByRole('button', { name: 'Edit' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Display name')).toHaveValue('菜单与按钮管理');
+  await expect(dialog.getByText(/View menus and buttons/)).toBeVisible();
+  const save = page.waitForRequest('**/api/v1/menus/menus');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  expect((await save).postDataJSON().title).toBe('菜单与按钮管理');
+  await expect(dialog).toBeHidden();
+  await row.getByRole('button', { name: 'Add button' }).click();
+  await expect(dialog.getByText(/\[Menu\] Menus & Buttons/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByText('Enter a display name')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('menuitem', { name: 'Roles & Permissions' }).click();
+  await expect(page.getByRole('heading', { name: 'Roles & Permissions' })).toBeVisible();
+  await page.getByRole('row').filter({ hasText: 'Reviewer' }).getByRole('button', { name: 'Manage access' }).click();
+  await expect(dialog.getByRole('checkbox', { name: 'Select resource btn.menus.create' })).toBeVisible();
+  await expect(dialog.getByText('Create Menu or Button', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('View menus and buttons', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByTestId('header-locale-btn').click();
+  await page.getByRole('menuitem', { name: /简体中文/ }).click();
+  await expect(page.getByRole('heading', { name: '角色与权限管理' })).toBeVisible();
 });

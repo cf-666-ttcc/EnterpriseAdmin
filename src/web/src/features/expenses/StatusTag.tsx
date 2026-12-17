@@ -7,37 +7,33 @@ import {
   EditOutlined,
   RollbackOutlined,
 } from '@ant-design/icons';
+import { useI18n } from '@/shared/i18n';
+import { EXPENSE_STATUS_KEYS } from './status';
 import type { ExpenseStatus } from './types';
 
 interface StatusMeta {
-  label: string;
   color: string;
   icon: React.ReactNode;
 }
 
 const EXPENSE_STATUS_META: Record<ExpenseStatus, StatusMeta> = {
   Draft: {
-    label: '草稿',
     color: 'default',
     icon: <EditOutlined />,
   },
   PendingApproval: {
-    label: '待审批',
     color: 'processing',
     icon: <ClockCircleOutlined />,
   },
   Approved: {
-    label: '已通过',
     color: 'success',
     icon: <CheckCircleOutlined />,
   },
   Rejected: {
-    label: '已驳回',
     color: 'error',
     icon: <CloseCircleOutlined />,
   },
   Withdrawn: {
-    label: '已撤回',
     color: 'warning',
     icon: <RollbackOutlined />,
   },
@@ -51,15 +47,12 @@ export interface StatusTagProps {
  * Accessible status tag combining icon + text (never color-only).
  */
 export const StatusTag: React.FC<StatusTagProps> = ({ status }) => {
-  const meta = EXPENSE_STATUS_META[status] ?? {
-    label: status,
-    color: 'default',
-    icon: null,
-  };
+  const { t } = useI18n();
+  const meta = EXPENSE_STATUS_META[status];
 
   return (
-    <Tag icon={meta.icon} color={meta.color}>
-      {meta.label}
+    <Tag icon={meta?.icon} color={meta?.color ?? 'default'}>
+      {meta ? t(EXPENSE_STATUS_KEYS[status]) : status}
     </Tag>
   );
 };

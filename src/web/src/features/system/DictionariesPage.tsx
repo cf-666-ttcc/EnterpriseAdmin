@@ -150,7 +150,7 @@ export const DictionariesPage: React.FC = () => {
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) {
-        setItemConflict(err.problem?.detail || t('system.dictConflictDesc'));
+        setItemConflict(err.localizedMessage || t('system.dictConflictDesc'));
         return;
       }
       const applied = applyApiFormError(itemForm, err, {

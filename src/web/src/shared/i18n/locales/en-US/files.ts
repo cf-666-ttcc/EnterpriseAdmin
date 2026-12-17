@@ -51,8 +51,11 @@ const messages: LocaleMessages = {
   'files.detailDeletedAt': 'Moved to Recycle Bin',
   'files.detailLinksTitle': 'Linked Resources ({count})',
   'files.detailLinksEmpty': 'No active references. Will be cleaned up after retention expires.',
-  'files.purposeGeneral': 'General File',
-  'files.purposeAvatar': 'Avatar',
+  'files.purpose.general': 'General File',
+  'files.purpose.avatar': 'Avatar',
+  'files.purpose.announcement': 'Announcement Attachment',
+  'files.purpose.brand-logo': 'Brand Logo',
+  'files.purpose.positions-csv': 'Position Import',
 };
 
 export default messages;

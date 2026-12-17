@@ -55,7 +55,7 @@ internal sealed class AnnouncementScheduleCallback(
         var publisherId = item.ScheduledById ?? item.AuthorId;
         inbox.Stage(
             publisherId,
-            $"预约公告「{item.Title}」已过期未发布",
+            new NotificationMessage("announcement.expired", new() { ["title"] = item.Title }),
             "/system/announcements",
             $"announcement-expired:{item.Id:N}:{utcNow:yyyyMMddHHmmss}",
             utcNow);

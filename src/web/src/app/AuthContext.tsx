@@ -163,7 +163,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const firstFieldMsg = error.fieldErrors
           ? Object.values(error.fieldErrors).flat().find(Boolean)
           : undefined;
-        const detail = firstFieldMsg || error.problem?.detail || error.problem?.title || error.message;
+        const detail = firstFieldMsg || error.localizedMessage;
         const traceText = error.traceId ? translate('errors.traceParen', { traceId: error.traceId }) : '';
         message.error({
           key: `api-error-400-${error.code ?? detail}`,
@@ -174,19 +174,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (error.code === 'MODULE_DISABLED') {
           message.warning({
             key: 'api-error-module-disabled',
-            content: error.problem?.detail || translate('errors.moduleDisabledToast'),
+            content: translate('errors.moduleDisabledToast'),
           });
           void refreshUser();
           return;
         }
-        const detail = error.problem?.detail || error.problem?.title || translate('errors.forbiddenDefault');
+        const detail = error.localizedMessage || translate('errors.forbiddenDefault');
         message.error({
           key: `api-error-403-${error.code ?? detail}`,
           content: detail,
         });
       },
       onNotFound: (error) => {
-        const detail = error.problem?.detail || error.problem?.title || translate('errors.notFoundDefault');
+        const detail = error.localizedMessage || translate('errors.notFoundDefault');
         message.error({
           key: `api-error-404-${error.code ?? detail}`,
           content: detail,
@@ -196,7 +196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (error.code === 'MODULE_DRAINING') {
           message.warning({
             key: 'api-error-module-draining',
-            content: error.problem?.detail || translate('errors.moduleDrainingToast'),
+            content: translate('errors.moduleDrainingToast'),
           });
           void refreshUser();
           return;
@@ -204,8 +204,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const traceText = error.traceId ? translate('errors.traceParen', { traceId: error.traceId }) : '';
         notification.warning({
           key: `api-error-409-${error.code ?? 'conflict'}`,
-          message: error.problem?.title || translate('errors.conflictTitle'),
-          description: `${error.problem?.detail || translate('errors.conflictDefault')}${traceText}`,
+          message: translate('errors.conflictTitle'),
+          description: `${error.localizedMessage || translate('errors.conflictDefault')}${traceText}`,
         });
       },
       onRateLimited: (error) => {
@@ -223,7 +223,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         notification.error({
           key: `api-error-5xx-${error.traceId ?? error.code ?? error.status}`,
           message: translate('errors.serverErrorTitle'),
-          description: `${codeText}${error.problem?.title || translate('errors.serverErrorDefault')}${traceText}`,
+          description: `${codeText}${error.localizedMessage || translate('errors.serverErrorDefault')}${traceText}`,
         });
       },
       onNetworkError: (error) => {

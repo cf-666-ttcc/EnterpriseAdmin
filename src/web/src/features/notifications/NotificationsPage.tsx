@@ -11,6 +11,7 @@ import { formatApiErrorDescription } from '@/shared/formErrors';
 import { useI18n } from '@/shared/i18n';
 import { isSafeInternalPath } from '@/shared/navigation';
 import { notificationsApi } from './api';
+import { notificationTitle } from './notificationTitle';
 import { announcementsKeys, notificationsKeys } from './queryKeys';
 import type { NotificationDto } from './types';
 
@@ -188,7 +189,7 @@ export const NotificationsPage: React.FC = () => {
                 {item.pendingAcknowledgement && (
                   <Tag color="gold">{t('notifications.pendingTag')}</Tag>
                 )}
-                <Typography.Text strong={!item.isRead}>{item.title}</Typography.Text>
+                <Typography.Text strong={!item.isRead}>{notificationTitle(item)}</Typography.Text>
               </Space>
             ),
           },

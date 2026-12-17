@@ -255,7 +255,7 @@ export const PositionsPage: React.FC = () => {
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409 && err.code === 'POSITION_VERSION_CONFLICT') {
-        setConflictMsg(err.problem?.detail ?? t('organization.positionConflict'));
+        setConflictMsg(err.localizedMessage ?? t('organization.positionConflict'));
         return;
       }
       const applied = applyApiFormError(editForm, err, {

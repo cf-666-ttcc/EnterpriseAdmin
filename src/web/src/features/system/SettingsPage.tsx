@@ -41,12 +41,12 @@ import { profileKeys } from '@/features/profile/queryKeys';
 import { ChangeDiff, type ChangeDiffItem } from '@/shared/components/ChangeDiff';
 import {
   DATE_FORMAT_OPTIONS,
-  LOCALE_OPTIONS,
-  TIMEZONE_OPTIONS,
+  getLocaleOptions,
+  getTimezoneOptions,
 } from '@/shared/format';
 import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 import { useDirtyGuard } from '@/shared/hooks/useDirtyGuard';
-import { useI18n } from '@/shared/i18n';
+import { hasTranslation, useI18n } from '@/shared/i18n';
 import { systemApi } from './api';
 import { BUTTON_CODES } from './buttonCodes';
 import { settingsKeys } from './queryKeys';
@@ -57,11 +57,6 @@ import type {
   SettingRevisionDto,
 } from './types';
 
-const SETTING_SELECT_OPTIONS: Record<string, { value: string; label: string }[]> = {
-  DefaultLocale: LOCALE_OPTIONS,
-  DefaultTimezone: TIMEZONE_OPTIONS,
-  DefaultDateFormat: DATE_FORMAT_OPTIONS,
-};
 
 const BRAND_COLOR_PRESETS = ['#1890ff', '#1677ff', '#00b96b', '#722ed1', '#fa541c', '#13c2c2', '#2f54eb'];
 const MAX_LOGO_BYTES = 2 * 1024 * 1024;
@@ -133,6 +128,11 @@ function extractRevisionDiffItems(
 export const SettingsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { t } = useI18n();
+  const settingOptions: Record<string, { value: string; label: string }[]> = {
+    DefaultLocale: getLocaleOptions(t),
+    DefaultTimezone: getTimezoneOptions(t),
+    DefaultDateFormat: DATE_FORMAT_OPTIONS,
+  };
   const { hasPermission, hasButton, isModuleEnabled } = useAuth();
   const { logoUrl: activeBrandLogoUrl, hasCustomLogo, refreshBrand } = useSiteBrand();
   const { formatDateTime } = useDisplayFormat();
@@ -191,7 +191,20 @@ export const SettingsPage: React.FC = () => {
     queryFn: ({ signal }) => systemApi.getSettingGroups(signal),
   });
 
-  const groups = useMemo(() => groupsQuery.data ?? [], [groupsQuery.data]);
+  const groups = useMemo(() => (groupsQuery.data ?? []).map((group) => ({
+    ...group,
+    items: group.items.map((item) => {
+      const prefix = `system.setting.${item.key}`;
+      if (!hasTranslation(`${prefix}.displayName`)) return item;
+      return {
+        ...item,
+        displayName: t(`${prefix}.displayName`),
+        description: t(`${prefix}.description`),
+        allowedRange: t(`${prefix}.allowedRange`),
+        effectiveTiming: t(`${prefix}.effectiveTiming`),
+      };
+    }),
+  })), [groupsQuery.data, t]);
   const activeGroup = useMemo(
     () => groups.find((g) => g.group === activeGroupKey) ?? groups[0],
     [activeGroupKey, groups],
@@ -206,6 +219,8 @@ export const SettingsPage: React.FC = () => {
     }
     return map;
   }, [groups]);
+
+  const labelDiffItem = (item: ChangeDiffItem) => ({ ...item, label: labelByKey.get(item.key) ?? item.key });
 
   const [syncedGroupSig, setSyncedGroupSig] = useState<string>('');
   const currentGroupSig = activeGroup ? `${activeGroup.group}:${activeGroup.versionNumber}` : '';
@@ -305,7 +320,7 @@ export const SettingsPage: React.FC = () => {
       if (err instanceof ApiError && err.status === 409) {
         // Preserve unsaved form edits on 409 conflict
         setConflictGroupKey(variables.group.group);
-        setConflictDetail(err.problem?.detail || t('system.settingsConflictDesc'));
+        setConflictDetail(err.localizedMessage || t('system.settingsConflictDesc'));
         return;
       }
       const fieldAlias: Record<string, string> = {};
@@ -353,9 +368,7 @@ export const SettingsPage: React.FC = () => {
 
   const getGroupLabel = (groupKey: string, fallback?: string | null) => {
     const key = `system.settingsGroup.${groupKey}`;
-    const translated = t(key);
-    if (translated !== key) return translated;
-    return fallback || groupKey;
+    return hasTranslation(key) ? t(key) : fallback || groupKey;
   };
 
   const handlePrepareSave = (formValues: Record<string, SettingFormValue>) => {
@@ -370,7 +383,6 @@ export const SettingsPage: React.FC = () => {
         changedValues[item.key] = nextWire;
         diffItems.push({
           key: item.key,
-          label: item.displayName ? `${item.displayName} (${item.key})` : item.key,
           before: item.value || '',
           after: nextWire ?? '',
         });
@@ -425,7 +437,6 @@ export const SettingsPage: React.FC = () => {
       if (normalizeForCompare(targetVal) !== normalizeForCompare(item.value)) {
         diffItems.push({
           key: item.key,
-          label: item.displayName ? `${item.displayName} (${item.key})` : item.key,
           before: item.value || '',
           after: targetVal ?? '',
         });
@@ -444,7 +455,7 @@ export const SettingsPage: React.FC = () => {
   const watchedColorValue = Form.useWatch('BrandPrimaryColor', form);
 
   const renderSettingControl = (item: GroupedSettingItemDto) => {
-    const presetOptions = SETTING_SELECT_OPTIONS[item.key];
+    const presetOptions = settingOptions[item.key];
     if (presetOptions) {
       const options =
         item.value && !presetOptions.some((opt) => opt.value === item.value)
@@ -765,7 +776,7 @@ export const SettingsPage: React.FC = () => {
 
                   {activeGroup.items.map((item) => {
                     const isOptional = item.key === 'SiteLogoFileId' || item.valueType === 'boolean';
-                    const hasSelect = Boolean(SETTING_SELECT_OPTIONS[item.key]);
+                    const hasSelect = Boolean(settingOptions[item.key]);
                     const extraMeta = [
                       item.description,
                       t('system.settingsDefaultLabel', { value: item.defaultValue || t('common.none') }),
@@ -890,7 +901,7 @@ export const SettingsPage: React.FC = () => {
             />
             {pendingSave && (
               <ChangeDiff
-                items={pendingSave.diffItems}
+                items={pendingSave.diffItems.map(labelDiffItem)}
                 data-testid="settings-change-diff"
               />
             )}
@@ -1067,7 +1078,7 @@ export const SettingsPage: React.FC = () => {
                   />
                 )}
                 <ChangeDiff
-                  items={restoreTarget.diffItems}
+                  items={restoreTarget.diffItems.map(labelDiffItem)}
                   data-testid="settings-restore-diff"
                 />
                 <Form<{ reason: string }>

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
@@ -13,6 +14,8 @@ namespace EnterpriseAdmin.Api.Modules.System.Controllers;
 public sealed record NotificationDto(
     Guid Id,
     string Title,
+    string? MessageKey,
+    Dictionary<string, string> MessageParams,
     string? LinkUrl,
     bool IsRead,
     DateTime CreatedAtUtc,
@@ -62,9 +65,16 @@ public sealed class NotificationsController : ControllerBase
         }
 
         var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
-        var items = await window.Query
-            .Select(n => new NotificationDto(n.Id, n.Title, n.LinkUrl, n.IsRead, n.CreatedAtUtc, n.ReadAtUtc, pending.Contains(n.Id)))
+        var rows = await window.Query
+            .Select(n => new { n.Id, n.Title, n.MessageJson, n.LinkUrl, n.IsRead, n.CreatedAtUtc, n.ReadAtUtc, Pending = pending.Contains(n.Id) })
             .ToListAsync(ct);
+        var items = rows.ConvertAll(n =>
+        {
+            var message = n.MessageJson is null ? null : JsonSerializer.Deserialize<NotificationMessage>(n.MessageJson)
+                ?? throw new JsonException("Notification message is missing.");
+            return new NotificationDto(n.Id, n.Title, message?.Key, message?.Parameters ?? [], n.LinkUrl,
+                n.IsRead, n.CreatedAtUtc, n.ReadAtUtc, n.Pending);
+        });
 
         return Ok(window.Result(items, x => (x.CreatedAtUtc, x.Id)));
     }

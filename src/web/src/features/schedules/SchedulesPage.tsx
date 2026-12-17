@@ -30,7 +30,7 @@ import { useDisplayFormat } from '@/app/UserPreferencesContext';
 import { AdminTable } from '@/shared/components/AdminTable';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { formatDateTime as formatDateTimeWithOptions } from '@/shared/format';
-import { useI18n } from '@/shared/i18n';
+import { hasTranslation, useI18n } from '@/shared/i18n';
 import { schedulesApi } from './api';
 import { SCHEDULE_ACTIONS } from './buttonCodes';
 import { schedulesKeys } from './queryKeys';
@@ -118,9 +118,13 @@ export const SchedulesPage: React.FC = () => {
     queryFn: ({ signal }) => schedulesApi.list(listQueryParams, signal),
   });
 
+  const catalog = useMemo(() => (catalogQuery.data ?? []).map((item) => {
+    const key = `jobs.label.${item.jobType}`;
+    return hasTranslation(key) ? { ...item, displayName: t(key) } : item;
+  }), [catalogQuery.data, t]);
   const catalogByType = useMemo(
-    () => new Map((catalogQuery.data ?? []).map((item) => [item.jobType, item])),
-    [catalogQuery.data],
+    () => new Map(catalog.map((item) => [item.jobType, item])),
+    [catalog],
   );
 
   const pauseMutation = useMutation({
@@ -496,7 +500,7 @@ export const SchedulesPage: React.FC = () => {
                   allowClear
                   placeholder={t('common.all')}
                   style={{ width: 200 }}
-                  options={(catalogQuery.data ?? []).map((item) => ({
+                  options={catalog.map((item) => ({
                     value: item.jobType,
                     label: item.displayName,
                   }))}
@@ -540,7 +544,7 @@ export const SchedulesPage: React.FC = () => {
         <ScheduleEditorDrawer
           open={editorOpen}
           editingId={editingId}
-          catalog={catalogQuery.data ?? []}
+          catalog={catalog}
           onClose={() => {
             setEditorOpen(false);
             setEditingId(null);

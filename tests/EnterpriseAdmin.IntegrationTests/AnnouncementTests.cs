@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.Announcements;
@@ -164,7 +165,7 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
             files.Add((await upload.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<StoredFileDto>())!.Id);
         }
         else Assert.Null(app.Services.GetService<IFileStorage>());
-        var draft = new Draft("test", "synthetic", new Audience(false, [], [], []), true, files.ToArray());
+        var draft = new Draft("公告已撤回", "synthetic", new Audience(false, [], [], []), true, files.ToArray());
         var save = await admin.PostAsJsonAsync("/api/v1/announcements", draft);
         Assert.Equal(HttpStatusCode.Created, save.StatusCode);
         var item = (await save.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AnnouncementDto>())!;
@@ -205,6 +206,13 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
             .Select(n => n.RecipientId).Order().ToArrayAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await outsider.GetAsync(personal)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync(path + "/receipts")).StatusCode);
+        const string inboxUrl = "/api/v1/notifications";
+        var delivered = Assert.Single((await reader.GetFromJsonAsync<PagedResult<NotificationDto>>(inboxUrl))!.Items,
+            n => n.LinkUrl == $"/notifications?announcement={item.Id}");
+        Assert.Equal(draft.Title, delivered.Title);
+        Assert.Null(delivered.MessageKey);
+        Assert.Empty(delivered.MessageParams);
+        Assert.True(delivered.PendingAcknowledgement);
         var read = await reader.PostAsync($"/api/v1/notifications/read-all?before={DateTime.UtcNow:O}", null);
         read.EnsureSuccessStatusCode();
         var count = await reader.GetFromJsonAsync<UnreadCountDto>("/api/v1/notifications/unread-count");
@@ -226,6 +234,14 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
         }
         var withdraw = await admin.PostAsync($"{path}/withdraw?versionId={item.Version}", null);
         withdraw.EnsureSuccessStatusCode();
+        var withdrawn = Assert.Single((await reader.GetFromJsonAsync<PagedResult<NotificationDto>>(inboxUrl))!.Items,
+            n => n.Id == delivered.Id);
+        Assert.Equal("announcement.withdrawn", withdrawn.MessageKey);
+        Assert.Empty(withdrawn.Title);
+        Assert.Empty(withdrawn.MessageParams);
+        Assert.Null(withdrawn.LinkUrl);
+        Assert.True(withdrawn.IsRead);
+        Assert.False(withdrawn.PendingAcknowledgement);
         Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync(personal)).StatusCode);
         if (withFiles)
         {

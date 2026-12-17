@@ -27,6 +27,7 @@ import { ApiError } from '@/api/client';
 import type { CurrencyCode } from '@/api/types';
 import { isValidDecimalAmount } from '@/shared/format';
 import { formatApiErrorDescription } from '@/shared/formErrors';
+import { translate, useI18n } from '@/shared/i18n';
 import { jobsKeys } from '@/features/jobs/queryKeys';
 import { expenseApi } from './api';
 import type { ExpenseImportRowInput } from './types';
@@ -34,7 +35,6 @@ import type { ExpenseImportRowInput } from './types';
 const VALID_CURRENCIES = new Set<CurrencyCode>(['CNY', 'USD', 'EUR']);
 const MAX_IMPORT_ROWS = 500;
 const MAX_REASON_LENGTH = 900;
-const DEFAULT_IMPORT_SAMPLE = 'CNY,120.00,差旅交通费\nCNY,350.50,客户接待餐费';
 
 interface ParsedImportRow {
   rowNumber: number;
@@ -42,7 +42,7 @@ interface ParsedImportRow {
   currency: CurrencyCode;
   amount: string;
   reason: string;
-  errors: string[];
+  errorKeys: string[];
 }
 
 function isHeaderLine(line: string): boolean {
@@ -64,18 +64,18 @@ function parseCsvRows(csv: string): { rows: ParsedImportRow[]; globalError?: str
     .filter(Boolean);
 
   if (rawLines.length === 0) {
-    return { rows: [], globalError: '请上传 CSV 文件或输入至少一行导入数据' };
+    return { rows: [], globalError: translate('expenses.import.empty') };
   }
 
   const dataLines = isHeaderLine(rawLines[0]!) ? rawLines.slice(1) : rawLines;
   if (dataLines.length === 0) {
-    return { rows: [], globalError: '仅检测到表头，请补充至少一行数据记录' };
+    return { rows: [], globalError: translate('expenses.import.headerOnly') };
   }
 
   if (dataLines.length > MAX_IMPORT_ROWS) {
     return {
       rows: [],
-      globalError: `单次导入最多支持 ${MAX_IMPORT_ROWS} 行，当前共 ${dataLines.length} 行`,
+      globalError: translate('expenses.import.tooMany', { limit: MAX_IMPORT_ROWS, total: dataLines.length }),
     };
   }
 
@@ -85,18 +85,18 @@ function parseCsvRows(csv: string): { rows: ParsedImportRow[]; globalError?: str
     const currencyRaw = (parts[0] ?? '').toUpperCase();
     const amount = parts[1] ?? '';
     const reason = parts.slice(2).join(',').trim();
-    const errors: string[] = [];
+    const errorKeys: string[] = [];
 
     if (!VALID_CURRENCIES.has(currencyRaw as CurrencyCode)) {
-      errors.push('币种仅支持 CNY / USD / EUR');
+      errorKeys.push('expenses.import.currencyInvalid');
     }
     if (!isValidDecimalAmount(amount)) {
-      errors.push('金额须为大于 0 且最多 2 位小数的十进制字符串');
+      errorKeys.push('expenses.import.amountInvalid');
     }
     if (reason.length < 2) {
-      errors.push('事由至少 2 个字符');
+      errorKeys.push('expenses.import.reasonMin');
     } else if (reason.length > MAX_REASON_LENGTH) {
-      errors.push(`事由不能超过 ${MAX_REASON_LENGTH} 个字符`);
+      errorKeys.push('expenses.import.reasonMax');
     }
 
     return {
@@ -105,7 +105,7 @@ function parseCsvRows(csv: string): { rows: ParsedImportRow[]; globalError?: str
       currency: (VALID_CURRENCIES.has(currencyRaw as CurrencyCode) ? currencyRaw : 'CNY') as CurrencyCode,
       amount,
       reason,
-      errors,
+      errorKeys,
     };
   });
 
@@ -135,12 +135,14 @@ export interface ExpenseImportModalProps {
 }
 
 export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, onClose }) => {
+  const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const navigate = useNavigate();
   const qc = useQueryClient();
 
   const [step, setStep] = useState<0 | 1 | 2>(0);
-  const [csvText, setCsvText] = useState(DEFAULT_IMPORT_SAMPLE);
+  const [inputText, setInputText] = useState<string | null>(null);
+  const csvText = inputText ?? t('expenses.import.sample');
   const [fileName, setFileName] = useState<string | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [parsedRows, setParsedRows] = useState<ParsedImportRow[]>([]);
@@ -152,7 +154,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
 
   const resetModalState = () => {
     setStep(0);
-    setCsvText(DEFAULT_IMPORT_SAMPLE);
+    setInputText(null);
     setFileName(null);
     setParseError(null);
     setParsedRows([]);
@@ -175,20 +177,20 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
       setServerRowErrors(new Map());
       setEnqueuedJobId(res.jobId);
       setStep(2);
-      message.success(`草稿导入任务已入队（任务编号：${res.jobId.slice(0, 8)}）`);
+      message.success(t('expenses.import.queued', { id: res.jobId.slice(0, 8) }));
       await qc.invalidateQueries({ queryKey: jobsKeys.all });
     },
     onError: (err) => {
       const rowErrs = extractServerRowErrors(err);
       setServerRowErrors(rowErrs);
-      setServerError(formatApiErrorDescription(err, '导入任务提交失败，请检查数据后重试'));
+      setServerError(formatApiErrorDescription(err, t('expenses.import.submitError')));
     },
   });
 
   const handleFileLoad = async (file: File) => {
     const text = await file.text();
     setFileName(file.name);
-    setCsvText(text);
+    setInputText(text);
     setParseError(null);
     return false;
   };
@@ -202,13 +204,14 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
     setParseError(null);
     setServerError(null);
     setServerRowErrors(new Map());
+    setInputText(csvText);
     setParsedRows(rows);
     setBatchKey(createBatchKey());
     setStep(1);
   };
 
   const validRowCount = useMemo(
-    () => parsedRows.filter((row) => row.errors.length === 0).length,
+    () => parsedRows.filter((row) => row.errorKeys.length === 0).length,
     [parsedRows],
   );
   const invalidRowCount = parsedRows.length - validRowCount;
@@ -228,26 +231,29 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
 
   const previewColumns = useMemo<ColumnsType<ParsedImportRow>>(
     () => [
-      { title: '行号', dataIndex: 'rowNumber', key: 'rowNumber', width: 68 },
-      { title: '币种', dataIndex: 'currencyRaw', key: 'currencyRaw', width: 80 },
+      { title: t('expenses.import.row'), dataIndex: 'rowNumber', key: 'rowNumber', width: 68 },
+      { title: t('expenses.field.currency'), dataIndex: 'currencyRaw', key: 'currencyRaw', width: 100 },
       {
-        title: '金额（原始字符串）',
+        title: t('expenses.import.amount'),
         dataIndex: 'amount',
         key: 'amount',
         width: 150,
         render: (val: string) => <Typography.Text code>{val || '-'}</Typography.Text>,
       },
-      { title: '申请事由', dataIndex: 'reason', key: 'reason', ellipsis: true },
+      { title: t('expenses.field.reason'), dataIndex: 'reason', key: 'reason', ellipsis: true },
       {
-        title: '校验结果',
+        title: t('expenses.import.validation'),
         key: 'validation',
         width: 240,
         render: (_, record) => {
-          const mergedErrors = [...record.errors, ...(serverRowErrors.get(record.rowNumber) ?? [])];
+          const mergedErrors = [
+            ...record.errorKeys.map((key) => t(key, { limit: MAX_REASON_LENGTH })),
+            ...(serverRowErrors.get(record.rowNumber) ?? []),
+          ];
           if (mergedErrors.length === 0) {
             return (
               <Tag icon={<CheckCircleOutlined />} color="success">
-                通过
+                {t('expenses.import.valid')}
               </Tag>
             );
           }
@@ -263,12 +269,12 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
         },
       },
     ],
-    [serverRowErrors],
+    [serverRowErrors, t],
   );
 
   return (
     <Modal
-      title="批量导入费用草稿"
+      title={t('expenses.import.title')}
       open={open}
       width={780}
       onCancel={handleClose}
@@ -276,15 +282,15 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
       footer={
         step === 0 ? (
           <Space>
-            <Button onClick={handleClose}>取消</Button>
+            <Button onClick={handleClose}>{t('expenses.action.cancel')}</Button>
             <Button type="primary" onClick={handleGoPreview}>
-              下一步：预览与校验
+              {t('expenses.import.next')}
             </Button>
           </Space>
         ) : step === 1 ? (
           <Space>
             <Button onClick={() => setStep(0)} disabled={importMutation.isPending}>
-              返回修改
+              {t('expenses.import.back')}
             </Button>
             <Button
               type="primary"
@@ -292,12 +298,12 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
               loading={importMutation.isPending}
               onClick={handleConfirmEnqueue}
             >
-              确认入队导入
+              {t('expenses.import.confirm')}
             </Button>
           </Space>
         ) : (
           <Space>
-            <Button onClick={handleClose}>关闭</Button>
+            <Button onClick={handleClose}>{t('expenses.action.close')}</Button>
             <Button
               type="primary"
               icon={<ScheduleOutlined />}
@@ -306,7 +312,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
                 navigate('/jobs');
               }}
             >
-              前往任务中心查看任务
+              {t('expenses.import.jobs')}
             </Button>
           </Space>
         )
@@ -317,9 +323,9 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
           size="small"
           current={step}
           items={[
-            { title: '选择文件或粘贴' },
-            { title: '预览及错误行' },
-            { title: '确认入队与查看任务' },
+            { title: t('expenses.import.inputStep') },
+            { title: t('expenses.import.previewStep') },
+            { title: t('expenses.import.jobStep') },
           ]}
         />
 
@@ -328,7 +334,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
             <Alert
               type="info"
               showIcon
-              title="仅导入本人的费用草稿；系统保留十进制金额字符串并按批次（batchKey）与行号幂等去重。"
+              title={t('expenses.import.info')}
             />
 
             <Upload.Dragger
@@ -343,15 +349,15 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
               <p className="ant-upload-drag-icon">
                 <InboxOutlined />
               </p>
-              <p className="ant-upload-text">点击或拖拽 CSV 文件到此区域</p>
+              <p className="ant-upload-text">{t('expenses.import.drop')}</p>
               <p className="ant-upload-hint">
-                支持 UTF-8 CSV/文本文件（可选表头：币种,金额,事由），或直接在下方粘贴内容
+                {t('expenses.import.fileHint')}
               </p>
             </Upload.Dragger>
 
             {fileName && (
               <Typography.Text type="secondary">
-                <UploadOutlined /> 已载入文件：{fileName}
+                <UploadOutlined /> {t('expenses.import.fileLoaded', { name: fileName })}
               </Typography.Text>
             )}
 
@@ -359,21 +365,21 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
 
             <div>
               <Typography.Text strong style={{ display: 'block', marginBottom: 6 }}>
-                <label htmlFor="expense-import-csv">导入内容</label>
+                <label htmlFor="expense-import-csv">{t('expenses.import.content')}</label>
               </Typography.Text>
               <Input.TextArea
                 id="expense-import-csv"
-                aria-label="导入内容"
+                aria-label={t('expenses.import.content')}
                 value={csvText}
                 onChange={(e) => {
-                  setCsvText(e.target.value);
+                  setInputText(e.target.value);
                   setParseError(null);
                 }}
                 autoSize={{ minRows: 6, maxRows: 12 }}
-                placeholder="每行一条记录：币种(CNY/USD/EUR),金额(最多2位小数),事由"
+                placeholder={t('expenses.import.placeholder')}
               />
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                每行一条记录，依次填写币种（CNY / USD / EUR）、金额（原始十进制字符串）、事由，用英文逗号分隔；单次最多 500 行。
+                {t('expenses.import.format', { limit: MAX_IMPORT_ROWS })}
               </Typography.Text>
             </div>
           </div>
@@ -386,8 +392,10 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
               showIcon
               title={
                 invalidRowCount > 0
-                  ? `检测到 ${invalidRowCount} 行错误（共 ${parsedRows.length} 行，通过 ${validRowCount} 行），请返回修正后再提交`
-                  : `校验通过：共 ${parsedRows.length} 行有效草稿待入队（批次号：${batchKey}）`
+                  ? t('expenses.import.invalidSummary', {
+                      invalid: invalidRowCount, total: parsedRows.length, valid: validRowCount,
+                    })
+                  : t('expenses.import.validSummary', { total: parsedRows.length, batchKey })
               }
             />
 
@@ -395,7 +403,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
               <Alert
                 type="error"
                 showIcon
-                title="服务端校验或入队失败"
+                title={t('expenses.import.serverError')}
                 description={serverError}
               />
             )}
@@ -405,7 +413,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
               rowKey="rowNumber"
               columns={previewColumns}
               dataSource={parsedRows}
-              pagination={{ pageSize: 8, showTotal: (total) => `共 ${total} 行` }}
+              pagination={{ pageSize: 8, showTotal: (total) => t('expenses.import.total', { total }) }}
               scroll={{ x: 640 }}
             />
           </div>
@@ -414,11 +422,11 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
         {step === 2 && (
           <Result
             status="success"
-            title="费用草稿导入任务已入队"
+            title={t('expenses.import.success')}
             subTitle={
               enqueuedJobId
-                ? `任务编号：${enqueuedJobId} · 批次号：${batchKey}。后台任务完成后可在费用申请列表查看新草稿。`
-                : '任务已入队，请前往任务中心查看执行进度。'
+                ? t('expenses.import.jobDetails', { id: enqueuedJobId, batchKey })
+                : t('expenses.import.progress')
             }
           />
         )}

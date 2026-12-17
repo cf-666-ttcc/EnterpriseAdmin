@@ -7247,6 +7247,8 @@
         "required": [
           "id",
           "title",
+          "messageKey",
+          "messageParams",
           "linkUrl",
           "isRead",
           "createdAtUtc",
@@ -7261,6 +7263,18 @@
           },
           "title": {
             "type": "string"
+          },
+          "messageKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "messageParams": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           },
           "linkUrl": {
             "type": [

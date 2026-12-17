@@ -22,7 +22,7 @@ export const BUILT_IN_MENU_LABELS: Record<string, BuiltInMenuLabel> = {
   'menu.users': { zh: '用户管理', en: 'Users' },
   'dir.permissions': { zh: '权限中心', en: 'Permissions' },
   'menu.roles': { zh: '角色与权限', en: 'Roles & Permissions' },
-  'menu.menus': { zh: '菜单与按钮', en: 'Menus & Buttons' },
+  'menu.menus': { zh: '菜单与按钮管理', en: 'Menus & Buttons' },
   'dir.system': { zh: '系统管理', en: 'System' },
   'menu.dictionaries': { zh: '数据字典', en: 'Dictionaries' },
   'menu.settings': { zh: '系统参数', en: 'System Settings' },
@@ -31,13 +31,76 @@ export const BUILT_IN_MENU_LABELS: Record<string, BuiltInMenuLabel> = {
   'dir.operations': { zh: '运行管理', en: 'Operations' },
   'menu.schedules': { zh: '计划管理', en: 'Schedules' },
   'menu.audit': { zh: '审计日志', en: 'Audit Logs' },
+  'btn.departments.create': { zh: '新建部门', en: 'Create Department' },
+  'btn.departments.edit': { zh: '编辑部门', en: 'Edit Department' },
+  'btn.departments.toggle': { zh: '启停部门', en: 'Toggle Department' },
+  'btn.positions.create': { zh: '新建岗位', en: 'Create Position' },
+  'btn.positions.edit': { zh: '编辑岗位', en: 'Edit Position' },
+  'btn.positions.toggle': { zh: '启停岗位', en: 'Toggle Position' },
+  'btn.positions.import': { zh: '导入岗位', en: 'Import Positions' },
+  'btn.positions.export': { zh: '导出岗位', en: 'Export Positions' },
+  'btn.users.create': { zh: '新建用户', en: 'Create User' },
+  'btn.users.edit': { zh: '编辑用户', en: 'Edit User' },
+  'btn.users.assign_roles': { zh: '分配角色', en: 'Assign Roles' },
+  'btn.users.toggle': { zh: '启停账号', en: 'Toggle Account' },
+  'btn.roles.create': { zh: '新建角色', en: 'Create Role' },
+  'btn.roles.edit': { zh: '编辑角色', en: 'Edit Role' },
+  'btn.roles.grant': { zh: '配置权限', en: 'Configure Permissions' },
+  'btn.menus.create': { zh: '新建菜单/按钮', en: 'Create Menu or Button' },
+  'btn.menus.edit': { zh: '编辑菜单/按钮', en: 'Edit Menu or Button' },
+  'btn.menus.delete': { zh: '删除菜单/按钮', en: 'Delete Menu or Button' },
+  'btn.dictionaries.manage': { zh: '管理数据字典', en: 'Manage Dictionaries' },
+  'btn.settings.save': { zh: '保存系统参数', en: 'Save System Settings' },
+  'btn.modules.manage': { zh: '管理模块启停', en: 'Enable or Disable Modules' },
+  'btn.announcements.manage': { zh: '编辑公告', en: 'Edit Announcements' },
+  'btn.announcements.publish': { zh: '发布公告', en: 'Publish Announcements' },
+  'btn.announcements.withdraw': { zh: '撤回公告', en: 'Withdraw Announcements' },
+  'btn.announcements.receipts': { zh: '查看回执', en: 'View Receipts' },
+  'btn.schedules.manage': { zh: '管理计划', en: 'Manage Schedules' },
+  'btn.schedules.run': { zh: '触发执行', en: 'Run Schedule' },
 };
+
+const permissionNames = new Map(Object.entries({
+  'departments.read': 'View departments',
+  'departments.manage': 'Manage departments',
+  'positions.read': 'View positions',
+  'positions.manage': 'Manage positions',
+  'positions.import': 'Import positions',
+  'positions.export': 'Export positions',
+  'users.read': 'View users',
+  'users.manage': 'Manage users',
+  'roles.read': 'View role permissions',
+  'roles.manage': 'Manage role permissions',
+  'menus.read': 'View menus and buttons',
+  'menus.manage': 'Manage menus and buttons',
+  'files.manage': 'View storage and cleanup statistics',
+  'audit.read': 'View audit logs',
+  'announcements.manage': 'Edit announcements',
+  'announcements.publish': 'Publish announcements',
+  'announcements.withdraw': 'Withdraw announcements',
+  'announcements.receipts': 'View announcement receipts',
+  'schedules.read': 'View schedules and run history',
+  'schedules.manage': 'Manage schedules',
+  'schedules.run': 'Run or retry schedules',
+  'dictionaries.manage': 'Manage dictionaries',
+  'settings.manage': 'Manage system settings',
+  'modules.read': 'View module status',
+  'modules.manage': 'Enable or disable modules',
+}));
 
 const ZH_TO_EN_MAP = new Map<string, string>(
   Object.values(BUILT_IN_MENU_LABELS).map((entry) => [entry.zh, entry.en]),
 );
 
-export function registerBuiltInMenuLabels(extra: Record<string, BuiltInMenuLabel>): void {
+export function resolvePermissionName(code: string, name: string, locale: AppLocale): string {
+  return locale === 'en-US' ? permissionNames.get(code) ?? name : name;
+}
+
+export function registerBuiltInMenuLabels(
+  extra: Record<string, BuiltInMenuLabel>,
+  permissions: Record<string, string>,
+): void {
+  for (const [code, name] of Object.entries(permissions)) permissionNames.set(code, name);
   for (const [code, label] of Object.entries(extra)) {
     BUILT_IN_MENU_LABELS[code] = label;
     ZH_TO_EN_MAP.set(label.zh, label.en);

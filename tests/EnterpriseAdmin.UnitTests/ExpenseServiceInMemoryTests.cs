@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Persistence;
@@ -10,6 +11,7 @@ using EnterpriseAdmin.Api.Modules.Expenses.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -108,6 +110,12 @@ public sealed class ExpenseServiceInMemoryTests
 
         // Exactly one audit event for expenses.approve
         Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.Action == "expenses.approve" && a.ResourceId == expenseA1.Id.ToString()));
+        var notification = await db.Notifications.SingleAsync();
+        Assert.Equal(empA.Id, notification.RecipientId);
+        Assert.Equal($"/expenses/{expenseA1.Id}", notification.LinkUrl);
+        var message = JsonSerializer.Deserialize<NotificationMessage>(notification.MessageJson!)!;
+        Assert.Equal("expense.approved", message.Key);
+        Assert.Empty(message.Parameters);
     }
 
     [Fact]

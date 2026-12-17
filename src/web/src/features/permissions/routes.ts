@@ -6,7 +6,7 @@ export const permissionsFeature = {
       title: '角色与权限',
     }),
     page('/permissions/menus', 'MenusPage', 'menus.read', () => import('./MenusPage'), {
-      title: '菜单与按钮',
+      title: '菜单与按钮管理',
     }),
   ],
 };

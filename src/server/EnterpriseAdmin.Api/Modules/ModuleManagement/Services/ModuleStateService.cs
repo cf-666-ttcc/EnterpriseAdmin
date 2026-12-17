@@ -112,7 +112,6 @@ public sealed class ModuleStateService
             targetStatus,
             statesByKey,
             inFlightCount,
-            activeSchedules,
             ct);
 
         statesByKey.TryGetValue(manifest.Key, out var currentRow);
@@ -202,7 +201,6 @@ public sealed class ModuleStateService
                     targetStatus,
                     statesByKey,
                     inFlightCount,
-                    activeSchedules,
                     token);
 
                 if (evaluation.PrimaryError is not null)
@@ -331,7 +329,6 @@ public sealed class ModuleStateService
         ModuleRuntimeStatus targetStatus,
         Dictionary<string, ModuleState> statesByKey,
         int inFlightCount,
-        int activeSchedules,
         CancellationToken ct)
     {
         var blockers = new List<string>();
@@ -346,7 +343,7 @@ public sealed class ModuleStateService
         if (manifest.IsRequired)
         {
             var msg = $"核心必需模块 {manifest.DisplayName}（{manifest.Key}）不可停用或修改运行状态";
-            blockers.Add(msg);
+            blockers.Add("MODULE_REQUIRED");
             primaryError = ApiException.Conflict("MODULE_REQUIRED", msg);
             return new TransitionEvaluation(blockers, warnings, diagnostics, preconditionResults, false, false, primaryError);
         }
@@ -361,7 +358,7 @@ public sealed class ModuleStateService
                 || (currentStatus == ModuleRuntimeStatus.PendingRestart && currentRow?.DesiredStatus == ModuleRuntimeStatus.Disabled))
             {
                 var msg = "模块当前已处于停用或待重启停用状态";
-                blockers.Add(msg);
+                blockers.Add("MODULE_STATE_UNCHANGED");
                 primaryError = ApiException.Conflict("MODULE_STATE_UNCHANGED", msg);
                 return new TransitionEvaluation(blockers, warnings, diagnostics, preconditionResults, false, false, primaryError);
             }
@@ -381,7 +378,7 @@ public sealed class ModuleStateService
                     || (depStatus == ModuleRuntimeStatus.PendingRestart && depRow?.DesiredStatus == ModuleRuntimeStatus.Enabled);
                 if (depActive)
                 {
-                    activeDependents.Add($"{depManifest.DisplayName}({depKey})");
+                    activeDependents.Add(depKey);
                 }
             }
 
@@ -389,7 +386,7 @@ public sealed class ModuleStateService
             {
                 var listText = string.Join("、", activeDependents);
                 var msg = $"存在已启用的下游依赖模块：{listText}，请先停用这些模块";
-                blockers.Add(msg);
+                blockers.AddRange(activeDependents.Select(key => $"MODULE_DEPENDENCY_BLOCKED:{key}"));
                 primaryError = ApiException.Conflict("MODULE_DEPENDENCY_BLOCKED", msg);
             }
 
@@ -400,11 +397,6 @@ public sealed class ModuleStateService
                 willDrain = inFlightCount > 0;
                 willRequireRestart = requiresRestart;
             }
-
-            if (activeSchedules > 0)
-            {
-                warnings.Add($"停用时将同步暂停 {activeSchedules} 个活跃计划（标记为 MODULE_DISABLED），重新启用后不会自动恢复");
-            }
         }
         else // TargetStatus == Enabled
         {
@@ -412,7 +404,7 @@ public sealed class ModuleStateService
                 || (currentStatus == ModuleRuntimeStatus.PendingRestart && currentRow?.DesiredStatus == ModuleRuntimeStatus.Enabled))
             {
                 var msg = "模块当前已处于启用或待重启启用状态";
-                blockers.Add(msg);
+                blockers.Add("MODULE_STATE_UNCHANGED");
                 primaryError = ApiException.Conflict("MODULE_STATE_UNCHANGED", msg);
                 return new TransitionEvaluation(blockers, warnings, diagnostics, preconditionResults, false, false, primaryError);
             }
@@ -430,7 +422,7 @@ public sealed class ModuleStateService
                 var depStatus = ResolveEffectiveStatus(depManifest, depRow);
                 if (depStatus != ModuleRuntimeStatus.Enabled)
                 {
-                    disabledDeps.Add($"{depManifest.DisplayName}({depKey})");
+                    disabledDeps.Add(depKey);
                 }
             }
 
@@ -438,7 +430,7 @@ public sealed class ModuleStateService
             {
                 var listText = string.Join("、", disabledDeps);
                 var msg = $"前置依赖模块未处于启用状态：{listText}，请先启用依赖模块";
-                blockers.Add(msg);
+                blockers.AddRange(disabledDeps.Select(key => $"MODULE_DEPENDENCY_DISABLED:{key}"));
                 primaryError ??= ApiException.Conflict("MODULE_DEPENDENCY_DISABLED", msg);
             }
 

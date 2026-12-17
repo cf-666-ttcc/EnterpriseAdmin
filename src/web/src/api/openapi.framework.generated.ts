@@ -4680,6 +4680,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            messageKey: null | string;
+            messageParams: {
+                [key: string]: string;
+            };
             linkUrl: null | string;
             isRead: boolean;
             /** Format: date-time */

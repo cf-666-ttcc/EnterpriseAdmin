@@ -40,7 +40,7 @@ import { DetailDrawer } from '@/shared/components/EditDrawer';
 import { FilePreview, FileUpload } from '@/shared/components/FileComponents';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { formatFileSize } from '@/shared/format';
-import { useI18n } from '@/shared/i18n';
+import { hasTranslation, useI18n } from '@/shared/i18n';
 import { filesApi } from './api';
 import { filesKeys } from './queryKeys';
 import type { FileListItemDto } from './types';
@@ -204,14 +204,17 @@ export const FilesPage: React.FC = () => {
     }
   }, []);
 
+  const purposes = useMemo(() => (purposesQuery.data?.purposes ?? []).map((item) => {
+    const key = `files.purpose.${item.purpose}`;
+    return hasTranslation(key) ? { ...item, label: t(key) } : item;
+  }), [purposesQuery.data, t]);
   const purposeLabels = useMemo(() => new Map(
-    purposesQuery.data?.purposes.map(({ purpose, label }) => [purpose, label]),
-  ), [purposesQuery.data]);
+    purposes.map(({ purpose, label }) => [purpose, label]),
+  ), [purposes]);
 
   const activePurposeSpec = useMemo(() => {
-    const list = purposesQuery.data?.purposes ?? [];
-    return list.find((p) => p.purpose === uploadPurpose) ?? list[0];
-  }, [purposesQuery.data?.purposes, uploadPurpose]);
+    return purposes.find((p) => p.purpose === uploadPurpose) ?? purposes[0];
+  }, [purposes, uploadPurpose]);
 
   const fileStorageEnabled = purposesQuery.data?.fileStorageEnabled ?? true;
 
@@ -419,11 +422,11 @@ export const FilesPage: React.FC = () => {
                   placeholder={t('files.filterPurposeAll')}
                   style={{ width: 140 }}
                   options={
-                    purposesQuery.data?.purposes.length
-                      ? purposesQuery.data.purposes.map((p) => ({ value: p.purpose, label: p.label }))
+                    purposes.length
+                      ? purposes.map((p) => ({ value: p.purpose, label: p.label }))
                       : [
-                          { value: 'general', label: t('files.purposeGeneral') },
-                          { value: 'avatar', label: t('files.purposeAvatar') },
+                          { value: 'general', label: t('files.purpose.general') },
+                          { value: 'avatar', label: t('files.purpose.avatar') },
                         ]
                   }
                 />
@@ -506,7 +509,7 @@ export const FilesPage: React.FC = () => {
                 value={uploadPurpose}
                 onChange={setUploadPurpose}
                 style={{ width: 180 }}
-                options={(purposesQuery.data?.purposes ?? []).filter((p) => p.purpose === 'general' || p.purpose === 'avatar').map((p) => ({
+                options={purposes.filter((p) => p.purpose === 'general' || p.purpose === 'avatar').map((p) => ({
                   value: p.purpose,
                   label: p.label,
                 }))}

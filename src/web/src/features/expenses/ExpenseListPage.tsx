@@ -27,7 +27,8 @@ import { ApiError } from '@/api/client';
 import { expenseApi } from './api';
 import type { ExpenseRequestDto, ExpenseStatus } from './types';
 import { useAuth } from '@/app/AuthContext';
-import { EXPENSE_STATUS_OPTIONS } from './status';
+import { EXPENSE_STATUS_KEYS } from './status';
+import { useI18n } from '@/shared/i18n';
 import { formatCurrency, formatDateTime } from '@/shared/format';
 import { formatApiErrorDescription } from '@/shared/formErrors';
 import { BUTTON_CODES } from './buttonCodes';
@@ -39,7 +40,7 @@ import { PermissionGuard } from '@/shared/PermissionGuard';
 import { ExpenseFormModal } from './ExpenseFormModal';
 import { ExpenseImportModal } from './ExpenseImportModal';
 
-const VALID_STATUSES = new Set<string>(EXPENSE_STATUS_OPTIONS.map((o) => o.value));
+const VALID_STATUSES = new Set(Object.keys(EXPENSE_STATUS_KEYS));
 
 interface ExpenseSearchFormValues {
   scope?: 'all' | 'mine';
@@ -48,6 +49,7 @@ interface ExpenseSearchFormValues {
 }
 
 export const ExpenseListPage: React.FC = () => {
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, hasPermission, hasButton } = useAuth();
   const { message } = AntdApp.useApp();
@@ -117,7 +119,7 @@ export const ExpenseListPage: React.FC = () => {
         keyword: keyword || undefined,
       }),
     onSuccess: async (res) => {
-      message.success(`导出任务已入队（任务编号：${res.jobId.slice(0, 8)}），正在前往任务中心`);
+      message.success(t('expenses.list.exportQueued', { id: res.jobId.slice(0, 8) }));
       await qc.invalidateQueries({ queryKey: jobsKeys.all });
       navigate('/jobs');
     },
@@ -126,7 +128,7 @@ export const ExpenseListPage: React.FC = () => {
   const deleteMutation = useMutation({
     mutationFn: (record: ExpenseRequestDto) => expenseApi.delete(record.id, record.rowVersion),
     onSuccess: async () => {
-      message.success('草稿已删除');
+      message.success(t('expenses.message.deleted'));
       await Promise.all([
         qc.invalidateQueries({ queryKey: expensesKeys.all }),
         qc.invalidateQueries({ queryKey: dashboardKeys.all }),
@@ -149,7 +151,7 @@ export const ExpenseListPage: React.FC = () => {
   const columns = useMemo<ProColumns<ExpenseRequestDto>[]>(
     () => [
       {
-        title: '申请范围',
+        title: t('expenses.list.scope'),
         dataIndex: 'scope',
         key: 'scope',
         hideInTable: true,
@@ -157,31 +159,31 @@ export const ExpenseListPage: React.FC = () => {
         fieldProps: {
           allowClear: false,
           options: [
-            { label: '全部可见申请', value: 'all' },
-            { label: '我的申请', value: 'mine' },
+            { label: t('expenses.list.all'), value: 'all' },
+            { label: t('expenses.list.mine'), value: 'mine' },
           ],
         },
       },
       {
-        title: '关键字',
+        title: t('expenses.list.keyword'),
         dataIndex: 'keyword',
         key: 'keyword',
         hideInTable: true,
         fieldProps: {
           allowClear: true,
-          placeholder: '搜索事由关键字',
+          placeholder: t('expenses.list.keywordHint'),
         },
       },
-      { title: '申请人', dataIndex: 'applicantName', key: 'applicantName', width: 130, search: false },
+      { title: t('expenses.field.applicant'), dataIndex: 'applicantName', key: 'applicantName', width: 130, search: false },
       {
-        title: '提交部门',
+        title: t('expenses.field.department'),
         dataIndex: 'departmentNameSnapshot',
         key: 'departmentNameSnapshot',
         width: 140,
         search: false,
       },
       {
-        title: '申请金额',
+        title: t('expenses.field.amount'),
         dataIndex: 'amount',
         key: 'amount',
         width: 150,
@@ -191,22 +193,22 @@ export const ExpenseListPage: React.FC = () => {
           <Typography.Text strong>{formatCurrency(record.amount, record.currency)}</Typography.Text>
         ),
       },
-      { title: '申请事由', dataIndex: 'reason', key: 'reason', ellipsis: true, search: false },
+      { title: t('expenses.field.reason'), dataIndex: 'reason', key: 'reason', ellipsis: true, search: false },
       {
-        title: '状态',
+        title: t('expenses.field.status'),
         dataIndex: 'status',
         key: 'status',
         width: 120,
         valueType: 'select',
         fieldProps: {
           allowClear: true,
-          placeholder: '按状态筛选',
-          options: EXPENSE_STATUS_OPTIONS,
+          placeholder: t('expenses.list.statusHint'),
+          options: Object.entries(EXPENSE_STATUS_KEYS).map(([value, key]) => ({ value, label: t(key) })),
         },
         render: (_, record) => <StatusTag status={record.status} />,
       },
       {
-        title: '创建时间',
+        title: t('expenses.field.created'),
         dataIndex: 'createdAtUtc',
         key: 'createdAtUtc',
         width: 180,
@@ -214,9 +216,9 @@ export const ExpenseListPage: React.FC = () => {
         render: (_, record) => formatDateTime(record.createdAtUtc),
       },
       {
-        title: '操作',
+        title: t('expenses.field.actions'),
         key: 'actions',
-        width: 210,
+        width: 270,
         fixed: 'right',
         search: false,
         render: (_, record) => {
@@ -227,7 +229,7 @@ export const ExpenseListPage: React.FC = () => {
             <Space size="small">
               <Link to={`/expenses/${record.id}`}>
                 <Button type="link" size="small" icon={<EyeOutlined />}>
-                  详情
+                  {t('expenses.action.details')}
                 </Button>
               </Link>
               {canEdit && (
@@ -240,15 +242,15 @@ export const ExpenseListPage: React.FC = () => {
                     setModalOpen(true);
                   }}
                 >
-                  编辑
+                  {t('expenses.action.edit')}
                 </Button>
               )}
               {canDelete && (
                 <Popconfirm
-                  title="确认删除该草稿？"
-                  description="删除后将从列表中移除。"
-                  okText="确认删除"
-                  cancelText="取消"
+                  title={t('expenses.confirm.delete')}
+                  description={t('expenses.list.deleteHint')}
+                  okText={t('expenses.confirm.deleteButton')}
+                  cancelText={t('expenses.action.cancel')}
                   onConfirm={() => deleteMutation.mutate(record)}
                 >
                   <Button
@@ -258,7 +260,7 @@ export const ExpenseListPage: React.FC = () => {
                     icon={<DeleteOutlined />}
                     loading={deleteMutation.isPending && deleteMutation.variables?.id === record.id}
                   >
-                    删除
+                    {t('expenses.action.delete')}
                   </Button>
                 </Popconfirm>
               )}
@@ -267,16 +269,16 @@ export const ExpenseListPage: React.FC = () => {
         },
       },
     ],
-    [canDeleteDraft, canEditDraft, deleteMutation, user?.id],
+    [canDeleteDraft, canEditDraft, deleteMutation, t, user?.id],
   );
 
   return (
     <PageContainer
-      title={<h1>费用申请管理</h1>}
+      title={<h1>{t('expenses.list.title')}</h1>}
       extra={
         <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isFetching}>
-            刷新
+            {t('expenses.action.refresh')}
           </Button>
           <PermissionGuard permission="expenses.export" button={BUTTON_CODES.EXPENSES_EXPORT}>
             <Button
@@ -284,12 +286,12 @@ export const ExpenseListPage: React.FC = () => {
               loading={exportMutation.isPending}
               onClick={() => exportMutation.mutate()}
             >
-              导出 CSV
+              {t('expenses.list.export')}
             </Button>
           </PermissionGuard>
           <PermissionGuard permission="expenses.create" button={BUTTON_CODES.EXPENSES_CREATE}>
             <Button icon={<UploadOutlined />} onClick={() => setImportModalOpen(true)}>
-              导入草稿
+              {t('expenses.list.import')}
             </Button>
             <Button
               type="primary"
@@ -299,7 +301,7 @@ export const ExpenseListPage: React.FC = () => {
                 setModalOpen(true);
               }}
             >
-              新建申请
+              {t('expenses.list.create')}
             </Button>
           </PermissionGuard>
         </Space>
@@ -310,18 +312,18 @@ export const ExpenseListPage: React.FC = () => {
           <Alert
             type="error"
             showIcon
-            title="费用申请列表加载失败"
+            title={t('expenses.list.loadError')}
             description={formatApiErrorDescription(error)}
             action={
               <Button size="small" onClick={() => void refetch()}>
-                重试
+                {t('expenses.action.retry')}
               </Button>
             }
           />
         )}
 
         <ProTable<ExpenseRequestDto, ExpenseSearchFormValues>
-          headerTitle="申请记录"
+          headerTitle={t('expenses.list.records')}
           formRef={formRef}
           form={{
             initialValues: {
@@ -366,7 +368,7 @@ export const ExpenseListPage: React.FC = () => {
           loading={isLoading || isFetching}
           scroll={{ x: 1080 }}
           locale={{
-            emptyText: <Empty description="暂无符合条件的费用申请" />,
+            emptyText: <Empty description={t('expenses.list.empty')} />,
           }}
           pagination={{
             current: data?.page ?? page,
@@ -374,7 +376,7 @@ export const ExpenseListPage: React.FC = () => {
             total: data?.total ?? 0,
             showSizeChanger: true,
             pageSizeOptions: ['10', '20', '50', '100'],
-            showTotal: (total) => `共 ${total} 条记录`,
+            showTotal: (total) => t('expenses.list.total', { total }),
           }}
           onChange={handleTableChange}
         />

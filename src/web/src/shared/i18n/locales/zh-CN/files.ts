@@ -51,8 +51,11 @@ const messages: LocaleMessages = {
   'files.detailDeletedAt': '移入回收站时间',
   'files.detailLinksTitle': '关联引用（{count}）',
   'files.detailLinksEmpty': '当前暂无业务引用，达到保留期后将自动清理。',
-  'files.purposeGeneral': '通用文件',
-  'files.purposeAvatar': '个人头像',
+  'files.purpose.general': '通用文件',
+  'files.purpose.avatar': '个人头像',
+  'files.purpose.announcement': '公告附件',
+  'files.purpose.brand-logo': '品牌 Logo',
+  'files.purpose.positions-csv': '岗位导入',
 };
 
 export default messages;

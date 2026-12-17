@@ -38,7 +38,7 @@ import { filesApi } from '@/features/files/api';
 import { filesKeys } from '@/features/files/queryKeys';
 import { zonedWallTimeToUtcIso } from '@/features/schedules/timezoneUtils';
 import { DepartmentTreeSelect, RoleSelect, UserSelect } from '@/shared/components/OrgSelectors';
-import { formatDateTime as formatDateTimeWithOptions, TIMEZONE_OPTIONS } from '@/shared/format';
+import { formatDateTime as formatDateTimeWithOptions, getTimezoneOptions } from '@/shared/format';
 import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
 import { useDirtyGuard } from '@/shared/hooks/useDirtyGuard';
 import { useI18n } from '@/shared/i18n';
@@ -247,7 +247,7 @@ export function AnnouncementsPage() {
     onError: (err, input) => {
       if (input.kind === 'cancelSchedule' && err instanceof ApiError && err.status === 409) {
         void message.warning(
-          err.problem?.detail || t('notifications.cancelScheduleRaceConflict'),
+          err.localizedMessage || t('notifications.cancelScheduleRaceConflict'),
         );
         void qc.invalidateQueries({ queryKey: announcementsKeys.all });
       }
@@ -314,12 +314,12 @@ export function AnnouncementsPage() {
   });
 
   const timezoneOptions = useMemo(() => {
-    const base = [...TIMEZONE_OPTIONS];
+    const base = getTimezoneOptions(t);
     if (displayConfig.timezone && !base.some((o) => o.value === displayConfig.timezone)) {
       base.unshift({ value: displayConfig.timezone, label: displayConfig.timezone });
     }
     return base;
-  }, [displayConfig.timezone]);
+  }, [displayConfig.timezone, t]);
 
   const report = receipts.data;
 
@@ -643,7 +643,7 @@ export function AnnouncementsPage() {
             ) : (
               <span>{t('notifications.storageUnavailable')}</span>
             )}
-            {upload.error && <Alert type="error" title={upload.error.message} style={{ marginTop: 8 }} />}
+            {upload.error && <Alert type="error" title={formatApiErrorDescription(upload.error)} style={{ marginTop: 8 }} />}
             <div style={{ marginTop: 8 }}>
               {files.map((file) => (
                 <Tag

@@ -31,20 +31,24 @@ export function getDisplayFormatConfig(): DisplayFormatConfig {
   return { ...activeDisplayConfig };
 }
 
-export const LOCALE_OPTIONS = [
-  { value: 'zh-CN', label: '简体中文 (zh-CN)' },
-  { value: 'en-US', label: 'English (en-US)' },
-];
+export function getLocaleOptions(t: (key: string) => string) {
+  return [
+    { value: 'zh-CN', label: t('common.localeZhCN') },
+    { value: 'en-US', label: t('common.localeEnUS') },
+  ];
+}
 
-export const TIMEZONE_OPTIONS = [
-  { value: 'Asia/Shanghai', label: 'Asia/Shanghai (UTC+08:00 中国标准时间)' },
-  { value: 'UTC', label: 'UTC (UTC+00:00 协调世界时)' },
-  { value: 'Asia/Tokyo', label: 'Asia/Tokyo (UTC+09:00 东京)' },
-  { value: 'Asia/Singapore', label: 'Asia/Singapore (UTC+08:00 新加坡)' },
-  { value: 'Europe/London', label: 'Europe/London (伦敦)' },
-  { value: 'America/New_York', label: 'America/New_York (纽约)' },
-  { value: 'America/Los_Angeles', label: 'America/Los_Angeles (洛杉矶)' },
-];
+export function getTimezoneOptions(t: (key: string) => string) {
+  return [
+    { value: 'Asia/Shanghai', label: t('common.timezone.Shanghai') },
+    { value: 'UTC', label: t('common.timezone.UTC') },
+    { value: 'Asia/Tokyo', label: t('common.timezone.Tokyo') },
+    { value: 'Asia/Singapore', label: t('common.timezone.Singapore') },
+    { value: 'Europe/London', label: t('common.timezone.London') },
+    { value: 'America/New_York', label: t('common.timezone.New_York') },
+    { value: 'America/Los_Angeles', label: t('common.timezone.Los_Angeles') },
+  ];
+}
 
 export const DATE_FORMAT_OPTIONS = [
   { value: 'YYYY-MM-DD', label: 'YYYY-MM-DD (2026-12-15)' },
@@ -52,15 +56,15 @@ export const DATE_FORMAT_OPTIONS = [
   { value: 'MM/DD/YYYY', label: 'MM/DD/YYYY (12/15/2026)' },
 ];
 
-export const CURRENCY_OPTIONS: { label: string; value: CurrencyCode; symbol: string }[] = [
-  { label: '人民币 (CNY)', value: 'CNY', symbol: '¥' },
-  { label: '美元 (USD)', value: 'USD', symbol: '$' },
-  { label: '欧元 (EUR)', value: 'EUR', symbol: '€' },
-];
+const CURRENCY_SYMBOL_MAP: Record<CurrencyCode, string> = { CNY: '¥', USD: '$', EUR: '€' };
 
-const CURRENCY_SYMBOL_MAP = Object.fromEntries(
-  CURRENCY_OPTIONS.map((opt) => [opt.value, opt.symbol]),
-) as Record<CurrencyCode, string>;
+export function getCurrencyOptions(t: (key: string) => string) {
+  return (Object.keys(CURRENCY_SYMBOL_MAP) as CurrencyCode[]).map((value) => ({
+    value,
+    label: t(`common.currency.${value}`),
+    symbol: CURRENCY_SYMBOL_MAP[value],
+  }));
+}
 
 /**
  * Formats a numeric value using the effective display locale (never silently ignoring app locale).

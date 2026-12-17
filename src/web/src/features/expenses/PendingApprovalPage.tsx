@@ -20,6 +20,7 @@ import type { ExpenseRequestDto } from './types';
 import { useAuth } from '@/app/AuthContext';
 import { BUTTON_CODES } from './buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/format';
+import { useI18n } from '@/shared/i18n';
 import { formatApiErrorDescription } from '@/shared/formErrors';
 import { expensesKeys } from './queryKeys';
 import { dashboardKeys } from './dashboardApi';
@@ -27,6 +28,7 @@ import { RejectExpenseModal } from './RejectExpenseModal';
 import { StatusTag } from './StatusTag';
 
 export const PendingApprovalPage: React.FC = () => {
+  const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const { hasPermission, hasButton } = useAuth();
   const { message } = AntdApp.useApp();
@@ -68,7 +70,7 @@ export const PendingApprovalPage: React.FC = () => {
     mutationFn: (record: ExpenseRequestDto) =>
       expenseApi.approve(record.id, { rowVersion: record.rowVersion }),
     onSuccess: async () => {
-      message.success('已审批通过');
+      message.success(t('expenses.message.approved'));
       await invalidateAll();
     },
     onError: (err) => {
@@ -82,7 +84,7 @@ export const PendingApprovalPage: React.FC = () => {
     mutationFn: ({ record, reason }: { record: ExpenseRequestDto; reason: string }) =>
       expenseApi.reject(record.id, { rowVersion: record.rowVersion, reason }),
     onSuccess: async () => {
-      message.success('已驳回该费用申请');
+      message.success(t('expenses.message.rejected'));
       setRejectTarget(null);
       await invalidateAll();
     },
@@ -104,19 +106,19 @@ export const PendingApprovalPage: React.FC = () => {
   const columns = useMemo<ProColumns<ExpenseRequestDto>[]>(
     () => [
       {
-        title: '申请人',
+        title: t('expenses.field.applicant'),
         dataIndex: 'applicantName',
         key: 'applicantName',
         width: 130,
       },
       {
-        title: '提交部门',
+        title: t('expenses.field.department'),
         dataIndex: 'departmentNameSnapshot',
         key: 'departmentNameSnapshot',
         width: 140,
       },
       {
-        title: '申请金额',
+        title: t('expenses.field.amount'),
         dataIndex: 'amount',
         key: 'amount',
         width: 150,
@@ -126,44 +128,44 @@ export const PendingApprovalPage: React.FC = () => {
         ),
       },
       {
-        title: '申请事由',
+        title: t('expenses.field.reason'),
         dataIndex: 'reason',
         key: 'reason',
         ellipsis: true,
       },
       {
-        title: '状态',
+        title: t('expenses.field.status'),
         dataIndex: 'status',
         key: 'status',
         width: 110,
         render: (_, record) => <StatusTag status={record.status} />,
       },
       {
-        title: '提交时间',
+        title: t('expenses.field.submitted'),
         dataIndex: 'submittedAtUtc',
         key: 'submittedAtUtc',
         width: 180,
         render: (_, record) => formatDateTime(record.submittedAtUtc ?? record.updatedAtUtc),
       },
       {
-        title: '操作',
+        title: t('expenses.field.actions'),
         key: 'actions',
-        width: 220,
+        width: 280,
         fixed: 'right',
         render: (_, record) => (
           <Space size="small">
             <Link to={`/expenses/${record.id}`}>
               <Button type="link" size="small" icon={<EyeOutlined />}>
-                查看
+                {t('expenses.action.view')}
               </Button>
             </Link>
             {canApprove && (
               <Popconfirm
-                title="确认审批通过？"
-                description={`金额：${formatCurrency(record.amount, record.currency)}`}
+                title={t('expenses.confirm.approve')}
+                description={t('expenses.summary.amount', { amount: formatCurrency(record.amount, record.currency) })}
                 onConfirm={() => approveMutation.mutate(record)}
-                okText="通过"
-                cancelText="取消"
+                okText={t('expenses.action.approveShort')}
+                cancelText={t('expenses.action.cancel')}
               >
                 <Button
                   type="link"
@@ -171,7 +173,7 @@ export const PendingApprovalPage: React.FC = () => {
                   icon={<CheckOutlined />}
                   loading={approveMutation.isPending && approveMutation.variables?.id === record.id}
                 >
-                  通过
+                  {t('expenses.action.approveShort')}
                 </Button>
               </Popconfirm>
             )}
@@ -183,23 +185,23 @@ export const PendingApprovalPage: React.FC = () => {
                 icon={<CloseOutlined />}
                 onClick={() => setRejectTarget(record)}
               >
-                驳回
+                {t('expenses.action.reject')}
               </Button>
             )}
           </Space>
         ),
       },
     ],
-    [approveMutation, canApprove, canReject],
+    [approveMutation, canApprove, canReject, t],
   );
 
   return (
     <PageContainer
-      title={<h1>待我审批</h1>}
-      content="仅展示您审批授权范围内且非本人提交的待审批单据"
+      title={<h1>{t('expenses.pending.title')}</h1>}
+      content={t('expenses.pending.hint')}
       extra={
         <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isFetching}>
-          刷新队列
+          {t('expenses.pending.refresh')}
         </Button>
       }
     >
@@ -208,18 +210,18 @@ export const PendingApprovalPage: React.FC = () => {
           <Alert
             type="error"
             showIcon
-            title="待审批列表加载失败"
+            title={t('expenses.pending.loadError')}
             description={formatApiErrorDescription(error)}
             action={
               <Button size="small" onClick={() => void refetch()}>
-                重试
+                {t('expenses.action.retry')}
               </Button>
             }
           />
         )}
 
         <ProTable<ExpenseRequestDto>
-          headerTitle="待审批申请"
+          headerTitle={t('expenses.pending.records')}
           search={false}
           options={{
             reload: () => void refetch(),
@@ -232,7 +234,7 @@ export const PendingApprovalPage: React.FC = () => {
           loading={isLoading || isFetching}
           scroll={{ x: 1100 }}
           locale={{
-            emptyText: <Empty description="当前没有待您审批的费用申请" />,
+            emptyText: <Empty description={t('expenses.pending.empty')} />,
           }}
           pagination={{
             current: data?.page ?? page,
@@ -240,7 +242,7 @@ export const PendingApprovalPage: React.FC = () => {
             total: data?.total ?? 0,
             showSizeChanger: true,
             pageSizeOptions: ['10', '20', '50', '100'],
-            showTotal: (total) => `共 ${total} 条待审批`,
+            showTotal: (total) => t('expenses.pending.total', { total }),
           }}
           onChange={handleTableChange}
         />

@@ -11,6 +11,7 @@ internal sealed class NotificationConfiguration : IEntityTypeConfiguration<Notif
         entity.ToTable("notifications");
         entity.HasKey(n => n.Id);
         entity.Property(n => n.Title).HasMaxLength(200).IsRequired();
+        entity.Property(n => n.MessageJson).HasColumnType("jsonb");
         entity.Property(n => n.LinkUrl).HasMaxLength(300);
         entity.Property(n => n.EventKey).HasMaxLength(128);
         entity.HasIndex(n => new { n.RecipientId, n.IsRead, n.CreatedAtUtc });

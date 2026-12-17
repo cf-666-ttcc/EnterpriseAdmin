@@ -286,7 +286,7 @@ public sealed class AnnouncementService(
             var scheduleId = await scheduleRegistrar.StageOneShotScheduleAsync(
                 db,
                 new OneShotScheduleRequest(
-                    Name: $"公告预约发布：{item.Title}",
+                    Name: item.Title,
                     JobType: AnnouncementsModule.ScheduledPublish,
                     PayloadVersion: 1,
                     PayloadJson: payloadJson,
@@ -447,8 +447,9 @@ public sealed class AnnouncementService(
             var traceId = job.CorrelationId ?? $"sched-pub:{job.Id:N}";
             var scheduleId = item.ScheduleId;
 
-            async Task RecordTerminalFailureAsync(string reason, bool isExpired)
+            async Task RecordTerminalFailureAsync(string reason, string reasonCode)
             {
+                var isExpired = reasonCode == "EXPIRED";
                 terminalFailureReason = reason;
                 item.PublishFailedReason = reason.Length > 500 ? reason[..500] : reason;
                 item.PublishFailedAtUtc = isExpired && item.PublishExpiresAtUtc.HasValue && now < item.PublishExpiresAtUtc.Value
@@ -458,12 +459,12 @@ public sealed class AnnouncementService(
                 item.ScheduleRunId = job.ScheduleRunId;
                 item.Version = Guid.CreateVersion7();
 
-                var notifyTitle = isExpired
-                    ? $"预约公告「{item.Title}」已过期未发布"
-                    : $"预约公告「{item.Title}」发布失败：{item.PublishFailedReason}";
+                var message = isExpired
+                    ? new NotificationMessage("announcement.expired", new() { ["title"] = item.Title })
+                    : new NotificationMessage("announcement.publishFailed", new() { ["title"] = item.Title, ["reasonCode"] = reasonCode });
                 inbox.Stage(
                     publisherId,
-                    notifyTitle,
+                    message,
                     "/system/announcements",
                     $"announcement-sched-fail:{item.Id:N}:{job.Id:N}",
                     now);
@@ -497,7 +498,7 @@ public sealed class AnnouncementService(
             // 1. Expiration check
             if (item.PublishExpiresAtUtc.HasValue && now >= item.PublishExpiresAtUtc.Value)
             {
-                await RecordTerminalFailureAsync("预约发布已超过最晚有效期，未再自动发布", isExpired: true);
+                await RecordTerminalFailureAsync("预约发布已超过最晚有效期，未再自动发布", "EXPIRED");
             }
             else
             {
@@ -506,7 +507,7 @@ public sealed class AnnouncementService(
                     .AnyAsync(u => u.Id == publisherId && u.IsActive, ct);
                 if (!publisherActive)
                 {
-                    await RecordTerminalFailureAsync("原预约发布人账号已停用或不存在，无法自动发布", isExpired: false);
+                    await RecordTerminalFailureAsync("原预约发布人账号已停用或不存在，无法自动发布", "PUBLISHER_INACTIVE");
                 }
                 else
                 {
@@ -519,13 +520,13 @@ public sealed class AnnouncementService(
 
                     if (!scope.HasPermission || !scope.CanAccess(publisherId, item.AuthorId, item.DepartmentId ?? Guid.Empty))
                     {
-                        await RecordTerminalFailureAsync("原预约发布人已失去公告发布权限或管辖范围，无法自动发布", isExpired: false);
+                        await RecordTerminalFailureAsync("原预约发布人已失去公告发布权限或管辖范围，无法自动发布", "PUBLISHER_FORBIDDEN");
                     }
                     else
                     {
                         // 3. Dynamically recompute and freeze recipients at execution time
                         List<Recipient>? people = null;
-                        string? resolveError = null;
+                        ApiException? resolveError = null;
                         try
                         {
                             var (_, members) = await ResolveAsync(publisherId, item, scope, ct);
@@ -537,12 +538,19 @@ public sealed class AnnouncementService(
                         }
                         catch (ApiException ex)
                         {
-                            resolveError = ex.Title;
+                            resolveError = ex;
                         }
 
                         if (resolveError is not null || people is null || people.Count == 0)
                         {
-                            await RecordTerminalFailureAsync(resolveError ?? "到达预约时间时没有有效收件人", isExpired: false);
+                            var reasonCode = resolveError?.Code switch
+                            {
+                                null or "NO_RECIPIENTS" => "NO_RECIPIENTS",
+                                "AUDIENCE_SCOPE" or "EMPTY_AUDIENCE" or "INVALID_AUDIENCE" => "INVALID_AUDIENCE",
+                                "MODULE_DISABLED" or "FILE_STORAGE_DISABLED" or "ATTACHMENT_IN_USE" or "ATTACHMENT_INVALID" => "ATTACHMENT_INVALID",
+                                _ => throw resolveError
+                            };
+                            await RecordTerminalFailureAsync(resolveError?.Title ?? "到达预约时间时没有有效收件人", reasonCode);
                         }
                         else
                         {
@@ -604,7 +612,7 @@ public sealed class AnnouncementService(
         item.WithdrawnAtUtc = Now;
         await BindAsync(item, [], ct);
         var delivered = db.Set<Recipient>().Where(r => r.AnnouncementId == id).Select(r => r.NotificationId);
-        await inbox.WithdrawAsync(delivered, "公告已撤回", ct);
+        await inbox.WithdrawAsync(delivered, new NotificationMessage("announcement.withdrawn", []), ct);
         Stage(actor, item, AnnouncementsModule.Withdraw, trace);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

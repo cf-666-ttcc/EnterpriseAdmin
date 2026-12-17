@@ -1,5 +1,13 @@
 import type { MenuTreeNodeDto } from './types';
 
+type MenuTitle = (code: string, title: string) => string;
+
+export const MENU_TYPE_TAG = {
+  Directory: { label: 'permissions.typeDirectory', color: 'blue' },
+  Menu: { label: 'permissions.typeMenu', color: 'green' },
+  Button: { label: 'permissions.typeButton', color: 'orange' },
+};
+
 export interface FlatMenuOption {
   node: MenuTreeNodeDto;
   depth: number;
@@ -11,6 +19,7 @@ export interface FlatMenuOption {
  */
 export function flattenMenuTree(
   nodes: readonly MenuTreeNodeDto[],
+  translateTitle: MenuTitle,
   depth = 0,
 ): FlatMenuOption[] {
   const result: FlatMenuOption[] = [];
@@ -19,10 +28,10 @@ export function flattenMenuTree(
     result.push({
       node,
       depth,
-      label: `${prefix}${node.title} (${node.code})`,
+      label: `${prefix}${translateTitle(node.code, node.title)} (${node.code})`,
     });
     if (node.children.length > 0) {
-      result.push(...flattenMenuTree(node.children, depth + 1));
+      result.push(...flattenMenuTree(node.children, translateTitle, depth + 1));
     }
   }
   return result;
@@ -99,6 +108,7 @@ export function collectAncestorIds(
 export function filterMenuTree(
   nodes: readonly MenuTreeNodeDto[],
   rawKeyword: string,
+  translateTitle: MenuTitle,
 ): MenuTreeNodeDto[] {
   const kw = rawKeyword.trim().toLowerCase();
   if (!kw) return [...nodes];
@@ -108,6 +118,7 @@ export function filterMenuTree(
     for (const node of list) {
       const matchedChildren = filterList(node.children);
       const selfMatches =
+        translateTitle(node.code, node.title).toLowerCase().includes(kw) ||
         node.title.toLowerCase().includes(kw) ||
         node.code.toLowerCase().includes(kw) ||
         (node.path?.toLowerCase().includes(kw) ?? false) ||

@@ -94,6 +94,7 @@ const messages: LocaleMessages = {
   'shell.colorGreen': '极光绿',
   'shell.colorGeekblue': '极客蓝',
   'shell.colorPurple': '酱紫',
+  'shell.workbenchTabs': '工作台标签页',
 };
 
 export default messages;

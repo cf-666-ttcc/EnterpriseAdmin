@@ -92,6 +92,19 @@ const messages: LocaleMessages = {
   'common.viewAll': '查看全部',
   'common.localeZhCN': '简体中文 (zh-CN)',
   'common.localeEnUS': 'English (en-US)',
+  'common.currency.CNY': '人民币 (CNY)',
+  'common.currency.USD': '美元 (USD)',
+  'common.currency.EUR': '欧元 (EUR)',
+  'common.enable': '启用',
+  'common.disable': '停用',
+  'common.listSeparator': '、',
+  'common.timezone.Shanghai': 'Asia/Shanghai (UTC+08:00 中国标准时间)',
+  'common.timezone.UTC': 'UTC (UTC+00:00 协调世界时)',
+  'common.timezone.Tokyo': 'Asia/Tokyo (UTC+09:00 东京)',
+  'common.timezone.Singapore': 'Asia/Singapore (UTC+08:00 新加坡)',
+  'common.timezone.London': 'Europe/London (伦敦)',
+  'common.timezone.New_York': 'America/New_York (纽约)',
+  'common.timezone.Los_Angeles': 'America/Los_Angeles (洛杉矶)',
 };
 
 export default messages;

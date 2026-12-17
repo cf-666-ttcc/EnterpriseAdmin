@@ -8,7 +8,7 @@ using EnterpriseAdmin.Api.Modules.Expenses.Domain;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
-using EnterpriseAdmin.Api.Modules.System.Services;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Services;
@@ -30,14 +30,14 @@ public sealed class ExpenseService : IExpenseService
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly IOutboxWriter _outbox;
-    private readonly NotificationWriter _notifications;
+    private readonly IInbox _notifications;
     private readonly TimeProvider _timeProvider;
 
     public ExpenseService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
-        NotificationWriter notifications,
+        IInbox notifications,
         IOutboxWriter outbox,
         TimeProvider? timeProvider = null)
     {
@@ -213,9 +213,9 @@ public sealed class ExpenseService : IExpenseService
                 ["departmentId"] = expense.DepartmentIdSnapshot
             });
 
-        var title = $"{userContext.DisplayName} 提交了 {MoneyValidator.FormatAmount(expense.Amount)} {expense.Currency} 的费用申请待您审批";
         _outbox.Stage(ExpenseSubmitted.EventType, new ExpenseSubmitted(expense.Id, expense.RowVersion,
-            expense.ApplicantId, expense.DepartmentIdSnapshot, title), utcNow);
+            expense.ApplicantId, expense.DepartmentIdSnapshot, userContext.DisplayName,
+            MoneyValidator.FormatAmount(expense.Amount), expense.Currency), utcNow);
         await _dbContext.SaveChangesAsync(ct);
         _outbox.NotifyCommitted();
         return MapToDto(expense, userContext.DisplayName, userContext.DepartmentName ?? expense.DepartmentSnapshot?.Name ?? string.Empty);
@@ -287,7 +287,7 @@ public sealed class ExpenseService : IExpenseService
                 ["departmentId"] = expense.DepartmentIdSnapshot
             });
 
-        _notifications.Stage(expense.ApplicantId, "您的费用申请已通过审批", $"/expenses/{expense.Id}",
+        _notifications.Stage(expense.ApplicantId, new NotificationMessage("expense.approved", []), $"/expenses/{expense.Id}",
             $"expense-approved-{expense.Id}-{expense.RowVersion:N}", utcNow);
 
         await _dbContext.SaveChangesAsync(ct);
@@ -360,7 +360,7 @@ public sealed class ExpenseService : IExpenseService
                 ["reason"] = request.Reason!.Trim()
             });
 
-        _notifications.Stage(expense.ApplicantId, "您的费用申请已被驳回", $"/expenses/{expense.Id}",
+        _notifications.Stage(expense.ApplicantId, new NotificationMessage("expense.rejected", []), $"/expenses/{expense.Id}",
             $"expense-rejected-{expense.Id}-{expense.RowVersion:N}", utcNow);
 
         await _dbContext.SaveChangesAsync(ct);

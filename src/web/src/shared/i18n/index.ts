@@ -27,6 +27,26 @@ const CATALOG: Record<AppLocale, LocaleMessages> = {
   'en-US': mergeBundles(enModules),
 };
 
+export function registerFeatureMessages(zh: LocaleMessages, en: LocaleMessages): void {
+  Object.assign(CATALOG['zh-CN'], zh);
+  Object.assign(CATALOG['en-US'], en);
+}
+
+export function hasTranslation(key: string): boolean {
+  return Object.hasOwn(CATALOG[activeLocale], key);
+}
+
+const fieldMessages = new Map(
+  Object.entries(CATALOG['zh-CN'])
+    .filter(([key]) => key.startsWith('errors.field.'))
+    .map(([key, message]) => [message, key]),
+);
+
+export function translateFieldMessage(message: string): string {
+  const key = fieldMessages.get(message);
+  return key ? translate(key) : message;
+}
+
 let activeLocale: AppLocale = 'zh-CN';
 const warnedMissingKeys = new Set<string>();
 

@@ -20,6 +20,7 @@ using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -250,15 +251,31 @@ public sealed class RemediationTests
 
         Assert.Empty(await db.Notifications.ToListAsync());
         var message = await db.OutboxMessages.SingleAsync();
+        empA.DisplayName = "Renamed";
+        var expense = await db.ExpenseRequests.SingleAsync();
+        expense.Amount = 900m;
+        await db.SaveChangesAsync();
         var handler = new ExpenseSubmittedHandler(db, new AuthorizationScopeService(db), new NotificationWriter(db, []));
         await handler.HandleAsync(message.PayloadJson, message.CreatedAtUtc, CancellationToken.None);
         await db.SaveChangesAsync();
         await handler.HandleAsync(message.PayloadJson, message.CreatedAtUtc, CancellationToken.None);
         await db.SaveChangesAsync();
-        var notifications = await db.Notifications.ToListAsync();
-        Assert.Single(notifications);
-        Assert.Equal(mgrA.Id, notifications[0].RecipientId);
-        Assert.Contains("500.00", notifications[0].Title);
+        var notification = await db.Notifications.SingleAsync();
+        Assert.Equal(mgrA.Id, notification.RecipientId);
+        Assert.Equal(message.CreatedAtUtc, notification.CreatedAtUtc);
+        Assert.Equal($"/expenses/{draft.Id}", notification.LinkUrl);
+        var submitted = JsonSerializer.Deserialize<NotificationMessage>(notification.MessageJson!)!;
+        Assert.Equal("expense.submitted", submitted.Key);
+        Assert.Equal("A员工", submitted.Parameters["applicantName"]);
+        Assert.Equal("500.00", submitted.Parameters["amount"]);
+        Assert.Equal("CNY", submitted.Parameters["currency"]);
+
+        await service.RejectAsync(mgrA.Id, draft.Id, new ExpenseActionRequest(expense.RowVersion.ToString(), "private"), "t3", default);
+        var rejected = await db.Notifications.SingleAsync(n => n.RecipientId == empA.Id);
+        var rejection = JsonSerializer.Deserialize<NotificationMessage>(rejected.MessageJson!)!;
+        Assert.Equal("expense.rejected", rejection.Key);
+        Assert.Empty(rejection.Parameters);
+        Assert.Equal(notification.LinkUrl, rejected.LinkUrl);
     }
 
     [Fact]

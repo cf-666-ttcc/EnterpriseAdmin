@@ -1,3 +1,4 @@
+import { hasTranslation, useI18n } from '@/shared/i18n';
 import { useState } from 'react';
 import { Alert, Button, Form, Input, Modal, Select, Table } from 'antd';
 import { TeamOutlined } from '@ant-design/icons';
@@ -15,6 +16,7 @@ interface Props {
 }
 
 export function UserBatchModal({ ids, edit, toggle, refresh }: Props) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [form] = Form.useForm<Omit<UserBatchInput, 'ids'>>();
   const [formError, setFormError] = useState<string | null>(null);
@@ -24,7 +26,7 @@ export function UserBatchModal({ ids, edit, toggle, refresh }: Props) {
     mutationFn: organizationApi.previewUserBatch,
     onError: err => setFormError(applyApiFormError(form, err, {
       validFields: new Set(['departmentId', 'positionId', 'reason', 'action']),
-      fallbackMessage: '预览变更失败',
+      fallbackMessage: t('organization.userBatchFailed'),
     }).bannerMessage),
   });
   const rows = preview.data?.rows ?? [];
@@ -42,11 +44,11 @@ export function UserBatchModal({ ids, edit, toggle, refresh }: Props) {
   });
   return <>
     <Button disabled={!ids.length || ids.length > 100} icon={<TeamOutlined />} onClick={() => setOpen(true)}>
-      批量变更（{ids.length}）
+      {t('organization.userBatchButton', { count: ids.length })}
     </Button>
-    <Modal title="批量变更" width={720} open={open} onCancel={close}
+    <Modal title={t('organization.userBatchTitle')} width={720} open={open} onCancel={close}
       confirmLoading={preview.isPending || confirm.isPending} okButtonProps={{ disabled: !!blocked }}
-      okText={preview.data ? '确认变更' : '预览变更'}
+      okText={preview.data ? t('organization.userBatchConfirm') : t('organization.userBatchPreview')}
       onOk={() => preview.data ? confirm.mutate(preview.data.id) : form.submit()}>
       <Form form={form} layout="vertical" disabled={preview.isPending || confirm.isPending}
         onFinish={values => preview.mutate({ ...values, ids })}
@@ -56,25 +58,27 @@ export function UserBatchModal({ ids, edit, toggle, refresh }: Props) {
           if ('departmentId' in changed) form.setFieldValue('positionId', undefined);
         }}>
         {formError && <Alert type="error" title={formError} />}
-        <Form.Item label="操作" name="action" rules={[{ required: true }]}>
+        <Form.Item label={t('common.actions')} name="action" rules={[{ required: true }]}>
           <Select options={[
-            ...(edit ? [{ label: '调岗', value: 'transfer' }] : []),
-            ...(toggle ? [{ label: '启用', value: 'enable' }, { label: '停用', value: 'disable' }] : []),
+            ...(edit ? [{ label: t('organization.userBatchTransfer'), value: 'transfer' }] : []),
+            ...(toggle ? [{ label: t('common.enable'), value: 'enable' }, { label: t('common.disable'), value: 'disable' }] : []),
           ]} />
         </Form.Item>
         {action === 'transfer' && <>
-          <Form.Item label="目标部门" name="departmentId" rules={[{ required: true }]}><DepartmentTreeSelect /></Form.Item>
-          <Form.Item label="目标岗位（留空将清空原岗位）" name="positionId"><PositionSelect departmentId={departmentId} /></Form.Item>
-          <Form.Item label="调岗原因" name="reason"><Input maxLength={500} /></Form.Item>
-          <Alert type="info" title="部门范围将重新计算，现有角色保持不变，请复核权限。" />
+          <Form.Item label={t('organization.userBatchTargetDept')} name="departmentId" rules={[{ required: true }]}><DepartmentTreeSelect /></Form.Item>
+          <Form.Item label={t('organization.userBatchTargetPos')} name="positionId"><PositionSelect departmentId={departmentId} /></Form.Item>
+          <Form.Item label={t('organization.userBatchReason')} name="reason"><Input maxLength={500} /></Form.Item>
+          <Alert type="info" title={t('organization.userBatchNotice')} />
         </>}
       </Form>
       {preview.data && <>
-        <Alert type={blocked ? 'warning' : 'success'} title={'选中 ' + rows.length + ' 人，可处理 ' + (rows.length - blocked) + ' 人'} />
+        <Alert type={blocked ? 'warning' : 'success'} title={t('organization.userBatchSummary', { total: rows.length, ready: rows.length - blocked })} />
         <Table rowKey="id" size="small" dataSource={rows} pagination={{ pageSize: 6 }} columns={[
-          { title: '姓名', dataIndex: 'name' }, { title: '原部门', dataIndex: 'department' },
-          { title: '原岗位', dataIndex: 'position' }, { title: '角色', render: (_, r) => r.roles.join('、') },
-          { title: '版本', render: (_, r) => r.version.slice(0, 8) }, { title: '阻断原因', dataIndex: 'blocked' },
+          { title: t('organization.userDisplayName'), dataIndex: 'name' }, { title: t('organization.userFromDepartment'), dataIndex: 'department' },
+          { title: t('organization.userFromPosition'), dataIndex: 'position' }, { title: t('organization.userRoles'), render: (_, r) => r.roles.join(t('common.listSeparator')) },
+          { title: t('organization.userVersion'), render: (_, r) => r.version.slice(0, 8) }, { title: t('organization.userBlocked'), dataIndex: 'blocked',
+            render: (code: string | null) => code && hasTranslation(`errors.${code}`) ? t(`errors.${code}`) : code,
+          },
         ]} />
       </>}
     </Modal>

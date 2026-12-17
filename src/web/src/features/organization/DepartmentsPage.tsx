@@ -1,3 +1,4 @@
+import { useI18n } from '@/shared/i18n';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ModalForm } from '@ant-design/pro-components/form';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -43,6 +44,7 @@ interface DepartmentFormValues {
 }
 
 export const DepartmentsPage: React.FC = () => {
+  const { t } = useI18n();
   const { message } = AntdApp.useApp();
   const { hasPermission, hasButton } = useAuth();
   const canManage = hasPermission('departments.manage');
@@ -118,7 +120,7 @@ export const DepartmentsPage: React.FC = () => {
       });
     },
     onSuccess: async (_, variables) => {
-      message.success(variables.department ? '部门已更新' : '部门已创建');
+      message.success(variables.department ? t('organization.departmentUpdated') : t('organization.departmentCreated'));
       setFormError(null);
       setModalOpen(false);
       setEditing(null);
@@ -128,7 +130,7 @@ export const DepartmentsPage: React.FC = () => {
     onError: (err) => {
       const applied = applyApiFormError(form, err, {
         validFields: new Set(['name', 'code', 'parentId', 'sortOrder']),
-        fallbackMessage: '保存部门失败',
+        fallbackMessage: t('organization.departmentSaveFail'),
       });
       setFormError(applied.bannerMessage);
     },
@@ -138,7 +140,7 @@ export const DepartmentsPage: React.FC = () => {
     mutationFn: (dept: DepartmentNode) =>
       organizationApi.updateDepartment(dept.id, { isActive: !dept.isActive, rowVersion: dept.rowVersion }),
     onSuccess: async (_, dept) => {
-      message.success(dept.isActive ? '部门已停用' : '部门已启用');
+      message.success(dept.isActive ? t('organization.departmentDisabled') : t('organization.departmentEnabled'));
       await qc.invalidateQueries({ queryKey: departmentsKeys.all });
     },
   });
@@ -167,7 +169,7 @@ export const DepartmentsPage: React.FC = () => {
             <Typography.Text strong>{node.name}</Typography.Text>
             <Typography.Text type="secondary">({node.code})</Typography.Text>
             <Tag color={node.isActive ? 'success' : 'default'}>
-              {node.isActive ? '启用' : '已停用'}
+              {node.isActive ? t('common.enabled') : t('organization.departmentInactive')}
             </Tag>
             {(canCreate || canEdit || canToggle) && (
               <Space size="small">
@@ -182,7 +184,7 @@ export const DepartmentsPage: React.FC = () => {
                       openCreate(node.id);
                     }}
                   >
-                    加子部门
+                    {t('organization.departmentAddChild')}
                   </Button>
                 )}
                 {canEdit && (
@@ -195,20 +197,20 @@ export const DepartmentsPage: React.FC = () => {
                       openEdit(node);
                     }}
                   >
-                    编辑
+                    {t('common.edit')}
                   </Button>
                 )}
                 {canToggle && (
                   <Popconfirm
-                    title={node.isActive ? '确认停用该部门？' : '确认启用该部门？'}
+                    title={node.isActive ? t('organization.departmentDisableConfirm') : t('organization.departmentEnableConfirm')}
                     description={
                       node.isActive
-                        ? '存在活跃下属部门或启用用户的部门将被拒绝停用，请先转移人员与下属。'
-                        : '启用后可重新分配用户到该部门。'
+                        ? t('organization.departmentDisableDesc')
+                        : t('organization.departmentEnableDesc')
                     }
                     onConfirm={() => toggleActiveMutation.mutate(node)}
-                    okText="确认"
-                    cancelText="取消"
+                    okText={t('common.confirm')}
+                    cancelText={t('common.cancel')}
                   >
                     <Button
                       type="link"
@@ -217,7 +219,7 @@ export const DepartmentsPage: React.FC = () => {
                       icon={node.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {node.isActive ? '停用' : '启用'}
+                      {node.isActive ? t('common.disable') : t('common.enable')}
                     </Button>
                   </Popconfirm>
                 )}
@@ -229,19 +231,19 @@ export const DepartmentsPage: React.FC = () => {
       }));
 
     return toTreeData(tree);
-  }, [canCreate, canEdit, canToggle, openCreate, openEdit, toggleActiveMutation, tree]);
+  }, [canCreate, canEdit, canToggle, openCreate, openEdit, toggleActiveMutation, tree, t]);
 
   return (
     <PageContainer
-      title={<h1>部门管理</h1>}
+      title={<h1>{t('organization.departmentsTitle')}</h1>}
       extra={
         <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => void refetch()} loading={isLoading}>
-            刷新
+            {t('common.refresh')}
           </Button>
           {canCreate && (
             <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()}>
-              新建根部门
+              {t('organization.departmentCreateRoot')}
             </Button>
           )}
         </Space>
@@ -252,11 +254,11 @@ export const DepartmentsPage: React.FC = () => {
           <Alert
             type="error"
             showIcon
-            title="部门树加载失败"
+            title={t('organization.departmentLoadFailed')}
             description={formatApiErrorDescription(error)}
             action={
               <Button size="small" onClick={() => void refetch()}>
-                重试
+                {t('common.retry')}
               </Button>
             }
           />
@@ -264,20 +266,20 @@ export const DepartmentsPage: React.FC = () => {
 
         <Card loading={isLoading}>
           {tree.length === 0 ? (
-            <Empty description="暂无部门数据" />
+            <Empty description={t('organization.departmentEmpty')} />
           ) : (
             <Tree showLine defaultExpandAll selectable={false} treeData={treeData} />
           )}
         </Card>
 
         <ModalForm<DepartmentFormValues>
-          title={editing ? '编辑部门' : '新建部门'}
+          title={editing ? t('organization.departmentEdit') : t('organization.departmentCreate')}
           open={modalOpen}
           form={form}
           width={520}
           initialValues={{ sortOrder: 0 }}
           modalProps={{
-            okText: '保存',
+            okText: t('common.save'),
             destroyOnHidden: true,
             onCancel: () => {
               setModalOpen(false);
@@ -294,23 +296,23 @@ export const DepartmentsPage: React.FC = () => {
             <Alert type="error" showIcon title={formError} style={{ marginBottom: 16 }} />
           )}
           <Form.Item
-            label="部门名称"
+            label={t('organization.departmentName')}
             name="name"
-            rules={[{ required: true, message: '请输入部门名称' }]}
+            rules={[{ required: true, message: t('organization.departmentNameRequired') }]}
           >
-            <Input placeholder="例如：研发一部" />
+            <Input placeholder={t('organization.departmentNamePlaceholder')} />
           </Form.Item>
           <Form.Item
-            label="部门编码"
+            label={t('organization.departmentCode')}
             name="code"
-            rules={[{ required: true, message: '请输入部门编码' }]}
+            rules={[{ required: true, message: t('organization.departmentCodeRequired') }]}
           >
-            <Input placeholder="例如：DEPT-RD-1" disabled={Boolean(editing)} />
+            <Input placeholder={t('organization.departmentCodePlaceholder')} disabled={Boolean(editing)} />
           </Form.Item>
-          <Form.Item label="上级部门" name="parentId">
-            <Select allowClear placeholder="留空则为顶级部门" options={parentSelectOptions} />
+          <Form.Item label={t('organization.departmentParent')} name="parentId">
+            <Select allowClear placeholder={t('organization.departmentRootHint')} options={parentSelectOptions} />
           </Form.Item>
-          <Form.Item label="排序号" name="sortOrder">
+          <Form.Item label={t('organization.departmentOrder')} name="sortOrder">
             <InputNumber style={{ width: '100%' }} min={0} max={9999} />
           </Form.Item>
         </ModalForm>

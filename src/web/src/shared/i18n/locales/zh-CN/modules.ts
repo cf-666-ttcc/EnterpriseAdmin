@@ -53,6 +53,20 @@ const messages: LocaleMessages = {
   'modules.loadError': '模块清单加载失败',
   'modules.previewFailed': '获取启停影响预览失败',
   'modules.executeFailed': '执行模块状态切换失败',
+  'modules.name.announcements': '站内公告',
+  'modules.name.audit': '审计日志',
+  'modules.name.files': '文件中心',
+  'modules.name.jobs': '后台任务',
+  'modules.name.organization': '组织架构',
+  'modules.name.permissions': '权限中心',
+  'modules.name.profile': '个人中心',
+  'modules.name.schedules': '定时计划',
+  'modules.name.system': '系统管理',
+  'modules.name.transfers': '岗位批处理',
+  'modules.blocker.MODULE_DEPENDENCY_BLOCKED': '请先停用下游依赖模块：{module}',
+  'modules.blocker.MODULE_DEPENDENCY_DISABLED': '请先启用前置依赖模块：{module}',
+  'modules.check.PENDING_MIGRATIONS': '请先执行待处理的数据库迁移',
+  'modules.check.FILE_STORAGE_DISABLED': '请先配置并启用文件存储服务',
 };
 
 export default messages;

@@ -1,5 +1,5 @@
 import type { CsrfTokenResponse, ProblemDetails } from './types';
-import { translate } from '@/shared/i18n';
+import { hasTranslation, translate, translateFieldMessage } from '@/shared/i18n';
 
 export type ApiErrorKind = 'http' | 'network' | 'aborted';
 
@@ -66,8 +66,17 @@ export class ApiError extends Error {
     return this.problem?.traceId;
   }
 
+  get localizedMessage(): string {
+    const key = `errors.${this.code}`;
+    if (this.code && hasTranslation(key)) return translate(key);
+    return this.problem?.detail || this.problem?.title || this.message;
+  }
+
   get fieldErrors(): Record<string, string[]> | undefined {
-    return this.problem?.errors;
+    const fields = this.problem?.errors;
+    return fields && Object.fromEntries(
+      Object.entries(fields).map(([name, messages]) => [name, messages.map(translateFieldMessage)]),
+    );
   }
 }
 

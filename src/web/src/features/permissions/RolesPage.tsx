@@ -34,11 +34,13 @@ import type {
   RoleDto,
   RolePermissionGrantDto,
 } from './types';
-import type { MenuNodeType } from '@/api/types';
+import { useI18n } from '@/shared/i18n';
+import { resolvePermissionName } from '@/shared/i18n/menuDefaults';
 import { BUTTON_CODES } from './buttonCodes';
 import { flattenDepartments } from '@/features/organization/departmentUtils';
 import { renderMenuIcon } from '@/shared/iconRegistry';
 import {
+  MENU_TYPE_TAG,
   collectAllMenuIds,
   collectAncestorIds,
   collectSubtreeIds,
@@ -48,19 +50,6 @@ import {
 import { rolesKeys, menusKeys } from './queryKeys';
 import { departmentsKeys } from '@/features/organization/queryKeys';
 import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
-
-const SCOPE_OPTIONS: { label: string; value: DataScopeType }[] = [
-  { label: '仅本人 (Self)', value: 'Self' },
-  { label: '本部门 (Department)', value: 'Department' },
-  { label: '指定部门 (Specific)', value: 'SpecificDepartments' },
-  { label: '全公司 (Company)', value: 'Company' },
-];
-
-const MENU_TYPE_TAG: Record<MenuNodeType, { label: string; color: string }> = {
-  Directory: { label: '目录', color: 'blue' },
-  Menu: { label: '菜单', color: 'green' },
-  Button: { label: '按钮', color: 'orange' },
-};
 
 type MenuRow = Omit<MenuTreeNodeDto, 'children'> & { children?: MenuRow[] };
 
@@ -72,7 +61,14 @@ function toMenuRows(nodes: MenuTreeNodeDto[]): MenuRow[] {
 }
 
 export const RolesPage: React.FC = () => {
+  const { t, locale, translateMenuTitle } = useI18n();
   const { message } = AntdApp.useApp();
+  const scopeOptions = useMemo<{ label: string; value: DataScopeType }[]>(() => [
+    { label: t('permissions.scopeSelf'), value: 'Self' },
+    { label: t('permissions.scopeDepartment'), value: 'Department' },
+    { label: t('permissions.scopeSpecific'), value: 'SpecificDepartments' },
+    { label: t('permissions.scopeCompany'), value: 'Company' },
+  ], [t]);
   const { user: currentUser, hasPermission, hasButton } = useAuth();
   const canManage = hasPermission('roles.manage');
   const canCreateRole = canManage && hasButton(BUTTON_CODES.ROLES_CREATE);
@@ -151,15 +147,19 @@ export const RolesPage: React.FC = () => {
   const filteringMenus = Boolean(menuKeyword.trim());
   const filteringCatalog = Boolean(apiKeyword.trim());
   const effectiveExpandedMenuKeys = filteringMenus ? allMenuIds : expandedMenuKeys ?? allMenuIds;
-  const visibleMenus = useMemo(() => toMenuRows(filterMenuTree(menuTree, menuKeyword)), [menuTree, menuKeyword]);
+  const visibleMenus = useMemo(
+    () => toMenuRows(filterMenuTree(menuTree, menuKeyword, translateMenuTitle)),
+    [menuTree, menuKeyword, translateMenuTitle],
+  );
   const visibleCatalog = useMemo(() => {
     const keyword = apiKeyword.trim().toLowerCase();
-    return (catalogQuery.data ?? []).filter((item) =>
-      [item.code, item.displayName, item.resource, item.operation].some((value) =>
-        value.toLowerCase().includes(keyword),
-      ),
-    );
-  }, [catalogQuery.data, apiKeyword]);
+    return (catalogQuery.data ?? []).flatMap((item) => {
+      const displayName = resolvePermissionName(item.code, item.displayName, locale);
+      const matches = [item.code, item.displayName, displayName, item.resource, item.operation]
+        .some((value) => value.toLowerCase().includes(keyword));
+      return matches ? [{ ...item, displayName }] : [];
+    });
+  }, [catalogQuery.data, apiKeyword, locale]);
 
   const deptOptions = useMemo(
     () => flattenDepartments(deptQuery.data ?? [], { includeCode: true }).map(({ label, value }) => ({ label, value })),
@@ -199,7 +199,7 @@ export const RolesPage: React.FC = () => {
           })
         : permissionsApi.createRole(values),
     onSuccess: async (_, variables) => {
-      message.success(variables.targetRole ? '角色已更新' : '角色已创建');
+      message.success(variables.targetRole ? t('permissions.roleUpdated') : t('permissions.roleCreated'));
       setRoleFormError(null);
       setRoleModalOpen(false);
       setEditingRole(null);
@@ -209,7 +209,7 @@ export const RolesPage: React.FC = () => {
     onError: (err) => {
       const applied = applyApiFormError(roleForm, err, {
         validFields: new Set(['name', 'description']),
-        fallbackMessage: '保存角色失败',
+        fallbackMessage: t('permissions.roleFailed'),
       });
       setRoleFormError(applied.bannerMessage);
     },
@@ -228,7 +228,7 @@ export const RolesPage: React.FC = () => {
       menuIds: string[];
     }) => permissionsApi.updateRoleGrants(roleId, { rowVersion, grants, menuIds }),
     onSuccess: async () => {
-      message.success('菜单按钮与权限范围配置已保存');
+      message.success(t('permissions.grantsSaved'));
       setGrantRole(null);
       await qc.invalidateQueries({ queryKey: rolesKeys.all });
     },
@@ -361,53 +361,56 @@ export const RolesPage: React.FC = () => {
   const diffSummary = useMemo(() => {
     if (!grantRole) return [];
     const diffs: string[] = [];
+    const describeMenu = (id: string) => {
+      const node = menuById.get(id);
+      const name = node ? `${translateMenuTitle(node.code, node.title)} (${node.code})` : id;
+      return t('permissions.menuChange', { name });
+    };
 
     const origMenus = new Set(grantRole.menuIds ?? []);
     for (const id of draftMenuIds) {
       if (!origMenus.has(id)) {
-        const n = menuById.get(id);
-        diffs.push(`+ 菜单/按钮：${n ? `${n.title} (${n.code})` : id}`);
+        diffs.push(`+ ${describeMenu(id)}`);
       }
     }
     for (const id of origMenus) {
       if (!draftMenuIds.has(id)) {
-        const n = menuById.get(id);
-        diffs.push(`- 菜单/按钮：${n ? `${n.title} (${n.code})` : id}`);
+        diffs.push(`- ${describeMenu(id)}`);
       }
     }
 
     const describeScope = (grant: RolePermissionGrantDto) => {
-      const label = SCOPE_OPTIONS.find((option) => option.value === grant.scopeType)!.label;
-      const sub = grant.includeSubDepartments ? '（含下级）' : '';
+      const label = scopeOptions.find((option) => option.value === grant.scopeType)!.label;
+      const sub = grant.includeSubDepartments ? t('permissions.sub') : '';
       if (grant.scopeType === 'Department') return label + sub;
       if (grant.scopeType !== 'SpecificDepartments') return label;
       const names = grant.specificDepartmentIds.map((id) =>
         deptOptions.find((option) => option.value === id)?.label.trim() ?? id,
       );
-      return `${label}${sub} · ${names.join('、') || '未选择部门'}`;
+      return `${label}${sub} · ${names.join(locale === 'zh-CN' ? '、' : ', ') || t('permissions.noDepartment')}`;
     };
     const origGrantMap = new Map((grantRole.grants ?? []).map((g) => [g.permissionCode, g]));
     for (const [code, next] of Object.entries(draftGrants)) {
       const prev = origGrantMap.get(code);
       if (!prev) {
-        diffs.push(`+ 新增 API 权限 ${code} · ${describeScope(next)}`);
+        diffs.push(`+ ${t('permissions.addGrant', { code })} · ${describeScope(next)}`);
       } else if (
         prev.scopeType !== next.scopeType ||
         prev.includeSubDepartments !== next.includeSubDepartments ||
         prev.specificDepartmentIds.length !== next.specificDepartmentIds.length ||
         prev.specificDepartmentIds.some((id) => !next.specificDepartmentIds.includes(id))
       ) {
-        diffs.push(`~ 变更数据范围 ${code} · ${describeScope(prev)} → ${describeScope(next)}`);
+        diffs.push(`~ ${t('permissions.changeScope', { code })} · ${describeScope(prev)} → ${describeScope(next)}`);
       }
     }
     for (const prev of grantRole.grants ?? []) {
       if (!draftGrants[prev.permissionCode]) {
-        diffs.push(`- 移除 API 权限 ${prev.permissionCode}`);
+        diffs.push(`- ${t('permissions.removeGrant', { code: prev.permissionCode })}`);
       }
     }
 
     return diffs;
-  }, [grantRole, draftGrants, draftMenuIds, menuById, deptOptions]);
+  }, [grantRole, draftGrants, draftMenuIds, menuById, deptOptions, scopeOptions, locale, t, translateMenuTitle]);
 
   const grantsDisabled = isGrantReadOnly || !menuTreeQuery.isSuccess || !catalogQuery.isSuccess || saveGrantsMutation.isPending;
   const canSaveGrants = !grantsDisabled && diffSummary.length > 0;
@@ -418,7 +421,7 @@ export const RolesPage: React.FC = () => {
       (g) => g.scopeType === 'SpecificDepartments' && g.specificDepartmentIds.length === 0,
     );
     if (invalidSpecific) {
-      message.warning(`权限「${invalidSpecific.permissionCode}」选择指定部门范围时，请至少选择一个部门`);
+      message.warning(t('permissions.requireDepartment', { code: invalidSpecific.permissionCode }));
       return false;
     }
     saveGrantsMutation.mutate({
@@ -431,33 +434,33 @@ export const RolesPage: React.FC = () => {
 
   const roleColumns = useMemo<ProColumns<RoleDto>[]>(
     () => [
-      { title: '角色名称', dataIndex: 'name', key: 'name', width: 180 },
-      { title: '描述', dataIndex: 'description', key: 'description' },
+      { title: t('permissions.roleName'), dataIndex: 'name', key: 'name', width: 180 },
+      { title: t('common.description'), dataIndex: 'description', key: 'description' },
       {
-        title: '类型',
+        title: t('permissions.type'),
         dataIndex: 'isSystemProtected',
         key: 'isSystemProtected',
         width: 110,
         render: (_, { isSystemProtected: isSys }) => (
-          <Tag color={isSys ? 'purple' : 'default'}>{isSys ? '系统角色' : '自定义'}</Tag>
+          <Tag color={isSys ? 'purple' : 'default'}>{isSys ? t('permissions.systemRole') : t('permissions.custom')}</Tag>
         ),
       },
       {
-        title: '已授菜单/按钮',
+        title: t('permissions.menuCount'),
         key: 'menuCount',
         width: 130,
-        render: (_, r) => `${r.menuIds?.length ?? 0} 项`,
+        render: (_, r) => t('permissions.count', { count: r.menuIds?.length ?? 0 }),
       },
       {
-        title: '已授 API 权限',
+        title: t('permissions.grantCount'),
         key: 'grantCount',
         width: 130,
-        render: (_, r) => `${r.grants?.length ?? 0} 项`,
+        render: (_, r) => t('permissions.count', { count: r.grants?.length ?? 0 }),
       },
       {
-        title: '操作',
+        title: t('common.actions'),
         key: 'actions',
-        width: 230,
+        width: 260,
         render: (_, record) => (
           <Space size="small">
             {canEditRole && (
@@ -472,7 +475,7 @@ export const RolesPage: React.FC = () => {
                   setRoleModalOpen(true);
                 }}
               >
-                编辑
+                {t('common.edit')}
               </Button>
             )}
             <Button
@@ -481,19 +484,19 @@ export const RolesPage: React.FC = () => {
               icon={<SafetyCertificateOutlined />}
               onClick={() => openGrantDrawer(record)}
             >
-              {canGrantRole ? '配置菜单与权限' : '查看菜单与权限'}
+              {canGrantRole ? t('permissions.configure') : t('permissions.view')}
             </Button>
           </Space>
         ),
       },
     ],
-    [canEditRole, canGrantRole, openGrantDrawer],
+    [canEditRole, canGrantRole, openGrantDrawer, t],
   );
 
   const menuTreeColumns = useMemo<ProColumns<MenuRow>[]>(
     () => [
       {
-        title: '菜单 / 按钮节点',
+        title: t('permissions.node'),
         dataIndex: 'title',
         key: 'title',
         render: (_, node) => {
@@ -514,31 +517,31 @@ export const RolesPage: React.FC = () => {
           return (
             <Space size={8}>
               <Checkbox
-                aria-label={`选择资源 ${node.code}`}
+                aria-label={t('permissions.selectNode', { code: node.code })}
                 checked={node.isPublic || isChecked}
                 indeterminate={!node.isPublic && isIndeterminate}
                 disabled={grantsDisabled || node.isPublic || (filteringMenus && subtreeIds.length > 1)}
                 onChange={(e) => toggleMenuNode(node.id, e.target.checked)}
               />
               {renderMenuIcon(node.icon)}
-              <span>{node.title}</span>
-              <Tag color={MENU_TYPE_TAG[node.type].color}>{MENU_TYPE_TAG[node.type].label}</Tag>
-              {node.isPublic && <Tag color="cyan">公共默认</Tag>}
-              {!node.isVisible && node.type === 'Menu' && <Tag>隐藏路由</Tag>}
-              {!node.isActive && <Tag color="error">已停用</Tag>}
+              <span>{translateMenuTitle(node.code, node.title)}</span>
+              <Tag color={MENU_TYPE_TAG[node.type].color}>{t(MENU_TYPE_TAG[node.type].label)}</Tag>
+              {node.isPublic && <Tag color="cyan">{t('permissions.publicDefault')}</Tag>}
+              {!node.isVisible && node.type === 'Menu' && <Tag>{t('permissions.hidden')}</Tag>}
+              {!node.isActive && <Tag color="error">{t('permissions.inactive')}</Tag>}
             </Space>
           );
         },
       },
       {
-        title: '资源编码',
+        title: t('permissions.code'),
         dataIndex: 'code',
         key: 'code',
         width: 190,
         render: (_, node) => <Typography.Text code>{node.code}</Typography.Text>,
       },
       {
-        title: '关联 API 权限',
+        title: t('permissions.linkedPermission'),
         dataIndex: 'permissionCode',
         key: 'permissionCode',
         width: 245,
@@ -546,25 +549,25 @@ export const RolesPage: React.FC = () => {
           node.permissionCode ? (
             <Space size={4} wrap>
               <Tag>{node.permissionCode}</Tag>
-              {node.supportsDataScope && <Tag color="geekblue">数据范围</Tag>}
+              {node.supportsDataScope && <Tag color="geekblue">{t('permissions.dataScope')}</Tag>}
             </Space>
           ) : (
-            <Typography.Text type="secondary">仅 UI 资源</Typography.Text>
+            <Typography.Text type="secondary">{t('permissions.uiOnly')}</Typography.Text>
           ),
       },
     ],
-    [draftMenuIds, filteringMenus, grantsDisabled, menuById, subtreeIdsById, toggleMenuNode],
+    [draftMenuIds, filteringMenus, grantsDisabled, menuById, subtreeIdsById, toggleMenuNode, t, translateMenuTitle],
   );
 
   const catalogColumns = useMemo<ProColumns<PermissionCatalogItem>[]>(
     () => [
       {
-        title: '启用',
+        title: t('common.enabled'),
         key: 'enabled',
         width: 70,
         render: (_, item) => (
           <Checkbox
-            aria-label={`启用权限 ${item.code}`}
+            aria-label={t('permissions.enableGrant', { code: item.code })}
             checked={Boolean(draftGrants[item.code])}
             disabled={grantsDisabled}
             onChange={(e) => {
@@ -587,20 +590,20 @@ export const RolesPage: React.FC = () => {
         ),
       },
       {
-        title: '后端权限码',
+        title: t('permissions.apiCode'),
         dataIndex: 'code',
         key: 'code',
         width: 210,
         render: (_, { code }) => (
           <Space size={4} wrap>
             <Typography.Text code>{code}</Typography.Text>
-            {menuLinkedPermissionCodes.has(code) && <Tag color="green">已联动</Tag>}
+            {menuLinkedPermissionCodes.has(code) && <Tag color="green">{t('permissions.linked')}</Tag>}
           </Space>
         ),
       },
-      { title: '名称', dataIndex: 'displayName', key: 'displayName', width: 150 },
+      { title: t('permissions.name'), dataIndex: 'displayName', key: 'displayName', width: 150 },
       {
-        title: '数据范围',
+        title: t('permissions.dataScope'),
         key: 'scope',
         width: 200,
         render: (_, item) => {
@@ -610,9 +613,9 @@ export const RolesPage: React.FC = () => {
             <ProFormSelect<DataScopeType>
               noStyle
               disabled={grantsDisabled}
-              options={SCOPE_OPTIONS}
+              options={scopeOptions}
               fieldProps={{
-                'aria-label': `${item.code} 数据范围`,
+                'aria-label': t('permissions.scopeLabel', { code: item.code }),
                 size: 'small',
                 style: { width: '100%' },
                 allowClear: false,
@@ -634,7 +637,7 @@ export const RolesPage: React.FC = () => {
         },
       },
       {
-        title: '含下级部门 / 指定部门',
+        title: t('permissions.departments'),
         key: 'subAndSpecific',
         render: (_, item) => {
           const g = draftGrants[item.code];
@@ -652,18 +655,18 @@ export const RolesPage: React.FC = () => {
                     }))
                   }
                 >
-                  包含下级部门
+                  {t('permissions.includeSub')}
                 </Checkbox>
               )}
               {g.scopeType === 'SpecificDepartments' && (
                 <ProFormSelect<string[]>
                   noStyle
                   mode="multiple"
-                  placeholder="选择指定部门"
+                  placeholder={t('permissions.chooseDepartments')}
                   disabled={grantsDisabled || !deptQuery.isSuccess}
                   options={deptOptions}
                   fieldProps={{
-                    'aria-label': `${item.code} 指定部门`,
+                    'aria-label': t('permissions.deptLabel', { code: item.code }),
                     size: 'small',
                     style: { width: '100%' },
                     loading: deptQuery.isLoading,
@@ -682,16 +685,16 @@ export const RolesPage: React.FC = () => {
         },
       },
     ],
-    [deptOptions, deptQuery.isLoading, deptQuery.isSuccess, draftGrants, grantsDisabled, menuLinkedPermissionCodes],
+    [deptOptions, deptQuery.isLoading, deptQuery.isSuccess, draftGrants, grantsDisabled, menuLinkedPermissionCodes, scopeOptions, t],
   );
 
   return (
     <PageContainer
-      title={<h1>角色与权限管理</h1>}
+      title={<h1>{t('permissions.rolesTitle')}</h1>}
       extra={
         <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => void rolesQuery.refetch()} loading={rolesQuery.isFetching}>
-            刷新
+            {t('common.refresh')}
           </Button>
           {canCreateRole && (
             <Button
@@ -703,7 +706,7 @@ export const RolesPage: React.FC = () => {
                 setRoleModalOpen(true);
               }}
             >
-              新建角色
+              {t('permissions.newRole')}
             </Button>
           )}
         </Space>
@@ -714,18 +717,18 @@ export const RolesPage: React.FC = () => {
           <Alert
             type="error"
             showIcon
-            title="角色列表加载失败"
+            title={t('permissions.rolesFailed')}
             description={formatApiErrorDescription(rolesQuery.error)}
             action={
               <Button size="small" onClick={() => void rolesQuery.refetch()}>
-                重试
+                {t('common.retry')}
               </Button>
             }
           />
         )}
 
         <ProTable<RoleDto>
-          headerTitle="角色列表"
+          headerTitle={t('permissions.roles')}
           search={false}
           options={{ reload: false }}
           rowKey="id"
@@ -733,24 +736,26 @@ export const RolesPage: React.FC = () => {
           columns={roleColumns}
           dataSource={rolesQuery.data ?? []}
           loading={rolesQuery.isLoading}
-          locale={{ emptyText: <Empty description="暂无角色" /> }}
+          locale={{ emptyText: <Empty description={t('permissions.noRoles')} /> }}
           pagination={false}
         />
 
         <ModalForm<{ name: string; description?: string }>
-          title={editingRole ? '编辑角色' : '新建角色'}
+          title={editingRole ? t('permissions.editRole') : t('permissions.newRole')}
           open={roleModalOpen}
           form={roleForm}
           width={520}
           modalProps={{
-            okText: '保存',
             destroyOnHidden: true,
             onCancel: () => {
               setRoleModalOpen(false);
               setEditingRole(null);
             },
           }}
-          submitter={{ submitButtonProps: { loading: saveRoleMutation.isPending } }}
+          submitter={{
+            searchConfig: { submitText: t('common.save'), resetText: t('common.cancel') },
+            submitButtonProps: { loading: saveRoleMutation.isPending },
+          }}
           onFinish={async (vals) => {
             setRoleFormError(null);
             saveRoleMutation.mutate({ values: vals, targetRole: editingRole });
@@ -759,16 +764,16 @@ export const RolesPage: React.FC = () => {
           {roleFormError && (
             <Alert type="error" showIcon title={roleFormError} style={{ marginBottom: 16 }} />
           )}
-          <Form.Item label="角色名称" name="name" rules={[{ required: true, message: '请输入角色名称' }]}>
-            <Input disabled={Boolean(editingRole)} placeholder="例如：FinanceReviewer" />
+          <Form.Item label={t('permissions.roleName')} name="name" rules={[{ required: true, message: t('permissions.requireRole') }]}>
+            <Input disabled={Boolean(editingRole)} placeholder={t('permissions.roleExample')} />
           </Form.Item>
-          <Form.Item label="角色描述" name="description">
-            <Input.TextArea rows={3} placeholder="说明该角色的职责与适用范围" />
+          <Form.Item label={t('permissions.roleDescription')} name="description">
+            <Input.TextArea rows={3} placeholder={t('permissions.roleHint')} />
           </Form.Item>
         </ModalForm>
 
         <DrawerForm
-          title={`菜单按钮与权限范围配置：${grantRole?.name ?? ''}`}
+          title={t('permissions.grantsTitle', { name: grantRole?.name ?? '' })}
           size="min(1120px, 100vw)"
           open={Boolean(grantRole)}
           drawerProps={{
@@ -777,13 +782,13 @@ export const RolesPage: React.FC = () => {
             styles: { body: { padding: 'clamp(12px, 2vw, 24px)' } },
           }}
           submitter={isGrantReadOnly ? false : {
-            searchConfig: { submitText: '保存授权变更', resetText: '取消' },
+            searchConfig: { submitText: t('permissions.saveGrants'), resetText: t('common.cancel') },
             submitButtonProps: { disabled: !canSaveGrants, loading: saveGrantsMutation.isPending },
             render: (_, buttons) => (
               <Space wrap>
                 {diffSummary.length > 0 && (
                   <Button type="link" size="small" onClick={() => previewRef.current?.focus()}>
-                    预览 {diffSummary.length} 项变更
+                    {t('permissions.preview', { count: diffSummary.length })}
                   </Button>
                 )}
                 {buttons}
@@ -794,16 +799,16 @@ export const RolesPage: React.FC = () => {
         >
           <div className="page-stack">
             {grantRole?.isSystemProtected && (
-              <Alert type="warning" showIcon title="受保护的系统角色不可直接修改权限配置。" />
+              <Alert type="warning" showIcon title={t('permissions.protectedRole')} />
             )}
             {!grantRole?.isSystemProtected && isEditingOwnRole && (
-              <Alert type="warning" showIcon title="基于职责分离安全策略，禁止修改当前登录账号自身所持有角色的权限配置。" />
+              <Alert type="warning" showIcon title={t('permissions.ownRole')} />
             )}
             {(menuTreeQuery.isError || catalogQuery.isError) && (
               <Alert
                 type="error"
                 showIcon
-                title="菜单或 API 权限加载失败，暂不可编辑"
+                title={t('permissions.grantsFailed')}
                 action={
                   <Button
                     size="small"
@@ -812,7 +817,7 @@ export const RolesPage: React.FC = () => {
                       if (catalogQuery.isError) void catalogQuery.refetch();
                     }}
                   >
-                    重试
+                    {t('common.retry')}
                   </Button>
                 }
               />
@@ -821,12 +826,12 @@ export const RolesPage: React.FC = () => {
               <Alert
                 type="info"
                 showIcon
-                title={`待提交变更差异预览（共 ${diffSummary.length} 项）`}
+                title={t('permissions.changes', { count: diffSummary.length })}
                 description={
                   <ul
                     ref={previewRef}
                     tabIndex={-1}
-                    aria-label="授权变更明细"
+                    aria-label={t('permissions.changeDetails')}
                     style={{ margin: 0, paddingLeft: 18, maxHeight: 160, overflowY: 'auto', overflowWrap: 'anywhere' }}
                   >
                     {diffSummary.map((line) => <li key={line}>{line}</li>)}
@@ -836,15 +841,15 @@ export const RolesPage: React.FC = () => {
             )}
 
             <ProCard
-              title="菜单与按钮资源"
-              extra={<Tag color="blue">已选 {draftMenuIds.size} 项</Tag>}
+              title={t('permissions.resources')}
+              extra={<Tag color="blue">{t('permissions.selected', { count: draftMenuIds.size })}</Tag>}
               variant="outlined"
               size="small"
             >
               <Flex wrap gap={8} justify="space-between" align="center" style={{ marginBottom: 8 }}>
                 <Input
-                  aria-label="搜索菜单与按钮"
-                  placeholder="搜索名称、编码、路径或权限码"
+                  aria-label={t('permissions.findMenu')}
+                  placeholder={t('permissions.searchMenu')}
                   prefix={<SearchOutlined />}
                   allowClear
                   value={menuKeyword}
@@ -858,7 +863,7 @@ export const RolesPage: React.FC = () => {
                     disabled={filteringMenus}
                     onClick={() => setExpandedMenuKeys(effectiveExpandedMenuKeys.length ? [] : allMenuIds)}
                   >
-                    {effectiveExpandedMenuKeys.length ? '全部折叠' : '全部展开'}
+                    {effectiveExpandedMenuKeys.length ? t('permissions.collapse') : t('permissions.expand')}
                   </Button>
                   {!isGrantReadOnly && (
                     <>
@@ -867,7 +872,7 @@ export const RolesPage: React.FC = () => {
                         disabled={grantsDisabled || filteringMenus || filteringCatalog}
                         onClick={() => handleSelectAllMenus(true)}
                       >
-                        全选
+                        {t('permissions.selectAll')}
                       </Button>
                       <Button
                         size="small"
@@ -875,7 +880,7 @@ export const RolesPage: React.FC = () => {
                         disabled={grantsDisabled || filteringMenus || filteringCatalog}
                         onClick={() => handleSelectAllMenus(false)}
                       >
-                        清空
+                        {t('permissions.clear')}
                       </Button>
                     </>
                   )}
@@ -883,7 +888,7 @@ export const RolesPage: React.FC = () => {
               </Flex>
               {!isGrantReadOnly && (
                 <Typography.Paragraph type="secondary">
-                  勾选资源会自动联动 API 权限。{filteringMenus ? '搜索时仅可勾选末级资源。' : '清空会同时移除全部 API 权限。'}
+                  {t(filteringMenus ? 'permissions.filterHint' : 'permissions.clearHint')}
                 </Typography.Paragraph>
               )}
               <ProTable<MenuRow>
@@ -903,19 +908,19 @@ export const RolesPage: React.FC = () => {
                   showExpandColumn: !filteringMenus,
                   onExpandedRowsChange: (keys) => setExpandedMenuKeys([...keys]),
                 }}
-                locale={{ emptyText: <Empty description={filteringMenus ? '未找到匹配资源' : '暂无菜单配置'} /> }}
+                locale={{ emptyText: <Empty description={filteringMenus ? t('permissions.noMatch') : t('permissions.noMenus')} /> }}
               />
             </ProCard>
 
             <ProCard
-              title="API 权限与数据范围"
-              extra={<Tag color="blue">已选 {Object.keys(draftGrants).length} 项</Tag>}
+              title={t('permissions.apiPermissions')}
+              extra={<Tag color="blue">{t('permissions.selected', { count: Object.keys(draftGrants).length })}</Tag>}
               variant="outlined"
               size="small"
             >
               <Input
-                aria-label="搜索 API 权限"
-                placeholder="搜索权限码、名称、资源或操作"
+                aria-label={t('permissions.findApi')}
+                placeholder={t('permissions.apiHint')}
                 prefix={<SearchOutlined />}
                 allowClear
                 value={apiKeyword}
@@ -927,8 +932,8 @@ export const RolesPage: React.FC = () => {
                 <Alert
                   type="warning"
                   showIcon
-                  title="部门列表加载失败，暂不可选择部门"
-                  action={<Button size="small" onClick={() => void deptQuery.refetch()}>重试</Button>}
+                  title={t('permissions.deptFailed')}
+                  action={<Button size="small" onClick={() => void deptQuery.refetch()}>{t('common.retry')}</Button>}
                 />
               )}
               <ProTable<PermissionCatalogItem>
@@ -943,7 +948,7 @@ export const RolesPage: React.FC = () => {
                 pagination={false}
                 size="small"
                 scroll={{ x: 930 }}
-                locale={{ emptyText: <Empty description={filteringCatalog ? '未找到匹配权限' : '暂无 API 权限'} /> }}
+                locale={{ emptyText: <Empty description={filteringCatalog ? t('permissions.noApiMatch') : t('permissions.noApi')} /> }}
               />
             </ProCard>
           </div>

@@ -1514,6 +1514,9 @@ namespace EnterpriseAdmin.Api.Data.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
 
+                    b.Property<string>("MessageJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTime?>("ReadAtUtc")
                         .HasColumnType("timestamp with time zone");
 

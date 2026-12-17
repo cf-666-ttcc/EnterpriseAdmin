@@ -111,7 +111,7 @@ internal sealed class ScheduleRuntimeCoordinator(
             run.Schedule.LastRunStatus = nameof(ScheduleRunStatus.Failed);
             inbox.Stage(
                 run.Schedule.OwnerId,
-                $"计划任务「{run.Schedule.Name}」执行失败：{run.ErrorMessage}",
+                new NotificationMessage("schedule.runFailed", new() { ["name"] = run.Schedule.Name }),
                 "/operations/schedules",
                 $"schedule-run-failed:{run.Id:N}",
                 utcNow);

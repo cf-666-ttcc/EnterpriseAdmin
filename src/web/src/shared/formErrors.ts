@@ -16,7 +16,7 @@ export interface AppliedFormError {
 export function formatApiErrorDescription(error: unknown, fallback?: string): string {
   const resolvedFallback = fallback ?? translate('errors.tryAgainLater');
   if (error instanceof ApiError) {
-    const base = error.problem?.detail || error.problem?.title || error.message || resolvedFallback;
+    const base = error.localizedMessage || resolvedFallback;
     const meta = [
       error.code ? translate('errors.codeLabel', { code: error.code }) : null,
       error.traceId ? translate('errors.traceLabel', { traceId: error.traceId }) : null,
@@ -95,9 +95,7 @@ export function applyApiFormError<T extends object>(
 
   const bannerMessage =
     extraErrors.join('；') ||
-    error.problem?.detail ||
-    error.problem?.title ||
-    error.message ||
+    error.localizedMessage ||
     options?.fallbackMessage ||
     translate('errors.operationFailed');
 

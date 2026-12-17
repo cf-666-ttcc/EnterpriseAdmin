@@ -13,8 +13,8 @@ import { isHomeRoute } from '@/app/features';
 import { formatApiErrorDescription } from '@/shared/formErrors';
 import {
   DATE_FORMAT_OPTIONS,
-  LOCALE_OPTIONS,
-  TIMEZONE_OPTIONS,
+  getLocaleOptions,
+  getTimezoneOptions,
   formatCurrency,
   formatDateOnly,
   formatDateTime,
@@ -441,7 +441,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
                         value: preferences?.siteDefaults.defaultLocale ?? brand.defaultLocale,
                       }),
                     },
-                    ...LOCALE_OPTIONS,
+                    ...getLocaleOptions(t),
                   ]}
                 />
               </Form.Item>
@@ -463,7 +463,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
                         value: preferences?.siteDefaults.defaultTimezone ?? brand.defaultTimezone,
                       }),
                     },
-                    ...TIMEZONE_OPTIONS,
+                    ...getTimezoneOptions(t),
                   ]}
                 />
               </Form.Item>

@@ -92,6 +92,19 @@ const messages: LocaleMessages = {
   'common.viewAll': 'View All',
   'common.localeZhCN': '简体中文 (zh-CN)',
   'common.localeEnUS': 'English (en-US)',
+  'common.currency.CNY': 'Chinese yuan (CNY)',
+  'common.currency.USD': 'US dollar (USD)',
+  'common.currency.EUR': 'Euro (EUR)',
+  'common.enable': 'Enable',
+  'common.disable': 'Disable',
+  'common.listSeparator': ', ',
+  'common.timezone.Shanghai': 'Asia/Shanghai (UTC+08:00 China Standard Time)',
+  'common.timezone.UTC': 'UTC (UTC+00:00 Coordinated Universal Time)',
+  'common.timezone.Tokyo': 'Asia/Tokyo (UTC+09:00 Tokyo)',
+  'common.timezone.Singapore': 'Asia/Singapore (UTC+08:00 Singapore)',
+  'common.timezone.London': 'Europe/London (London)',
+  'common.timezone.New_York': 'America/New_York (New York)',
+  'common.timezone.Los_Angeles': 'America/Los_Angeles (Los Angeles)',
 };
 
 export default messages;

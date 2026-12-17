@@ -8,6 +8,7 @@ import { useDisplayFormat, useUserPreferences } from '@/app/UserPreferencesConte
 import { useI18n } from '@/shared/i18n';
 import { isSafeInternalPath } from '@/shared/navigation';
 import { notificationsApi } from './api';
+import { notificationTitle } from './notificationTitle';
 import { notificationsKeys } from './queryKeys';
 import type { NotificationDto } from './types';
 
@@ -104,7 +105,7 @@ export const NotificationsPopover: React.FC = () => {
                 className="list-title-button"
                 style={{ fontWeight: item.isRead ? 400 : 600 }}
               >
-                {item.title}
+                {notificationTitle(item)}
               </button>
             ),
           },

@@ -8,6 +8,7 @@ import { downloadProtectedFile } from '@/api/client';
 import { filesApi } from '@/features/files/api';
 import { jobsApi } from '@/features/jobs/api';
 import { jobsKeys } from '@/features/jobs/queryKeys';
+import { formatApiErrorDescription } from '@/shared/formErrors';
 import { useI18n } from '@/shared/i18n';
 import { organizationApi } from './api';
 import { positionsKeys } from './queryKeys';
@@ -102,7 +103,7 @@ export function PositionTransfers({ canImport, canExport, filter, current, selec
           </Button>
         </Dropdown>
       )}
-      {!open && task.error && <Alert type="error" title={task.error.message} />}
+      {!open && task.error && <Alert type="error" title={formatApiErrorDescription(task.error)} />}
       <Modal
         open={open}
         title={jobId ? t('organization.transferTaskTitle') : t('organization.transferImportTitle')}
@@ -118,7 +119,7 @@ export function PositionTransfers({ canImport, canExport, filter, current, selec
               <Alert
                 type={job.error || job.data?.status === 'Failed' ? 'error' : 'info'}
                 title={
-                  job.error?.message ||
+                  (job.error && formatApiErrorDescription(job.error)) ||
                   job.data?.errorMessage ||
                   (job.data?.status === 'Succeeded'
                     ? t('organization.transferSuccess')
@@ -133,7 +134,7 @@ export function PositionTransfers({ canImport, canExport, filter, current, selec
                   })}
                 </Typography.Text>
               )}
-              {batch.error && <Alert type="error" title={batch.error.message} />}
+              {batch.error && <Alert type="error" title={formatApiErrorDescription(batch.error)} />}
               <Space>
                 {job.data?.canDownloadResult && (
                   <Button
@@ -171,8 +172,8 @@ export function PositionTransfers({ canImport, canExport, filter, current, selec
                   </Button>
                 </Upload>
               </Space>
-              {preview.error && <Alert type="error" title={preview.error.message} />}
-              {task.error && <Alert type="error" title={task.error.message} />}
+              {preview.error && <Alert type="error" title={formatApiErrorDescription(preview.error)} />}
+              {task.error && <Alert type="error" title={formatApiErrorDescription(task.error)} />}
               {result && (
                 <>
                   <Alert

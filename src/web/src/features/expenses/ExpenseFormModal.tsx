@@ -6,7 +6,8 @@ import { expenseApi } from './api';
 import { applyApiFormError } from '@/shared/formErrors';
 import type { CurrencyCode } from '@/api/types';
 import type { ExpenseRequestDto } from './types';
-import { CURRENCY_OPTIONS, isValidDecimalAmount } from '@/shared/format';
+import { getCurrencyOptions, isValidDecimalAmount } from '@/shared/format';
+import { useI18n } from '@/shared/i18n';
 import { expensesKeys } from './queryKeys';
 import { dashboardKeys } from './dashboardApi';
 
@@ -34,6 +35,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
   onSuccess,
 }) => {
   const [form] = Form.useForm<ExpenseFormValues>();
+  const { t } = useI18n();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [prevOpen, setPrevOpen] = useState(open);
   const { message } = AntdApp.useApp();
@@ -92,7 +94,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
       });
     },
     onSuccess: async (saved, variables) => {
-      message.success(variables.targetEdit ? '草稿已更新' : '费用申请草稿已创建');
+      message.success(variables.targetEdit ? t('expenses.form.updated') : t('expenses.form.created'));
       await Promise.all([
         qc.invalidateQueries({ queryKey: expensesKeys.all }),
         qc.invalidateQueries({ queryKey: dashboardKeys.all }),
@@ -104,7 +106,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
     onError: (err) => {
       const applied = applyApiFormError(form, err, {
         validFields: VALID_FIELD_NAMES,
-        fallbackMessage: '保存失败，请稍后重试',
+        fallbackMessage: t('expenses.form.saveError'),
       });
       setErrorMessage(applied.bannerMessage);
     },
@@ -112,11 +114,11 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
 
   return (
     <ModalForm<ExpenseFormValues>
-      title={isEdit ? '编辑费用申请草稿' : initialCopyFrom ? '复制为新草稿' : '新建费用申请'}
+      title={isEdit ? t('expenses.form.edit') : initialCopyFrom ? t('expenses.action.copy') : t('expenses.form.create')}
       open={open}
       width={520}
       form={form}
-      modalProps={{ okText: '保存草稿', onCancel: onClose, destroyOnHidden: true }}
+      modalProps={{ okText: t('expenses.form.save'), onCancel: onClose, destroyOnHidden: true }}
       submitter={{ submitButtonProps: { loading: mutation.isPending } }}
       onFinish={async (values) => {
         setErrorMessage(null);
@@ -127,53 +129,48 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({
         <Alert type="error" showIcon title={errorMessage} style={{ marginBottom: 16 }} />
       )}
       <Form.Item
-        label="币种"
+        label={t('expenses.field.currency')}
         name="currency"
-        rules={[{ required: true, message: '请选择币种' }]}
+        rules={[{ required: true, message: t('expenses.form.currencyRequired') }]}
       >
-        <Select
-          options={CURRENCY_OPTIONS.map((opt) => ({
-            label: opt.label,
-            value: opt.value,
-          }))}
-        />
+        <Select options={getCurrencyOptions(t)} />
       </Form.Item>
 
       <Form.Item
-        label="申请金额"
+        label={t('expenses.field.amount')}
         name="amount"
-        extra="请输入大于 0 的十进制金额，最多保留 2 位小数（例如：1280.50）"
+        extra={t('expenses.form.amountHint')}
         rules={[
-          { required: true, message: '请输入申请金额' },
+          { required: true, message: t('expenses.form.amountRequired') },
           {
             validator: (_, value: string | undefined) => {
               if (!value || isValidDecimalAmount(value)) {
                 return Promise.resolve();
               }
               return Promise.reject(
-                new Error('金额必须大于 0，最多 2 位小数且不超过 100,000,000.00'),
+                new Error(t('expenses.form.amountInvalid')),
               );
             },
           },
         ]}
       >
-        <Input placeholder="例如：1280.50" inputMode="decimal" />
+        <Input placeholder={t('expenses.form.amountExample')} inputMode="decimal" />
       </Form.Item>
 
       <Form.Item
-        label="申请事由"
+        label={t('expenses.field.reason')}
         name="reason"
         rules={[
-          { required: true, message: '请输入申请事由' },
-          { min: 2, message: '申请事由至少 2 个字符' },
-          { max: 1000, message: '申请事由不能超过 1000 个字符' },
+          { required: true, message: t('expenses.form.reasonRequired') },
+          { min: 2, message: t('expenses.form.reasonMin') },
+          { max: 1000, message: t('expenses.form.reasonMax') },
         ]}
       >
         <Input.TextArea
           rows={4}
           showCount
           maxLength={1000}
-          placeholder="请详细说明费用用途、发生时间与关联项目"
+          placeholder={t('expenses.form.reasonHint')}
         />
       </Form.Item>
     </ModalForm>

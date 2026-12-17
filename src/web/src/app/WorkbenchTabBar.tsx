@@ -252,7 +252,7 @@ export const WorkbenchTabBar: React.FC<TabBarProps> = ({
       <div
         className="workbench-tabbar"
         role="tablist"
-        aria-label="Workbench Tabs"
+        aria-label={t('shell.workbenchTabs')}
         data-testid="workbench-tabbar"
       >
         <div className="workbench-tabbar-scroll">

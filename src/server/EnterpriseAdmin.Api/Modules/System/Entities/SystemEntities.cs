@@ -58,6 +58,7 @@ public sealed class Notification
     public Guid Id { get; set; }
     public Guid RecipientId { get; set; }
     public string Title { get; set; } = string.Empty;
+    public string? MessageJson { get; set; }
     public string? LinkUrl { get; set; }
     public bool IsRead { get; set; }
     public string? EventKey { get; set; }
