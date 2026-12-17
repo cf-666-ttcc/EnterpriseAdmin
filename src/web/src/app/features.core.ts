@@ -8,6 +8,8 @@ import { organizationFeature } from '@/features/organization/routes';
 import { permissionsFeature } from '@/features/permissions/routes';
 import { auditFeature } from '@/features/audit/routes';
 import { systemFeature } from '@/features/system/routes';
+import { schedulesFeature } from '@/features/schedules/routes';
+import { modulesFeature } from '@/features/modules/routes';
 
 export const buildEdition: 'framework' | 'full' = 'framework';
 
@@ -21,4 +23,6 @@ export const activeFeatures: Feature[] = [
   permissionsFeature,
   auditFeature,
   systemFeature,
+  schedulesFeature,
+  modulesFeature,
 ];

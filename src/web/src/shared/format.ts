@@ -1,4 +1,5 @@
 import type { CurrencyCode } from '@/api/types';
+import { translate } from '@/shared/i18n';
 
 export interface DisplayFormatConfig {
   locale: string;
@@ -62,13 +63,47 @@ const CURRENCY_SYMBOL_MAP = Object.fromEntries(
 ) as Record<CurrencyCode, string>;
 
 /**
- * Formats a decimal string amount without floating-point arithmetic.
- * Strips leading zeros cleanly and preserves 2 decimal digits.
+ * Formats a numeric value using the effective display locale (never silently ignoring app locale).
  */
-export function formatCurrency(amount: string | null | undefined, currency: CurrencyCode = 'CNY'): string {
+export function formatNumber(
+  value: number | string | null | undefined,
+  options?: Intl.NumberFormatOptions & { locale?: string },
+): string {
+  if (value === null || value === undefined || value === '') return '-';
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  const { locale, ...intlOptions } = options ?? {};
+  const targetLocale = locale || activeDisplayConfig.locale;
+  try {
+    return new Intl.NumberFormat(targetLocale, intlOptions).format(num);
+  } catch {
+    return new Intl.NumberFormat(DEFAULT_DISPLAY_CONFIG.locale, intlOptions).format(num);
+  }
+}
+
+/**
+ * Formats a decimal string amount without floating-point arithmetic.
+ * Strips leading zeros cleanly and preserves 2 decimal digits with locale-aware grouping/decimal separators.
+ */
+export function formatCurrency(
+  amount: string | null | undefined,
+  currency: CurrencyCode = 'CNY',
+  options?: { locale?: string },
+): string {
   const symbol = CURRENCY_SYMBOL_MAP[currency] ?? `${currency} `;
+  const targetLocale = options?.locale || activeDisplayConfig.locale;
+  let groupSep = ',';
+  let decimalSep = '.';
+  try {
+    const parts = new Intl.NumberFormat(targetLocale).formatToParts(1234.5);
+    groupSep = parts.find((p) => p.type === 'group')?.value ?? ',';
+    decimalSep = parts.find((p) => p.type === 'decimal')?.value ?? '.';
+  } catch {
+    // Keep standard separators on unsupported locale
+  }
+
   if (!amount) {
-    return `${symbol}0.00`;
+    return `${symbol}0${decimalSep}00`;
   }
   const trimmed = amount.trim();
   const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(trimmed);
@@ -77,10 +112,10 @@ export function formatCurrency(amount: string | null | undefined, currency: Curr
   }
   const sign = match[1] ?? '';
   const normalizedInt = (match[2] ?? '0').replace(/^0+(?=\d)/, '');
-  const intPart = normalizedInt.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const intPart = normalizedInt.replace(/\B(?=(\d{3})+(?!\d))/g, groupSep);
   const fracRaw = match[3] ?? '';
   const fracPart = fracRaw.padEnd(2, '0').slice(0, 2);
-  return `${sign}${symbol}${intPart}.${fracPart}`;
+  return `${sign}${symbol}${intPart}${decimalSep}${fracPart}`;
 }
 
 function formatDateSegment(year: string, month: string, day: string, dateFormat: string): string {
@@ -308,10 +343,10 @@ export function isValidDecimalAmount(value: string): boolean {
 export function validatePasswordComplexity(value: string | undefined): Promise<void> {
   if (!value) return Promise.resolve();
   if (value.length < 8) {
-    return Promise.reject(new Error('密码长度至少为 8 位'));
+    return Promise.reject(new Error(translate('errors.passwordMinLength')));
   }
   if (!/[a-z]/.test(value) || !/[A-Z]/.test(value) || !/\d/.test(value)) {
-    return Promise.reject(new Error('密码必须同时包含大写字母、小写字母和数字'));
+    return Promise.reject(new Error(translate('errors.passwordComplexity')));
   }
   return Promise.resolve();
 }

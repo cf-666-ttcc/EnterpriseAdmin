@@ -2,6 +2,7 @@ using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Organization;
@@ -50,6 +51,7 @@ public static class OrganizationModule
             services.AddScoped<DepartmentService>();
             services.AddScoped<PositionService>();
             services.AddScoped<IPositionOperations>(sp => sp.GetRequiredService<PositionService>());
+            services.AddScoped<IDictionaryReferenceChecker, PositionCategoryReferenceChecker>();
         },
         ConfigureModel: model =>
         {

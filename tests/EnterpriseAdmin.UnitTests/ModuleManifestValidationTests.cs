@@ -50,7 +50,16 @@ public sealed class ModuleManifestValidationTests
 #if !INCLUDE_EXAMPLE_MODULES
         Assert.Equal("framework", ModuleCatalog.Edition);
         Assert.DoesNotContain(ModuleCatalog.All, m => m.Key is "expenses" or "assets");
-        Assert.Equal(["announcements.deliver", "positions.errors", "positions.export", "positions.import"],
+        Assert.Equal(
+            [
+                "announcements.deliver",
+                "announcements.scheduled_publish",
+                "jobs.file_cleanup",
+                "positions.errors",
+                "positions.export",
+                "positions.import",
+                "transfers.scheduled_positions_export"
+            ],
             jobTypes.Order(StringComparer.Ordinal));
 #else
         Assert.Equal("full", ModuleCatalog.Edition);
@@ -248,5 +257,25 @@ public sealed class ModuleManifestValidationTests
 
         var errors = ModuleManifestValidator.Validate(manifests, PermissionCatalog.AllCodes);
         Assert.Contains(errors, e => e.Rule == "DEPENDENCY_CYCLE" && e.Message.Contains("a -> b -> c -> a"));
+    }
+
+    [Fact]
+    public void AllNonAuthControllers_MustDeclareValidModuleOwner()
+    {
+        var validKeys = ModuleCatalog.All.Select(m => m.Key).ToHashSet(StringComparer.Ordinal);
+        var controllers = typeof(ModuleCatalog).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(Microsoft.AspNetCore.Mvc.ControllerBase).IsAssignableFrom(t))
+            .Where(t => t.Name != "AuthController")
+            .ToList();
+
+        Assert.NotEmpty(controllers);
+        foreach (var controller in controllers)
+        {
+            var ownerAttr = controller.GetCustomAttributes(typeof(EnterpriseAdmin.Api.Common.Modules.ModuleOwnerAttribute), inherit: false)
+                .OfType<EnterpriseAdmin.Api.Common.Modules.ModuleOwnerAttribute>()
+                .SingleOrDefault();
+            Assert.NotNull(ownerAttr);
+            Assert.Contains(ownerAttr!.ModuleKey, validKeys);
+        }
     }
 }

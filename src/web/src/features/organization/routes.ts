@@ -5,6 +5,7 @@ export const organizationFeature = {
     'positions.import': '岗位导入',
     'positions.errors': '岗位错误报告',
     'positions.export': '岗位导出',
+    'transfers.scheduled_positions_export': '定时岗位导出',
   },
   routes: [
     page('/organization/departments', 'DepartmentsPage', 'departments.read', () => import('./DepartmentsPage'), {

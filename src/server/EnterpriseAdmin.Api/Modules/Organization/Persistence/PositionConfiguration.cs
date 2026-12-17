@@ -13,7 +13,10 @@ internal sealed class PositionConfiguration : IEntityTypeConfiguration<Position>
         entity.Property(p => p.Code).HasMaxLength(50).IsRequired();
         entity.Property(p => p.Name).HasMaxLength(100).IsRequired();
         entity.Property(p => p.Description).HasMaxLength(300);
+        entity.Property(p => p.Category).HasMaxLength(64);
         entity.HasIndex(p => p.Code).IsUnique();
+        entity.HasIndex(p => p.Category);
+        entity.HasIndex(p => p.CreatedAtUtc);
         entity.HasOne(p => p.Department)
             .WithMany()
             .HasForeignKey(p => p.DepartmentId)

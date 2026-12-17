@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -10,6 +11,7 @@ namespace EnterpriseAdmin.Api.Modules.Permissions.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/menus")]
 [Authorize]
+[ModuleOwner("permissions")]
 public sealed class MenusController(MenuService service) : ControllerBase
 {
     [HttpGet("tree")]

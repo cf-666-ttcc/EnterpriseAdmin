@@ -13,6 +13,7 @@ public static class TransfersModule
     public const string PositionsImport = "positions.import";
     public const string PositionsExport = "positions.export";
     public const string Report = "positions.errors";
+    public const string ScheduledPositionsExport = "transfers.scheduled_positions_export";
     internal const string Purpose = "positions-csv";
     internal const string ResourceType = "TransferBatch";
 
@@ -37,9 +38,23 @@ public static class TransfersModule
             services.AddSingleton(new FailedSourceRetention(PositionsImport, ResourceType, Purpose));
             services.AddSingleton(new HeavyJobType(PositionsImport));
             services.AddSingleton(new HeavyJobType(PositionsExport));
+            services.AddSingleton(new HeavyJobType(ScheduledPositionsExport));
             services.AddJobHandler<ImportHandler>(PositionsImport);
             services.AddJobHandler<ErrorReportHandler>(Report);
             services.AddJobHandler<ExportHandler>(PositionsExport);
+            services.AddJobHandler<ScheduledPositionsExportJobHandler>(ScheduledPositionsExport);
+            services.AddSingleton(new SchedulableJobSpec(
+                JobType: ScheduledPositionsExport,
+                DisplayName: "定时导出岗位清单",
+                ModuleKey: "transfers",
+                CurrentPayloadVersion: 1,
+                SupportedPayloadVersions: [1],
+                ExecutionIdentity: ScheduleExecutionIdentity.Owner,
+                DefaultMisfirePolicy: ScheduleMisfirePolicy.Skip,
+                SupportsOverlap: false,
+                AllowManualCreate: true,
+                Description: "按负责人当前岗位导出权限与数据范围定时生成岗位 CSV 文件",
+                ValidatePayload: ScheduledPositionsExportJobHandler.ValidatePayload));
         },
         ConfigureModel: model => model.ApplyConfiguration(new TransferBatchConfiguration()),
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
@@ -47,5 +62,7 @@ public static class TransfersModule
             ["SYSTEMADMIN"] = ["btn.positions.import", "btn.positions.export"]
         },
         AuditMetadataKeys: ["rowCount"],
-        Dependencies: ["organization", "jobs", "audit", "permissions"]);
+        IsRequired: false,
+        Dependencies: ["organization", "jobs", "files", "audit", "permissions"],
+        JobTypes: [PositionsImport, PositionsExport, Report, ScheduledPositionsExport]);
 }

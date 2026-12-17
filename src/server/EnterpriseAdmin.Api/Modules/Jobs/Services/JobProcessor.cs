@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Options;
 using System.Globalization;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using Microsoft.EntityFrameworkCore;
@@ -12,18 +14,25 @@ namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
 
 public sealed partial class JobProcessor(
     IServiceScopeFactory scopeFactory, AppMetrics metrics, ILogger<JobProcessor> logger,
-    IOptions<WorkerOptions> options, TimeProvider timeProvider, IEnumerable<HeavyJobType> heavyTypes)
+    IOptions<WorkerOptions> options, TimeProvider timeProvider, IEnumerable<HeavyJobType> heavyTypes,
+    IEnumerable<SchedulableJobSpec>? schedulableSpecs = null,
+    IModuleStateProvider? moduleStates = null)
 {
     private readonly string[] _heavyTypes = heavyTypes.Select(t => t.Name).ToArray();
     private readonly WorkerOptions _options = options.Value;
+    private readonly Dictionary<string, SchedulableJobSpec> _schedulableSpecs = (schedulableSpecs ?? [])
+        .ToDictionary(s => s.JobType, StringComparer.Ordinal);
 
     public static async Task<BackgroundJob?> TryClaimNextJobAsync(
         AppDbContext db, DateTime utcNow, AppMetrics metrics, CancellationToken ct,
-        bool? heavy = null, string[]? heavyTypes = null, int leaseSeconds = 120)
+        bool? heavy = null, string[]? heavyTypes = null, int leaseSeconds = 120,
+        string[]? excludedJobTypes = null)
     {
         var leaseUntil = utcNow.AddSeconds(leaseSeconds);
         var nextVersion = Guid.NewGuid();
         heavyTypes ??= [];
+        excludedJobTypes ??= [];
+        var hasExcluded = excludedJobTypes.Length > 0;
         // A worker may have stopped after claiming its final attempt. Invalidate its lease before retry.
         if (db.Database.IsRelational())
         {
@@ -47,6 +56,7 @@ public sealed partial class JobProcessor(
                         OR ("Status" = 1 AND "LeaseUntilUtc" <= {utcNow}))
                       AND "Attempts" < "MaxAttempts"
                       AND ({!heavy.HasValue} OR ("JobType" = ANY({heavyTypes})) = {heavy.GetValueOrDefault()})
+                      AND ({!hasExcluded} OR NOT ("JobType" = ANY({excludedJobTypes})))
                     ORDER BY "CreatedAtUtc", "Id" LIMIT 1 FOR UPDATE SKIP LOCKED
                 )
                 UPDATE jobs j SET "Status" = 1, "Attempts" = "Attempts" + 1,
@@ -63,6 +73,7 @@ public sealed partial class JobProcessor(
 
         var candidate = await db.Jobs
             .Where(j => !heavy.HasValue || heavyTypes.Contains(j.JobType) == heavy.GetValueOrDefault())
+            .Where(j => !hasExcluded || !excludedJobTypes.Contains(j.JobType))
             .Where(j => ((j.Status == BackgroundJobStatus.Pending && (j.LeaseUntilUtc == null || j.LeaseUntilUtc <= utcNow))
                          || (j.Status == BackgroundJobStatus.Running && j.LeaseUntilUtc <= utcNow))
                         && j.Attempts < j.MaxAttempts)
@@ -88,8 +99,24 @@ public sealed partial class JobProcessor(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var scheduleLifecycle = scope.ServiceProvider.GetService<IScheduleRunLifecycle>();
+        var stateProvider = moduleStates ?? scope.ServiceProvider.GetService<IModuleStateProvider>();
+        string[]? excludedJobTypes = null;
+        if (stateProvider is not null)
+        {
+            var statuses = await stateProvider.GetAllStatusesAsync(ct);
+            var disabledModules = statuses
+                .Where(kv => kv.Value == ModuleRuntimeStatus.Disabled)
+                .Select(kv => kv.Key)
+                .ToArray();
+            if (disabledModules.Length > 0)
+            {
+                excludedJobTypes = ModuleCatalog.GetJobTypesForModules(disabledModules).ToArray();
+            }
+        }
+
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-        var job = await TryClaimNextJobAsync(db, utcNow, metrics, ct, heavy, _heavyTypes, _options.LeaseDurationSeconds);
+        var job = await TryClaimNextJobAsync(db, utcNow, metrics, ct, heavy, _heavyTypes, _options.LeaseDurationSeconds, excludedJobTypes);
         if (job is null)
         {
             return false;
@@ -98,6 +125,11 @@ public sealed partial class JobProcessor(
         var jobId = job.Id;
         var jobType = job.JobType;
         var claimedRowVersion = job.RowVersion;
+        if (job.ScheduleRunId.HasValue && scheduleLifecycle is not null)
+        {
+            await scheduleLifecycle.OnJobClaimedAsync(db, job, utcNow, ct);
+        }
+
         using var execution = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = execution.Token;
         var heartbeat = RenewLeaseAsync(jobId, claimedRowVersion, execution);
@@ -110,8 +142,25 @@ public sealed partial class JobProcessor(
             ["TraceId"] = job.CorrelationId ?? jobId.ToString()
         });
 
+        var terminalFinished = false;
         try
         {
+            if (stateProvider is not null && ModuleCatalog.GetOwnerModuleKeyForJobType(jobType) is { } ownerModule)
+            {
+                var status = await stateProvider.GetStatusAsync(ownerModule, ct);
+                if (status == ModuleRuntimeStatus.Disabled)
+                {
+                    throw new PermanentJobException($"所属模块 {ownerModule} 已停用，已中止执行任务：{jobType}");
+                }
+            }
+
+            if (job.PayloadVersion.HasValue
+                && _schedulableSpecs.TryGetValue(jobType, out var spec)
+                && !spec.SupportedPayloadVersions.Contains(job.PayloadVersion.Value))
+            {
+                throw new PermanentJobException($"不支持的任务参数版本：{jobType} v{job.PayloadVersion.Value}");
+            }
+
             var handler = scope.ServiceProvider.GetKeyedService<IJobHandler>(jobType)
                 ?? throw new PermanentJobException($"不支持的后台任务类型（所属模块未装入）：{jobType}");
             var result = await handler.ExecuteAsync(job, ct);
@@ -171,14 +220,20 @@ public sealed partial class JobProcessor(
                 job.ResultFileId = file.Id;
             }
 
+            var completedAt = timeProvider.GetUtcNow().UtcDateTime;
             job.ErrorMessage = null;
             job.Status = BackgroundJobStatus.Succeeded;
             job.Progress = 100;
             job.LeaseUntilUtc = null;
             job.RowVersion = Guid.NewGuid();
-            job.UpdatedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+            job.UpdatedAtUtc = completedAt;
+            if (job.ScheduleRunId.HasValue && scheduleLifecycle is not null)
+            {
+                await scheduleLifecycle.OnJobFinishedAsync(db, job, succeeded: true, errorMessage: null, completedAt, ct);
+            }
             await db.SaveChangesAsync(ct);
             if (publication is not null) await publication.CommitAsync(ct);
+            terminalFinished = true;
             metrics.RecordJobCompleted(jobType);
             activity?.SetStatus(ActivityStatusCode.Ok);
         }
@@ -203,6 +258,7 @@ public sealed partial class JobProcessor(
             {
                 freshJob.Status = BackgroundJobStatus.Failed;
                 freshJob.LeaseUntilUtc = null;
+                terminalFinished = true;
             }
             else
             {
@@ -214,6 +270,16 @@ public sealed partial class JobProcessor(
 
             freshJob.RowVersion = Guid.NewGuid();
             freshJob.UpdatedAtUtc = failedAt;
+            if (freshJob.ScheduleRunId.HasValue && scheduleLifecycle is not null)
+            {
+                await scheduleLifecycle.OnJobFinishedAsync(
+                    db,
+                    freshJob,
+                    succeeded: false,
+                    errorMessage: freshJob.ErrorMessage,
+                    failedAt,
+                    ct);
+            }
             await db.SaveChangesAsync(ct);
             if (freshJob.Status == BackgroundJobStatus.Failed)
             {
@@ -224,6 +290,10 @@ public sealed partial class JobProcessor(
         {
             await execution.CancelAsync();
             await heartbeat;
+            if (terminalFinished && stateProvider is not null)
+            {
+                await stateProvider.OnModuleJobFinishedAsync(jobType, CancellationToken.None);
+            }
         }
         return true;
     }

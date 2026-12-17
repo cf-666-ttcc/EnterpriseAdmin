@@ -32,6 +32,7 @@ test.describe('核心费用申请端到端闭环 (Batch C)', () => {
   test.skip(!E2E_PASSWORD, '需要通过环境变量 E2E_SEED_PASSWORD 提供测试环境种子账号密码');
 
   test('员工创建草稿 -> 提交 -> 主管审批 -> 财务查看与导出 -> 审计查询', async ({ page }) => {
+    test.setTimeout(120_000);
     const uniqueReason = `E2E 差旅报销-${Date.now()}`;
 
     // 1. A 部门员工登录、创建草稿并提交

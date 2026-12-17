@@ -1,12 +1,15 @@
 using System.Net.Http.Json;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
+using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 #if INCLUDE_EXAMPLE_MODULES
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 #endif
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Schedules.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -37,12 +40,16 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
     private readonly string _schema = $"suite_{Guid.NewGuid():N}";
     private readonly string _password = $"Test1!{Guid.NewGuid():N}";
     private bool _schemaCreated;
+    private bool _hostInitialized;
     private int _commandCount;
     private readonly SaveBarrier _saveBarrier = new();
 
     public void SynchronizeAvatarWrites() => _saveBarrier.SynchronizeAvatars = true;
     internal Action<AppDbContext>? AfterTransactionalSave { set => _saveBarrier.AfterTransactionalSave = value; }
     internal bool DisableFileStorage { get; init; }
+    internal TimeProvider? CustomTimeProvider { get; init; }
+    internal string? RequireRestartKeys { get; init; }
+    internal IReadOnlyList<IModulePreconditionCheck>? ExtraPreconditionChecks { get; init; }
 
     public PostgresApp() : this(seedDatabase: true)
     {
@@ -62,7 +69,8 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         ?? throw new InvalidOperationException("TEST_POSTGRES_CONNECTION is required in CI.");
     private string ConnectionString => new NpgsqlConnectionStringBuilder(TestConnection)
     {
-        SearchPath = _schema
+        SearchPath = _schema,
+        MaxPoolSize = 10
     }.ConnectionString;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -73,15 +81,35 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         builder.UseSetting("Exports:MaxRows", "100");
         builder.UseSetting("Exports:RetentionDays", "14");
         builder.UseSetting("Storage:LocalPath", Path.Combine(Path.GetTempPath(), _schema));
+        if (!string.IsNullOrWhiteSpace(RequireRestartKeys))
+        {
+            builder.UseSetting("Modules:RequireRestartKeys", RequireRestartKeys);
+        }
         builder.ConfigureServices(services =>
         {
-            // Tests explicitly advance one job at a time.
+            // Tests explicitly advance one job or schedule scan at a time.
+            if (CustomTimeProvider is not null)
+            {
+                var existingClock = services.FirstOrDefault(s => s.ServiceType == typeof(TimeProvider));
+                if (existingClock is not null) services.Remove(existingClock);
+                services.AddSingleton(CustomTimeProvider);
+            }
+            if (ExtraPreconditionChecks is { Count: > 0 })
+            {
+                foreach (var check in ExtraPreconditionChecks)
+                {
+                    services.AddSingleton<IModulePreconditionCheck>(check);
+                }
+            }
             if (DisableFileStorage)
                 services.Remove(services.Single(s => s.ServiceType == typeof(IFileStorage)));
             services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
                 && s.ImplementationType == typeof(JobWorkerService)));
             services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
                 && s.ImplementationType == typeof(OutboxDispatcherService)));
+            var scheduleWorker = services.FirstOrDefault(s => s.ServiceType == typeof(IHostedService)
+                && s.ImplementationType == typeof(ScheduleWorkerService));
+            if (scheduleWorker is not null) services.Remove(scheduleWorker);
             services.AddSingleton<OutboxDispatcherService>();
             var dbDescriptors = services
                 .Where(s => s.ServiceType == typeof(AppDbContext)
@@ -111,11 +139,13 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         command.ExecuteNonQuery();
         _schemaCreated = true;
         db.Database.Migrate();
+        host.Services.GetRequiredService<ModuleStartupReconciler>().ReconcileAsync(default).GetAwaiter().GetResult();
         if (_seedDatabase)
         {
             SeedData.RunAsync(host.Services, host.Services.GetRequiredService<IConfiguration>(), NullLogger.Instance)
                 .GetAwaiter().GetResult();
         }
+        _hostInitialized = true;
         return host;
     }
 
@@ -123,16 +153,25 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
     {
         if (_schemaCreated)
         {
-            await using var db = CreateDb();
-            foreach (var key in await db.Files.Select(f => f.StorageKey).ToListAsync())
+            if (_hostInitialized)
             {
-                await Services.GetRequiredService<IFileStorage>().DeleteAsync(key, default);
+                var storage = Services.GetService<IFileStorage>();
+                if (storage is not null)
+                {
+                    await using var db = CreateDb();
+                    foreach (var key in await db.Files.Select(f => f.StorageKey).ToListAsync())
+                    {
+                        await storage.DeleteAsync(key, default);
+                    }
+                }
             }
             // Only this fixture's randomly named schema belongs to the test run.
             await using var connection = new NpgsqlConnection(ConnectionString);
             await connection.OpenAsync();
-            await using var command = new NpgsqlCommand($"DROP SCHEMA {new NpgsqlCommandBuilder().QuoteIdentifier(_schema)} CASCADE", connection);
+            await using var command = new NpgsqlCommand($"DROP SCHEMA IF EXISTS {new NpgsqlCommandBuilder().QuoteIdentifier(_schema)} CASCADE", connection);
             await command.ExecuteNonQueryAsync();
+            await connection.CloseAsync();
+            NpgsqlConnection.ClearPool(connection);
             _schemaCreated = false;
         }
         await base.DisposeAsync();

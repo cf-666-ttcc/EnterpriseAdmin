@@ -18,6 +18,20 @@ public static partial class MenuTreeBuilder
         (string.IsNullOrEmpty(item.PermissionCode) || PermissionCatalog.AllCodes.Contains(item.PermissionCode))
         && (string.IsNullOrEmpty(item.ComponentKey) || ComponentKeys.Contains(item.ComponentKey));
 
+    internal static bool IsModuleActive(MenuItem item, IReadOnlySet<string>? enabledModules)
+    {
+        if (enabledModules is null)
+        {
+            return true;
+        }
+
+        var owner = ModuleCatalog.GetOwnerModuleKeyForMenuCode(item.Code)
+            ?? (!string.IsNullOrEmpty(item.ComponentKey) ? ModuleCatalog.GetOwnerModuleKeyForComponentKey(item.ComponentKey) : null)
+            ?? (!string.IsNullOrEmpty(item.PermissionCode) ? ModuleCatalog.GetOwnerModuleKeyForPermission(item.PermissionCode) : null);
+
+        return owner is null || enabledModules.Contains(owner);
+    }
+
     [GeneratedRegex("^[a-zA-Z0-9._:-]{2,100}$", RegexOptions.Compiled)]
     private static partial Regex CodeRegex();
 
@@ -226,7 +240,8 @@ public static partial class MenuTreeBuilder
     public static UserNavigationResult BuildUserNavigation(
         IReadOnlyList<MenuItem> allItems,
         IReadOnlySet<Guid> grantedMenuIds,
-        IReadOnlySet<string> userPermissionCodes)
+        IReadOnlySet<string> userPermissionCodes,
+        IReadOnlySet<string>? enabledModules = null)
     {
         if (allItems.Count == 0)
         {
@@ -253,8 +268,8 @@ public static partial class MenuTreeBuilder
                 return null;
             }
 
-            // Cascading disable: inactive node suppresses its entire subtree
-            if (!node.IsActive || !IsAvailable(node))
+            // Cascading disable: inactive node or disabled owning module suppresses its entire subtree
+            if (!node.IsActive || !IsAvailable(node) || !IsModuleActive(node, enabledModules))
             {
                 return null;
             }
@@ -334,7 +349,7 @@ public static partial class MenuTreeBuilder
                 {
                     if (child.Type == MenuType.Button)
                     {
-                        if (!visited.Add(child.Id) || !child.IsActive || !IsAvailable(child))
+                        if (!visited.Add(child.Id) || !child.IsActive || !IsAvailable(child) || !IsModuleActive(child, enabledModules))
                         {
                             continue;
                         }

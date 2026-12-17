@@ -1,10 +1,14 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
+using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -18,12 +22,14 @@ public sealed record UpdateSettingsRequest(IDictionary<string, string>? Settings
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/settings")]
 [Authorize]
+[ModuleOwner("system")]
 public sealed class SettingsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly SystemSettingValidator _settings;
+    private readonly SystemSettingsService _settingsService;
     private readonly TimeProvider _timeProvider;
 
     public SettingsController(
@@ -31,13 +37,31 @@ public sealed class SettingsController : ControllerBase
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
         SystemSettingValidator settings,
+        SystemSettingsService settingsService,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
         _settings = settings;
+        _settingsService = settingsService;
         _timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    [HttpGet("public")]
+    [AllowAnonymous]
+    public async Task<ActionResult<PublicBrandDto>> GetPublicBrand(CancellationToken ct) =>
+        Ok(await _settingsService.GetPublicBrandAsync(ct));
+
+    [HttpGet("brand-logo")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetBrandLogo([FromQuery] string? v = null, CancellationToken ct = default)
+    {
+        _ = v; // Cache-busting query token only; never accepts arbitrary file IDs.
+        var (stream, contentType) = await _settingsService.OpenPublishedBrandLogoAsync(ct);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers.CacheControl = "public, max-age=60, must-revalidate";
+        return File(stream, contentType);
     }
 
     [HttpGet]
@@ -50,6 +74,36 @@ public sealed class SettingsController : ControllerBase
     [HttpGet("defaults")]
     public async Task<ActionResult<SiteDefaultsDto>> GetDefaults(CancellationToken ct) =>
         Ok(await _settings.GetSiteDefaultsAsync(_dbContext, ct));
+
+    [HttpGet("groups")]
+    [RequirePermission(SystemModule.SettingsManage)]
+    public async Task<ActionResult<IReadOnlyList<SettingGroupDto>>> GetGroups(CancellationToken ct) =>
+        Ok(await _settingsService.GetGroupsAsync(User.GetRequiredUserId(), ct));
+
+    [HttpPatch("groups/{group}")]
+    [RequirePermission(SystemModule.SettingsManage)]
+    public async Task<ActionResult<SettingGroupDto>> PatchGroup(
+        string group,
+        [FromBody] PatchSettingGroupRequest? request,
+        CancellationToken ct) =>
+        Ok(await _settingsService.PatchGroupAsync(User.GetRequiredUserId(), group, request, HttpContext.TraceIdentifier, ct));
+
+    [HttpGet("history")]
+    [RequirePermission(SystemModule.SettingsManage)]
+    public async Task<ActionResult<PagedResult<SettingRevisionDto>>> GetHistory(
+        [FromQuery] string? group,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken ct) =>
+        Ok(await _settingsService.GetHistoryAsync(User.GetRequiredUserId(), group, page, pageSize, ct));
+
+    [HttpPost("revisions/{id:guid}/restore")]
+    [RequirePermission(SystemModule.SettingsManage)]
+    public async Task<ActionResult<SettingGroupDto>> RestoreRevision(
+        Guid id,
+        [FromBody] RestoreSettingRevisionRequest? request,
+        CancellationToken ct) =>
+        Ok(await _settingsService.RestoreRevisionAsync(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier, ct));
 
     [HttpPatch]
     [RequirePermission(SystemModule.SettingsManage)]

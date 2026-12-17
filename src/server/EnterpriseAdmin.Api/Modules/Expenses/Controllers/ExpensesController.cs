@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
@@ -27,6 +28,7 @@ public sealed record EnqueueExpenseImportRequest(
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/expenses")]
 [Authorize]
+[ModuleOwner("expenses")]
 public sealed class ExpensesController : ControllerBase
 {
     private readonly IExpenseService _expenseService;

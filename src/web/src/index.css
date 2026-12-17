@@ -256,6 +256,146 @@ body,
   background-color: rgba(0, 0, 0, 0.85);
 }
 
+.ant-pro-setting-drawer-block-checkbox-item-system {
+  background: linear-gradient(135deg, #ffffff 50%, rgba(0, 21, 41, 0.85) 50%);
+}
+
+.ant-pro-setting-drawer-block-checkbox-item-system::before,
+.ant-pro-setting-drawer-block-checkbox-item-system::after {
+  background-color: transparent;
+}
+
+.icon-plain-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.icon-plain-button:focus-visible {
+  outline: 2px solid #1677ff;
+  border-radius: 3px;
+}
+
+.menu-search-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+
+.menu-search-item-active,
+.menu-search-item:hover {
+  background: rgba(22, 119, 255, 0.08);
+  border-color: rgba(22, 119, 255, 0.25);
+}
+
+.workbench-tabbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 16px;
+  background: #ffffff;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.workbench-tabbar-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
+}
+
+.workbench-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  background: #fafafa;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.workbench-tab-active {
+  border-color: #1677ff;
+  background: #e6f4ff;
+  color: #1677ff;
+}
+
+.workbench-tab-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.workbench-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.workbench-tab-close:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.workbench-tab-dirty-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fa8c16;
+}
+
+.workbench-tabbar-actions {
+  flex-shrink: 0;
+}
+
+:root[data-nav-theme='realDark'] .workbench-tabbar {
+  background: #141414;
+  border-bottom-color: #303030;
+}
+
+:root[data-nav-theme='realDark'] .workbench-tab {
+  background: #1f1f1f;
+  border-color: #303030;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+:root[data-nav-theme='realDark'] .workbench-tab-active {
+  background: rgba(22, 119, 255, 0.2);
+  border-color: #1677ff;
+  color: #69b1ff;
+}
+
 .ant-pro-setting-drawer-block-checkbox-item-side::before {
   z-index: 1;
   background-color: #001529;

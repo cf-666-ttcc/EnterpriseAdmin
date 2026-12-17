@@ -77,9 +77,21 @@ public static partial class SeedData
         // 5. Database-driven Menu & Button Resource Tree + Initial RoleMenu Grants (idempotent)
         await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
 
-        // 6. Core Non-Sensitive System Settings (idempotent)
+        // 6. Core Non-Sensitive System Settings & Framework Dictionaries (idempotent)
         await EnsureSettingAsync(db, "SiteName", "企业级后台管理系统", "系统显示名称", utcNow);
         await EnsureSettingAsync(db, "DefaultTimezone", "Asia/Shanghai", "默认显示时区", utcNow);
+        await EnsureDictionaryAsync(
+            db,
+            "position_category",
+            "岗位分类",
+            "用于岗位归类与数据字典生命周期校验",
+            [
+                ("tech", "技术研发", 1),
+                ("product", "产品设计", 2),
+                ("ops", "运营支持", 3),
+                ("mgmt", "管理职能", 4),
+            ],
+            utcNow);
 
         await db.SaveChangesAsync();
 
@@ -202,6 +214,50 @@ public static partial class SeedData
         }
 
         return user;
+    }
+
+    private static async Task EnsureDictionaryAsync(
+        AppDbContext db,
+        string code,
+        string name,
+        string description,
+        (string Value, string Label, int SortOrder)[] items,
+        DateTime utcNow)
+    {
+        var type = await db.DictionaryTypes.FirstOrDefaultAsync(t => t.Code == code);
+        if (type is null)
+        {
+            type = new DictionaryType
+            {
+                Id = Guid.CreateVersion7(),
+                Code = code,
+                Name = name,
+                Description = description,
+                IsActive = true,
+                CreatedAtUtc = utcNow,
+                UpdatedAtUtc = utcNow
+            };
+            db.DictionaryTypes.Add(type);
+            await db.SaveChangesAsync();
+        }
+
+        foreach (var (value, label, sortOrder) in items)
+        {
+            if (!await db.DictionaryItems.AnyAsync(i => i.DictionaryTypeId == type.Id && i.Value == value))
+            {
+                db.DictionaryItems.Add(new DictionaryItem
+                {
+                    Id = Guid.CreateVersion7(),
+                    DictionaryTypeId = type.Id,
+                    Value = value,
+                    Label = label,
+                    SortOrder = sortOrder,
+                    IsActive = true,
+                    CreatedAtUtc = utcNow,
+                    UpdatedAtUtc = utcNow
+                });
+            }
+        }
     }
 
     private static async Task EnsureSettingAsync(AppDbContext db, string key, string value, string description, DateTime utcNow)

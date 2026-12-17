@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Profile.Dtos;
 using EnterpriseAdmin.Api.Modules.Profile.Services;
@@ -11,6 +12,7 @@ namespace EnterpriseAdmin.Api.Modules.Profile.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/me")]
 [Authorize]
+[ModuleOwner("profile")]
 public sealed class MeController(ProfileService profileService) : ControllerBase
 {
     [HttpGet("profile")]

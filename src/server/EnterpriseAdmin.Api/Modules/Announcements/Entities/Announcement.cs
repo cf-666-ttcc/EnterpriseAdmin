@@ -18,6 +18,17 @@ internal sealed class Announcement
     public DateTime? WithdrawnAtUtc { get; set; }
     public Guid? JobId { get; set; }
     public Guid? PublisherId { get; set; }
+
+    // F04 scheduled publication metadata
+    public DateTime? ScheduledAtUtc { get; set; }
+    public string? ScheduleTimezone { get; set; }
+    public Guid? ScheduleId { get; set; }
+    public Guid? ScheduleRunId { get; set; }
+    public Guid? ScheduledById { get; set; }
+    public DateTime? ScheduledCancelledAtUtc { get; set; }
+    public DateTime? PublishExpiresAtUtc { get; set; }
+    public string? PublishFailedReason { get; set; }
+    public DateTime? PublishFailedAtUtc { get; set; }
 }
 
 internal sealed class Recipient

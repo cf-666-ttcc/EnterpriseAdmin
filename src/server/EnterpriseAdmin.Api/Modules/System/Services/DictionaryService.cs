@@ -5,6 +5,7 @@ using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
 
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 
 namespace EnterpriseAdmin.Api.Modules.System.Services;
@@ -15,17 +16,20 @@ public sealed class DictionaryService
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
+    private readonly IReadOnlyList<IDictionaryReferenceChecker> _referenceCheckers;
 
     public DictionaryService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IEnumerable<IDictionaryReferenceChecker>? referenceCheckers = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _referenceCheckers = (referenceCheckers ?? []).ToList();
     }
 
     public async Task<IReadOnlyList<DictionaryTypeDto>> ListAsync(CancellationToken ct)
@@ -151,6 +155,45 @@ public sealed class DictionaryService
         await _dbContext.SaveChangesAsync(ct);
 
         return new DictionaryItemDto(item.Id, item.Value, item.Label, item.SortOrder, item.IsActive, item.RowVersion.ToString());
+    }
+
+    public async Task<DictionaryItemReferencesDto> GetItemReferencesAsync(
+        Guid userId,
+        string code,
+        Guid itemId,
+        CancellationToken ct)
+    {
+        await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
+
+        var item = await _dbContext.DictionaryItems
+            .AsNoTracking()
+            .Where(i => i.Id == itemId && i.DictionaryType.Code == code)
+            .Select(i => new { i.Value, TypeCode = i.DictionaryType.Code })
+            .FirstOrDefaultAsync(ct)
+            ?? throw ApiException.NotFound("DICTIONARY_ITEM_NOT_FOUND", "字典项不存在");
+
+        var matchingCheckers = _referenceCheckers
+            .Where(c => string.Equals(c.DictionaryCode, item.TypeCode, StringComparison.Ordinal))
+            .ToList();
+
+        var details = new List<DictionaryReferenceSummary>(matchingCheckers.Count);
+        foreach (var checker in matchingCheckers)
+        {
+            details.Add(await checker.CountReferencesAsync(item.Value, ct));
+        }
+
+        var totalCount = details.Sum(d => d.Count);
+        var activeDetails = details.Where(d => d.Count > 0).ToList();
+        var summary = activeDetails.Count > 0
+            ? string.Join("、", activeDetails.Select(d => $"{d.DisplayName}（{d.Count} 条）"))
+            : null;
+
+        return new DictionaryItemReferencesDto(
+            item.TypeCode,
+            item.Value,
+            totalCount,
+            summary,
+            details);
     }
 
     private static DictionaryTypeDto MapType(DictionaryType t) => new(

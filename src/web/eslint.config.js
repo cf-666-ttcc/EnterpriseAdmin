@@ -5,7 +5,15 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'src/api/openapi.generated.ts'] },
+  {
+    ignores: [
+      'dist',
+      'dist-framework',
+      'node_modules',
+      'src/api/openapi.generated.ts',
+      'src/api/openapi.framework.generated.ts',
+    ],
+  },
   {
     files: ['src/shared/**/*.{ts,tsx}', 'src/api/client.ts', 'src/api/types.ts'],
     rules: {

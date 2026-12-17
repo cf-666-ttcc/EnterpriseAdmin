@@ -1,9 +1,16 @@
 using System.ComponentModel.DataAnnotations;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 
 namespace EnterpriseAdmin.Api.Modules.System.Dtos;
 
 public sealed record DictionaryItemDto(Guid Id, string Value, string Label, int SortOrder, bool IsActive, string RowVersion);
 public sealed record DictionaryTypeDto(Guid Id, string Code, string Name, string? Description, bool IsActive, IReadOnlyList<DictionaryItemDto> Items);
+public sealed record DictionaryItemReferencesDto(
+    string DictionaryCode,
+    string ItemValue,
+    int ReferenceCount,
+    string? Summary,
+    IReadOnlyList<DictionaryReferenceSummary> Details);
 
 public sealed record CreateDictionaryRequest(
     [Required] [MaxLength(64)] string Code,

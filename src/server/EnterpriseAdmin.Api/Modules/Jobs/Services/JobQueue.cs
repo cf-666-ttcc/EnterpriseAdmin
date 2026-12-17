@@ -19,17 +19,25 @@ public sealed class JobQueue(AppDbContext db, IJobWakeupSignal signal, TimeProvi
                 .Select(r => (Guid?)r.Id))
             .SingleOrDefaultAsync(ct);
 
-    public async Task<Guid> EnqueueAsync<T>(
+    public BackgroundJob StageEnqueue<T>(
         Guid ownerId,
         string jobType,
         T payload,
         string? dedupKey,
-        CancellationToken ct,
-        string? correlationId = null)
-    {
-        if (dedupKey is not null && await FindExistingAsync(ownerId, jobType, dedupKey, ct) is Guid priorId)
-            return priorId;
+        string? correlationId = null,
+        int? payloadVersion = null,
+        Guid? scheduleRunId = null) =>
+        StageRawEnqueue(ownerId, jobType, JsonSerializer.Serialize(payload), dedupKey, correlationId, payloadVersion, scheduleRunId);
 
+    public BackgroundJob StageRawEnqueue(
+        Guid ownerId,
+        string jobType,
+        string? payloadJson,
+        string? dedupKey,
+        string? correlationId = null,
+        int? payloadVersion = null,
+        Guid? scheduleRunId = null)
+    {
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var currentActivity = Activity.Current;
         var traceParent = currentActivity?.Id;
@@ -43,13 +51,34 @@ public sealed class JobQueue(AppDbContext db, IJobWakeupSignal signal, TimeProvi
             JobType = jobType,
             OwnerId = ownerId,
             DeduplicationKey = dedupKey,
-            PayloadJson = JsonSerializer.Serialize(payload),
+            PayloadJson = payloadJson,
+            PayloadVersion = payloadVersion,
+            ScheduleRunId = scheduleRunId,
             TraceParent = traceParent is { Length: > 128 } ? traceParent[..128] : traceParent,
             CorrelationId = resolvedCorrelationId is { Length: > 128 } ? resolvedCorrelationId[..128] : resolvedCorrelationId,
             CreatedAtUtc = utcNow,
             UpdatedAtUtc = utcNow
         };
         db.Jobs.Add(job);
+        return job;
+    }
+
+    public void NotifyCommitted(string jobType) => signal.Notify(jobType);
+
+    public async Task<Guid> EnqueueAsync<T>(
+        Guid ownerId,
+        string jobType,
+        T payload,
+        string? dedupKey,
+        CancellationToken ct,
+        string? correlationId = null,
+        int? payloadVersion = null,
+        Guid? scheduleRunId = null)
+    {
+        if (dedupKey is not null && await FindExistingAsync(ownerId, jobType, dedupKey, ct) is Guid priorId)
+            return priorId;
+
+        var job = StageEnqueue(ownerId, jobType, payload, dedupKey, correlationId, payloadVersion, scheduleRunId);
         try
         {
             await db.SaveChangesAsync(ct);

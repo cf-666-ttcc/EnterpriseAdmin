@@ -39,6 +39,8 @@ public sealed class ImportMigrationTests
         }]
     };
 
+    private sealed record RestoredJobRow(int Status, string? DeduplicationKey, string? PayloadJson);
+
     [PostgresFact]
     public async Task JobReceipts_ArchivesExistingKeysOnlyAndRestoresThemOnDowngrade()
     {
@@ -54,15 +56,20 @@ public sealed class ImportMigrationTests
         var fileId = Guid.NewGuid();
         var active = new BackgroundJob
         {
-            JobType = "ExpenseExport", OwnerId = owner.Id, Status = BackgroundJobStatus.Succeeded,
+            Id = Guid.NewGuid(), JobType = "ExpenseExport", OwnerId = owner.Id, Status = BackgroundJobStatus.Succeeded,
             ResultFileId = fileId, CreatedAtUtc = Created, UpdatedAtUtc = Created
         };
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO files ("Id", "StorageKey", "OriginalFileName", "ContentType", "SizeBytes", "OwnerId", "Status", "CreatedAtUtc")
             VALUES ({fileId}, 'active', '', 'application/octet-stream', 0, {owner.Id}, 'Active', {Created})
             """);
-        db.AddRange(keyed, unkeyed, active);
-        await db.SaveChangesAsync();
+        foreach (var row in new[] { keyed, unkeyed, active })
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO jobs ("Id", "JobType", "OwnerId", "Status", "Progress", "Attempts", "MaxAttempts", "DeduplicationKey", "PayloadJson", "ResultFileId", "RowVersion", "CreatedAtUtc", "UpdatedAtUtc")
+                VALUES ({row.Id}, {row.JobType}, {row.OwnerId}, {(int)row.Status}, {row.Progress}, {row.Attempts}, {row.MaxAttempts}, {row.DeduplicationKey}, {row.PayloadJson}, {row.ResultFileId}, {row.RowVersion}, {row.CreatedAtUtc}, {row.UpdatedAtUtc})
+                """);
+        }
         db.ChangeTracker.Clear();
         await db.Database.MigrateAsync();
 
@@ -76,8 +83,10 @@ public sealed class ImportMigrationTests
         Assert.Equal(keyed.DeduplicationKey, receipt.DeduplicationKey);
 
         await db.Database.MigrateAsync(beforeReceipts);
-        var restored = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == keyed.Id);
-        Assert.Equal(BackgroundJobStatus.Succeeded, restored.Status);
+        var restored = await db.Database.SqlQuery<RestoredJobRow>($"""
+            SELECT "Status", "DeduplicationKey", "PayloadJson" FROM jobs WHERE "Id" = {keyed.Id}
+            """).SingleAsync();
+        Assert.Equal((int)BackgroundJobStatus.Succeeded, restored.Status);
         Assert.Equal(keyed.DeduplicationKey, restored.DeduplicationKey);
         Assert.Null(restored.PayloadJson);
     }

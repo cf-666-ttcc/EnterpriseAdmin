@@ -1,8 +1,19 @@
 import { apiRequest } from '@/api/client';
 import type { EnqueuedJobResponse } from '@/features/jobs/types';
 import type {
-  Announcement, AnnouncementDraft, AnnouncementSummary, AudiencePreview,
-  NotificationDto, PersonalAnnouncement, PublishInput, ReceiptReport, UnreadCountResponse,
+  Announcement,
+  AnnouncementDraft,
+  AnnouncementSummary,
+  AnnouncementSummaryView,
+  AnnouncementView,
+  AudiencePreviewView,
+  NotificationDto,
+  PersonalAnnouncement,
+  PublishInput,
+  ReceiptReport,
+  RecentAnnouncementDto,
+  ScheduleAnnouncementInput,
+  UnreadCountResponse,
 } from './types';
 import type { PagedResult } from '@/api/types';
 
@@ -18,6 +29,13 @@ export const notificationsApi = {
 
   getUnreadCount: (signal?: AbortSignal) =>
     apiRequest<UnreadCountResponse>('/api/v1/notifications/unread-count', {
+      signal,
+      suppressGlobalError: true,
+    }),
+
+  recentAnnouncements: (limit = 5, signal?: AbortSignal) =>
+    apiRequest<RecentAnnouncementDto[]>('/api/v1/me/announcements/recent', {
+      query: { limit },
       signal,
       suppressGlobalError: true,
     }),
@@ -42,19 +60,32 @@ export const notificationsApi = {
 
 export const announcementsApi = {
   list: (page: number, pageSize: number, signal?: AbortSignal) =>
-    apiRequest<PagedResult<AnnouncementSummary>>('/api/v1/announcements', { query: { page, pageSize }, signal }),
+    apiRequest<PagedResult<AnnouncementSummaryView>>('/api/v1/announcements', { query: { page, pageSize }, signal }),
 
-  get: (id: string, signal?: AbortSignal) => apiRequest<Announcement>(announcementUrl(id), { signal }),
+  get: (id: string, signal?: AbortSignal) => apiRequest<AnnouncementView>(announcementUrl(id), { signal }),
 
   save: (id: string | undefined, body: AnnouncementDraft) =>
     apiRequest<Announcement>(id ? announcementUrl(id) : '/api/v1/announcements', {
       method: id ? 'PATCH' : 'POST', body, suppressValidationError: true,
     }),
 
-  preview: (id: string) => apiRequest<AudiencePreview>(announcementUrl(id) + '/preview', { method: 'POST' }),
+  preview: (id: string) => apiRequest<AudiencePreviewView>(announcementUrl(id) + '/preview', { method: 'POST' }),
 
   publish: (id: string, { version, digest }: PublishInput) =>
     apiRequest<EnqueuedJobResponse>(announcementUrl(id) + '/publish', { method: 'POST', body: { version, digest } }),
+
+  schedule: (id: string, body: ScheduleAnnouncementInput) =>
+    apiRequest<AnnouncementSummary>(announcementUrl(id) + '/schedule', {
+      method: 'POST',
+      body,
+      suppressValidationError: true,
+    }),
+
+  cancelSchedule: (id: string, versionId: string) =>
+    apiRequest<AnnouncementSummary>(announcementUrl(id) + '/cancel-schedule', {
+      method: 'POST',
+      query: { versionId },
+    }),
 
   withdraw: (id: string, versionId: string) =>
     apiRequest<void>(announcementUrl(id) + '/withdraw', { method: 'POST', query: { versionId } }),

@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Modules.Assets.Dtos;
@@ -11,6 +12,7 @@ namespace EnterpriseAdmin.Api.Modules.Assets.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/assets")]
 [Authorize]
+[ModuleOwner("assets")]
 public sealed class AssetsController(AssetService service) : ControllerBase
 {
     [HttpGet]

@@ -46,6 +46,23 @@ export interface AccessibleRouteDto {
   isVisible: boolean;
 }
 
+export type ModuleRuntimeStatus =
+  | 'Enabled'
+  | 'Draining'
+  | 'Disabled'
+  | 'PendingRestart'
+  | 'ConfigError';
+
+export interface PublicBrandDto {
+  siteName: string;
+  primaryColor: string;
+  logoUrl?: string | null;
+  hasCustomLogo: boolean;
+  defaultLocale: string;
+  defaultTimezone: string;
+  defaultDateFormat: string;
+}
+
 /**
  * Current authenticated user, dynamic DB menus, button codes, and UI permission codes from GET /api/v1/auth/me.
  */
@@ -62,6 +79,8 @@ export interface CurrentUser {
   buttonCodes: string[];
   accessibleRoutes: AccessibleRouteDto[];
   avatarUrl?: string | null;
+  enabledModules?: string[] | null;
+  moduleStates?: Record<string, string> | null;
 }
 
 export interface CsrfTokenResponse {

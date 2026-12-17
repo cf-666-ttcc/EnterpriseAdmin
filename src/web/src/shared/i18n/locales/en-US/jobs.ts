@@ -1,0 +1,38 @@
+import type { LocaleMessages } from '../../types';
+
+const messages: LocaleMessages = {
+  'jobs.title': 'Jobs Center',
+  'jobs.subtitle': 'Shows asynchronous background jobs initiated by you; result downloads and retries enforce live permission and module checks on the server',
+  'jobs.tableTitle': 'Job History',
+  'jobs.empty': 'No background jobs yet',
+  'jobs.loadError': 'Failed to load background jobs',
+  'jobs.retrySuccess': 'Job re-enqueued',
+  'jobs.filterType': 'Job Type',
+  'jobs.filterStatus': 'Status',
+  'jobs.filterDateRange': 'Created Date',
+  'jobs.colType': 'Job Type',
+  'jobs.colProgress': 'Progress',
+  'jobs.colAttempts': 'Attempts',
+  'jobs.colError': 'Error Message',
+  'jobs.status.Pending': 'Pending',
+  'jobs.status.Running': 'Running',
+  'jobs.status.Succeeded': 'Succeeded',
+  'jobs.status.Failed': 'Failed',
+  'jobs.unloadedModule': 'Module Not Installed',
+  'jobs.moduleDisabledTag': 'Module Disabled',
+  'jobs.downloadResult': 'Download Result',
+  'jobs.cannotRetry': 'Not Retryable',
+  'jobs.total': '{total} jobs total',
+  'jobs.cardRecentTitle': 'My Recent Jobs',
+  'jobs.cardRecentEmpty': 'No recent jobs',
+  'jobs.cardRecentError': 'Failed to load recent jobs',
+  'jobs.label.announcements.deliver': 'Announcement Delivery',
+  'jobs.label.announcements.scheduled_publish': 'Scheduled Announcement Publish',
+  'jobs.label.jobs.file_cleanup': 'Expired File Cleanup',
+  'jobs.label.positions.import': 'Position Import',
+  'jobs.label.positions.export': 'Position Export',
+  'jobs.label.positions.errors': 'Position Import Error Report',
+  'jobs.label.transfers.scheduled_positions_export': 'Scheduled Position Export',
+};
+
+export default messages;

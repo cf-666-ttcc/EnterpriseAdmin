@@ -15,14 +15,17 @@ public sealed record PositionDto(
     int ActiveUserCount,
     string RowVersion,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    string? Category = null,
+    string? CategoryLabel = null);
 
 public sealed record CreatePositionRequest(
     [Required(ErrorMessage = "岗位编码不能为空")] [MaxLength(50)] string Code,
     [Required(ErrorMessage = "岗位名称不能为空")] [MaxLength(100)] string Name,
     [MaxLength(300)] string? Description,
     [Required(ErrorMessage = "所属部门不能为空")] Guid DepartmentId,
-    [Range(0, 100000)] int SortOrder = 0);
+    [Range(0, 100000)] int SortOrder = 0,
+    [MaxLength(64)] string? Category = null);
 
 public sealed record UpdatePositionRequest(
     [MaxLength(50)] string? Code,
@@ -31,7 +34,8 @@ public sealed record UpdatePositionRequest(
     Guid? DepartmentId,
     [Range(0, 100000)] int? SortOrder,
     bool? IsActive,
-    [Required(ErrorMessage = "缺少并发版本号")] string RowVersion);
+    [Required(ErrorMessage = "缺少并发版本号")] string RowVersion,
+    Optional<string?> Category);
 
 public sealed record UserAssignmentHistoryDto(
     Guid Id,

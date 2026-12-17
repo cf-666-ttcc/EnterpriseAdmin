@@ -16,6 +16,7 @@ public static partial class PreferenceSchemaValidator
     public const int CurrentSchemaVersion = 1;
     public const int MaxTablePreferenceEntries = 100;
     public const int MaxPreferenceJsonBytes = 64 * 1024;
+    public const int MaxHomeListEntries = 50;
 
     private static readonly HashSet<string> ValidGroups = new(
         [GroupAppearance, GroupLocale, GroupHome, GroupNotifications, GroupTables],
@@ -23,10 +24,14 @@ public static partial class PreferenceSchemaValidator
 
     public static bool IsValidGroup(string group) => ValidGroups.Contains(group);
 
-    public static PreferenceGroupDto BuildGroupDto(string group, UserPreference? row, SiteDefaultsDto siteDefaults)
+    public static PreferenceGroupDto BuildGroupDto(
+        string group,
+        UserPreference? row,
+        SiteDefaultsDto siteDefaults,
+        string? brandPrimaryColor = null)
     {
         var overrides = ParseStoredOverrides(row?.ValuesJson);
-        var effective = BuildDefaultsForGroup(group, siteDefaults);
+        var effective = BuildDefaultsForGroup(group, siteDefaults, brandPrimaryColor);
         foreach (var (key, value) in overrides)
         {
             if (TryValidateField(group, key, value, out var normalized, out _))
@@ -44,19 +49,29 @@ public static partial class PreferenceSchemaValidator
             row?.UpdatedAtUtc);
     }
 
-    public static Dictionary<string, JsonElement> BuildDefaultsForGroup(string group, SiteDefaultsDto siteDefaults) =>
-        group switch
+    public static Dictionary<string, JsonElement> BuildDefaultsForGroup(
+        string group,
+        SiteDefaultsDto siteDefaults,
+        string? brandPrimaryColor = null)
+    {
+        var resolvedPrimary = !string.IsNullOrWhiteSpace(brandPrimaryColor) && HexColorRegex().IsMatch(brandPrimaryColor)
+            ? brandPrimaryColor
+            : SystemSettingValidator.DefaultBrandPrimaryColor;
+
+        return group switch
         {
             GroupAppearance => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["navTheme"] = JsonSerializer.SerializeToElement("light"),
-                ["colorPrimary"] = JsonSerializer.SerializeToElement("#1890ff"),
+                ["colorPrimary"] = JsonSerializer.SerializeToElement(resolvedPrimary),
                 ["layout"] = JsonSerializer.SerializeToElement("mix"),
                 ["contentWidth"] = JsonSerializer.SerializeToElement("Fluid"),
                 ["fixedHeader"] = JsonSerializer.SerializeToElement(false),
                 ["fixSiderbar"] = JsonSerializer.SerializeToElement(true),
                 ["siderMenuType"] = JsonSerializer.SerializeToElement("sub"),
                 ["splitMenus"] = JsonSerializer.SerializeToElement(false),
+                ["siderCollapsed"] = JsonSerializer.SerializeToElement(false),
+                ["tableDensity"] = JsonSerializer.SerializeToElement("middle"),
                 ["footerRender"] = JsonSerializer.SerializeToElement(false),
                 ["menuHeaderRender"] = JsonSerializer.SerializeToElement(true),
             },
@@ -69,6 +84,9 @@ public static partial class PreferenceSchemaValidator
             GroupHome => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["defaultHomePath"] = JsonSerializer.SerializeToElement("/"),
+                ["favorites"] = JsonSerializer.SerializeToElement(Array.Empty<string>()),
+                ["cardOrder"] = JsonSerializer.SerializeToElement(Array.Empty<string>()),
+                ["hiddenCards"] = JsonSerializer.SerializeToElement(Array.Empty<string>()),
             },
             GroupNotifications => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
@@ -76,6 +94,7 @@ public static partial class PreferenceSchemaValidator
             },
             _ => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
         };
+    }
 
     public static Dictionary<string, JsonElement> ParseStoredOverrides(string? json)
     {
@@ -95,9 +114,9 @@ public static partial class PreferenceSchemaValidator
         {
             GroupAppearance => key is "navTheme" or "colorPrimary" or "layout" or "contentWidth"
                 or "fixedHeader" or "fixSiderbar" or "siderMenuType" or "splitMenus"
-                or "footerRender" or "menuHeaderRender",
+                or "siderCollapsed" or "tableDensity" or "footerRender" or "menuHeaderRender",
             GroupLocale => key is "locale" or "timezone" or "dateFormat",
-            GroupHome => key is "defaultHomePath",
+            GroupHome => key is "defaultHomePath" or "favorites" or "cardOrder" or "hiddenCards",
             GroupNotifications => key is "inAppEnabled",
             GroupTables => TableKeyRegex().IsMatch(key),
             _ => false
@@ -125,12 +144,12 @@ public static partial class PreferenceSchemaValidator
                 switch (key)
                 {
                     case "navTheme":
-                        if (raw.ValueKind == JsonValueKind.String && raw.GetString() is "light" or "realDark")
+                        if (raw.ValueKind == JsonValueKind.String && raw.GetString() is "light" or "realDark" or "system")
                         {
                             normalized = JsonSerializer.SerializeToElement(raw.GetString());
                             return true;
                         }
-                        error = "主题模式仅支持 light 或 realDark";
+                        error = "主题模式仅支持 light、realDark 或 system";
                         return false;
                     case "colorPrimary":
                         if (raw.ValueKind == JsonValueKind.String && HexColorRegex().IsMatch(raw.GetString() ?? string.Empty))
@@ -164,7 +183,15 @@ public static partial class PreferenceSchemaValidator
                         }
                         error = "菜单类型仅支持 sub 或 group";
                         return false;
-                    case "fixedHeader" or "fixSiderbar" or "splitMenus" or "footerRender" or "menuHeaderRender":
+                    case "tableDensity":
+                        if (raw.ValueKind == JsonValueKind.String && raw.GetString() is "large" or "middle" or "small")
+                        {
+                            normalized = JsonSerializer.SerializeToElement(raw.GetString());
+                            return true;
+                        }
+                        error = "表格密度仅支持 large、middle 或 small";
+                        return false;
+                    case "fixedHeader" or "fixSiderbar" or "splitMenus" or "siderCollapsed" or "footerRender" or "menuHeaderRender":
                         if (raw.ValueKind is JsonValueKind.True or JsonValueKind.False)
                         {
                             normalized = JsonSerializer.SerializeToElement(raw.GetBoolean());
@@ -209,14 +236,26 @@ public static partial class PreferenceSchemaValidator
                 break;
 
             case GroupHome:
-                var path = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
-                if (IsSafeHomePath(path))
+                switch (key)
                 {
-                    normalized = JsonSerializer.SerializeToElement(path!);
-                    return true;
+                    case "defaultHomePath":
+                        var path = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
+                        if (IsSafeHomePath(path))
+                        {
+                            normalized = JsonSerializer.SerializeToElement(path!);
+                            return true;
+                        }
+                        error = "默认首页必须为合法的站内路径";
+                        return false;
+                    case "favorites" or "cardOrder" or "hiddenCards":
+                        if (TryParseStableCodeList(raw, out var items, out error))
+                        {
+                            normalized = JsonSerializer.SerializeToElement(items);
+                            return true;
+                        }
+                        return false;
                 }
-                error = "默认首页必须为合法的站内路径";
-                return false;
+                break;
 
             case GroupNotifications:
                 if (raw.ValueKind is JsonValueKind.True or JsonValueKind.False)
@@ -233,6 +272,44 @@ public static partial class PreferenceSchemaValidator
 
         error = $"配置项 {key} 值无效";
         return false;
+    }
+
+    private static bool TryParseStableCodeList(JsonElement value, out List<string> items, out string? error)
+    {
+        items = [];
+        error = null;
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            error = "工作台偏好列表须为字符串数组";
+            return false;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
+            {
+                error = "列表元素须为字符串";
+                return false;
+            }
+            var code = item.GetString()?.Trim();
+            if (string.IsNullOrWhiteSpace(code) || !TableKeyRegex().IsMatch(code))
+            {
+                error = $"无效的标识编码：{code}";
+                return false;
+            }
+            if (seen.Add(code))
+            {
+                items.Add(code);
+            }
+            if (items.Count > MaxHomeListEntries)
+            {
+                error = $"单组工作台列表最多保存 {MaxHomeListEntries} 项";
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsSafeHomePath(string? path)

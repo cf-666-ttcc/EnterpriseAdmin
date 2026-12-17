@@ -14,6 +14,7 @@ import type {
   CsrfTokenResponse,
   CurrentUser,
   PagedResult,
+  PublicBrandDto as SharedPublicBrandDto,
   UserMenuNodeDto,
 } from '@/api/types';
 import type { AuditEventDto } from '@/features/audit/types';
@@ -43,7 +44,15 @@ import type {
 import type {
   CreateDictionaryTypeInput,
   DictionaryItemDto,
+  DictionaryItemReferencesDto,
   DictionaryTypeDto,
+  GroupedSettingItemDto,
+  PatchSettingGroupInput,
+  PublicBrandDto,
+  RestoreSettingRevisionInput,
+  SettingDiffEntry,
+  SettingGroupDto,
+  SettingRevisionDto,
   SiteDefaultsDto,
   SystemSettingDto,
   UpdateDictionaryItemInput,
@@ -60,7 +69,13 @@ import type {
   UpdateRoleGrantsInput,
   UpdateRoleInput,
 } from '@/features/permissions/types';
-import type { AnnouncementSummary, NotificationDto, UnreadCountResponse } from '@/features/notifications/types';
+import type {
+  AnnouncementSummary,
+  NotificationDto,
+  RecentAnnouncementDto,
+  ScheduleAnnouncementInput,
+  UnreadCountResponse,
+} from '@/features/notifications/types';
 import type {
   PatchPreferenceGroupInput,
   PreferenceGroupDto,
@@ -69,6 +84,26 @@ import type {
   UserPreferencesDto,
   UserProfileDto,
 } from '@/features/profile/types';
+import type {
+  CreateScheduleInput,
+  HandoverScheduleInput,
+  JobScheduleDto,
+  ManualRunScheduleInput,
+  PauseScheduleInput,
+  ResumeScheduleInput,
+  SchedulableJobCatalogItem,
+  SchedulePreviewDto,
+  SchedulePreviewInput,
+  SchedulePreviewOccurrence,
+  ScheduleRunDto,
+  UpdateScheduleInput,
+} from '@/features/schedules/types';
+import type {
+  ModuleStateChangePreviewDto,
+  ModuleStatusDto,
+  PreviewModuleStateInput,
+  UpdateModuleStateInput,
+} from '@/features/modules/types';
 
 type Schemas = components['schemas'];
 
@@ -220,6 +255,10 @@ export type _CheckDictionaryType = Expect<
   IsResponseContract<DictionaryTypeDto, Schemas['DictionaryTypeDto']>
 >;
 
+export type _CheckDictionaryItemReferences = Expect<
+  IsResponseContract<DictionaryItemReferencesDto, Schemas['DictionaryItemReferencesDto']>
+>;
+
 export type _CheckSystemSetting = Expect<
   IsResponseContract<SystemSettingDto, Schemas['SystemSettingDto']>
 >;
@@ -228,8 +267,42 @@ export type _CheckSiteDefaults = Expect<
   IsResponseContract<SiteDefaultsDto, Schemas['SiteDefaultsDto']>
 >;
 
+export type _CheckSharedPublicBrand = Expect<
+  IsResponseContract<SharedPublicBrandDto, Schemas['PublicBrandDto']>
+>;
+
+export type _CheckFeaturePublicBrand = Expect<
+  IsResponseContract<PublicBrandDto, Schemas['PublicBrandDto']>
+>;
+
+export type _CheckGroupedSettingItem = Expect<
+  IsResponseContract<
+    Widen<GroupedSettingItemDto, 'source'>,
+    Schemas['GroupedSettingItemDto']
+  >
+>;
+
+export type _CheckSettingGroup = Expect<
+  IsResponseContract<
+    Omit<SettingGroupDto, 'items'> & { items: Schemas['GroupedSettingItemDto'][] },
+    Schemas['SettingGroupDto']
+  >
+>;
+
+export type _CheckSettingDiffEntry = Expect<
+  IsResponseContract<SettingDiffEntry, Schemas['SettingDiffEntry']>
+>;
+
+export type _CheckSettingRevision = Expect<
+  IsResponseContract<SettingRevisionDto, Schemas['SettingRevisionDto']>
+>;
+
 export type _CheckNotification = Expect<
   IsResponseContract<NotificationDto, Schemas['NotificationDto']>
+>;
+
+export type _CheckRecentAnnouncement = Expect<
+  IsResponseContract<RecentAnnouncementDto, Schemas['RecentAnnouncementDto']>
 >;
 
 export type _CheckUnreadCount = Expect<
@@ -248,6 +321,54 @@ export type _CheckUserPreferences = Expect<
   IsResponseContract<UserPreferencesDto, Schemas['UserPreferencesDto']>
 >;
 
+/* ==================== S3 Schedules & Modules Response Checks ==================== */
+
+export type _CheckSchedulableJobCatalogItem = Expect<
+  IsResponseContract<
+    Widen<SchedulableJobCatalogItem, 'executionIdentity' | 'defaultMisfirePolicy'>,
+    Schemas['SchedulableJobCatalogItemDto']
+  >
+>;
+
+export type _CheckJobSchedule = Expect<
+  IsResponseContract<
+    Widen<
+      JobScheduleDto,
+      'scheduleKind' | 'executionIdentity' | 'overlapPolicy' | 'misfirePolicy' | 'status'
+    >,
+    Schemas['JobScheduleDto']
+  >
+>;
+
+export type _CheckSchedulePreviewOccurrence = Expect<
+  IsResponseContract<SchedulePreviewOccurrence, Schemas['SchedulePreviewOccurrenceDto']>
+>;
+
+export type _CheckSchedulePreview = Expect<
+  IsResponseContract<SchedulePreviewDto, Schemas['SchedulePreviewDto']>
+>;
+
+export type _CheckScheduleRun = Expect<
+  IsResponseContract<
+    Widen<ScheduleRunDto, 'triggerType' | 'status'>,
+    Schemas['ScheduleRunDto']
+  >
+>;
+
+export type _CheckModuleStatus = Expect<
+  IsResponseContract<
+    Widen<ModuleStatusDto, 'status' | 'desiredStatus'>,
+    Schemas['ModuleStatusDto']
+  >
+>;
+
+export type _CheckModuleStateChangePreview = Expect<
+  IsResponseContract<
+    Widen<ModuleStateChangePreviewDto, 'currentState' | 'targetState'>,
+    Schemas['ModuleStateChangePreviewDto']
+  >
+>;
+
 /* ==================== Paged Envelope Contract Checks ==================== */
 
 export type _CheckPagedUsers = Expect<
@@ -257,8 +378,12 @@ export type _CheckPagedUsers = Expect<
   >
 >;
 
-export type _CheckPositionExport = Expect<IsRequestContract<PositionExport, Schemas['PositionExport']>>;
-export type _CheckUserBatch = Expect<IsRequestContract<UserBatchInput, Schemas['UserBatchInput']>>;
+export type _CheckPositionExport = Expect<
+  IsRequestContract<PositionExport, Schemas['PositionExport']>
+>;
+export type _CheckUserBatch = Expect<
+  IsRequestContract<UserBatchInput, Schemas['UserBatchInput']>
+>;
 export type _CheckPagedAnnouncements = Expect<
   IsResponseContract<PagedResult<AnnouncementSummary>, Schemas['PagedResultOfAnnouncementSummary']>
 >;
@@ -305,6 +430,32 @@ export type _CheckPagedNotifications = Expect<
   >
 >;
 
+export type _CheckPagedSettingRevisions = Expect<
+  IsResponseContract<
+    PagedResult<SettingRevisionDto>,
+    Schemas['PagedResultOfSettingRevisionDto']
+  >
+>;
+
+export type _CheckPagedSchedules = Expect<
+  IsResponseContract<
+    PagedResult<
+      Widen<
+        JobScheduleDto,
+        'scheduleKind' | 'executionIdentity' | 'overlapPolicy' | 'misfirePolicy' | 'status'
+      >
+    >,
+    Schemas['PagedResultOfJobScheduleDto']
+  >
+>;
+
+export type _CheckPagedScheduleRuns = Expect<
+  IsResponseContract<
+    PagedResult<Widen<ScheduleRunDto, 'triggerType' | 'status'>>,
+    Schemas['PagedResultOfScheduleRunDto']
+  >
+>;
+
 /* ==================== Strict Request Payload Checks ==================== */
 
 export type _CheckLoginInput = Expect<
@@ -333,8 +484,8 @@ export type _CheckCreatePositionInput = Expect<
 >;
 export type _CheckUpdatePositionInput = Expect<
   IsRequestContract<
-    Omit<UpdatePositionInput, 'description' | 'sortOrder'>,
-    Omit<Schemas['UpdatePositionRequest'], 'description' | 'sortOrder'>
+    Omit<UpdatePositionInput, 'description' | 'sortOrder' | 'category'>,
+    Omit<Schemas['UpdatePositionRequest'], 'description' | 'sortOrder' | 'category'>
   >
 >;
 export type _CheckCreateUserInput = Expect<
@@ -375,4 +526,43 @@ export type _CheckUpdateSystemSettingsInput = Expect<
     Omit<UpdateSystemSettingsInput, 'rowVersions'>,
     Omit<Schemas['UpdateSettingsRequest'], 'rowVersions'>
   >
+>;
+export type _CheckPatchSettingGroupInput = Expect<
+  IsRequestContract<
+    Omit<PatchSettingGroupInput, 'values'>,
+    Omit<Schemas['PatchSettingGroupRequest'], 'values'>
+  >
+>;
+export type _CheckRestoreSettingRevisionInput = Expect<
+  IsRequestContract<RestoreSettingRevisionInput, Schemas['RestoreSettingRevisionRequest']>
+>;
+export type _CheckScheduleAnnouncementInput = Expect<
+  IsRequestContract<ScheduleAnnouncementInput, Schemas['ScheduleAnnouncementInput']>
+>;
+export type _CheckSchedulePreviewInput = Expect<
+  IsRequestContract<SchedulePreviewInput, Schemas['SchedulePreviewRequest']>
+>;
+export type _CheckCreateScheduleInput = Expect<
+  IsRequestContract<CreateScheduleInput, Schemas['CreateScheduleRequest']>
+>;
+export type _CheckUpdateScheduleInput = Expect<
+  IsRequestContract<UpdateScheduleInput, Schemas['UpdateScheduleRequest']>
+>;
+export type _CheckPauseScheduleInput = Expect<
+  IsRequestContract<PauseScheduleInput, Schemas['PauseScheduleRequest']>
+>;
+export type _CheckResumeScheduleInput = Expect<
+  IsRequestContract<ResumeScheduleInput, Schemas['ResumeScheduleRequest']>
+>;
+export type _CheckHandoverScheduleInput = Expect<
+  IsRequestContract<HandoverScheduleInput, Schemas['HandoverScheduleRequest']>
+>;
+export type _CheckManualRunScheduleInput = Expect<
+  IsRequestContract<ManualRunScheduleInput, Schemas['ManualRunScheduleRequest']>
+>;
+export type _CheckPreviewModuleStateInput = Expect<
+  IsRequestContract<PreviewModuleStateInput, Schemas['PreviewModuleStateRequest']>
+>;
+export type _CheckUpdateModuleStateInput = Expect<
+  IsRequestContract<UpdateModuleStateInput, Schemas['UpdateModuleStateRequest']>
 >;

@@ -11,6 +11,7 @@ using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
+using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.Transfers.Dtos;
 using EnterpriseAdmin.Api.Modules.Transfers.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,8 @@ using static EnterpriseAdmin.Api.Modules.Transfers.TransfersModule;
 namespace EnterpriseAdmin.Api.Modules.Transfers.Services;
 
 public sealed class PositionTransfers(AppDbContext db, IPositionOperations positions, IAuthorizationScopeService auth,
-    JobQueue queue, IAuditWriter audit, TimeProvider clock, IOptions<ExportsOptions> limits, IFileReferences files)
+    JobQueue queue, IAuditWriter audit, TimeProvider clock, IOptions<ExportsOptions> limits, IFileReferences files,
+    SystemSettingValidator? settings = null)
 {
     internal static FileResource Source(Guid id) => new(Purpose, ResourceType, id);
 
@@ -148,8 +150,58 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
             throw ApiException.BadRequest("EXPORT_SELECTION", "请选择当前页、已勾选或全部筛选结果");
         if (input.Ids?.Length > limits.Value.MaxRows)
             throw ApiException.BadRequest("EXPORT_LIMIT", "超过导出上限，请缩小范围");
-        return await queue.EnqueueAsync(owner, PositionsExport, new ExportPayload(input, scope.ToSnapshot()), null, ct);
+
+        DateTime? normalizedFrom = input.CreatedFromUtc.HasValue ? NormalizeToUtc(input.CreatedFromUtc.Value) : null;
+        DateTime? normalizedTo = input.CreatedToUtc.HasValue ? NormalizeToUtc(input.CreatedToUtc.Value) : null;
+        if (normalizedFrom.HasValue && normalizedTo.HasValue && normalizedFrom.Value > normalizedTo.Value)
+            throw ApiException.BadRequest("INVALID_DATE_RANGE", "开始时间不能晚于结束时间");
+
+        string frozenTimezone;
+        if (!string.IsNullOrWhiteSpace(input.Timezone))
+        {
+            if (!SystemSettingValidator.TryNormalizeIanaTimezone(input.Timezone, out frozenTimezone))
+                throw ApiException.BadRequest("INVALID_TIMEZONE", "无效的 IANA 时区标识");
+        }
+        else
+        {
+            frozenTimezone = settings is not null && settings.Definitions.ContainsKey(SystemSettingValidator.DefaultTimezone)
+                ? await settings.GetValueAsync(db, SystemSettingValidator.DefaultTimezone, ct)
+                : "Asia/Shanghai";
+        }
+
+        string frozenLocale;
+        if (!string.IsNullOrWhiteSpace(input.Locale))
+        {
+            var trimmedLocale = input.Locale.Trim();
+            if (!SystemSettingValidator.SupportedLocales.Contains(trimmedLocale))
+                throw ApiException.BadRequest("INVALID_LOCALE", "仅支持 zh-CN 或 en-US 语言标识");
+            frozenLocale = trimmedLocale;
+        }
+        else
+        {
+            frozenLocale = settings is not null && settings.Definitions.ContainsKey(SystemSettingValidator.DefaultLocale)
+                ? await settings.GetValueAsync(db, SystemSettingValidator.DefaultLocale, ct)
+                : "zh-CN";
+        }
+
+        var frozenFilter = input with
+        {
+            Category = string.IsNullOrWhiteSpace(input.Category) ? null : input.Category.Trim(),
+            CreatedFromUtc = normalizedFrom,
+            CreatedToUtc = normalizedTo,
+            Timezone = frozenTimezone,
+            Locale = frozenLocale
+        };
+
+        return await queue.EnqueueAsync(owner, PositionsExport, new ExportPayload(frozenFilter, scope.ToSnapshot()), null, ct);
     }
+
+    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 
     internal async Task<IReadOnlyDictionary<Guid, JobResultDecision>> EvaluateDownloadsAsync(
         Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct)

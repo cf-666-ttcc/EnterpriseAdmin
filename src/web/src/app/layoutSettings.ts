@@ -1,42 +1,49 @@
-export type NavThemeMode = 'light' | 'realDark';
+export type NavThemeMode = 'light' | 'realDark' | 'system';
+export type ResolvedNavTheme = 'light' | 'realDark';
 export type LayoutMode = 'side' | 'top' | 'mix';
 export type ContentWidthMode = 'Fluid' | 'Fixed';
 export type SiderMenuMode = 'sub' | 'group';
+export type TableDensityMode = 'large' | 'middle' | 'small';
 
 export interface LayoutPreferences {
   navTheme: NavThemeMode;
-  colorPrimary: string;
+  /** Undefined when following the site brand primary color (F09). */
+  colorPrimary?: string;
   layout: LayoutMode;
   contentWidth: ContentWidthMode;
   fixedHeader: boolean;
   fixSiderbar: boolean;
   siderMenuType: SiderMenuMode;
   splitMenus: boolean;
+  siderCollapsed: boolean;
+  tableDensity: TableDensityMode;
   footerRender: false | undefined;
   menuHeaderRender: false | undefined;
 }
 
 export const THEME_COLOR_LIST = [
-  { key: 'techBlue', color: '#1677FF', title: '科技蓝' },
-  { key: 'daybreak', color: '#1890ff', title: '拂晓蓝（默认）' },
-  { key: 'dust', color: '#F5222D', title: '薄暮红' },
-  { key: 'volcano', color: '#FA541C', title: '火山橙' },
-  { key: 'sunset', color: '#FAAD14', title: '日暮黄' },
-  { key: 'cyan', color: '#13C2C2', title: '明青' },
-  { key: 'green', color: '#52C41A', title: '极光绿' },
-  { key: 'geekblue', color: '#2F54EB', title: '极客蓝' },
-  { key: 'purple', color: '#722ED1', title: '酱紫' },
+  { key: 'techBlue', color: '#1677FF', titleKey: 'shell.colorTechBlue', title: '科技蓝' },
+  { key: 'daybreak', color: '#1890ff', titleKey: 'shell.colorDaybreak', title: '拂晓蓝（默认）' },
+  { key: 'dust', color: '#F5222D', titleKey: 'shell.colorDust', title: '薄暮红' },
+  { key: 'volcano', color: '#FA541C', titleKey: 'shell.colorVolcano', title: '火山橙' },
+  { key: 'sunset', color: '#FAAD14', titleKey: 'shell.colorSunset', title: '日暮黄' },
+  { key: 'cyan', color: '#13C2C2', titleKey: 'shell.colorCyan', title: '明青' },
+  { key: 'green', color: '#52C41A', titleKey: 'shell.colorGreen', title: '极光绿' },
+  { key: 'geekblue', color: '#2F54EB', titleKey: 'shell.colorGeekblue', title: '极客蓝' },
+  { key: 'purple', color: '#722ED1', titleKey: 'shell.colorPurple', title: '酱紫' },
 ] as const;
 
 export const DEFAULT_LAYOUT_PREFERENCES: LayoutPreferences = {
   navTheme: 'light',
-  colorPrimary: '#1890ff',
+  colorPrimary: undefined,
   layout: 'mix',
   contentWidth: 'Fluid',
   fixedHeader: false,
   fixSiderbar: true,
   siderMenuType: 'sub',
   splitMenus: false,
+  siderCollapsed: false,
+  tableDensity: 'middle',
   footerRender: false,
   menuHeaderRender: undefined,
 };
@@ -48,6 +55,16 @@ export function getLayoutStorageKey(userId: string): string {
   return `${STORAGE_KEY_PREFIX}${userId}`;
 }
 
+export function resolveEffectiveNavTheme(
+  navTheme: NavThemeMode,
+  prefersDark: boolean,
+): ResolvedNavTheme {
+  if (navTheme === 'system') {
+    return prefersDark ? 'realDark' : 'light';
+  }
+  return navTheme;
+}
+
 export function sanitizeLayoutPreferences(raw: unknown): LayoutPreferences {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
 
@@ -57,14 +74,14 @@ export function sanitizeLayoutPreferences(raw: unknown): LayoutPreferences {
       : DEFAULT_LAYOUT_PREFERENCES.layout;
 
   const navTheme: NavThemeMode =
-    input.navTheme === 'realDark' || input.navTheme === 'light'
+    input.navTheme === 'realDark' || input.navTheme === 'light' || input.navTheme === 'system'
       ? input.navTheme
       : DEFAULT_LAYOUT_PREFERENCES.navTheme;
 
   const colorPrimary =
     typeof input.colorPrimary === 'string' && HEX_COLOR_RE.test(input.colorPrimary)
       ? input.colorPrimary
-      : DEFAULT_LAYOUT_PREFERENCES.colorPrimary;
+      : undefined;
 
   const contentWidth: ContentWidthMode =
     layout === 'side'
@@ -93,6 +110,16 @@ export function sanitizeLayoutPreferences(raw: unknown): LayoutPreferences {
   const splitMenus =
     layout === 'mix' && typeof input.splitMenus === 'boolean' ? input.splitMenus : false;
 
+  const siderCollapsed =
+    typeof input.siderCollapsed === 'boolean'
+      ? input.siderCollapsed
+      : DEFAULT_LAYOUT_PREFERENCES.siderCollapsed;
+
+  const tableDensity: TableDensityMode =
+    input.tableDensity === 'large' || input.tableDensity === 'middle' || input.tableDensity === 'small'
+      ? input.tableDensity
+      : DEFAULT_LAYOUT_PREFERENCES.tableDensity;
+
   const footerRender: false | undefined =
     input.footerRender === true || input.footerRender === undefined
       ? input.footerRender === true
@@ -112,6 +139,8 @@ export function sanitizeLayoutPreferences(raw: unknown): LayoutPreferences {
     fixSiderbar,
     siderMenuType,
     splitMenus,
+    siderCollapsed,
+    tableDensity,
     footerRender,
     menuHeaderRender,
   };
@@ -165,6 +194,8 @@ export function areLayoutPreferencesEqual(a: LayoutPreferences, b: LayoutPrefere
     a.fixSiderbar === b.fixSiderbar &&
     a.siderMenuType === b.siderMenuType &&
     a.splitMenus === b.splitMenus &&
+    a.siderCollapsed === b.siderCollapsed &&
+    a.tableDensity === b.tableDensity &&
     a.footerRender === b.footerRender &&
     a.menuHeaderRender === b.menuHeaderRender
   );

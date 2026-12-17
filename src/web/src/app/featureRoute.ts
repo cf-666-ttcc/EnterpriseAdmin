@@ -4,6 +4,10 @@ import { isSafeInternalPath, matchRoutePattern, normalizePath } from '@/shared/n
 export interface FeatureRouteMeta {
   /** Fallback display title for document title and breadcrumbs when route metadata is needed. */
   title?: string;
+  /** Optional i18n key for route fallback title. */
+  titleKey?: string;
+  /** Optional F14 runtime module key owning this route (used to distinguish disabled module from 403). */
+  moduleKey?: string;
   /** Sidebar menu path to highlight for hidden/detail sub-routes (e.g. `/expenses` for `/expenses/:id`). */
   activeMenuPath?: string;
   /** Whether this route is a detail/hidden route not shown directly in the sidebar. */
@@ -34,14 +38,34 @@ export type FeatureRoute = ReturnType<typeof page>;
 export interface DashboardShortcutSpec {
   path: string;
   name: string;
+  nameKey?: string;
   iconKey: string;
   permissionCode?: string;
+  moduleKey?: string;
+}
+
+export interface DashboardCardSpec {
+  /** Stable card key persisted in F01 `home.cardOrder` and `home.hiddenCards`. */
+  key: string;
+  /** i18n key for card title (used in card customization and error boundary fallback). */
+  titleKey: string;
+  /** Optional F14 module key required for this card to mount and fetch data. */
+  moduleKey?: string;
+  /** Optional permission code required to mount this card. */
+  requiredPermission?: string;
+  /** Optional route path that must be accessible to mount this card. */
+  targetPath?: string;
+  /** Default sort order when user has no custom cardOrder. */
+  defaultOrder: number;
+  /** Lazy component loader returning `{ default: ComponentType }`. */
+  load: () => Promise<{ default: ComponentType }>;
 }
 
 export interface Feature {
   routes: FeatureRoute[];
   jobLabels?: Record<string, string>;
   dashboardWidget?: () => Promise<{ default: ComponentType }>;
+  dashboardCards?: DashboardCardSpec[];
   dashboardShortcuts?: DashboardShortcutSpec[];
 }
 

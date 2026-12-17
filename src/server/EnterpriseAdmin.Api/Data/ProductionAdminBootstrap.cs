@@ -34,6 +34,8 @@ public static partial class ProductionAdminBootstrap
         PermissionsModule.MenusManage,
         SystemModule.DictionariesManage,
         SystemModule.SettingsManage,
+        SystemModule.ModulesRead,
+        SystemModule.ModulesManage,
         JobsModule.FilesManage,
         .. ModuleCatalog.All.SelectMany(module => module.Permissions
             .Where(permission => SodPolicyValidator.IsOptionalSystemAdminGrant(module.Key, permission.Code))

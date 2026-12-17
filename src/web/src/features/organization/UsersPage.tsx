@@ -31,6 +31,7 @@ import { positionsKeys, usersKeys } from './queryKeys';
 import { AdminTable } from '@/shared/components/AdminTable';
 import { DepartmentTreeSelect, PositionSelect } from '@/shared/components/OrgSelectors';
 import { SearchForm } from '@/shared/components/SearchForm';
+import { useI18n } from '@/shared/i18n';
 import { UserDetailDrawer } from './UserDetailDrawer';
 import { UserEditDrawer } from './UserEditDrawer';
 import { UserRolesModal } from './UserRolesModal';
@@ -45,6 +46,7 @@ interface UserSearchValues {
 
 export const UsersPage: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { t } = useI18n();
   const { user: currentUser, hasPermission, hasButton, refreshUser } = useAuth();
   const { formatDateTime } = useDisplayFormat();
   const canManage = hasPermission('users.manage');
@@ -141,7 +143,9 @@ export const UsersPage: React.FC = () => {
     mutationFn: (u: UserSummaryDto) =>
       u.isActive ? organizationApi.disableUser(u.id) : organizationApi.enableUser(u.id),
     onSuccess: async (_, u) => {
-      message.success(u.isActive ? '账号已禁用并撤销旧会话' : '账号已启用');
+      message.success(
+        u.isActive ? t('organization.userDisabledSuccess') : t('organization.userEnabledSuccess'),
+      );
       await Promise.all([
         qc.invalidateQueries({ queryKey: usersKeys.all }),
         qc.invalidateQueries({ queryKey: positionsKeys.all }),
@@ -171,25 +175,25 @@ export const UsersPage: React.FC = () => {
 
   const columns = useMemo<TableColumnsType<UserSummaryDto>>(
     () => [
-      { title: '用户名', dataIndex: 'userName', key: 'userName', width: 140 },
-      { title: '姓名', dataIndex: 'displayName', key: 'displayName', width: 130 },
-      { title: '邮箱', dataIndex: 'email', key: 'email', width: 200, ellipsis: true },
+      { title: t('organization.userName'), dataIndex: 'userName', key: 'userName', width: 140 },
+      { title: t('organization.userDisplayName'), dataIndex: 'displayName', key: 'displayName', width: 130 },
+      { title: t('organization.userEmail'), dataIndex: 'email', key: 'email', width: 200, ellipsis: true },
       {
-        title: '所属部门',
+        title: t('organization.userDepartment'),
         dataIndex: 'departmentName',
         key: 'departmentName',
         width: 150,
         render: (val?: string | null) => val || '-',
       },
       {
-        title: '主岗位',
+        title: t('organization.userPrimaryPosition'),
         dataIndex: 'positionName',
         key: 'positionName',
         width: 150,
         render: (val?: string | null) => val || '-',
       },
       {
-        title: '角色',
+        title: t('organization.userRoles'),
         dataIndex: 'roles',
         key: 'roles',
         render: (roles: string[]) =>
@@ -202,38 +206,40 @@ export const UsersPage: React.FC = () => {
               ))}
             </Space>
           ) : (
-            <Typography.Text type="secondary">未分配</Typography.Text>
+            <Typography.Text type="secondary">{t('organization.userUnassigned')}</Typography.Text>
           ),
       },
       {
-        title: '状态',
+        title: t('common.status'),
         dataIndex: 'isActive',
         key: 'isActive',
         width: 90,
         render: (active: boolean) => (
-          <Tag color={active ? 'success' : 'error'}>{active ? '启用' : '禁用'}</Tag>
+          <Tag color={active ? 'success' : 'error'}>
+            {active ? t('common.enabled') : t('common.accountDisabled')}
+          </Tag>
         ),
       },
       {
-        title: '创建时间',
+        title: t('common.createdAt'),
         dataIndex: 'createdAtUtc',
         key: 'createdAtUtc',
         width: 170,
         render: (v: string) => formatDateTime(v),
       },
       {
-        title: '操作',
+        title: t('common.actions'),
         key: 'actions',
         width: 280,
         fixed: 'right',
         render: (_, record) => (
           <Space size="small">
             <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => openDetail(record)}>
-              详情
+              {t('common.detail')}
             </Button>
             {canEdit && (
               <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
-                编辑
+                {t('common.edit')}
               </Button>
             )}
             {canAssignRoles && (
@@ -244,20 +250,24 @@ export const UsersPage: React.FC = () => {
                 disabled={!canReadRoles || record.id === currentUser?.id}
                 onClick={() => openRolesModal(record)}
               >
-                角色
+                {t('organization.userRoles')}
               </Button>
             )}
             {canToggle && (
               <Popconfirm
-                title={record.isActive ? `确认禁用账号「${record.userName}」？` : `确认启用账号「${record.userName}」？`}
+                title={
+                  record.isActive
+                    ? t('organization.userDisableConfirm', { name: record.userName })
+                    : t('organization.userEnableConfirm', { name: record.userName })
+                }
                 description={
                   record.isActive
-                    ? '禁用后将立即撤销该用户所有活动会话，历史单据保留不变。最后一名有效系统管理员不可禁用。'
-                    : '启用后该用户可重新登录系统。'
+                    ? t('organization.userDisableDesc')
+                    : t('organization.userEnableDesc')
                 }
                 onConfirm={() => toggleStatusMutation.mutate(record)}
-                okText="确认"
-                cancelText="取消"
+                okText={t('common.confirm')}
+                cancelText={t('common.cancel')}
               >
                 <Button
                   type="link"
@@ -265,7 +275,7 @@ export const UsersPage: React.FC = () => {
                   danger={record.isActive}
                   icon={record.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
                 >
-                  {record.isActive ? '禁用' : '启用'}
+                  {record.isActive ? t('common.accountDisabled') : t('common.enabled')}
                 </Button>
               </Popconfirm>
             )}
@@ -273,12 +283,12 @@ export const UsersPage: React.FC = () => {
         ),
       },
     ],
-    [canAssignRoles, canEdit, canReadRoles, canToggle, currentUser?.id, formatDateTime, openDetail, openEdit, openRolesModal, toggleStatusMutation],
+    [canAssignRoles, canEdit, canReadRoles, canToggle, currentUser?.id, formatDateTime, openDetail, openEdit, openRolesModal, t, toggleStatusMutation],
   );
 
   return (
     <PageContainer
-      title={<h1>用户管理</h1>}
+      title={<h1>{t('organization.usersTitle')}</h1>}
       extra={<Space wrap>
         {(canEdit || canToggle) && <UserBatchModal ids={selectedRowKeys.map(String)} edit={canEdit} toggle={canToggle}
           refresh={() => {
@@ -289,7 +299,7 @@ export const UsersPage: React.FC = () => {
           }} />}
         {canCreate && (
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-            新建用户
+            {t('organization.userCreate')}
           </Button>
         )}
       </Space>}
@@ -316,27 +326,27 @@ export const UsersPage: React.FC = () => {
           }}
           primaryFields={
             <>
-              <Form.Item name="keyword" label="关键字" style={{ marginBottom: 12 }}>
-                <Input allowClear placeholder="搜索用户名 / 姓名" style={{ width: 200 }} />
+              <Form.Item name="keyword" label={t('organization.positionKeyword')} style={{ marginBottom: 12 }}>
+                <Input allowClear placeholder={t('organization.userKeywordPlaceholder')} style={{ width: 200 }} />
               </Form.Item>
-              <Form.Item name="departmentId" label="所属部门" style={{ marginBottom: 12 }}>
-                <DepartmentTreeSelect placeholder="按部门筛选" style={{ width: 220 }} />
+              <Form.Item name="departmentId" label={t('organization.userDepartment')} style={{ marginBottom: 12 }}>
+                <DepartmentTreeSelect placeholder={t('organization.positionDepartmentFilter')} style={{ width: 220 }} />
               </Form.Item>
             </>
           }
           advancedFields={
             <>
-              <Form.Item name="positionId" label="主岗位" style={{ marginBottom: 12 }}>
-                <PositionSelect activeOnly={false} placeholder="按岗位筛选" style={{ width: 220 }} />
+              <Form.Item name="positionId" label={t('organization.userPrimaryPosition')} style={{ marginBottom: 12 }}>
+                <PositionSelect activeOnly={false} placeholder={t('organization.userPositionFilter')} style={{ width: 220 }} />
               </Form.Item>
-              <Form.Item name="isActive" label="状态" style={{ marginBottom: 12 }}>
+              <Form.Item name="isActive" label={t('common.status')} style={{ marginBottom: 12 }}>
                 <Select
                   allowClear
-                  placeholder="全部状态"
+                  placeholder={t('organization.positionStatusAll')}
                   style={{ width: 140 }}
                   options={[
-                    { value: 'true', label: '启用' },
-                    { value: 'false', label: '禁用' },
+                    { value: 'true', label: t('common.enabled') },
+                    { value: 'false', label: t('common.accountDisabled') },
                   ]}
                 />
               </Form.Item>
@@ -347,7 +357,7 @@ export const UsersPage: React.FC = () => {
         <AdminTable<UserSummaryDto>
           tableKey="organization.users"
           rowKey="id"
-          title="用户列表"
+          title={t('organization.usersListTitle')}
           columns={columns}
           dataSource={usersQuery.data?.items ?? []}
           loading={usersQuery.isLoading || usersQuery.isFetching}
@@ -372,7 +382,7 @@ export const UsersPage: React.FC = () => {
             selectedRowKeys,
             onChange: setSelectedRowKeys,
           }}
-          emptyDescription="暂无用户数据"
+          emptyDescription={t('organization.usersEmpty')}
         />
 
         <UserEditDrawer

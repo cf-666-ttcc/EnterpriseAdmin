@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Button, Divider, Drawer, Select, Switch, Tooltip, theme as antdTheme } from 'antd';
 import { CheckOutlined, CloseOutlined, SettingOutlined, UndoOutlined } from '@ant-design/icons';
+import { useSiteBrand } from './BrandContext';
 import {
   THEME_COLOR_LIST,
   type ContentWidthMode,
@@ -8,23 +9,9 @@ import {
   type LayoutPreferences,
   type NavThemeMode,
   type SiderMenuMode,
+  type TableDensityMode,
 } from './layoutSettings';
-
-const NAV_THEME_OPTIONS: { key: NavThemeMode; title: string }[] = [
-  { key: 'light', title: '亮色菜单风格' },
-  { key: 'realDark', title: '暗色菜单风格' },
-];
-
-const LAYOUT_OPTIONS: { key: LayoutMode; title: string }[] = [
-  { key: 'side', title: '侧边菜单布局' },
-  { key: 'top', title: '顶部菜单布局' },
-  { key: 'mix', title: '混合菜单布局' },
-];
-
-const SIDER_MENU_OPTIONS: { key: SiderMenuMode; title: string }[] = [
-  { key: 'sub', title: '经典模式' },
-  { key: 'group', title: '分组模式' },
-];
+import { useI18n } from '@/shared/i18n';
 
 export interface ProSettingDrawerProps {
   open: boolean;
@@ -36,11 +23,6 @@ export interface ProSettingDrawerProps {
 
 /**
  * Keyboard-accessible Ant Design Pro setting drawer adapter.
- * Preserves official Pro visual styling while:
- * - Keeping dark theme intact when switching to `mix` layout
- * - Omitting colorWeak (never mutates `document.body`)
- * - Never exposing toggles that hide the unique header/navigation/account controls
- * - Never writing preferences to URL query parameters
  */
 export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
   open,
@@ -50,6 +32,25 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
   onReset,
 }) => {
   const { token } = antdTheme.useToken();
+  const { t } = useI18n();
+  const brand = useSiteBrand();
+
+  const navThemeOptions: { key: NavThemeMode; title: string }[] = [
+    { key: 'light', title: t('shell.settingThemeLight') },
+    { key: 'realDark', title: t('shell.settingThemeDark') },
+    { key: 'system', title: t('shell.settingThemeSystem') },
+  ];
+
+  const layoutOptions: { key: LayoutMode; title: string }[] = [
+    { key: 'side', title: t('shell.settingLayoutSide') },
+    { key: 'top', title: t('shell.settingLayoutTop') },
+    { key: 'mix', title: t('shell.settingLayoutMix') },
+  ];
+
+  const siderMenuOptions: { key: SiderMenuMode; title: string }[] = [
+    { key: 'sub', title: t('shell.settingSiderSub') },
+    { key: 'group', title: t('shell.settingSiderGroup') },
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -64,12 +65,14 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onOpenChange, open]);
 
+  const effectivePrimaryColor = settings.colorPrimary ?? brand.primaryColor;
+
   return (
     <>
       <button
         type="button"
         className="ant-pro-setting-drawer-handle"
-        aria-label={open ? '关闭布局与主题设置' : '打开布局与主题设置'}
+        aria-label={open ? t('shell.settingDrawerClose') : t('shell.settingDrawerOpen')}
         aria-expanded={open}
         onClick={() => onOpenChange(!open)}
         style={{ backgroundColor: token.colorPrimary }}
@@ -82,7 +85,7 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
       </button>
 
       <Drawer
-        title="布局与主题设置"
+        title={t('shell.settingDrawerTitle')}
         open={open}
         size={300}
         placement="right"
@@ -90,15 +93,15 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
         styles={{ body: { overflowY: 'auto' } }}
         footer={
           <Button block icon={<UndoOutlined />} onClick={onReset}>
-            恢复默认
+            {t('shell.settingReset')}
           </Button>
         }
       >
         <div className="ant-pro-setting-drawer-content">
           <section className="pro-setting-section">
-            <h3 className="ant-pro-setting-drawer-body-title">整体风格设置</h3>
+            <h3 className="ant-pro-setting-drawer-body-title">{t('shell.settingOverallStyle')}</h3>
             <div className="ant-pro-setting-drawer-block-checkbox">
-              {NAV_THEME_OPTIONS.map((item) => {
+              {navThemeOptions.map((item) => {
                 const selected = settings.navTheme === item.key;
                 return (
                   <Tooltip key={item.key} title={item.title}>
@@ -123,15 +126,30 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
           </section>
 
           <section className="pro-setting-section">
-            <h3 className="ant-pro-setting-drawer-body-title">主题色</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h3 className="ant-pro-setting-drawer-body-title" style={{ margin: 0 }}>
+                {t('shell.settingThemeColor')}
+              </h3>
+              {settings.colorPrimary && (
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0 }}
+                  onClick={() => onChange({ colorPrimary: undefined })}
+                >
+                  {t('shell.settingThemeColorFollowBrand')}
+                </Button>
+              )}
+            </div>
             <div className="ant-pro-setting-drawer-theme-color">
               {THEME_COLOR_LIST.map((item) => {
-                const selected = settings.colorPrimary.toLowerCase() === item.color.toLowerCase();
+                const selected = effectivePrimaryColor.toLowerCase() === item.color.toLowerCase();
+                const colorTitle = t(item.titleKey);
                 return (
-                  <Tooltip key={item.key} title={item.title}>
+                  <Tooltip key={item.key} title={colorTitle}>
                     <button
                       type="button"
-                      aria-label={`主题色：${item.title}`}
+                      aria-label={t('shell.settingThemeColorLabel', { title: colorTitle })}
                       aria-pressed={selected}
                       className="ant-pro-setting-drawer-theme-color-block"
                       style={{ backgroundColor: item.color }}
@@ -148,9 +166,9 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
           <Divider />
 
           <section className="pro-setting-section">
-            <h3 className="ant-pro-setting-drawer-body-title">导航模式</h3>
+            <h3 className="ant-pro-setting-drawer-body-title">{t('shell.settingNavMode')}</h3>
             <div className="ant-pro-setting-drawer-block-checkbox">
-              {LAYOUT_OPTIONS.map((item) => {
+              {layoutOptions.map((item) => {
                 const selected = settings.layout === item.key;
                 return (
                   <Tooltip key={item.key} title={item.title}>
@@ -176,9 +194,9 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
 
           {(settings.layout === 'side' || settings.layout === 'mix') && (
             <section className="pro-setting-section">
-              <h3 className="ant-pro-setting-drawer-body-title">侧边菜单类型</h3>
+              <h3 className="ant-pro-setting-drawer-body-title">{t('shell.settingSiderMenuType')}</h3>
               <div className="pro-setting-sider-types">
-                {SIDER_MENU_OPTIONS.map((item) => {
+                {siderMenuOptions.map((item) => {
                   const selected = settings.siderMenuType === item.key;
                   return (
                     <Button
@@ -199,16 +217,16 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
           <div className="ant-pro-setting-drawer-list">
             {settings.layout !== 'side' && (
               <div className="pro-setting-row">
-                <span>内容区域宽度</span>
+                <span>{t('shell.settingContentWidth')}</span>
                 <Select<ContentWidthMode>
                   size="small"
                   className="content-width"
-                  aria-label="内容区域宽度"
+                  aria-label={t('shell.settingContentWidth')}
                   value={settings.contentWidth}
                   style={{ width: 88 }}
                   options={[
-                    { label: '定宽', value: 'Fixed' },
-                    { label: '流式', value: 'Fluid' },
+                    { label: t('shell.settingWidthFixed'), value: 'Fixed' },
+                    { label: t('shell.settingWidthFluid'), value: 'Fluid' },
                   ]}
                   onChange={(value) => onChange({ contentWidth: value })}
                 />
@@ -217,11 +235,11 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
 
             {settings.layout === 'top' && (
               <div className="pro-setting-row">
-                <span>固定 Header</span>
+                <span>{t('shell.settingFixedHeader')}</span>
                 <Switch
                   size="small"
                   className="fixed-header"
-                  aria-label="固定 Header"
+                  aria-label={t('shell.settingFixedHeader')}
                   checked={settings.fixedHeader}
                   onChange={(checked) => onChange({ fixedHeader: checked })}
                 />
@@ -230,11 +248,11 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
 
             {settings.layout !== 'top' && (
               <div className="pro-setting-row">
-                <span>固定侧边菜单</span>
+                <span>{t('shell.settingFixSiderbar')}</span>
                 <Switch
                   size="small"
                   className="fix-siderbar"
-                  aria-label="固定侧边菜单"
+                  aria-label={t('shell.settingFixSiderbar')}
                   checked={settings.fixSiderbar}
                   onChange={(checked) => onChange({ fixSiderbar: checked })}
                 />
@@ -243,39 +261,69 @@ export const ProSettingDrawer: React.FC<ProSettingDrawerProps> = ({
 
             {settings.layout === 'mix' && (
               <div className="pro-setting-row">
-                <span>自动分割菜单</span>
+                <span>{t('shell.settingSplitMenus')}</span>
                 <Switch
                   size="small"
                   className="split-menus"
-                  aria-label="自动分割菜单"
+                  aria-label={t('shell.settingSplitMenus')}
                   checked={settings.splitMenus}
                   onChange={(checked) => onChange({ splitMenus: checked })}
                 />
               </div>
             )}
+
+            {settings.layout !== 'top' && (
+              <div className="pro-setting-row">
+                <span>{t('shell.settingSiderCollapsed')}</span>
+                <Switch
+                  size="small"
+                  className="sider-collapsed"
+                  aria-label={t('shell.settingSiderCollapsed')}
+                  checked={settings.siderCollapsed}
+                  onChange={(checked) => onChange({ siderCollapsed: checked })}
+                />
+              </div>
+            )}
+
+            <div className="pro-setting-row">
+              <span>{t('shell.settingTableDensity')}</span>
+              <Select<TableDensityMode>
+                size="small"
+                className="table-density"
+                aria-label={t('shell.settingTableDensity')}
+                value={settings.tableDensity}
+                style={{ width: 88 }}
+                options={[
+                  { label: t('common.tableDensityLarge'), value: 'large' },
+                  { label: t('common.tableDensityMiddle'), value: 'middle' },
+                  { label: t('common.tableDensitySmall'), value: 'small' },
+                ]}
+                onChange={(value) => onChange({ tableDensity: value })}
+              />
+            </div>
           </div>
 
           <Divider />
 
           <section className="pro-setting-section">
-            <h3 className="ant-pro-setting-drawer-body-title">内容区域</h3>
+            <h3 className="ant-pro-setting-drawer-body-title">{t('shell.settingContentArea')}</h3>
             <div className="ant-pro-setting-drawer-list">
               <div className="pro-setting-row">
-                <span>页脚</span>
+                <span>{t('shell.settingFooter')}</span>
                 <Switch
                   size="small"
                   className="regional-footer"
-                  aria-label="显示页脚"
+                  aria-label={t('shell.settingFooterAria')}
                   checked={settings.footerRender !== false}
                   onChange={(checked) => onChange({ footerRender: checked ? undefined : false })}
                 />
               </div>
               <div className="pro-setting-row">
-                <span>菜单头</span>
+                <span>{t('shell.settingMenuHeader')}</span>
                 <Switch
                   size="small"
                   className="regional-menuHeader"
-                  aria-label="显示菜单头"
+                  aria-label={t('shell.settingMenuHeaderAria')}
                   checked={settings.menuHeaderRender !== false}
                   onChange={(checked) =>
                     onChange({ menuHeaderRender: checked ? undefined : false })

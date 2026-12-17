@@ -48,6 +48,17 @@
 - **F04-A/B**　`GET /announcements` 仅返回摘要和 `canEdit`，正文、受众及文件按管理权限从详情读取。`POST /announcements/{id}/preview` 返回当前版本的标题、正文、人数、样本和摘要，发布携带 `version` 与 `digest`。列表及 `GET /announcements/{id}/receipts` 使用 `page/pageSize/items/total`，回执明细由候选版的 `rows` 改为 `items`。`delivered/read/acknowledged` 为全授权范围统计，翻页不变。
 - **F03-C**　`GET /files/purposes` 返回当前注册的文件用途。文件列表中的 `canDownload` 和 `canPreview` 分别控制通用下载与预览。公告附件由 `GET /me/announcements/{id}/files/{fileId}` 校验当前可见性，撤回后原地址返回 `404`。
 
+### 1.2 平台配置与调度（S3）
+
+以下路径省略 `/api/v1`。请求体和响应字段见 [Framework OpenAPI](../src/web/openapi.framework.json) 和 [Full OpenAPI](../src/web/openapi.json)。
+
+| 操作 | 接口 | 调用方处理 |
+| --- | --- | --- |
+| 预约和取消公告 | `POST /announcements/{id}/schedule`、`POST /announcements/{id}/cancel-schedule` | 发布时确定实际受众。若已经发布，取消返回 409，需重新加载状态 |
+| 调度 | `POST /schedules/preview`、`POST /schedules/{id}/run`、`GET /schedules/{id}/runs`、`POST /schedules/{id}/runs/{runId}/retry` | 手动触发不推迟下一次计划。使用同一个 `requestKey` 重试同一次手动触发 |
+| 设置 | `GET /settings/public`、`GET /settings/groups`、`PATCH /settings/groups/{group}`、`GET /settings/history`、`POST /settings/revisions/{id}/restore` | 公开接口仅返回品牌与默认值。分组写入冲突返回 `409 SETTING_VERSION_CONFLICT`，保留草稿并重读版本 |
+| 模块 | `GET /modules`、`POST /modules/{key}/preview`、`PUT /modules/{key}/state` | 预览后携带 `rowVersion` 提交。`409 MODULE_VERSION_CONFLICT` 需要重新预览。停用模块的受限接口返回 `403 MODULE_DISABLED` |
+
 ## 2. 错误响应契约（`application/problem+json`，任务 00.2）
 
 所有 4xx / 5xx API 错误（含自动模型校验、未认证、未授权、路由未命中、并发冲突、限流与未预期异常）统一返回 `Content-Type: application/problem+json`：

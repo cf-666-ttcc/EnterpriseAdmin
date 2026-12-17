@@ -31,6 +31,8 @@ export interface PositionDto {
   code: string;
   name: string;
   description?: string | null;
+  category?: string | null;
+  categoryLabel?: string | null;
   departmentId: string;
   departmentName: string;
   sortOrder: number;
@@ -47,6 +49,9 @@ export interface PositionListParams {
   departmentId?: string;
   isActive?: boolean;
   keyword?: string;
+  category?: string;
+  createdFromUtc?: string;
+  createdToUtc?: string;
   sortBy?: string;
   sortDir?: string;
 }
@@ -55,6 +60,7 @@ export interface CreatePositionInput {
   code: string;
   name: string;
   description?: string | null;
+  category?: string | null;
   departmentId: string;
   sortOrder?: number;
 }
@@ -64,6 +70,7 @@ export interface UpdatePositionInput {
   code?: string;
   name?: string;
   description?: string | null;
+  category?: string | null;
   departmentId?: string;
   sortOrder?: number;
   isActive?: boolean;
@@ -146,6 +153,8 @@ export interface UserBatchInput {
 export interface PositionExport extends Omit<PositionListParams, 'page' | 'pageSize'> {
   mode: 'page' | 'selected' | 'all';
   ids?: string[];
+  timezone?: string;
+  locale?: string;
 }
 
 export type PositionTask =

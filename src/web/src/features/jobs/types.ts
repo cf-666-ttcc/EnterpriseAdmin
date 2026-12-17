@@ -23,3 +23,12 @@ export interface JobEnqueuedResponse {
   jobId: string;
   statusUrl: string;
 }
+
+export interface JobsListQuery {
+  page?: number;
+  pageSize?: number;
+  jobType?: string;
+  status?: JobStatus | '';
+  fromUtc?: string;
+  toUtc?: string;
+}

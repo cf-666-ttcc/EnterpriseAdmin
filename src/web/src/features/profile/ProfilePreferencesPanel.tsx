@@ -5,6 +5,7 @@ import { SaveOutlined, UndoOutlined } from '@ant-design/icons';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
+import { useSiteBrand } from '@/app/BrandContext';
 import { useLayoutSettings } from '@/app/LayoutSettingsContext';
 import { THEME_COLOR_LIST } from '@/app/layoutSettings';
 import { useUserPreferences } from '@/app/UserPreferencesContext';
@@ -14,8 +15,12 @@ import {
   DATE_FORMAT_OPTIONS,
   LOCALE_OPTIONS,
   TIMEZONE_OPTIONS,
+  formatCurrency,
+  formatDateOnly,
   formatDateTime,
+  formatNumber,
 } from '@/shared/format';
+import { useI18n } from '@/shared/i18n';
 import { profileApi } from './api';
 import { profileKeys } from './queryKeys';
 import type {
@@ -27,11 +32,7 @@ import type {
 
 const FOLLOW_SYSTEM = '__FOLLOW_SYSTEM__';
 const SAMPLE_TIMESTAMP = '2026-12-14T16:30:00Z';
-
-const COLOR_OPTIONS = THEME_COLOR_LIST.map((item) => ({
-  value: item.color,
-  label: `${item.title} (${item.color})`,
-}));
+const SAMPLE_PURE_DATE = '2026-12-15';
 
 function normalizeColorOverride(raw: string | typeof FOLLOW_SYSTEM): string | typeof FOLLOW_SYSTEM {
   if (raw === FOLLOW_SYSTEM) return FOLLOW_SYSTEM;
@@ -61,7 +62,9 @@ function toBoolOverrideValue(val: string | undefined): boolean | null {
 
 export const ProfilePreferencesPanel: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { t, translateMenuTitle } = useI18n();
   const { user, accessibleRoutes } = useAuth();
+  const brand = useSiteBrand();
   const { applyRemoteSettings } = useLayoutSettings();
   const { preferences, isError: prefsError, error: prefsErrorObj, refetch: refetchPreferences } = useUserPreferences();
   const qc = useQueryClient();
@@ -73,10 +76,10 @@ export const ProfilePreferencesPanel: React.FC = () => {
   const [homeForm] = Form.useForm();
   const [notificationsForm] = Form.useForm();
 
+  const watchedLocale = Form.useWatch('locale', localeForm) as string | undefined;
   const watchedTimezone = Form.useWatch('timezone', localeForm) as string | undefined;
   const watchedDateFormat = Form.useWatch('dateFormat', localeForm) as string | undefined;
 
-  // Synchronize each preference form independently so saving one group never wipes unsaved drafts in other groups
   const appearanceGroup = preferences?.appearance;
   const localeGroup = preferences?.locale;
   const homeGroup = preferences?.home;
@@ -89,6 +92,8 @@ export const ProfilePreferencesPanel: React.FC = () => {
       layout: fromOverride(appearanceGroup, 'layout'),
       colorPrimary: normalizeColorOverride(fromOverride(appearanceGroup, 'colorPrimary')),
       contentWidth: fromOverride(appearanceGroup, 'contentWidth'),
+      siderCollapsed: fromBoolOverride(appearanceGroup, 'siderCollapsed'),
+      tableDensity: fromOverride(appearanceGroup, 'tableDensity'),
     });
   }, [appearanceForm, appearanceGroup]);
 
@@ -130,21 +135,21 @@ export const ProfilePreferencesPanel: React.FC = () => {
           (prev) => (prev ? { ...prev, [group]: updated } : prev),
         );
       }
-      if (group === 'appearance') {
-        applyRemoteSettings(updated.effective);
+      if (group === 'appearance' && user?.id) {
+        applyRemoteSettings(updated.effective, updated.overrides, user.id);
       }
-      message.success('偏好设置已保存');
+      message.success(t('profile.prefsSaved'));
     },
     onError: (err, { group }) => {
       if (err instanceof ApiError && err.status === 409) {
         setGroupConflicts((prev) => ({
           ...prev,
-          [group]: formatApiErrorDescription(err, '偏好已在其他会话被修改，请重新加载'),
+          [group]: formatApiErrorDescription(err, t('profile.prefsConflict')),
         }));
         return;
       }
       if (!(err instanceof ApiError) || !err.globalHandled) {
-        message.error(formatApiErrorDescription(err, '偏好设置保存失败'));
+        message.error(formatApiErrorDescription(err, t('profile.prefsSaveFail')));
       }
     },
   });
@@ -158,34 +163,60 @@ export const ProfilePreferencesPanel: React.FC = () => {
     await refetchPreferences();
   };
 
+  const colorOptions = useMemo(
+    () =>
+      THEME_COLOR_LIST.map((item) => ({
+        value: item.color,
+        label: `${t(item.titleKey)} (${item.color})`,
+      })),
+    [t],
+  );
+
+  const savedHomePath =
+    typeof homeGroup?.overrides?.defaultHomePath === 'string'
+      ? homeGroup.overrides.defaultHomePath
+      : undefined;
+
+  const savedHomeUnavailable =
+    Boolean(savedHomePath) &&
+    savedHomePath !== '/' &&
+    !accessibleRoutes.some((r) => r.path === savedHomePath && isHomeRoute(r));
+
   const homePathOptions = useMemo(() => {
-    const options = [{ value: FOLLOW_SYSTEM, label: '跟随系统（工作台 /）' }];
+    const options = [{ value: FOLLOW_SYSTEM, label: t('profile.homeFollow') }];
     const seen = new Set<string>();
     for (const route of accessibleRoutes) {
       if (!isHomeRoute(route)) continue;
       if (seen.has(route.path)) continue;
       seen.add(route.path);
-      options.push({ value: route.path, label: `${route.title} (${route.path})` });
+      const displayTitle = translateMenuTitle(route.code, route.title);
+      options.push({ value: route.path, label: `${displayTitle} (${route.path})` });
     }
     if (!seen.has('/')) {
-      options.push({ value: '/', label: '工作台 (/)' });
+      options.push({ value: '/', label: `${t('shell.workbench')} (/)` });
     }
     return options;
-  }, [accessibleRoutes]);
+  }, [accessibleRoutes, t, translateMenuTitle]);
 
+  const previewLocale =
+    watchedLocale && watchedLocale !== FOLLOW_SYSTEM
+      ? watchedLocale
+      : preferences?.siteDefaults.defaultLocale ?? brand.defaultLocale;
   const previewTimezone =
     watchedTimezone && watchedTimezone !== FOLLOW_SYSTEM
       ? watchedTimezone
-      : preferences?.siteDefaults.defaultTimezone ?? 'Asia/Shanghai';
+      : preferences?.siteDefaults.defaultTimezone ?? brand.defaultTimezone;
   const previewDateFormat =
     watchedDateFormat && watchedDateFormat !== FOLLOW_SYSTEM
       ? watchedDateFormat
-      : preferences?.siteDefaults.defaultDateFormat ?? 'YYYY-MM-DD';
+      : preferences?.siteDefaults.defaultDateFormat ?? brand.defaultDateFormat;
+
+  const sitePrimaryColor = brand.primaryColor;
 
   return (
     <div className="page-stack">
       <ProCard
-        title="外观偏好"
+        title={t('profile.appearanceTitle')}
         extra={
           <Button
             size="small"
@@ -204,7 +235,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
               })
             }
           >
-            恢复跟随系统
+            {t('profile.resetFollowSystem')}
           </Button>
         }
       >
@@ -213,11 +244,11 @@ export const ProfilePreferencesPanel: React.FC = () => {
             type="error"
             showIcon
             style={{ marginBottom: 16 }}
-            title="个人偏好加载失败"
-            description={formatApiErrorDescription(prefsErrorObj, '无法读取服务器偏好设置，请重试后再保存')}
+            title={t('profile.prefsLoadFail')}
+            description={formatApiErrorDescription(prefsErrorObj, t('profile.prefsLoadFailDesc'))}
             action={
               <Button size="small" onClick={() => void refetchPreferences()}>
-                重试
+                {t('common.retry')}
               </Button>
             }
           />
@@ -230,7 +261,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
             title={groupConflicts.appearance}
             action={
               <Button size="small" onClick={() => void handleReloadConflict('appearance')}>
-                重新加载
+                {t('common.reload')}
               </Button>
             }
           />
@@ -248,6 +279,8 @@ export const ProfilePreferencesPanel: React.FC = () => {
                   layout: toOverrideValue(values.layout),
                   colorPrimary: toOverrideValue(values.colorPrimary),
                   contentWidth: toOverrideValue(values.contentWidth),
+                  siderCollapsed: toBoolOverrideValue(values.siderCollapsed),
+                  tableDensity: toOverrideValue(values.tableDensity),
                 },
               },
             });
@@ -255,45 +288,69 @@ export const ProfilePreferencesPanel: React.FC = () => {
         >
           <Row gutter={16}>
             <Col xs={24} sm={12}>
-              <Form.Item label="主题模式" name="navTheme">
+              <Form.Item label={t('profile.navTheme')} name="navTheme">
                 <Select
                   options={[
-                    { value: FOLLOW_SYSTEM, label: '跟随系统（浅色）' },
-                    { value: 'light', label: '浅色主题' },
-                    { value: 'realDark', label: '暗色主题' },
+                    { value: FOLLOW_SYSTEM, label: t('profile.navThemeFollow') },
+                    { value: 'light', label: t('profile.navThemeLight') },
+                    { value: 'realDark', label: t('profile.navThemeDark') },
+                    { value: 'system', label: t('profile.navThemeSystem') },
                   ]}
                 />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <Form.Item label="导航布局" name="layout">
+              <Form.Item label={t('profile.layout')} name="layout">
                 <Select
                   options={[
-                    { value: FOLLOW_SYSTEM, label: '跟随系统（混合布局）' },
-                    { value: 'mix', label: '混合布局' },
-                    { value: 'side', label: '侧边菜单' },
-                    { value: 'top', label: '顶部菜单' },
+                    { value: FOLLOW_SYSTEM, label: t('profile.layoutFollow') },
+                    { value: 'mix', label: t('profile.layoutMix') },
+                    { value: 'side', label: t('profile.layoutSide') },
+                    { value: 'top', label: t('profile.layoutTop') },
                   ]}
                 />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <Form.Item label="主题色" name="colorPrimary">
+              <Form.Item label={t('profile.colorPrimary')} name="colorPrimary">
                 <Select
                   options={[
-                    { value: FOLLOW_SYSTEM, label: '跟随系统（#1890ff）' },
-                    ...COLOR_OPTIONS,
+                    { value: FOLLOW_SYSTEM, label: t('profile.colorFollow', { color: sitePrimaryColor }) },
+                    ...colorOptions,
                   ]}
                 />
               </Form.Item>
             </Col>
             <Col xs={24} sm={12}>
-              <Form.Item label="内容区宽度" name="contentWidth">
+              <Form.Item label={t('profile.contentWidth')} name="contentWidth">
                 <Select
                   options={[
-                    { value: FOLLOW_SYSTEM, label: '跟随系统（流式）' },
-                    { value: 'Fluid', label: '流式 (Fluid)' },
-                    { value: 'Fixed', label: '定宽 (Fixed)' },
+                    { value: FOLLOW_SYSTEM, label: t('profile.contentWidthFollow') },
+                    { value: 'Fluid', label: t('profile.contentWidthFluid') },
+                    { value: 'Fixed', label: t('profile.contentWidthFixed') },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item label={t('profile.siderCollapsed')} name="siderCollapsed">
+                <Select
+                  options={[
+                    { value: FOLLOW_SYSTEM, label: t('profile.siderCollapsedFollow') },
+                    { value: 'false', label: t('profile.siderCollapsedExpanded') },
+                    { value: 'true', label: t('profile.siderCollapsedCompact') },
+                  ]}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item label={t('profile.tableDensity')} name="tableDensity">
+                <Select
+                  options={[
+                    { value: FOLLOW_SYSTEM, label: t('profile.tableDensityFollow') },
+                    { value: 'large', label: t('common.tableDensityLarge') },
+                    { value: 'middle', label: t('common.tableDensityMiddle') },
+                    { value: 'small', label: t('common.tableDensitySmall') },
                   ]}
                 />
               </Form.Item>
@@ -308,13 +365,13 @@ export const ProfilePreferencesPanel: React.FC = () => {
               patchGroupMutation.variables?.group === 'appearance'
             }
           >
-            保存外观偏好
+            {t('profile.saveAppearance')}
           </Button>
         </Form>
       </ProCard>
 
       <ProCard
-        title="语言与时间"
+        title={t('profile.localeTitle')}
         extra={
           <Button
             size="small"
@@ -333,7 +390,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
               })
             }
           >
-            恢复跟随系统
+            {t('profile.resetFollowSystem')}
           </Button>
         }
       >
@@ -345,7 +402,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
             title={groupConflicts.locale}
             action={
               <Button size="small" onClick={() => void handleReloadConflict('locale')}>
-                重新加载
+                {t('common.reload')}
               </Button>
             }
           />
@@ -370,15 +427,19 @@ export const ProfilePreferencesPanel: React.FC = () => {
           <Row gutter={16}>
             <Col xs={24} sm={8}>
               <Form.Item
-                label="界面语言"
+                label={t('profile.interfaceLocale')}
                 name="locale"
-                extra={`站点默认：${preferences?.siteDefaults.defaultLocale ?? 'zh-CN'}`}
+                extra={t('profile.siteDefault', {
+                  value: preferences?.siteDefaults.defaultLocale ?? brand.defaultLocale,
+                })}
               >
                 <Select
                   options={[
                     {
                       value: FOLLOW_SYSTEM,
-                      label: `跟随系统 (${preferences?.siteDefaults.defaultLocale ?? 'zh-CN'})`,
+                      label: t('profile.followSystemWithVal', {
+                        value: preferences?.siteDefaults.defaultLocale ?? brand.defaultLocale,
+                      }),
                     },
                     ...LOCALE_OPTIONS,
                   ]}
@@ -387,16 +448,20 @@ export const ProfilePreferencesPanel: React.FC = () => {
             </Col>
             <Col xs={24} sm={8}>
               <Form.Item
-                label="显示时区"
+                label={t('profile.displayTimezone')}
                 name="timezone"
-                extra={`站点默认：${preferences?.siteDefaults.defaultTimezone ?? 'Asia/Shanghai'}`}
+                extra={t('profile.siteDefault', {
+                  value: preferences?.siteDefaults.defaultTimezone ?? brand.defaultTimezone,
+                })}
               >
                 <Select
                   showSearch
                   options={[
                     {
                       value: FOLLOW_SYSTEM,
-                      label: `跟随系统 (${preferences?.siteDefaults.defaultTimezone ?? 'Asia/Shanghai'})`,
+                      label: t('profile.followSystemWithVal', {
+                        value: preferences?.siteDefaults.defaultTimezone ?? brand.defaultTimezone,
+                      }),
                     },
                     ...TIMEZONE_OPTIONS,
                   ]}
@@ -405,15 +470,19 @@ export const ProfilePreferencesPanel: React.FC = () => {
             </Col>
             <Col xs={24} sm={8}>
               <Form.Item
-                label="日期格式"
+                label={t('profile.dateFormat')}
                 name="dateFormat"
-                extra={`站点默认：${preferences?.siteDefaults.defaultDateFormat ?? 'YYYY-MM-DD'}`}
+                extra={t('profile.siteDefault', {
+                  value: preferences?.siteDefaults.defaultDateFormat ?? brand.defaultDateFormat,
+                })}
               >
                 <Select
                   options={[
                     {
                       value: FOLLOW_SYSTEM,
-                      label: `跟随系统 (${preferences?.siteDefaults.defaultDateFormat ?? 'YYYY-MM-DD'})`,
+                      label: t('profile.followSystemWithVal', {
+                        value: preferences?.siteDefaults.defaultDateFormat ?? brand.defaultDateFormat,
+                      }),
                     },
                     ...DATE_FORMAT_OPTIONS,
                   ]}
@@ -425,7 +494,30 @@ export const ProfilePreferencesPanel: React.FC = () => {
             type="info"
             showIcon
             style={{ marginBottom: 16 }}
-            title={`时间显示预览（${previewTimezone}）：${SAMPLE_TIMESTAMP} → ${formatDateTime(SAMPLE_TIMESTAMP, undefined, { timezone: previewTimezone, dateFormat: previewDateFormat })}`}
+            title={t('profile.timePreview', {
+              timezone: previewTimezone,
+              sample: SAMPLE_TIMESTAMP,
+              formatted: formatDateTime(SAMPLE_TIMESTAMP, undefined, {
+                timezone: previewTimezone,
+                dateFormat: previewDateFormat,
+              }),
+            })}
+            description={
+              <div>
+                <div>
+                  {t('profile.pureDatePreview', {
+                    sample: SAMPLE_PURE_DATE,
+                    formatted: formatDateOnly(SAMPLE_PURE_DATE, previewDateFormat),
+                  })}
+                </div>
+                <div>
+                  {t('profile.numberPreview', {
+                    number: formatNumber(1234567.89, { locale: previewLocale }),
+                    currency: formatCurrency('12345.60', 'CNY', { locale: previewLocale }),
+                  })}
+                </div>
+              </div>
+            }
           />
           <Button
             type="primary"
@@ -436,7 +528,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
               patchGroupMutation.variables?.group === 'locale'
             }
           >
-            保存语言与时间
+            {t('profile.saveLocale')}
           </Button>
         </Form>
       </ProCard>
@@ -444,7 +536,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
       <Row gutter={[16, 16]}>
         <Col xs={24} md={12}>
           <ProCard
-            title="默认首页"
+            title={t('profile.homeTitle')}
             extra={
               <Button
                 size="small"
@@ -463,7 +555,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
                   })
                 }
               >
-                恢复默认
+                {t('profile.resetDefault')}
               </Button>
             }
           >
@@ -475,9 +567,17 @@ export const ProfilePreferencesPanel: React.FC = () => {
                 title={groupConflicts.home}
                 action={
                   <Button size="small" onClick={() => void handleReloadConflict('home')}>
-                    重新加载
+                    {t('common.reload')}
                   </Button>
                 }
+              />
+            )}
+            {savedHomeUnavailable && savedHomePath && (
+              <Alert
+                type="warning"
+                showIcon
+                style={{ marginBottom: 12 }}
+                title={t('profile.homeUnavailableWarn', { path: savedHomePath })}
               />
             )}
             <Form
@@ -495,7 +595,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
                 });
               }}
             >
-              <Form.Item label="登录后默认进入" name="defaultHomePath">
+              <Form.Item label={t('profile.homeField')} name="defaultHomePath">
                 <Select options={homePathOptions} />
               </Form.Item>
               <Button
@@ -507,7 +607,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
                   patchGroupMutation.variables?.group === 'home'
                 }
               >
-                保存首页偏好
+                {t('profile.saveHome')}
               </Button>
             </Form>
           </ProCard>
@@ -515,7 +615,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
 
         <Col xs={24} md={12}>
           <ProCard
-            title="消息订阅"
+            title={t('profile.notificationsTitle')}
             extra={
               <Button
                 size="small"
@@ -534,7 +634,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
                   })
                 }
               >
-                恢复默认
+                {t('profile.resetDefault')}
               </Button>
             }
           >
@@ -546,7 +646,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
                 title={groupConflicts.notifications}
                 action={
                   <Button size="small" onClick={() => void handleReloadConflict('notifications')}>
-                    重新加载
+                    {t('common.reload')}
                   </Button>
                 }
               />
@@ -566,12 +666,12 @@ export const ProfilePreferencesPanel: React.FC = () => {
                 });
               }}
             >
-              <Form.Item label="站内通知提醒" name="inAppEnabled">
+              <Form.Item label={t('profile.inAppReminder')} name="inAppEnabled">
                 <Select
                   options={[
-                    { value: FOLLOW_SYSTEM, label: '跟随系统（开启）' },
-                    { value: 'true', label: '开启' },
-                    { value: 'false', label: '关闭' },
+                    { value: FOLLOW_SYSTEM, label: t('profile.inAppFollow') },
+                    { value: 'true', label: t('profile.inAppOn') },
+                    { value: 'false', label: t('profile.inAppOff') },
                   ]}
                 />
               </Form.Item>
@@ -584,7 +684,7 @@ export const ProfilePreferencesPanel: React.FC = () => {
                   patchGroupMutation.variables?.group === 'notifications'
                 }
               >
-                保存消息偏好
+                {t('profile.saveNotifications')}
               </Button>
             </Form>
           </ProCard>

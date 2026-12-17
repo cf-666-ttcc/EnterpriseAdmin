@@ -1,6 +1,7 @@
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -21,6 +22,7 @@ namespace EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/files")]
 [Authorize]
+[ModuleOwner("files")]
 public sealed class FilesController : ControllerBase
 {
     private static readonly HashSet<string> AvatarExtensions =

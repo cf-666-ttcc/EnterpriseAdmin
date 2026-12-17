@@ -1,7 +1,8 @@
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Announcements.Dtos;
 using EnterpriseAdmin.Api.Modules.Announcements.Services;
-using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,6 +13,7 @@ namespace EnterpriseAdmin.Api.Modules.Announcements.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}")]
 [Authorize]
+[ModuleOwner(AnnouncementsModule.ModuleKey)]
 public sealed class AnnouncementsController(AnnouncementService service, AnnouncementQueries queries) : ControllerBase
 {
     [HttpGet("announcements")]
@@ -53,6 +55,16 @@ public sealed class AnnouncementsController(AnnouncementService service, Announc
         return Accepted(response.StatusUrl, response);
     }
 
+    [HttpPost("announcements/{id:guid}/schedule")]
+    [RequirePermission(AnnouncementsModule.Publish)]
+    public Task<AnnouncementSummary> Schedule(Guid id, [FromBody] ScheduleAnnouncementInput input, CancellationToken ct) =>
+        service.ScheduleAsync(User.GetRequiredUserId(), id, input, HttpContext.TraceIdentifier, ct);
+
+    [HttpPost("announcements/{id:guid}/cancel-schedule")]
+    [RequirePermission(AnnouncementsModule.Publish, AnnouncementsModule.Withdraw)]
+    public Task<AnnouncementSummary> CancelSchedule(Guid id, [FromQuery] Guid versionId, CancellationToken ct) =>
+        service.CancelScheduleAsync(User.GetRequiredUserId(), id, versionId, HttpContext.TraceIdentifier, ct);
+
     [HttpPost("announcements/{id:guid}/withdraw")]
     [RequirePermission(AnnouncementsModule.Withdraw)]
     public async Task<IActionResult> Withdraw(Guid id, [FromQuery] Guid versionId, CancellationToken ct)
@@ -65,6 +77,10 @@ public sealed class AnnouncementsController(AnnouncementService service, Announc
     [RequirePermission(AnnouncementsModule.Receipts)]
     public Task<ReceiptReport> Receipts(Guid id, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken ct) =>
         queries.ReceiptsAsync(User.GetRequiredUserId(), id, page, pageSize, ct);
+
+    [HttpGet("me/announcements/recent")]
+    public Task<List<RecentAnnouncementDto>> Recent([FromQuery] int? limit, CancellationToken ct) =>
+        queries.RecentAsync(User.GetRequiredUserId(), limit, ct);
 
     [HttpGet("me/announcements/{id:guid}")]
     public Task<PersonalAnnouncement> Open(Guid id, CancellationToken ct) =>

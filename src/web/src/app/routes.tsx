@@ -4,12 +4,13 @@ import { PageContainer } from '@ant-design/pro-components/layout';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { useAuth } from './AuthContext';
-import { featureRoutes, isHomeRoute, registeredComponentKeys } from './features';
+import { featureRoutes, findFeatureRoute, isHomeRoute, registeredComponentKeys } from './features';
 import { useUserPreferences } from './UserPreferencesContext';
 import { NotFoundPage } from './NotFoundPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { MenuRouteGuard } from '@/shared/MenuRouteGuard';
 import { findAccessibleRoute, isSafeReturnPath } from '@/shared/navigation';
+import { useI18n } from '@/shared/i18n';
 
 // Lazy-load AdminLayout so unauthenticated /login visitors never download dashboard/sidebar chunks
 const AdminLayout = lazy(() =>
@@ -22,26 +23,30 @@ const PageLoadingFallback: React.FC = () => (
   </div>
 );
 
-const FullPageLoading: React.FC = () => (
-  <div
-    style={{
-      display: 'flex',
-      flexDirection: 'column',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 12,
-      minHeight: '100vh',
-    }}
-  >
-    <Spin size="large" />
-    <Typography.Text type="secondary">正在加载应用...</Typography.Text>
-  </div>
-);
+const FullPageLoading: React.FC = () => {
+  const { t } = useI18n();
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 12,
+        minHeight: '100vh',
+      }}
+    >
+      <Spin size="large" />
+      <Typography.Text type="secondary">{t('shell.loadingApp')}</Typography.Text>
+    </div>
+  );
+};
 
 const AuthErrorPage: React.FC = () => {
+  const { t } = useI18n();
   const { authError, isRetryingAuth, retryAuth } = useAuth();
   const navigate = useNavigate();
-  const detail = authError?.message || '无法加载当前会话与菜单权限，请检查网络或服务状态后重试。';
+  const detail = authError?.message || t('shell.initFailedDesc');
   const traceId = authError instanceof ApiError ? authError.traceId : undefined;
   const code = authError instanceof ApiError ? authError.code : undefined;
 
@@ -57,13 +62,16 @@ const AuthErrorPage: React.FC = () => {
     >
       <Result
         status="error"
-        title="应用初始化失败"
+        title={t('shell.initFailedTitle')}
         subTitle={
           <Space orientation="vertical" size={4}>
             <span>{detail}</span>
             {(code || traceId) && (
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {[code ? `错误码：${code}` : null, traceId ? `追踪编号：${traceId}` : null]
+                {[
+                  code ? t('errors.codeLabel', { code }) : null,
+                  traceId ? t('errors.traceLabel', { traceId }) : null,
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </Typography.Text>
@@ -73,9 +81,9 @@ const AuthErrorPage: React.FC = () => {
         extra={
           <Space>
             <Button type="primary" loading={isRetryingAuth} onClick={() => void retryAuth()}>
-              重试加载
+              {t('shell.retryLoad')}
             </Button>
-            <Button onClick={() => navigate('/login', { replace: true })}>前往登录页</Button>
+            <Button onClick={() => navigate('/login', { replace: true })}>{t('shell.goLogin')}</Button>
           </Space>
         }
       />
@@ -106,11 +114,8 @@ const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <>{children}</>;
 };
 
-/**
- * Distinguishes an authorized dynamic DB menu placeholder from an unregistered component binding
- * or an unknown 404 route so a misconfigured DB menu never white-screens the application.
- */
 const DynamicMenuFallback: React.FC = () => {
+  const { t, translateMenuTitle } = useI18n();
   const { accessibleRoutes } = useAuth();
   const location = useLocation();
   const matched = findAccessibleRoute(accessibleRoutes, location.pathname);
@@ -123,34 +128,32 @@ const DynamicMenuFallback: React.FC = () => {
     Boolean(matched.componentKey) && !registeredComponentKeys.has(matched.componentKey!);
 
   return (
-    <PageContainer title={<h1>{matched.title}</h1>}>
+    <PageContainer title={<h1>{translateMenuTitle(matched.code, matched.title)}</h1>}>
       <Card>
         {hasMissingViewBinding && (
           <Alert
             type="warning"
             showIcon
             style={{ marginBottom: 16 }}
-            title="菜单绑定的前端视图未注册"
-            description={`视图标识「${matched.componentKey}」未在前端路由注册表中登记，请联系管理员核对菜单配置。`}
+            title={t('shell.missingViewTitle')}
+            description={t('shell.missingViewDesc', { key: matched.componentKey })}
           />
         )}
         <Descriptions bordered size="small" column={1}>
-          <Descriptions.Item label="菜单编码">
+          <Descriptions.Item label={t('shell.menuCode')}>
             <Tag color="blue">{matched.code}</Tag>
           </Descriptions.Item>
-          <Descriptions.Item label="路由路径">{matched.path}</Descriptions.Item>
-          <Descriptions.Item label="绑定视图标识">
+          <Descriptions.Item label={t('shell.routePath')}>{matched.path}</Descriptions.Item>
+          <Descriptions.Item label={t('shell.boundComponent')}>
             {matched.componentKey ? (
               <Tag color={hasMissingViewBinding ? 'warning' : 'default'}>{matched.componentKey}</Tag>
             ) : (
-              <Typography.Text type="secondary">未绑定前端组件</Typography.Text>
+              <Typography.Text type="secondary">{t('shell.unboundComponent')}</Typography.Text>
             )}
           </Descriptions.Item>
         </Descriptions>
         <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>
-          {hasMissingViewBinding
-            ? '当前已安全降级为占位页面，您仍可从导航切换至其他已授权功能。'
-            : '该路由已通过数据库菜单配置并完成角色授权，当前尚未绑定内置业务视图组件。'}
+          {hasMissingViewBinding ? t('shell.missingViewFooter') : t('shell.dynamicMenuFooter')}
         </Typography.Paragraph>
       </Card>
     </PageContainer>
@@ -158,28 +161,39 @@ const DynamicMenuFallback: React.FC = () => {
 };
 
 const LoginRedirect: React.FC = () => {
-  const { accessibleRoutes } = useAuth();
+  const { t } = useI18n();
+  const { accessibleRoutes, isModuleEnabled } = useAuth();
   const { preferences, isLoading } = useUserPreferences();
   const { message } = App.useApp();
   const location = useLocation();
   const from = (location.state as { from?: unknown } | null)?.from;
   const target = typeof from === 'string' && isSafeReturnPath(from) ? from : undefined;
   const home = preferences?.home.effective.defaultHomePath;
-  const available = typeof home === 'string' && accessibleRoutes.some((r) => r.path === home && isHomeRoute(r));
-  const unavailable = !target && !isLoading && home !== undefined && home !== '/' && !available;
+  const homePath = typeof home === 'string' ? home : undefined;
+  const homeFeature = homePath ? findFeatureRoute(homePath) : undefined;
+  const moduleDisabled = Boolean(homeFeature?.meta?.moduleKey && !isModuleEnabled(homeFeature.meta.moduleKey));
+  const available = Boolean(
+    homePath &&
+      !moduleDisabled &&
+      accessibleRoutes.some((r) => r.path === homePath && isHomeRoute(r)),
+  );
+  const unavailable = !target && !isLoading && homePath !== undefined && homePath !== '/' && !available;
 
   React.useEffect(() => {
     if (unavailable) {
-      void message.warning({ key: 'home-unavailable', content: '默认首页已不可用或无访问权限，已返回工作台' });
+      void message.warning({
+        key: 'home-unavailable',
+        content: moduleDisabled ? t('shell.homeModuleDisabled') : t('shell.homeUnavailable'),
+      });
     }
-  }, [message, unavailable]);
+  }, [message, moduleDisabled, t, unavailable]);
 
   if (!target && isLoading) return <FullPageLoading />;
-  return <Navigate to={target ?? (available ? home : '/')} replace />;
+  return <Navigate to={target ?? (available && homePath ? homePath : '/')} replace />;
 };
 
 export const AppRoutes: React.FC = () => {
-  const { status } = useAuth();
+  const { status, user } = useAuth();
 
   return (
     <Suspense fallback={<PageLoadingFallback />}>
@@ -203,14 +217,16 @@ export const AppRoutes: React.FC = () => {
           path="/"
           element={
             <RequireAuth>
-              <AdminLayout />
+              {/* Force full shell remount per account ID for strict A->B->A isolation */}
+              <AdminLayout key={user?.id ?? 'anonymous'} />
             </RequireAuth>
           }
         >
-          {featureRoutes.map(({ path, permissionCode, Page }) => {
+          {featureRoutes.map(({ path, permissionCode, meta, Page }) => {
             const element = (
               <MenuRouteGuard
                 path={path}
+                moduleKey={meta?.moduleKey}
                 fallbackPermissions={permissionCode ? [permissionCode] : undefined}
               >
                 <Page />

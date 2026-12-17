@@ -8,6 +8,7 @@ public static partial class SodPolicyValidator
     {
         "transfers" => code is "positions.import" or "positions.export",
         "announcements" => code is "announcements.manage" or "announcements.publish" or "announcements.withdraw" or "announcements.receipts",
+        "schedules" => code is "schedules.read" or "schedules.manage" or "schedules.run",
         _ => false
     };
 
@@ -27,8 +28,10 @@ public static partial class SodPolicyValidator
                 }
                 var allowed = role switch
                 {
-                    "SYSTEMADMIN" when module.Key is "transfers" or "announcements" =>
-                        menu.PermissionCode is { } codeId ? IsOptionalSystemAdminGrant(module.Key, codeId) : code == "menu.announcements",
+                    "SYSTEMADMIN" when module.Key is "transfers" or "announcements" or "schedules" =>
+                        menu.PermissionCode is { } codeId
+                            ? IsOptionalSystemAdminGrant(module.Key, codeId)
+                            : code is "menu.announcements" or "dir.operations" or "menu.schedules",
                     "SYSTEMADMIN" => module.Key is "organization" or "permissions" or "system",
                     "AUDITOR" => module.Key == "audit",
                     "DEPTMANAGER" or "FINANCE" when module.Key == "organization" => menu.PermissionCode is null or "departments.read",

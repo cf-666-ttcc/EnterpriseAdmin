@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -25,6 +26,7 @@ public sealed record AuditEventDto(
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/audit-events")]
 [Authorize]
+[ModuleOwner("audit")]
 public sealed class AuditEventsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;

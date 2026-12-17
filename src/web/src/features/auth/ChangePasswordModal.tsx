@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
 import { applyApiFormError } from '@/shared/formErrors';
 import { validatePasswordComplexity } from '@/shared/format';
+import { useI18n } from '@/shared/i18n';
 
 interface ChangePasswordFormValues {
   currentPassword: string;
@@ -29,6 +30,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const { message } = AntdApp.useApp();
   const { logout } = useAuth();
+  const { t } = useI18n();
 
   const handleCancel = () => {
     form.resetFields();
@@ -54,53 +56,58 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, 
       setErrorMessage(applied.bannerMessage);
       return false;
     }
-    message.success('密码修改成功，请使用新密码重新登录');
+    message.success(t('auth.changePasswordSuccess'));
     handleCancel();
     await logout();
   };
 
   return (
     <ModalForm<ChangePasswordFormValues>
-      title="修改密码"
+      title={t('auth.changePasswordTitle')}
       open={open}
       form={form}
       width={480}
       autoComplete="off"
-      modalProps={{ okText: '确认修改', onCancel: handleCancel, destroyOnHidden: true }}
+      modalProps={{
+        okText: t('auth.changePasswordConfirm'),
+        cancelText: t('common.cancel'),
+        onCancel: handleCancel,
+        destroyOnHidden: true,
+      }}
       onFinish={handleSubmit}
     >
       {errorMessage && (
         <Alert type="error" showIcon title={errorMessage} style={{ marginBottom: 16 }} />
       )}
       <ProFormText.Password
-        label="当前密码"
+        label={t('auth.currentPassword')}
         name="currentPassword"
         fieldProps={{ autoComplete: 'current-password' }}
-        rules={[{ required: true, message: '请输入当前密码' }]}
+        rules={[{ required: true, message: t('auth.currentPasswordRequired') }]}
       />
       <ProFormText.Password
-        label="新密码"
+        label={t('auth.newPassword')}
         name="newPassword"
         fieldProps={{ autoComplete: 'new-password' }}
-        extra="至少 8 位，需同时包含大写字母、小写字母与数字"
+        extra={t('auth.newPasswordExtra')}
         rules={[
-          { required: true, message: '请输入新密码' },
+          { required: true, message: t('auth.newPasswordRequired') },
           { validator: (_, value: string | undefined) => validatePasswordComplexity(value) },
         ]}
       />
       <ProFormText.Password
-        label="确认新密码"
+        label={t('auth.confirmPassword')}
         name="confirmPassword"
         fieldProps={{ autoComplete: 'new-password' }}
         dependencies={['newPassword']}
         rules={[
-          { required: true, message: '请再次输入新密码' },
+          { required: true, message: t('auth.confirmPasswordRequired') },
           ({ getFieldValue }) => ({
             validator(_, value) {
               if (!value || getFieldValue('newPassword') === value) {
                 return Promise.resolve();
               }
-              return Promise.reject(new Error('两次输入的新密码不一致'));
+              return Promise.reject(new Error(t('auth.confirmPasswordMismatch')));
             },
           }),
         ]}

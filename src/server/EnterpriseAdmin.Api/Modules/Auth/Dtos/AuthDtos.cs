@@ -25,4 +25,6 @@ public sealed record CurrentUserDto(
     IReadOnlyList<UserMenuNodeDto> Menus,
     IReadOnlyList<string> ButtonCodes,
     IReadOnlyList<AccessibleRouteDto> AccessibleRoutes,
-    string? AvatarUrl = null);
+    string? AvatarUrl = null,
+    IReadOnlyList<string>? EnabledModules = null,
+    IReadOnlyDictionary<string, string>? ModuleStates = null);

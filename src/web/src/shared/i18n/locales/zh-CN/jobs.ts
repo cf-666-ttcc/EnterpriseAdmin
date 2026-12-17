@@ -1,0 +1,38 @@
+import type { LocaleMessages } from '../../types';
+
+const messages: LocaleMessages = {
+  'jobs.title': '任务中心',
+  'jobs.subtitle': '仅展示本人发起的异步任务记录；下载结果与重试均由服务端实时复核权限及所属模块状态',
+  'jobs.tableTitle': '任务记录',
+  'jobs.empty': '暂无后台任务',
+  'jobs.loadError': '任务列表加载失败',
+  'jobs.retrySuccess': '任务已重新入队',
+  'jobs.filterType': '任务类型',
+  'jobs.filterStatus': '状态',
+  'jobs.filterDateRange': '创建日期',
+  'jobs.colType': '任务类型',
+  'jobs.colProgress': '进度',
+  'jobs.colAttempts': '尝试次数',
+  'jobs.colError': '错误信息',
+  'jobs.status.Pending': '排队中',
+  'jobs.status.Running': '执行中',
+  'jobs.status.Succeeded': '已完成',
+  'jobs.status.Failed': '失败',
+  'jobs.unloadedModule': '未装入模块',
+  'jobs.moduleDisabledTag': '所属模块已停用',
+  'jobs.downloadResult': '下载结果',
+  'jobs.cannotRetry': '不可重试',
+  'jobs.total': '共 {total} 个任务',
+  'jobs.cardRecentTitle': '我的最近任务',
+  'jobs.cardRecentEmpty': '暂无最近任务',
+  'jobs.cardRecentError': '最近任务加载失败',
+  'jobs.label.announcements.deliver': '公告投递',
+  'jobs.label.announcements.scheduled_publish': '公告预约发布',
+  'jobs.label.jobs.file_cleanup': '过期文件清理',
+  'jobs.label.positions.import': '岗位导入',
+  'jobs.label.positions.export': '岗位导出',
+  'jobs.label.positions.errors': '岗位导入错误报告',
+  'jobs.label.transfers.scheduled_positions_export': '定时岗位导出',
+};
+
+export default messages;

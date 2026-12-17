@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -29,23 +30,27 @@ public sealed record BackgroundJobDto(
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/jobs")]
 [Authorize]
+[ModuleOwner("jobs")]
 public sealed class JobsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
     private readonly IFileStorage? _fileStorage;
     private readonly IAuditWriter _auditWriter;
+    private readonly IModuleStateProvider? _moduleStates;
     private readonly TimeProvider _timeProvider;
 
     public JobsController(
         AppDbContext dbContext,
         IAuditWriter auditWriter,
         IFileStorage? fileStorage = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IModuleStateProvider? moduleStates = null)
     {
         _dbContext = dbContext;
         _auditWriter = auditWriter;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _moduleStates = moduleStates;
     }
 
     [HttpGet]
@@ -53,12 +58,40 @@ public sealed class JobsController : ControllerBase
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
         CancellationToken ct,
-        [FromQuery] string? cursor = null)
+        [FromQuery] string? cursor = null,
+        [FromQuery] string? jobType = null,
+        [FromQuery] string? status = null,
+        [FromQuery] DateTime? fromUtc = null,
+        [FromQuery] DateTime? toUtc = null)
     {
         var userId = User.GetRequiredUserId();
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
 
         var query = _dbContext.Jobs.AsNoTracking().Where(j => j.OwnerId == userId);
+        if (!string.IsNullOrWhiteSpace(jobType))
+        {
+            var jt = jobType.Trim();
+            query = query.Where(j => j.JobType == jt);
+        }
+        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<BackgroundJobStatus>(status.Trim(), ignoreCase: true, out var parsedStatus))
+        {
+            query = query.Where(j => j.Status == parsedStatus);
+        }
+        DateTime? normalizedFrom = fromUtc.HasValue ? NormalizeToUtc(fromUtc.Value) : null;
+        DateTime? normalizedTo = toUtc.HasValue ? NormalizeToUtc(toUtc.Value) : null;
+        if (normalizedFrom.HasValue && normalizedTo.HasValue && normalizedFrom.Value > normalizedTo.Value)
+        {
+            throw ApiException.BadRequest("INVALID_DATE_RANGE", "开始时间不能晚于结束时间");
+        }
+        if (normalizedFrom.HasValue)
+        {
+            query = query.Where(j => j.CreatedAtUtc >= normalizedFrom.Value);
+        }
+        if (normalizedTo.HasValue)
+        {
+            query = query.Where(j => j.CreatedAtUtc < normalizedTo.Value);
+        }
+
         var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
         var items = await SelectJobsAsync(window.Query, userId, ct);
 
@@ -91,6 +124,8 @@ public sealed class JobsController : ControllerBase
             throw ApiException.Conflict("JOB_NOT_FAILED", "仅失败状态的任务可以重试");
         }
 
+        await EnsureJobModuleEnabledAsync(job.JobType, ct);
+
         var handler = HttpContext.RequestServices.GetKeyedService<IJobHandler>(job.JobType)
             ?? throw ApiException.Conflict("JOB_TYPE_UNSUPPORTED", "未注册的任务类型无法重试");
         await handler.AuthorizeRetryAsync(job, ct);
@@ -119,6 +154,8 @@ public sealed class JobsController : ControllerBase
         var userId = User.GetRequiredUserId();
         var job = await _dbContext.Jobs.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct)
             ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
+
+        await EnsureJobModuleEnabledAsync(job.JobType, ct);
 
         if (HttpContext.RequestServices.GetKeyedService<IJobHandler>(job.JobType) is not IJobResultAccess access)
         {
@@ -164,6 +201,15 @@ public sealed class JobsController : ControllerBase
         return File(stream, file.ContentType, file.OriginalFileName);
     }
 
+    private async Task EnsureJobModuleEnabledAsync(string jobType, CancellationToken ct)
+    {
+        if (_moduleStates is null) return;
+        if (ModuleCatalog.GetOwnerModuleKeyForJobType(jobType) is { } moduleKey && !await _moduleStates.IsEnabledAsync(moduleKey, ct))
+        {
+            throw ApiException.Forbidden("MODULE_DISABLED", $"所属模块 {moduleKey} 已停用，暂不可操作该任务");
+        }
+    }
+
     private async Task<List<BackgroundJobDto>> SelectJobsAsync(IQueryable<BackgroundJob> jobs, Guid ownerId, CancellationToken ct)
     {
         var now = _timeProvider.GetUtcNow().UtcDateTime;
@@ -177,10 +223,22 @@ public sealed class JobsController : ControllerBase
                     ? new JobResultRequest(j.Id, j.PayloadJson) : null
         }).ToListAsync(ct);
 
+        var moduleStatuses = _moduleStates is not null
+            ? await _moduleStates.GetAllStatusesAsync(ct)
+            : null;
+
         var retryableTypes = new HashSet<string>();
         var downloadable = new HashSet<Guid>();
         foreach (var group in rows.GroupBy(row => row.Job.JobType))
         {
+            if (moduleStatuses is not null
+                && ModuleCatalog.GetOwnerModuleKeyForJobType(group.Key) is { } ownerModule
+                && moduleStatuses.TryGetValue(ownerModule, out var modStatus)
+                && modStatus != ModuleRuntimeStatus.Enabled)
+            {
+                continue;
+            }
+
             var handler = HttpContext.RequestServices.GetKeyedService<IJobHandler>(group.Key);
             if (handler is not null) retryableTypes.Add(group.Key);
             if (_fileStorage is null || handler is not IJobResultAccess access) continue;
@@ -205,4 +263,11 @@ public sealed class JobsController : ControllerBase
             CanDownloadResult = downloadable.Contains(row.Job.Id)
         }).ToList();
     }
+
+    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 }

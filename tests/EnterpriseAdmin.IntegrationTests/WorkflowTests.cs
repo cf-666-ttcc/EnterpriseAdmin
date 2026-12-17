@@ -20,11 +20,25 @@ namespace EnterpriseAdmin.IntegrationTests;
 public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
 {
     [PostgresFact]
-    public async Task ConcurrentApprovals_OnlyOneCommitsWithItsAuditAndNotification()
+    public Task ConcurrentApprovals_OnlyOneCommitsWithItsAuditAndNotification() =>
+        AssertConcurrentApprovalAsync(app, "mgr.a");
+
+    [PostgresFact]
+    public async Task TwoDepartmentManagers_OnlyOneApprovalCommits()
     {
-        using var first = await app.LoginAsync("mgr.a");
-        using var second = await app.LoginAsync("mgr.a");
-        await using var db = app.CreateDb();
+        await using var isolated = new PostgresApp();
+        await using var db = isolated.CreateDb();
+        var second = await db.Users.SingleAsync(u => u.UserName == "mgr.b");
+        second.DepartmentId = await db.Users.Where(u => u.UserName == "mgr.a").Select(u => u.DepartmentId).SingleAsync();
+        await db.SaveChangesAsync();
+        await AssertConcurrentApprovalAsync(isolated, "mgr.b");
+    }
+
+    private static async Task AssertConcurrentApprovalAsync(PostgresApp host, string secondManager)
+    {
+        using var first = await host.LoginAsync("mgr.a");
+        using var second = await host.LoginAsync(secondManager);
+        await using var db = host.CreateDb();
         var applicant = await db.Users.SingleAsync(u => u.UserName == "emp.a");
         var expense = new ExpenseRequest
         {

@@ -23,7 +23,17 @@ internal sealed class ExportHandler(PositionTransfers transfers, IPositionOperat
         PositionTransfers.RequireCoverage(scope, payload.Scope, actor.DepartmentId);
         var filter = payload.Filter;
         var frozen = new EffectiveDataScope(true, payload.Scope.IsCompanyWide, false, payload.Scope.AllowedDepartmentIds.ToHashSet());
-        var query = positions.QueryForExport(actor, frozen, filter.DepartmentId, filter.IsActive, filter.Keyword, filter.SortBy, filter.SortDir);
+        var query = positions.QueryForExport(
+            actor,
+            frozen,
+            filter.DepartmentId,
+            filter.IsActive,
+            filter.Keyword,
+            filter.SortBy,
+            filter.SortDir,
+            filter.Category,
+            filter.CreatedFromUtc,
+            filter.CreatedToUtc);
         if (filter.Ids != null) query = query.Where(p => filter.Ids.Contains(p.Id));
         var rows = await query.Take(limits.Value.MaxRows + 1).ToListAsync(ct);
         if (rows.Count > limits.Value.MaxRows)

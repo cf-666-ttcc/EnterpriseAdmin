@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
@@ -10,6 +11,7 @@ namespace EnterpriseAdmin.Api.Modules.Organization.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/departments")]
 [Authorize]
+[ModuleOwner("organization")]
 public sealed class DepartmentsController(DepartmentService service) : ControllerBase
 {
     [HttpGet("tree")]

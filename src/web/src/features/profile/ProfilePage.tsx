@@ -8,12 +8,14 @@ import { useAuth } from '@/app/AuthContext';
 import { useDisplayFormat, useUserPreferences } from '@/app/UserPreferencesContext';
 import { ChangePasswordModal } from '@/features/auth/ChangePasswordModal';
 import { formatApiErrorDescription } from '@/shared/formErrors';
+import { useI18n } from '@/shared/i18n';
 import { profileApi } from './api';
 import { profileKeys } from './queryKeys';
 import { ProfileAvatarCard } from './ProfileAvatarCard';
 import { ProfilePreferencesPanel } from './ProfilePreferencesPanel';
 
 export const ProfilePage: React.FC = () => {
+  const { t } = useI18n();
   const { user, refreshUser } = useAuth();
   const { refetch: refetchPreferences } = useUserPreferences();
   const { formatDateTime: formatActiveDateTime } = useDisplayFormat();
@@ -32,12 +34,12 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <PageContainer
-      title={<h1>个人中心</h1>}
-      content="查看本人资料，管理头像与跨设备同步的分组偏好；组织归属与角色变更由管理员维护"
+      title={<h1>{t('profile.title')}</h1>}
+      content={t('profile.subtitle')}
       extra={
         <Space wrap>
           <Button icon={<KeyOutlined />} onClick={() => setChangePwdOpen(true)}>
-            修改密码
+            {t('shell.changePassword')}
           </Button>
           <Button
             icon={<ReloadOutlined />}
@@ -47,7 +49,7 @@ export const ProfilePage: React.FC = () => {
             }}
             loading={profileQuery.isFetching}
           >
-            刷新
+            {t('common.refresh')}
           </Button>
         </Space>
       }
@@ -55,34 +57,34 @@ export const ProfilePage: React.FC = () => {
       <Row gutter={[24, 16]}>
         <Col xs={24} lg={9}>
           <div className="page-stack">
-            <ProCard title="基本资料">
+            <ProCard title={t('profile.basicInfo')}>
               {profileQuery.isLoading ? (
                 <Skeleton active paragraph={{ rows: 5 }} />
               ) : profileQuery.isError ? (
                 <Alert
                   type="error"
                   showIcon
-                  title="加载个人资料失败"
+                  title={t('profile.loadError')}
                   description={formatApiErrorDescription(profileQuery.error)}
                   action={
                     <Button size="small" onClick={() => void profileQuery.refetch()}>
-                      重试
+                      {t('common.retry')}
                     </Button>
                   }
                 />
               ) : (
                 profile && (
                   <Descriptions column={1} size="small" bordered>
-                    <Descriptions.Item label="账号">{profile.userName}</Descriptions.Item>
-                    <Descriptions.Item label="显示名">{profile.displayName}</Descriptions.Item>
-                    <Descriptions.Item label="邮箱">{profile.email || '-'}</Descriptions.Item>
-                    <Descriptions.Item label="主部门">
-                      {profile.departmentName || '未分配部门'}
+                    <Descriptions.Item label={t('profile.account')}>{profile.userName}</Descriptions.Item>
+                    <Descriptions.Item label={t('profile.displayName')}>{profile.displayName}</Descriptions.Item>
+                    <Descriptions.Item label={t('profile.email')}>{profile.email || '-'}</Descriptions.Item>
+                    <Descriptions.Item label={t('profile.department')}>
+                      {profile.departmentName || t('profile.noDepartment')}
                     </Descriptions.Item>
-                    <Descriptions.Item label="主岗位">
-                      {profile.positionName || '未分配'}
+                    <Descriptions.Item label={t('profile.position')}>
+                      {profile.positionName || t('profile.unassigned')}
                     </Descriptions.Item>
-                    <Descriptions.Item label="角色">
+                    <Descriptions.Item label={t('profile.roles')}>
                       <Space size={4} wrap>
                         {profile.roles.length > 0 ? (
                           profile.roles.map((r) => (
@@ -91,11 +93,11 @@ export const ProfilePage: React.FC = () => {
                             </Tag>
                           ))
                         ) : (
-                          <Typography.Text type="secondary">普通用户</Typography.Text>
+                          <Typography.Text type="secondary">{t('shell.defaultRole')}</Typography.Text>
                         )}
                       </Space>
                     </Descriptions.Item>
-                    <Descriptions.Item label="创建时间">
+                    <Descriptions.Item label={t('profile.createdAt')}>
                       {formatActiveDateTime(profile.createdAtUtc)}
                     </Descriptions.Item>
                   </Descriptions>

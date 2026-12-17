@@ -40,6 +40,7 @@ import { DetailDrawer } from '@/shared/components/EditDrawer';
 import { FilePreview, FileUpload } from '@/shared/components/FileComponents';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { formatFileSize } from '@/shared/format';
+import { useI18n } from '@/shared/i18n';
 import { filesApi } from './api';
 import { filesKeys } from './queryKeys';
 import type { FileListItemDto } from './types';
@@ -54,16 +55,19 @@ interface FileSearchValues {
   dateRange?: [Dayjs, Dayjs];
 }
 
-const STATUS_META: Record<string, { color: string; label: string }> = {
-  Active: { color: 'success', label: '有效' },
-  Deleted: { color: 'warning', label: '回收站' },
-  Expired: { color: 'default', label: '已清理' },
-  Missing: { color: 'error', label: '内容缺失' },
-};
-
 export const FilesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { t } = useI18n();
   const { hasPermission } = useAuth();
+  const statusMeta = useMemo<Record<string, { color: string; label: string }>>(
+    () => ({
+      Active: { color: 'success', label: t('files.statusActive') },
+      Deleted: { color: 'warning', label: t('files.statusDeleted') },
+      Expired: { color: 'default', label: t('files.statusExpired') },
+      Missing: { color: 'error', label: t('files.statusMissing') },
+    }),
+    [t],
+  );
   const { formatDateTime, toUtcDateRange } = useDisplayFormat();
   const canManageStats = hasPermission('files.manage');
   const qc = useQueryClient();
@@ -170,7 +174,7 @@ export const FilesPage: React.FC = () => {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => filesApi.deleteMine(id),
     onSuccess: async () => {
-      message.success('文件已移入回收站，保留期内可恢复');
+      message.success(t('files.deletedSuccess'));
       setDetailFile(null);
       await qc.invalidateQueries({ queryKey: filesKeys.all });
     },
@@ -179,7 +183,7 @@ export const FilesPage: React.FC = () => {
   const restoreMutation = useMutation({
     mutationFn: (id: string) => filesApi.restoreMine(id),
     onSuccess: async (restored) => {
-      message.success('文件已从回收站恢复');
+      message.success(t('files.restoredSuccess'));
       setDetailFile((prev) => (prev?.id === restored.id ? restored : prev));
       await qc.invalidateQueries({ queryKey: filesKeys.all });
     },
@@ -213,67 +217,71 @@ export const FilesPage: React.FC = () => {
 
   const columns = useMemo<TableColumnsType<FileListItemDto>>(
     () => [
-      { title: '文件名', dataIndex: 'originalFileName', key: 'originalFileName', width: 220, ellipsis: true },
+      { title: t('files.colName'), dataIndex: 'originalFileName', key: 'originalFileName', width: 220, ellipsis: true },
       {
-        title: '用途',
+        title: t('files.colPurpose'),
         dataIndex: 'purpose',
         key: 'purpose',
         width: 110,
         render: (p: string) => <Tag>{purposeLabels.get(p) ?? p}</Tag>,
       },
-      { title: '类型', dataIndex: 'contentType', key: 'contentType', width: 150, ellipsis: true },
+      { title: t('files.colType'), dataIndex: 'contentType', key: 'contentType', width: 150, ellipsis: true },
       {
-        title: '大小',
+        title: t('files.colSize'),
         dataIndex: 'sizeBytes',
         key: 'sizeBytes',
         width: 100,
         render: (bytes: number) => formatFileSize(bytes),
       },
       {
-        title: '状态',
+        title: t('common.status'),
         dataIndex: 'status',
         key: 'status',
         width: 100,
         render: (s: string) => {
-          const meta = STATUS_META[s] ?? { color: 'default', label: s };
+          const meta = statusMeta[s] ?? { color: 'default', label: s };
           return <Tag color={meta.color}>{meta.label}</Tag>;
         },
       },
       {
-        title: '引用数',
+        title: t('files.colLinks'),
         dataIndex: 'linkCount',
         key: 'linkCount',
         width: 90,
         render: (cnt: number) =>
-          cnt > 0 ? <Tag color="blue">{cnt} 处引用</Tag> : <Typography.Text type="secondary">未引用</Typography.Text>,
+          cnt > 0 ? (
+            <Tag color="blue">{t('files.linkCount', { count: cnt })}</Tag>
+          ) : (
+            <Typography.Text type="secondary">{t('files.unlinked')}</Typography.Text>
+          ),
       },
       {
-        title: '上传时间',
+        title: t('files.colUploadedAt'),
         dataIndex: 'createdAtUtc',
         key: 'createdAtUtc',
         width: 170,
         render: (v: string) => formatDateTime(v),
       },
       {
-        title: '到期时间',
+        title: t('files.colExpiresAt'),
         dataIndex: 'expiresAtUtc',
         key: 'expiresAtUtc',
         width: 170,
-        render: (v?: string | null) => (v ? formatDateTime(v) : '随引用保留'),
+        render: (v?: string | null) => (v ? formatDateTime(v) : t('files.retainWithLinks')),
       },
       {
-        title: '操作',
+        title: t('common.actions'),
         key: 'actions',
         width: 240,
         fixed: 'right',
         render: (_, record) => (
           <Space size="small">
             <Button type="link" size="small" icon={<InfoCircleOutlined />} onClick={() => setDetailFile(record)}>
-              详情
+              {t('common.detail')}
             </Button>
             {record.canPreview && (
               <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setPreviewFile(record)}>
-                预览
+                {t('files.preview')}
               </Button>
             )}
             {record.canDownload && (
@@ -284,23 +292,23 @@ export const FilesPage: React.FC = () => {
                 loading={downloadingId === record.id}
                 onClick={() => void handleDownload(record)}
               >
-                下载
+                {t('files.download')}
               </Button>
             )}
             {record.status === 'Active' && (
               <Popconfirm
-                title={`确认删除文件「${record.originalFileName}」？`}
+                title={t('files.deleteConfirm', { name: record.originalFileName })}
                 description={
                   record.linkCount > 0
-                    ? `该文件当前存在 ${record.linkCount} 处有效引用，请先解除引用。`
-                    : '删除后文件将进入回收站并在 24 小时后由后台清理任务回收。'
+                    ? t('files.deleteLinkedDesc', { count: record.linkCount })
+                    : t('files.deleteUnlinkedDesc')
                 }
                 onConfirm={() => deleteMutation.mutate(record.id)}
-                okText="确认"
-                cancelText="取消"
+                okText={t('common.confirm')}
+                cancelText={t('common.cancel')}
               >
                 <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-                  删除
+                  {t('common.delete')}
                 </Button>
               </Popconfirm>
             )}
@@ -312,20 +320,20 @@ export const FilesPage: React.FC = () => {
                 loading={restoreMutation.isPending && restoreMutation.variables === record.id}
                 onClick={() => restoreMutation.mutate(record.id)}
               >
-                恢复
+                {t('files.restore')}
               </Button>
             )}
           </Space>
         ),
       },
     ],
-    [deleteMutation, downloadingId, formatDateTime, handleDownload, purposeLabels, restoreMutation],
+    [deleteMutation, downloadingId, formatDateTime, handleDownload, purposeLabels, restoreMutation, statusMeta, t],
   );
 
   return (
     <PageContainer
-      title={<h1>我的文件</h1>}
-      content="管理本人上传的文件、查看引用位置、在线预览与回收站恢复；后台任务导出结果请在任务中心下载"
+      title={<h1>{t('files.title')}</h1>}
+      content={t('files.subtitle')}
       extra={
         <Button
           type="primary"
@@ -333,7 +341,7 @@ export const FilesPage: React.FC = () => {
           disabled={!fileStorageEnabled || !activePurposeSpec}
           onClick={() => setUploadOpen(true)}
         >
-          上传文件
+          {t('files.uploadButton')}
         </Button>
       }
     >
@@ -342,8 +350,8 @@ export const FilesPage: React.FC = () => {
           <Alert
             type="warning"
             showIcon
-            title="当前环境未启用文件服务"
-            description="文件上传、预览与恢复暂不可用，其余系统与组织管理功能不受影响。"
+            title={t('files.disabledTitle')}
+            description={t('files.disabledDesc')}
           />
         )}
 
@@ -351,13 +359,13 @@ export const FilesPage: React.FC = () => {
           <Row gutter={[16, 16]}>
             <Col xs={12} md={6}>
               <Card size="small">
-                <Statistic title="全站有效文件占用" value={formatFileSize(statsQuery.data.activeBytes)} />
+                <Statistic title={t('files.statActiveBytes')} value={formatFileSize(statsQuery.data.activeBytes)} />
               </Card>
             </Col>
             <Col xs={12} md={6}>
               <Card size="small">
                 <Statistic
-                  title="有效 / 已引用文件"
+                  title={t('files.statActiveLinked')}
                   value={`${statsQuery.data.activeCount} / ${statsQuery.data.linkedCount}`}
                 />
               </Card>
@@ -365,7 +373,7 @@ export const FilesPage: React.FC = () => {
             <Col xs={12} md={6}>
               <Card size="small">
                 <Statistic
-                  title="回收站 / 待清理"
+                  title={t('files.statDeletedCleanup')}
                   value={`${statsQuery.data.deletedCount} / ${statsQuery.data.pendingCleanupCount}`}
                 />
               </Card>
@@ -373,7 +381,7 @@ export const FilesPage: React.FC = () => {
             <Col xs={12} md={6}>
               <Card size="small">
                 <Statistic
-                  title="已清理 / 内容缺失"
+                  title={t('files.statExpiredMissing')}
                   value={`${statsQuery.data.expiredCount} / ${statsQuery.data.missingCount}`}
                 />
               </Card>
@@ -402,34 +410,34 @@ export const FilesPage: React.FC = () => {
           onReset={() => updateUrl({ page: 1, pageSize })}
           primaryFields={
             <>
-              <Form.Item name="keyword" label="文件名" style={{ marginBottom: 12 }}>
-                <Input allowClear placeholder="按文件名搜索" style={{ width: 200 }} />
+              <Form.Item name="keyword" label={t('files.colName')} style={{ marginBottom: 12 }}>
+                <Input allowClear placeholder={t('files.filterNamePlaceholder')} style={{ width: 200 }} />
               </Form.Item>
-              <Form.Item name="purpose" label="用途" style={{ marginBottom: 12 }}>
+              <Form.Item name="purpose" label={t('files.colPurpose')} style={{ marginBottom: 12 }}>
                 <Select
                   allowClear
-                  placeholder="全部用途"
+                  placeholder={t('files.filterPurposeAll')}
                   style={{ width: 140 }}
                   options={
                     purposesQuery.data?.purposes.length
                       ? purposesQuery.data.purposes.map((p) => ({ value: p.purpose, label: p.label }))
                       : [
-                          { value: 'general', label: '通用文件' },
-                          { value: 'avatar', label: '个人头像' },
+                          { value: 'general', label: t('files.purposeGeneral') },
+                          { value: 'avatar', label: t('files.purposeAvatar') },
                         ]
                   }
                 />
               </Form.Item>
-              <Form.Item name="status" label="状态" style={{ marginBottom: 12 }}>
+              <Form.Item name="status" label={t('common.status')} style={{ marginBottom: 12 }}>
                 <Select
                   allowClear
-                  placeholder="全部状态"
+                  placeholder={t('files.filterStatusAll')}
                   style={{ width: 140 }}
                   options={[
-                    { value: 'Active', label: '有效' },
-                    { value: 'Deleted', label: '回收站' },
-                    { value: 'Expired', label: '已清理' },
-                    { value: 'Missing', label: '内容缺失' },
+                    { value: 'Active', label: t('files.statusActive') },
+                    { value: 'Deleted', label: t('files.statusDeleted') },
+                    { value: 'Expired', label: t('files.statusExpired') },
+                    { value: 'Missing', label: t('files.statusMissing') },
                   ]}
                 />
               </Form.Item>
@@ -437,16 +445,16 @@ export const FilesPage: React.FC = () => {
           }
           advancedFields={
             <>
-              <Form.Item name="contentType" label="类型" style={{ marginBottom: 12 }}>
-                <Input allowClear placeholder="如 image/png 或 pdf" style={{ width: 180 }} />
+              <Form.Item name="contentType" label={t('files.colType')} style={{ marginBottom: 12 }}>
+                <Input allowClear placeholder={t('files.filterTypePlaceholder')} style={{ width: 180 }} />
               </Form.Item>
-              <Form.Item name="minSizeKb" label="最小大小(KB)" style={{ marginBottom: 12 }}>
-                <InputNumber min={0} placeholder="不限" style={{ width: 110 }} />
+              <Form.Item name="minSizeKb" label={t('files.filterMinSize')} style={{ marginBottom: 12 }}>
+                <InputNumber min={0} placeholder={t('files.filterUnlimited')} style={{ width: 110 }} />
               </Form.Item>
-              <Form.Item name="maxSizeKb" label="最大大小(KB)" style={{ marginBottom: 12 }}>
-                <InputNumber min={0} placeholder="不限" style={{ width: 110 }} />
+              <Form.Item name="maxSizeKb" label={t('files.filterMaxSize')} style={{ marginBottom: 12 }}>
+                <InputNumber min={0} placeholder={t('files.filterUnlimited')} style={{ width: 110 }} />
               </Form.Item>
-              <Form.Item name="dateRange" label="上传日期" style={{ marginBottom: 12 }}>
+              <Form.Item name="dateRange" label={t('files.filterUploadDate')} style={{ marginBottom: 12 }}>
                 <DatePicker.RangePicker />
               </Form.Item>
             </>
@@ -456,7 +464,7 @@ export const FilesPage: React.FC = () => {
         <AdminTable<FileListItemDto>
           tableKey="files.mine"
           rowKey="id"
-          title="文件列表"
+          title={t('files.listTitle')}
           columns={columns}
           dataSource={listQuery.data?.items ?? []}
           loading={listQuery.isLoading || listQuery.isFetching}
@@ -480,25 +488,25 @@ export const FilesPage: React.FC = () => {
               endDate,
             })
           }
-          emptyDescription="暂无上传文件"
+          emptyDescription={t('files.empty')}
         />
 
         <Modal
           open={uploadOpen}
-          title="上传文件"
+          title={t('files.uploadButton')}
           width={600}
           onCancel={() => setUploadOpen(false)}
-          footer={<Button onClick={() => setUploadOpen(false)}>完成</Button>}
+          footer={<Button onClick={() => setUploadOpen(false)}>{t('common.done')}</Button>}
           destroyOnHidden
         >
           <Space orientation="vertical" size={16} style={{ width: '100%' }}>
             <div>
-              <Typography.Text style={{ marginRight: 8 }}>上传用途：</Typography.Text>
+              <Typography.Text style={{ marginRight: 8 }}>{t('files.uploadPurposeLabel')}</Typography.Text>
               <Select
                 value={uploadPurpose}
                 onChange={setUploadPurpose}
                 style={{ width: 180 }}
-                options={(purposesQuery.data?.purposes ?? []).filter(p => p.purpose === 'general' || p.purpose === 'avatar').map((p) => ({
+                options={(purposesQuery.data?.purposes ?? []).filter((p) => p.purpose === 'general' || p.purpose === 'avatar').map((p) => ({
                   value: p.purpose,
                   label: p.label,
                 }))}
@@ -519,37 +527,37 @@ export const FilesPage: React.FC = () => {
 
         <DetailDrawer
           open={Boolean(detailFile)}
-          title="文件详情"
+          title={t('files.detailTitle')}
           onClose={() => setDetailFile(null)}
         >
           {detailFile && (
             <Space orientation="vertical" size={16} style={{ width: '100%' }}>
               <Descriptions bordered size="small" column={1}>
-                <Descriptions.Item label="文件名">{detailFile.originalFileName}</Descriptions.Item>
-                <Descriptions.Item label="用途">
+                <Descriptions.Item label={t('files.colName')}>{detailFile.originalFileName}</Descriptions.Item>
+                <Descriptions.Item label={t('files.colPurpose')}>
                   {purposeLabels.get(detailFile.purpose) ?? detailFile.purpose}
                 </Descriptions.Item>
-                <Descriptions.Item label="MIME 类型">{detailFile.contentType}</Descriptions.Item>
-                <Descriptions.Item label="文件大小">{formatFileSize(detailFile.sizeBytes)}</Descriptions.Item>
-                <Descriptions.Item label="当前状态">
-                  <Tag color={STATUS_META[detailFile.status]?.color ?? 'default'}>
-                    {STATUS_META[detailFile.status]?.label ?? detailFile.status}
+                <Descriptions.Item label={t('files.detailMime')}>{detailFile.contentType}</Descriptions.Item>
+                <Descriptions.Item label={t('files.detailSize')}>{formatFileSize(detailFile.sizeBytes)}</Descriptions.Item>
+                <Descriptions.Item label={t('files.detailStatus')}>
+                  <Tag color={statusMeta[detailFile.status]?.color ?? 'default'}>
+                    {statusMeta[detailFile.status]?.label ?? detailFile.status}
                   </Tag>
                 </Descriptions.Item>
-                <Descriptions.Item label="上传时间">{formatDateTime(detailFile.createdAtUtc)}</Descriptions.Item>
-                <Descriptions.Item label="到期时间">
-                  {detailFile.expiresAtUtc ? formatDateTime(detailFile.expiresAtUtc) : '长期保留（存在有效引用）'}
+                <Descriptions.Item label={t('files.colUploadedAt')}>{formatDateTime(detailFile.createdAtUtc)}</Descriptions.Item>
+                <Descriptions.Item label={t('files.colExpiresAt')}>
+                  {detailFile.expiresAtUtc ? formatDateTime(detailFile.expiresAtUtc) : t('files.retainLongTerm')}
                 </Descriptions.Item>
                 {detailFile.deletedAtUtc && (
-                  <Descriptions.Item label="移入回收站时间">
+                  <Descriptions.Item label={t('files.detailDeletedAt')}>
                     {formatDateTime(detailFile.deletedAtUtc)}
                   </Descriptions.Item>
                 )}
               </Descriptions>
 
-              <Card size="small" title={`关联引用（${detailFile.linkCount}）`}>
+              <Card size="small" title={t('files.detailLinksTitle', { count: detailFile.linkCount })}>
                 {detailFile.links.length === 0 ? (
-                  <Typography.Text type="secondary">当前暂无业务引用，达到保留期后将自动清理。</Typography.Text>
+                  <Typography.Text type="secondary">{t('files.detailLinksEmpty')}</Typography.Text>
                 ) : (
                   <Space orientation="vertical" size={8} style={{ width: '100%' }}>
                     {detailFile.links.map((link) => (

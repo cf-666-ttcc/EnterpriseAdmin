@@ -3,6 +3,7 @@ using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -21,19 +22,22 @@ public sealed partial class UserWriteService
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
+    private readonly IReadOnlyList<IUserDeactivationHook> _deactivationHooks;
 
     public UserWriteService(
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IEnumerable<IUserDeactivationHook>? deactivationHooks = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _authScope = authScope;
         _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _deactivationHooks = (deactivationHooks ?? []).ToList();
     }
 
     public async Task<UserSummaryDto> CreateAsync(Guid currentUserId, CreateUserRequest request, string traceId, CancellationToken ct)
@@ -364,9 +368,15 @@ public sealed partial class UserWriteService
             if (preview) return;
             if (targetRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase))
                 await EnsureNotLastActiveSystemAdminAsync(user.Id, token);
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
             user.IsActive = false;
-            user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+            user.UpdatedAtUtc = utcNow;
             EnsureIdentitySucceeded(await _userManager.UpdateSecurityStampAsync(user), "USER_DISABLE_FAILED", "停用账号失败");
+
+            foreach (var hook in _deactivationHooks)
+            {
+                await hook.OnUserDisabledAsync(user.Id, currentUserId, actor.DisplayName, traceId, utcNow, token);
+            }
 
             _auditWriter.Stage(currentUserId, actor.DisplayName, "users.disable", "User", user.Id.ToString(), "Success", traceId,
                 new Dictionary<string, object?> { ["targetUserId"] = user.Id });

@@ -1,5 +1,6 @@
 import type { FormInstance } from 'antd';
 import { ApiError } from '@/api/client';
+import { translate } from '@/shared/i18n';
 
 export interface AppliedFormError {
   /** Non-field or fallback error banner message to render inline inside the form; null if already handled. */
@@ -12,16 +13,17 @@ export interface AppliedFormError {
 /**
  * Formats an API error with optional error code and TraceId for inline Alert descriptions.
  */
-export function formatApiErrorDescription(error: unknown, fallback = '请稍后重试'): string {
+export function formatApiErrorDescription(error: unknown, fallback?: string): string {
+  const resolvedFallback = fallback ?? translate('errors.tryAgainLater');
   if (error instanceof ApiError) {
-    const base = error.problem?.detail || error.problem?.title || error.message || fallback;
+    const base = error.problem?.detail || error.problem?.title || error.message || resolvedFallback;
     const meta = [
-      error.code ? `错误码：${error.code}` : null,
-      error.traceId ? `追踪编号：${error.traceId}` : null,
+      error.code ? translate('errors.codeLabel', { code: error.code }) : null,
+      error.traceId ? translate('errors.traceLabel', { traceId: error.traceId }) : null,
     ].filter(Boolean);
     return meta.length > 0 ? `${base}（${meta.join(' · ')}）` : base;
   }
-  return error instanceof Error && error.message ? error.message : fallback;
+  return error instanceof Error && error.message ? error.message : resolvedFallback;
 }
 
 /**
@@ -41,7 +43,9 @@ export function applyApiFormError<T extends object>(
 ): AppliedFormError {
   if (!(error instanceof ApiError)) {
     return {
-      bannerMessage: options?.fallbackMessage ?? (error instanceof Error ? error.message : '操作失败，请稍后重试'),
+      bannerMessage:
+        options?.fallbackMessage ??
+        (error instanceof Error ? error.message : translate('errors.operationFailed')),
       hasFieldErrors: false,
     };
   }
@@ -95,7 +99,7 @@ export function applyApiFormError<T extends object>(
     error.problem?.title ||
     error.message ||
     options?.fallbackMessage ||
-    '操作失败，请稍后重试';
+    translate('errors.operationFailed');
 
   return {
     bannerMessage,

@@ -2,6 +2,16 @@
 
 本文档记录项目实施的关键假设、目录规划、任务依赖、分批（Batch A/B/C）交付计划及验收清单，作为架构对齐与进度追踪的基线文档。
 
+## S3 阶段归档（2026-12-17）
+
+Framework 与 Full 已通过 S3 本地验收。本次提交以 S2 `677d5cb` 为起点，作为 S4 开发基线。下列编号对应[测试验收报告](test-and-release-report.md)第 4.3 节的用例，第 5 节记录最终复验结果和发布限制。
+
+- [x] F04、F10（V01–V03）完成预约公告、一次性与周期调度、失败提醒和人员交接。
+- [x] F07、F08、F09（V04–V06）完成个性化工作台、中英文与时区支持、品牌设置、字典生命周期和配置历史恢复。
+- [x] F14（V07）完成依赖预览、排空、启停与导航刷新。停用时暂停相关计划，重新启用时保留历史并要求确认。
+
+下文 Batch A/B/C 表格保留首版交付时的验证状态。S4 继续推进日志与审计、监控告警、模块开发工具，以及备份恢复与版本回退演练。
+
 ---
 
 ## 1. 关键假设与范围边界（Key Assumptions）
@@ -11,7 +21,7 @@
    - **后端**：ASP.NET Core Web API（Controllers 统一风格）、EF Core + Npgsql、PostgreSQL、ASP.NET Core Identity、内置 OpenAPI。
    - **SDK 版本说明**：首版使用 `net9.0`，2026-12-14 已统一升级至 `.NET 10 LTS`（`net10.0`）。
    - **前端**：React + TypeScript（`strict: true`）+ Vite + React Router + TanStack Query + Ant Design（当前环境 Node `v24.8.0` / npm `11.6.0`）。开发期由 Vite 代理 `/api`，生产期由 ASP.NET Core 同源托管静态资源与 `/api/v1`。
-3. **本机工具链限制**：当前开发机未安装 Docker、PostgreSQL、Git。所有依赖实时 PostgreSQL 数据库、Docker 容器及 Playwright 端到端运行的验收项，在当前阶段如实标记为 **`未验证（本地未安装 Docker/PostgreSQL）`**，待具备数据库/容器环境或 CI 运行后补齐实测证据。
+3. 首版受本机工具链限制，部分验证未执行。S3 已在本机使用 PostgreSQL 16、Playwright 和 Docker 复验，覆盖范围见上方归档记录。
 4. **领域与全局约定**：
    - 文档与 UI 默认使用**简体中文**；代码、表名、列名、权限码、路由与配置键使用**英文**。
    - 时间统一以 **UTC** 存储于数据库，前端按配置时区（默认 `Asia/Shanghai`）格式化展示。

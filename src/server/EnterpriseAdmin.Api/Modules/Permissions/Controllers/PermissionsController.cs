@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -25,6 +26,7 @@ public sealed record UpdateRoleRequest(
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}")]
 [Authorize]
+[ModuleOwner("permissions")]
 public sealed class PermissionsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;

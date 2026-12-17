@@ -2,6 +2,7 @@ import { lazy, type ComponentType, type LazyExoticComponent } from 'react';
 import {
   findFeatureRoute as matchFeatureRoute,
   validateFeatureRoutes,
+  type DashboardCardSpec,
   type DashboardShortcutSpec,
   type FeatureRoute,
 } from './featureRoute';
@@ -42,6 +43,26 @@ export const dashboardWidgets: LazyExoticComponent<ComponentType>[] = activeFeat
     typeof feature.dashboardWidget === 'function',
   )
   .map((feature) => lazy(feature.dashboardWidget));
+
+export interface RegisteredDashboardCard extends Omit<DashboardCardSpec, 'load'> {
+  Component: LazyExoticComponent<ComponentType>;
+}
+
+const cardKeys = new Set<string>();
+export const dashboardCards: RegisteredDashboardCard[] = activeFeatures
+  .flatMap((feature) => feature.dashboardCards ?? [])
+  .sort((a, b) => a.defaultOrder - b.defaultOrder)
+  .map((spec) => {
+    if (cardKeys.has(spec.key)) {
+      throw new Error(`Duplicate dashboard card key: ${spec.key}`);
+    }
+    cardKeys.add(spec.key);
+    const { load, ...rest } = spec;
+    return {
+      ...rest,
+      Component: lazy(load),
+    };
+  });
 
 export const dashboardShortcuts: DashboardShortcutSpec[] = activeFeatures.flatMap(
   (feature) => feature.dashboardShortcuts ?? [],

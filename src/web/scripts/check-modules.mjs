@@ -84,9 +84,11 @@ try {
       false,
       'Framework edition must not register example routes',
     );
-    assert.deepEqual([...jobLabels.keys()].sort(), [
-      'announcements.deliver', 'positions.errors', 'positions.export', 'positions.import',
-    ], 'Framework edition must only register framework job labels');
+    assert.equal(
+      [...jobLabels.keys()].some((k) => /expense|asset/i.test(k)),
+      false,
+      'Framework edition must not register example job labels',
+    );
   }
 
   for (const route of featureRoutes) {

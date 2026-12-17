@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
@@ -24,6 +25,7 @@ public sealed record UnreadCountDto(int Count, int PendingAcknowledgement);
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/notifications")]
 [Authorize]
+[ModuleOwner("system")]
 public sealed class NotificationsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;

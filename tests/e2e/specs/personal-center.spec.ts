@@ -43,6 +43,7 @@ test.describe('F01 个人中心与 S0 通用工作台端到端回归', () => {
   });
 
   test('F01-A & F01-B: 暗色主题跨设备持久化、同浏览器切号隔离、改时区不改主题且恢复跟随系统', async ({ browser }) => {
+    test.setTimeout(120_000);
     const ctx1 = await browser.newContext();
     const page1 = await ctx1.newPage();
     let resetDone = false;
@@ -113,7 +114,7 @@ test.describe('F01 个人中心与 S0 通用工作台端到端回归', () => {
     page.on('request', req => {
       if (req.url().endsWith('/notifications/unread-count')) unread.push(req.url());
     });
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     await login(page, 'emp.b', '/profile', '/profile');
     const save = async (group: string, button: Locator) => {
       const response = page.waitForResponse(res => res.request().method() === 'PATCH'

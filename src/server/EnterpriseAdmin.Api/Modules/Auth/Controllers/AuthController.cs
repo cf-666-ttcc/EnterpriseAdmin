@@ -1,8 +1,10 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
+using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Antiforgery;
@@ -25,6 +27,7 @@ public sealed class AuthController : ControllerBase
     private readonly IAuditWriter _auditWriter;
     private readonly AppDbContext _dbContext;
     private readonly IAntiforgery _antiforgery;
+    private readonly IModuleStateProvider? _moduleStates;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
@@ -33,7 +36,8 @@ public sealed class AuthController : ControllerBase
         IMenuAuthorizationService menuAuth,
         IAuditWriter auditWriter,
         AppDbContext dbContext,
-        IAntiforgery antiforgery)
+        IAntiforgery antiforgery,
+        IModuleStateProvider? moduleStates = null)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -42,6 +46,7 @@ public sealed class AuthController : ControllerBase
         _auditWriter = auditWriter;
         _dbContext = dbContext;
         _antiforgery = antiforgery;
+        _moduleStates = moduleStates;
     }
 
     [HttpGet("csrf")]
@@ -85,6 +90,7 @@ public sealed class AuthController : ControllerBase
 
         var ctx = await _authScope.GetCurrentUserContextAsync(user.Id, ct);
         var nav = await _menuAuth.GetUserNavigationAsync(ctx.RoleIds ?? [], ctx.PermissionCodes, ct);
+        var (enabledModules, moduleStateMap) = await ResolveModuleStatesAsync(ct);
         return Ok(new CurrentUserDto(
             ctx.UserId,
             ctx.UserName,
@@ -97,7 +103,9 @@ public sealed class AuthController : ControllerBase
             nav.Menus,
             nav.ButtonCodes,
             nav.AccessibleRoutes,
-            FormatAvatarUrl(ctx.AvatarFileId)));
+            FormatAvatarUrl(ctx.AvatarFileId),
+            enabledModules,
+            moduleStateMap));
     }
 
     [HttpPost("logout")]
@@ -158,6 +166,7 @@ public sealed class AuthController : ControllerBase
         var userId = User.GetRequiredUserId();
         var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
         var nav = await _menuAuth.GetUserNavigationAsync(ctx.RoleIds ?? [], ctx.PermissionCodes, ct);
+        var (enabledModules, moduleStateMap) = await ResolveModuleStatesAsync(ct);
 
         return Ok(new CurrentUserDto(
             ctx.UserId,
@@ -171,7 +180,41 @@ public sealed class AuthController : ControllerBase
             nav.Menus,
             nav.ButtonCodes,
             nav.AccessibleRoutes,
-            FormatAvatarUrl(ctx.AvatarFileId)));
+            FormatAvatarUrl(ctx.AvatarFileId),
+            enabledModules,
+            moduleStateMap));
+    }
+
+    private async Task<(IReadOnlyList<string> EnabledModules, IReadOnlyDictionary<string, string> ModuleStates)> ResolveModuleStatesAsync(CancellationToken ct)
+    {
+        if (_moduleStates is ModuleStateProvider concrete)
+        {
+            var snapshots = await concrete.GetAllSnapshotsAsync(ct);
+            var enabled = snapshots
+                .Where(kv => kv.Value.Status is ModuleRuntimeStatus.Enabled or ModuleRuntimeStatus.Draining
+                    || (kv.Value.Status == ModuleRuntimeStatus.PendingRestart && kv.Value.DesiredStatus == ModuleRuntimeStatus.Disabled))
+                .Select(kv => kv.Key)
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToArray();
+            var states = snapshots.ToDictionary(kv => kv.Key, kv => kv.Value.Status.ToString(), StringComparer.Ordinal);
+            return (enabled, states);
+        }
+
+        if (_moduleStates is not null)
+        {
+            var statuses = await _moduleStates.GetAllStatusesAsync(ct);
+            var enabled = statuses
+                .Where(kv => kv.Value is ModuleRuntimeStatus.Enabled or ModuleRuntimeStatus.Draining)
+                .Select(kv => kv.Key)
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToArray();
+            var states = statuses.ToDictionary(kv => kv.Key, kv => kv.Value.ToString(), StringComparer.Ordinal);
+            return (enabled, states);
+        }
+
+        var allKeys = ModuleCatalog.All.Select(m => m.Key).OrderBy(k => k, StringComparer.Ordinal).ToArray();
+        var allStates = allKeys.ToDictionary(k => k, _ => nameof(ModuleRuntimeStatus.Enabled), StringComparer.Ordinal);
+        return (allKeys, allStates);
     }
 
     private static string? FormatAvatarUrl(Guid? avatarFileId) =>

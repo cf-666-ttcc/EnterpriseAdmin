@@ -99,6 +99,9 @@ jobs:
       - name: Run Lint (if configured)
         run: npm run lint --if-present
 
+      - name: Verify locale keys
+        run: npm run check:i18n
+
       - name: Run TypeScript strict typecheck (Full & Framework)
         run: |
           npm run typecheck
@@ -266,6 +269,12 @@ jobs:
       - name: Run same-origin Framework Playwright suite
         working-directory: ${{ runner.temp }}/framework
         env:
+          PGHOST: 127.0.0.1
+          PGUSER: ea_fw_user
+          PGPASSWORD: ea_fw_test_password
+          PGDATABASE: enterprise_admin_framework_e2e
+          ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_framework_e2e;Username=ea_fw_user;Password=ea_fw_test_password
+          Scheduler__PollIntervalSeconds: '2'
           ASPNETCORE_URLS: http://127.0.0.1:5000
           RateLimiting__LoginPermitLimit: "100"
           E2E_BASE_URL: http://127.0.0.1:5000
@@ -273,14 +282,17 @@ jobs:
           E2E_SEED_PASSWORD: ${{ env.SEED_DEFAULT_PASSWORD }}
         run: |
           api=src/server/EnterpriseAdmin.Api/bin/Release/net10.0/EnterpriseAdmin.Api.dll
+          createdb "$PGDATABASE"
+          dotnet "$api" --migrate
           dotnet "$api" --seed
+          psql -X -v ON_ERROR_STOP=1 -f tests/e2e/fixtures/seed-v05-boundary.sql
           dotnet "$api" --webroot "$PWD/src/web/dist-framework" > "$RUNNER_TEMP/framework.log" 2>&1 &
           curl -fsS --retry 30 --retry-connrefused --retry-delay 2 "$E2E_BASE_URL/health/ready"
           cd tests/e2e
           npm ci
           npx playwright install --with-deps chromium
           npm run typecheck
-          npx playwright test personal-center.spec.ts system-settings.spec.ts s1-positions-and-files.spec.ts
+          npx playwright test personal-center.spec.ts system-settings.spec.ts s1-positions-and-files.spec.ts role-grants.spec.ts s2.spec.ts s3-acceptance.spec.ts
 
   security-gates:
     name: Security Gates (Vulnerabilities & Secrets)
@@ -370,6 +382,11 @@ jobs:
 
       - name: Migrate, seed database and start API server
         env:
+          PGHOST: 127.0.0.1
+          PGUSER: ea_e2e_user
+          PGPASSWORD: ea_e2e_test_password
+          PGDATABASE: enterprise_admin_e2e
+          Scheduler__PollIntervalSeconds: '2'
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5000
           OpenApi__Enabled: 'true'
@@ -381,6 +398,7 @@ jobs:
           dotnet tool restore
           dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api -- --migrate
           dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api -- --seed
+          psql -X -v ON_ERROR_STOP=1 -f tests/e2e/fixtures/seed-v05-boundary.sql
           nohup dotnet run --no-launch-profile --project src/server/EnterpriseAdmin.Api > /tmp/e2e-api.log 2>&1 < /dev/null &
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:5000/health/ready; then
@@ -395,6 +413,7 @@ jobs:
       - name: Install Playwright & run E2E suite
         working-directory: tests/e2e
         env:
+          E2E_EDITION: full
           E2E_BASE_URL: http://127.0.0.1:5000
           E2E_SEED_PASSWORD: ChangeMe!Dev123
         run: |

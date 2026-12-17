@@ -45,7 +45,17 @@ npm --prefix src/web run build
 
 停写并停止旧 Worker。将所选工具目录设为当前目录，使用其独立迁移凭据执行下方第 2.1 节的 `--migrate`。该命令在执行 DDL 前核对历史是否与内置迁移的有序前缀一致，拒绝混合、陌生、跳号历史和非空无记录的 schema。直接运行 `dotnet ef database update` 会绕过这项检查。误选时先核对连接、schema、备份和原迁移链，不删除历史或手工补写记录。
 
-旧完整库由 Full 从第 10 条升至 `20261215110852_AddPersonalCenterAndFileLinks`。再用目标应用执行 `--init-menus --preview` 和 `--init-menus`，不在旧库运行 `--seed`。框架运行包无需携带 Full 迁移工具。保留原有业务表、角色绑定和任务；当前未注册的任务不参与成功任务清理。重新部署 Full 可沿用原授权。框架新装库直接切到 Full 需要独立的数据迁移方案。
+旧完整库由 Full 从第 10 条升至第 15 条 `20261216202200_S3PlatformCapabilities`。再用目标应用执行 `--init-menus --preview` 和 `--init-menus`，不在旧库运行 `--seed`。框架运行包无需携带 Full 迁移工具。保留原有业务表、角色绑定和任务。当前未注册的任务不参与成功任务清理。重新部署 Full 可沿用原授权。框架新装库直接切到 Full 需要独立的数据迁移方案。
+
+### S3 本地升级复验
+
+在仓库根目录使用 PowerShell 7.4 或更高版本。准备仅发布到 `127.0.0.1` 的独立 PostgreSQL 16 容器和四套独立的 API 构建产物。将 `PGPASSWORD` 设置为该测试容器的 `postgres` 用户密码。S2 从 `677d5cb` 构建，S3 使用候选代码。各版按上表指定 `IncludeExampleModules` 和 `MigrationSet`，保留独立输出目录。
+
+```powershell
+pwsh -NoProfile -File tests/upgrade/verify-s3.ps1 -Container $container -FrameworkDll $frameworkDll -FullDll $fullDll -S2FrameworkDll $s2FrameworkDll -S2FullDll $s2FullDll
+```
+
+脚本为每次运行创建随机前缀的独立数据库，保留样本和容器内的 S2 备份。它分别验证空库初始化、开发种子幂等、跨版拒迁、同版备份升级和自定义授权保留。仅在隔离环境执行。生产发布仍按下文流程执行。`deploy/verify-production-image.sh` 的第 8 步只核对备份文件非空，缺少 `pg_dump` 时会跳过。完整还原及 RPO/RTO 另见第 5 节。
 
 ### 首次生产管理员一次性引导（仅空库首次部署）
 

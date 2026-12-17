@@ -10,6 +10,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
 import { formatApiErrorDescription } from '@/shared/formErrors';
+import { useI18n } from '@/shared/i18n';
 import { profileApi } from './api';
 import { profileKeys } from './queryKeys';
 import type { UserProfileDto } from './types';
@@ -35,6 +36,7 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
   onRefreshUser,
 }) => {
   const { message } = AntdApp.useApp();
+  const { t } = useI18n();
   const qc = useQueryClient();
 
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -52,7 +54,6 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
     };
   }, []);
 
-  // Clean up object URL when preview changes or unmounts
   useEffect(() => {
     return () => {
       if (pendingPreviewUrl) {
@@ -74,18 +75,18 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
       setPendingFileId(uploaded.id);
       const nextUrl = URL.createObjectURL(file);
       setPendingPreviewUrl(nextUrl);
-      message.info('图片已暂存，请点击“保存头像”生效');
+      message.info(t('profile.avatarStagedMsg'));
     },
     onError: (err, { seq }) => {
       if (!mountedRef.current || seq !== uploadSeqRef.current) return;
-      setAvatarError(formatApiErrorDescription(err, '头像上传失败，旧头像保持不变'));
+      setAvatarError(formatApiErrorDescription(err, t('profile.avatarUploadFail')));
     },
   });
 
   const saveAvatarMutation = useMutation({
     mutationFn: async () => {
       if (!profile || !pendingFileId) {
-        throw new Error('缺少待保存的头像文件');
+        throw new Error(t('profile.avatarMissingFile'));
       }
       return profileApi.updateAvatar({
         fileId: pendingFileId,
@@ -100,13 +101,13 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
       setPendingPreviewUrl(null);
       qc.setQueryData([...profileKeys.detail, userId ?? 'anonymous'], updated);
       await onRefreshUser();
-      message.success('头像已更新');
+      message.success(t('profile.avatarUpdated'));
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) {
         setAvatarConflict(true);
       }
-      setAvatarError(formatApiErrorDescription(err, '头像保存失败，旧头像保持不变'));
+      setAvatarError(formatApiErrorDescription(err, t('profile.avatarSaveFail')));
     },
   });
 
@@ -120,13 +121,13 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
       setPendingPreviewUrl(null);
       qc.setQueryData([...profileKeys.detail, userId ?? 'anonymous'], updated);
       await onRefreshUser();
-      message.success('已恢复默认头像');
+      message.success(t('profile.avatarDeleted'));
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) {
         setAvatarConflict(true);
       }
-      setAvatarError(formatApiErrorDescription(err, '移除头像失败'));
+      setAvatarError(formatApiErrorDescription(err, t('profile.avatarDeleteFail')));
     },
   });
 
@@ -136,11 +137,11 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
     if (!file) return;
 
     if (!ALLOWED_AVATAR_TYPES.has(file.type)) {
-      setAvatarError('头像仅支持 PNG、JPG、JPEG 图片格式');
+      setAvatarError(t('profile.avatarInvalidType'));
       return;
     }
     if (file.size > MAX_AVATAR_BYTES) {
-      setAvatarError('头像文件超过 2MB 上限');
+      setAvatarError(t('profile.avatarTooLarge'));
       return;
     }
 
@@ -158,7 +159,7 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
   };
 
   return (
-    <ProCard title="个人头像">
+    <ProCard title={t('profile.avatarTitle')}>
       {isLoading ? (
         <Skeleton active avatar paragraph={{ rows: 2 }} />
       ) : (
@@ -167,20 +168,20 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
             <Avatar
               size={76}
               src={pendingPreviewUrl ?? profile?.avatarUrl ?? undefined}
-              alt="当前头像"
+              alt={t('profile.avatarAlt')}
             >
               {userInitial}
             </Avatar>
             <div>
               <Typography.Paragraph style={{ marginBottom: 4 }}>
-                支持 PNG / JPG / JPEG，单文件不超过 2MB。
+                {t('profile.avatarSpec')}
               </Typography.Paragraph>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {profile?.fileStorageEnabled === false
-                  ? '当前环境未启用文件服务，自动使用姓名首字展示'
+                  ? t('profile.avatarDisabledHint')
                   : pendingFileId
-                    ? '新头像已暂存，保存后立即生效，取消将保留原头像'
-                    : '更换头像后旧文件将在保留期结束后自动清理'}
+                    ? t('profile.avatarPendingHint')
+                    : t('profile.avatarReplaceHint')}
               </Typography.Text>
             </div>
           </Space>
@@ -200,7 +201,7 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
                       void onRefetchProfile();
                     }}
                   >
-                    重新加载
+                    {t('common.reload')}
                   </Button>
                 ) : undefined
               }
@@ -211,7 +212,7 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
             ref={fileInputRef}
             type="file"
             accept="image/png,image/jpeg"
-            aria-label="上传头像图片"
+            aria-label={t('profile.avatarUploadLabel')}
             style={{ display: 'none' }}
             onChange={handleSelectFile}
           />
@@ -223,7 +224,7 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
               loading={uploadAvatarMutation.isPending}
               onClick={() => fileInputRef.current?.click()}
             >
-              选择图片
+              {t('profile.avatarSelectButton')}
             </Button>
             {pendingFileId && (
               <>
@@ -233,14 +234,14 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
                   loading={saveAvatarMutation.isPending}
                   onClick={() => saveAvatarMutation.mutate()}
                 >
-                  保存头像
+                  {t('profile.avatarSaveButton')}
                 </Button>
                 <Button
                   icon={<CloseOutlined />}
                   disabled={saveAvatarMutation.isPending}
                   onClick={handleCancelPendingAvatar}
                 >
-                  取消
+                  {t('common.cancel')}
                 </Button>
               </>
             )}
@@ -251,7 +252,7 @@ export const ProfileAvatarCard: React.FC<ProfileAvatarCardProps> = ({
                 loading={deleteAvatarMutation.isPending}
                 onClick={() => deleteAvatarMutation.mutate(profile.avatarRowVersion)}
               >
-                恢复首字头像
+                {t('profile.avatarResetButton')}
               </Button>
             )}
           </Space>

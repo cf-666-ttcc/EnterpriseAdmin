@@ -1,4 +1,5 @@
 import type { CsrfTokenResponse, ProblemDetails } from './types';
+import { translate } from '@/shared/i18n';
 
 export type ApiErrorKind = 'http' | 'network' | 'aborted';
 
@@ -114,7 +115,7 @@ function parseRetryAfter(headerValue: string | null): number | undefined {
 
 function createAbortError(): ApiError {
   return new ApiError({
-    message: '请求已取消',
+    message: translate('errors.requestAborted'),
     kind: 'aborted',
     status: 0,
   });
@@ -150,7 +151,7 @@ async function parseProblemDetails(response: Response): Promise<ProblemDetails> 
       const data = (await response.json()) as Partial<ProblemDetails>;
       return {
         type: data.type ?? 'about:blank',
-        title: data.title ?? response.statusText ?? '请求失败',
+        title: data.title ?? response.statusText ?? translate('errors.requestFailed'),
         status: data.status ?? response.status,
         detail: data.detail,
         code: data.code,
@@ -163,7 +164,7 @@ async function parseProblemDetails(response: Response): Promise<ProblemDetails> 
   }
   return {
     type: 'about:blank',
-    title: response.statusText || '请求失败',
+    title: response.statusText || translate('errors.requestFailed'),
     status: response.status,
     traceId: headerTraceId,
   };
@@ -201,7 +202,7 @@ export async function ensureCsrfToken(forceRefresh = false, signal?: AbortSignal
           throw createAbortError();
         }
         throw new ApiError({
-          message: '网络连接异常，获取安全令牌失败',
+          message: translate('errors.csrfNetworkError'),
           kind: 'network',
           status: 0,
         });
@@ -209,7 +210,7 @@ export async function ensureCsrfToken(forceRefresh = false, signal?: AbortSignal
       if (!response.ok) {
         const problem = await parseProblemDetails(response);
         throw new ApiError({
-          message: problem.detail || problem.title || '获取安全令牌失败',
+          message: problem.detail || problem.title || translate('errors.csrfFailed'),
           kind: 'http',
           status: response.status,
           problem,
@@ -341,7 +342,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
       throw createAbortError();
     }
     const netError = new ApiError({
-      message: '网络连接异常，请检查网络后重试',
+      message: translate('errors.networkError'),
       kind: 'network',
       status: 0,
     });
@@ -356,7 +357,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     const problem = await parseProblemDetails(response);
     const retryAfterSeconds = parseRetryAfter(response.headers.get('retry-after'));
     const error = new ApiError({
-      message: problem.detail || problem.title || `请求失败 (${response.status})`,
+      message:
+        problem.detail ||
+        problem.title ||
+        translate('errors.requestFailedStatus', { status: response.status }),
       kind: 'http',
       status: response.status,
       problem,
@@ -408,7 +412,7 @@ export async function downloadProtectedFile(url: string, fallbackFileName: strin
     });
   } catch {
     const netError = new ApiError({
-      message: '网络连接异常，下载失败',
+      message: translate('errors.downloadNetworkError'),
       kind: 'network',
       status: 0,
     });
@@ -422,7 +426,10 @@ export async function downloadProtectedFile(url: string, fallbackFileName: strin
   if (!response.ok) {
     const problem = await parseProblemDetails(response);
     const error = new ApiError({
-      message: problem.detail || problem.title || `下载失败 (${response.status})`,
+      message:
+        problem.detail ||
+        problem.title ||
+        translate('errors.downloadFailedStatus', { status: response.status }),
       kind: 'http',
       status: response.status,
       problem,

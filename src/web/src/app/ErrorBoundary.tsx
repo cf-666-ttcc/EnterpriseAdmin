@@ -1,5 +1,6 @@
 import React from 'react';
 import { Button, Result, Space } from 'antd';
+import { translate } from '@/shared/i18n';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -23,7 +24,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return {
       hasError: true,
-      errorMessage: error.message || '页面渲染发生未知错误',
+      errorMessage: error.message || translate('shell.pageErrorFallback'),
     };
   }
 
@@ -60,12 +61,12 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         <div style={{ padding: '48px 16px' }}>
           <Result
             status="error"
-            title="页面发生异常"
+            title={translate('shell.pageErrorTitle')}
             subTitle={this.state.errorMessage}
             extra={
               <Space wrap>
                 <Button type="primary" onClick={this.handleRetry}>
-                  重新渲染
+                  {translate('shell.rerender')}
                 </Button>
                 {this.props.onNavigateHome && (
                   <Button
@@ -74,10 +75,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                       this.props.onNavigateHome?.();
                     }}
                   >
-                    返回工作台
+                    {translate('shell.backHome')}
                   </Button>
                 )}
-                <Button onClick={this.handleReload}>刷新页面</Button>
+                <Button onClick={this.handleReload}>{translate('shell.reloadPage')}</Button>
               </Space>
             }
           />

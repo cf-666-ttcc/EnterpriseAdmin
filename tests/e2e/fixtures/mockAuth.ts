@@ -233,8 +233,30 @@ export async function mockBaseAppApis(page: Page): Promise<void> {
       ],
     }),
   );
+  await page.route('**/api/v1/settings/public', (route) =>
+    route.fulfill({
+      json: {
+        siteName: '企业后台管理',
+        primaryColor: '#1890ff',
+        logoUrl: null,
+        hasCustomLogo: false,
+        defaultLocale: 'zh-CN',
+        defaultTimezone: 'Asia/Shanghai',
+        defaultDateFormat: 'YYYY-MM-DD',
+      },
+    }),
+  );
   await page.route('**/api/v1/notifications/unread-count', (route) =>
     route.fulfill({ json: { count: 0 } }),
+  );
+  await page.route('**/api/v1/jobs?*', (route) =>
+    route.fulfill({ json: { items: [], page: 1, pageSize: 5, total: 0 } }),
+  );
+  await page.route('**/api/v1/me/announcements/recent*', (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route('**/api/v1/notifications?*', (route) =>
+    route.fulfill({ json: { items: [], page: 1, pageSize: 5, total: 0 } }),
   );
   await page.route('**/api/v1/me/preferences', (route) =>
     route.fulfill({

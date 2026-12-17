@@ -1,4 +1,5 @@
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
@@ -11,6 +12,7 @@ namespace EnterpriseAdmin.Api.Modules.Organization.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/positions")]
 [Authorize]
+[ModuleOwner("organization")]
 public sealed class PositionsController(PositionService service) : ControllerBase
 {
     [HttpGet]
@@ -23,10 +25,24 @@ public sealed class PositionsController(PositionService service) : ControllerBas
         [FromQuery] string? keyword,
         [FromQuery] string? sortBy,
         [FromQuery] string? sortDir,
-        CancellationToken ct)
+        [FromQuery] string? category = null,
+        [FromQuery] DateTime? createdFromUtc = null,
+        [FromQuery] DateTime? createdToUtc = null,
+        CancellationToken ct = default)
     {
         return Ok(await service.ListAsync(
-            User.GetRequiredUserId(), page, pageSize, departmentId, isActive, keyword, sortBy, sortDir, ct));
+            User.GetRequiredUserId(),
+            page,
+            pageSize,
+            departmentId,
+            isActive,
+            keyword,
+            sortBy,
+            sortDir,
+            ct,
+            category,
+            createdFromUtc,
+            createdToUtc));
     }
 
     [HttpGet("{id:guid}")]

@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
@@ -17,6 +18,7 @@ namespace EnterpriseAdmin.Api.Modules.Organization.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/users")]
 [Authorize]
+[ModuleOwner("organization")]
 public sealed class UsersController : ControllerBase
 {
     private readonly AppDbContext _dbContext;

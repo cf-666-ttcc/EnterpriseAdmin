@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
@@ -10,6 +11,7 @@ namespace EnterpriseAdmin.Api.Modules.Expenses.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/dashboard")]
 [Authorize]
+[ModuleOwner("expenses")]
 public sealed class DashboardController : ControllerBase
 {
     private readonly DashboardQuery _dashboard;

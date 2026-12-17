@@ -66,5 +66,6 @@ public static class ExpensesModule
         },
         AuditMetadataKeys: ["amount", "currency", "fromStatus", "toStatus"],
         IsRequired: false,
-        Dependencies: ["core", "organization", "permissions", "jobs", "system", "audit"]);
+        Dependencies: ["core", "organization", "permissions", "jobs", "system", "audit"],
+        JobTypes: [ExpenseExportHandler.JobType, ExpenseImportHandler.JobType]);
 }

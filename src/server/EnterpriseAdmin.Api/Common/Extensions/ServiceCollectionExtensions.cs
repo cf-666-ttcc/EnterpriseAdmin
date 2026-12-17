@@ -12,6 +12,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
+using EnterpriseAdmin.Api.Modules.ModuleManagement.Filters;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -286,7 +287,10 @@ public static class ServiceCollectionExtensions
     private static void AddControllersAndValidation(IServiceCollection services)
     {
         services
-            .AddControllers()
+            .AddControllers(options =>
+            {
+                options.Filters.AddService<ModuleStateFilter>();
+            })
             .AddJsonOptions(options =>
             {
                 options.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;

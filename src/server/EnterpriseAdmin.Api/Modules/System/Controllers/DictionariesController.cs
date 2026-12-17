@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Services;
@@ -10,6 +11,7 @@ namespace EnterpriseAdmin.Api.Modules.System.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/dictionaries")]
 [Authorize]
+[ModuleOwner("system")]
 public sealed class DictionariesController(DictionaryService service) : ControllerBase
 {
     [HttpGet]
@@ -46,5 +48,13 @@ public sealed class DictionariesController(DictionaryService service) : Controll
         string code, Guid itemId, [FromBody] UpdateDictionaryItemRequest request, CancellationToken ct)
     {
         return Ok(await service.UpdateItemAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, code, itemId, request, ct));
+    }
+
+    [HttpGet("{code}/items/{itemId:guid}/references")]
+    [RequirePermission(SystemModule.DictionariesManage)]
+    public async Task<ActionResult<DictionaryItemReferencesDto>> GetItemReferences(
+        string code, Guid itemId, CancellationToken ct)
+    {
+        return Ok(await service.GetItemReferencesAsync(User.GetRequiredUserId(), code, itemId, ct));
     }
 }

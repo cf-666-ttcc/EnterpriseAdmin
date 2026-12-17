@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Button, Card, Form, Space, type FormInstance } from 'antd';
 import { DownOutlined, ReloadOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons';
+import { useI18n } from '@/shared/i18n';
 
 export interface SearchFormProps<T extends object> {
   form: FormInstance<T>;
@@ -21,6 +22,7 @@ export function SearchForm<T extends object>({
   defaultExpanded = false,
   loading = false,
 }: SearchFormProps<T>) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [prevDefaultExpanded, setPrevDefaultExpanded] = useState(defaultExpanded);
 
@@ -48,7 +50,7 @@ export function SearchForm<T extends object>({
         <Form.Item style={{ marginBottom: 12 }}>
           <Space size={8}>
             <Button type="primary" htmlType="submit" icon={<SearchOutlined />} loading={loading}>
-              查询
+              {t('common.search')}
             </Button>
             <Button
               icon={<ReloadOutlined />}
@@ -57,7 +59,7 @@ export function SearchForm<T extends object>({
                 onReset();
               }}
             >
-              重置
+              {t('common.reset')}
             </Button>
             {advancedFields && (
               <Button
@@ -66,7 +68,7 @@ export function SearchForm<T extends object>({
                 onClick={() => setExpanded((prev) => !prev)}
                 icon={expanded ? <UpOutlined /> : <DownOutlined />}
               >
-                {expanded ? '收起' : '高级筛选'}
+                {expanded ? t('common.collapseFilters') : t('common.expandFilters')}
               </Button>
             )}
           </Space>

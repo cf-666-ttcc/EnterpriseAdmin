@@ -4,6 +4,7 @@ import { DownloadOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/ic
 import { apiRequest, downloadProtectedFile } from '@/api/client';
 import { formatFileSize } from '@/shared/format';
 import { formatApiErrorDescription } from '@/shared/formErrors';
+import { useI18n } from '@/shared/i18n';
 
 export interface UploadedFileResult {
   id: string;
@@ -50,6 +51,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
   disabled = false,
   onUploaded,
 }) => {
+  const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [queue, setQueue] = useState<UploadQueueItem[]>([]);
 
@@ -63,7 +65,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
     if (file.size <= 0) {
       setQueue((prev) =>
         prev.map((item) =>
-          item.uid === uid ? { ...item, status: 'error', error: '上传文件不能为空' } : item,
+          item.uid === uid ? { ...item, status: 'error', error: t('common.fileEmptyError') } : item,
         ),
       );
       return;
@@ -76,7 +78,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
             ? {
                 ...item,
                 status: 'error',
-                error: `文件超过 ${formatFileSize(spec.maxSizeBytes)} 上限`,
+                error: t('common.fileTooLargeError', { limit: formatFileSize(spec.maxSizeBytes) }),
               }
             : item,
         ),
@@ -106,7 +108,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
             ? {
                 ...item,
                 status: 'error',
-                error: formatApiErrorDescription(err, '上传失败'),
+                error: formatApiErrorDescription(err, t('common.fileUploadFailed')),
               }
             : item,
         ),
@@ -137,8 +139,14 @@ export const FileUpload: React.FC<FileUploadProps> = ({
       <Alert
         type="info"
         showIcon
-        title={`用途：${purposeSpec.label}（单文件上限 ${formatFileSize(purposeSpec.maxSizeBytes)}）`}
-        description={`支持格式：${purposeSpec.allowedExtensions.join(', ')} · 默认暂存期 ${purposeSpec.retentionHours} 小时`}
+        title={t('common.filePurposeTitle', {
+          label: purposeSpec.label,
+          limit: formatFileSize(purposeSpec.maxSizeBytes),
+        })}
+        description={t('common.filePurposeDesc', {
+          extensions: purposeSpec.allowedExtensions.join(', '),
+          hours: purposeSpec.retentionHours,
+        })}
       />
 
       <div>
@@ -146,7 +154,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
           ref={inputRef}
           type="file"
           multiple
-          aria-label="选择要上传的文件"
+          aria-label={t('common.fileSelectLabel')}
           accept={purposeSpec.allowedExtensions.join(',')}
           style={{ display: 'none' }}
           onChange={handleSelectFiles}
@@ -157,7 +165,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
         >
-          选择文件上传
+          {t('common.fileSelectButton')}
         </Button>
       </div>
 
@@ -178,9 +186,9 @@ export const FileUpload: React.FC<FileUploadProps> = ({
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                     {formatFileSize(item.file.size)}
                   </Typography.Text>
-                  {item.status === 'done' && <Tag color="success">已上传</Tag>}
-                  {item.status === 'uploading' && <Tag color="processing">上传中</Tag>}
-                  {item.status === 'error' && <Tag color="error">失败</Tag>}
+                  {item.status === 'done' && <Tag color="success">{t('common.fileStatusDone')}</Tag>}
+                  {item.status === 'uploading' && <Tag color="processing">{t('common.fileStatusUploading')}</Tag>}
+                  {item.status === 'error' && <Tag color="error">{t('common.fileStatusError')}</Tag>}
                 </Space>
                 {item.status === 'error' && (
                   <Button
@@ -188,7 +196,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
                     icon={<ReloadOutlined />}
                     onClick={() => void uploadSingle(item.uid, item.file, item.spec)}
                   >
-                    重试
+                    {t('common.retry')}
                   </Button>
                 )}
               </div>
@@ -212,6 +220,7 @@ export interface FilePreviewProps {
 }
 
 export const FilePreview: React.FC<FilePreviewProps> = ({ file, onClose }) => {
+  const { t } = useI18n();
   const [downloading, setDownloading] = useState(false);
   if (!file) return null;
   const previewSrc = `/api/v1/files/${encodeURIComponent(file.id)}/preview`;
@@ -233,7 +242,7 @@ export const FilePreview: React.FC<FilePreviewProps> = ({ file, onClose }) => {
   return (
     <Modal
       open={Boolean(file)}
-      title={`预览：${file.originalFileName}`}
+      title={t('common.filePreviewTitle', { name: file.originalFileName })}
       width={760}
       onCancel={onClose}
       footer={
@@ -245,10 +254,10 @@ export const FilePreview: React.FC<FilePreviewProps> = ({ file, onClose }) => {
               loading={downloading}
               onClick={() => void handleDownload()}
             >
-              下载原文件
+              {t('common.fileDownloadOriginal')}
             </Button>
           )}
-          <Button onClick={onClose}>关闭</Button>
+          <Button onClick={onClose}>{t('common.close')}</Button>
         </Space>
       }
     >
@@ -256,8 +265,8 @@ export const FilePreview: React.FC<FilePreviewProps> = ({ file, onClose }) => {
         <Alert
           type="info"
           showIcon
-          title="当前文件格式或状态不支持在线预览"
-          description="请点击下方按钮下载原文件查看（仅有效状态下的 PNG/JPEG 图片与 PDF 支持在线预览）。"
+          title={t('common.filePreviewUnsupportedTitle')}
+          description={t('common.filePreviewUnsupportedDesc')}
         />
       ) : isImage ? (
         <div style={{ textAlign: 'center' }}>

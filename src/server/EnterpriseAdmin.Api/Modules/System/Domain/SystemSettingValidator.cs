@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -10,26 +11,161 @@ public sealed record SiteDefaultsDto(
     string DefaultTimezone,
     string DefaultDateFormat);
 
+public sealed record PublicBrandDto(
+    string SiteName,
+    string PrimaryColor,
+    string? LogoUrl,
+    bool HasCustomLogo,
+    string DefaultLocale,
+    string DefaultTimezone,
+    string DefaultDateFormat);
+
 public sealed record SettingDefinition(
-    string Key, string DefaultValue, string ValueType, string Description,
-    Func<string, string?> Normalize, string ValidationMessage)
+    string Key,
+    string DefaultValue,
+    string ValueType,
+    string Description,
+    Func<string, string?> Normalize,
+    string ValidationMessage,
+    string Group = SystemSettingValidator.GroupGeneral,
+    string? DisplayName = null,
+    string? AllowedRange = null,
+    string? EffectiveTiming = null,
+    bool IsPublic = false,
+    string? ModuleKey = null)
 {
     public string Resolve(string? saved) => saved is null ? DefaultValue : Normalize(saved.Trim()) ?? DefaultValue;
 }
 
 // Modules register only non-sensitive parameters. The same rules govern reads and writes.
-public sealed class SystemSettingValidator(IEnumerable<SettingDefinition> definitions)
+public sealed partial class SystemSettingValidator
 {
+    public const string GroupBrand = "brand";
+    public const string GroupRegional = "regional";
+    public const string GroupFiles = "files";
+    public const string GroupMessaging = "messaging";
+    public const string GroupGeneral = "general";
+
     public const string SiteName = "SiteName";
+    public const string BrandPrimaryColor = "BrandPrimaryColor";
+    public const string SiteLogoFileId = "SiteLogoFileId";
     public const string DefaultLocale = "DefaultLocale";
     public const string DefaultTimezone = "DefaultTimezone";
     public const string DefaultDateFormat = "DefaultDateFormat";
+    public const string TempFileRetentionHours = "TempFileRetentionHours";
+    public const string AnnouncementDefaultRequireAck = "AnnouncementDefaultRequireAck";
+    public const string AnnouncementMaxPinned = "AnnouncementMaxPinned";
+
+    public const string DefaultBrandPrimaryColor = "#1890ff";
+    public const string BrandLogoPurpose = "brand-logo";
+    public const string BrandLogoResourceType = "SiteBrand";
+    public static readonly Guid BrandLogoResourceId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+
+    public static readonly IReadOnlyList<string> OrderedGroups =
+        [GroupBrand, GroupRegional, GroupFiles, GroupMessaging];
+
+    public static readonly IReadOnlyDictionary<string, string> GroupDisplayNames =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [GroupBrand] = "品牌与外观",
+            [GroupRegional] = "区域与格式",
+            [GroupFiles] = "文件与存储",
+            [GroupMessaging] = "消息与公告",
+            [GroupGeneral] = "通用参数"
+        };
 
     public static readonly IReadOnlySet<string> SupportedLocales =
         new HashSet<string>(["zh-CN", "en-US"], StringComparer.Ordinal);
 
     public static readonly IReadOnlySet<string> SupportedDateFormats =
         new HashSet<string>(["YYYY-MM-DD", "YYYY/MM/DD", "MM/DD/YYYY"], StringComparer.Ordinal);
+
+    public SystemSettingValidator(IEnumerable<SettingDefinition> definitions)
+    {
+        var normalized = definitions.Select(NormalizeDefinitionMetadata).ToList();
+        Definitions = normalized.ToDictionary(d => d.Key, StringComparer.Ordinal);
+        Groups = normalized
+            .GroupBy(d => d.Group, StringComparer.Ordinal)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<SettingDefinition>)g.ToList(),
+                StringComparer.Ordinal);
+    }
+
+    public IReadOnlyDictionary<string, SettingDefinition> Definitions { get; }
+    public IReadOnlyDictionary<string, IReadOnlyList<SettingDefinition>> Groups { get; }
+
+    public IReadOnlyList<string> GetOrderedGroupKeys()
+    {
+        var keys = new List<string>();
+        foreach (var g in OrderedGroups)
+        {
+            if (Groups.ContainsKey(g))
+            {
+                keys.Add(g);
+            }
+        }
+        foreach (var g in Groups.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        {
+            if (!keys.Contains(g, StringComparer.Ordinal))
+            {
+                keys.Add(g);
+            }
+        }
+        return keys;
+    }
+
+    public static string GetGroupDisplayName(string group) =>
+        GroupDisplayNames.TryGetValue(group, out var name) ? name : group;
+
+    public static bool TryNormalizeHexColor(string? raw, out string color)
+    {
+        color = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        if (!HexColorRegex().IsMatch(trimmed))
+        {
+            return false;
+        }
+
+        color = trimmed;
+        return true;
+    }
+
+    public static string? NormalizeOptionalGuid(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        return Guid.TryParse(raw.Trim(), out var id) && id != Guid.Empty
+            ? id.ToString("D")
+            : null;
+    }
+
+    public static string? NormalizeBoolean(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+        if (string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return "true";
+        }
+        if (string.Equals(trimmed, "false", StringComparison.OrdinalIgnoreCase))
+        {
+            return "false";
+        }
+        return null;
+    }
 
     /// <summary>
     /// Accepts only valid IANA timezone identifiers (e.g. "Asia/Shanghai", "UTC") so browser Intl.DateTimeFormat
@@ -60,9 +196,6 @@ public sealed class SystemSettingValidator(IEnumerable<SettingDefinition> defini
         return true;
     }
 
-    public IReadOnlyDictionary<string, SettingDefinition> Definitions { get; } = definitions
-        .ToDictionary(definition => definition.Key, StringComparer.Ordinal);
-
     public string Validate(string key, string value)
     {
         if (!Definitions.TryGetValue(key, out var definition))
@@ -88,15 +221,58 @@ public sealed class SystemSettingValidator(IEnumerable<SettingDefinition> defini
             .Where(s => keys.Contains(s.Key))
             .ToDictionaryAsync(s => s.Key, s => s.Value, StringComparer.Ordinal, ct);
 
-        string ResolveKey(string key, string fallback) =>
-            Definitions.TryGetValue(key, out var def)
-                ? def.Resolve(saved.GetValueOrDefault(key))
-                : fallback;
-
         return new SiteDefaultsDto(
-            ResolveKey(SiteName, "企业后台管理框架"),
-            ResolveKey(DefaultLocale, "zh-CN"),
-            ResolveKey(DefaultTimezone, "Asia/Shanghai"),
-            ResolveKey(DefaultDateFormat, "YYYY-MM-DD"));
+            ResolveKey(saved, SiteName, "企业后台管理框架"),
+            ResolveKey(saved, DefaultLocale, "zh-CN"),
+            ResolveKey(saved, DefaultTimezone, "Asia/Shanghai"),
+            ResolveKey(saved, DefaultDateFormat, "YYYY-MM-DD"));
     }
+
+    public async Task<(SiteDefaultsDto Defaults, string BrandPrimaryColor)> GetSiteDefaultsWithBrandAsync(
+        AppDbContext db, CancellationToken ct)
+    {
+        string[] keys = [SiteName, BrandPrimaryColor, DefaultLocale, DefaultTimezone, DefaultDateFormat];
+        var saved = await db.SystemSettings.AsNoTracking()
+            .Where(s => keys.Contains(s.Key))
+            .ToDictionaryAsync(s => s.Key, s => s.Value, StringComparer.Ordinal, ct);
+
+        var defaults = new SiteDefaultsDto(
+            ResolveKey(saved, SiteName, "企业后台管理框架"),
+            ResolveKey(saved, DefaultLocale, "zh-CN"),
+            ResolveKey(saved, DefaultTimezone, "Asia/Shanghai"),
+            ResolveKey(saved, DefaultDateFormat, "YYYY-MM-DD"));
+        var primaryColor = ResolveKey(saved, BrandPrimaryColor, DefaultBrandPrimaryColor);
+        return (defaults, primaryColor);
+    }
+
+    private string ResolveKey(Dictionary<string, string> saved, string key, string fallback) =>
+        Definitions.TryGetValue(key, out var def)
+            ? def.Resolve(saved.GetValueOrDefault(key))
+            : fallback;
+
+    private static SettingDefinition NormalizeDefinitionMetadata(SettingDefinition def)
+    {
+        // Map Jobs module's ExportRetentionDays into the "files" group seamlessly without modifying JobsModule.
+        if (string.Equals(def.Key, "ExportRetentionDays", StringComparison.Ordinal)
+            && string.Equals(def.Group, GroupGeneral, StringComparison.Ordinal))
+        {
+            return def with
+            {
+                Group = GroupFiles,
+                DisplayName = def.DisplayName ?? "导出文件保留天数",
+                AllowedRange = def.AllowedRange ?? "1 - 30 天",
+                EffectiveTiming = def.EffectiveTiming ?? "新导出任务立即生效",
+                ModuleKey = def.ModuleKey ?? "files"
+            };
+        }
+
+        return def with
+        {
+            Group = string.IsNullOrWhiteSpace(def.Group) ? GroupGeneral : def.Group.Trim().ToLowerInvariant(),
+            DisplayName = string.IsNullOrWhiteSpace(def.DisplayName) ? def.Key : def.DisplayName
+        };
+    }
+
+    [GeneratedRegex("^#[0-9a-fA-F]{6}$")]
+    private static partial Regex HexColorRegex();
 }

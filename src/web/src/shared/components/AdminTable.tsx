@@ -23,7 +23,9 @@ import {
   SettingOutlined,
 } from '@ant-design/icons';
 import { useUserPreferences } from '@/app/UserPreferencesContext';
+import { useLayoutSettings } from '@/app/LayoutSettingsContext';
 import { formatApiErrorDescription } from '@/shared/formErrors';
+import { useI18n } from '@/shared/i18n';
 
 export interface AdminTableSelection {
   selectedRowKeys: React.Key[];
@@ -74,12 +76,15 @@ export function AdminTable<T extends object>({
   title,
   toolbarExtra,
   selection,
-  emptyDescription = '暂无符合条件的数据',
+  emptyDescription,
   scrollX = 'max-content',
 }: AdminTableProps<T>) {
+  const { t } = useI18n();
   const { getTablePreference, saveTablePreference } = useUserPreferences();
+  const { settings } = useLayoutSettings();
   const tablePref = getTablePreference(tableKey);
-  const density = tablePref.density ?? 'middle';
+  const density = tablePref.density ?? settings.tableDensity ?? 'middle';
+  const resolvedEmptyDescription = emptyDescription ?? t('common.tableEmpty');
   const hiddenSet = useMemo(
     () => new Set(tablePref.hiddenColumns ?? []),
     [tablePref.hiddenColumns],
@@ -159,23 +164,23 @@ export function AdminTable<T extends object>({
   };
 
   const densityMenuItems: MenuProps['items'] = [
-    { key: 'large', label: '宽松' },
-    { key: 'middle', label: '默认' },
-    { key: 'small', label: '紧凑' },
+    { key: 'large', label: t('common.tableDensityLarge') },
+    { key: 'middle', label: t('common.tableDensityMiddle') },
+    { key: 'small', label: t('common.tableDensitySmall') },
   ];
 
   const visibleCount = columnMeta.length - activeHiddenSet.size;
   const columnSettingContent = (
     <div style={{ minWidth: 210 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-        <Typography.Text strong>列展示</Typography.Text>
+        <Typography.Text strong>{t('common.tableColumnsDisplay')}</Typography.Text>
         <Button
           type="link"
           size="small"
           style={{ padding: 0 }}
           onClick={() => saveTablePreference(tableKey, null)}
         >
-          重置
+          {t('common.reset')}
         </Button>
       </div>
       <Divider style={{ margin: '6px 0' }} />
@@ -202,7 +207,7 @@ export function AdminTable<T extends object>({
                 <Button
                   type="text"
                   size="small"
-                  aria-label={`上移${m.label}`}
+                  aria-label={t('common.tableMoveUp', { label: m.label })}
                   icon={<ArrowUpOutlined />}
                   disabled={!canMoveUp}
                   onClick={() => moveColumn(idx, -1)}
@@ -210,7 +215,7 @@ export function AdminTable<T extends object>({
                 <Button
                   type="text"
                   size="small"
-                  aria-label={`下移${m.label}`}
+                  aria-label={t('common.tableMoveDown', { label: m.label })}
                   icon={<ArrowDownOutlined />}
                   disabled={!canMoveDown}
                   onClick={() => moveColumn(idx, 1)}
@@ -250,9 +255,9 @@ export function AdminTable<T extends object>({
         <Space wrap size={8}>
           {toolbarExtra}
           {onRefresh && (
-            <Tooltip title="刷新">
+            <Tooltip title={t('common.refresh')}>
               <Button
-                aria-label="刷新列表"
+                aria-label={t('common.tableRefreshLabel')}
                 icon={<ReloadOutlined />}
                 loading={loading}
                 onClick={onRefresh}
@@ -271,8 +276,8 @@ export function AdminTable<T extends object>({
               },
             }}
           >
-            <Tooltip title="密度">
-              <Button aria-label="表格密度" icon={<ColumnHeightOutlined />} />
+            <Tooltip title={t('common.tableDensity')}>
+              <Button aria-label={t('common.tableDensityLabel')} icon={<ColumnHeightOutlined />} />
             </Tooltip>
           </Dropdown>
           <Popover
@@ -280,8 +285,8 @@ export function AdminTable<T extends object>({
             placement="bottomRight"
             content={columnSettingContent}
           >
-            <Tooltip title="列设置">
-              <Button aria-label="列设置" icon={<SettingOutlined />} />
+            <Tooltip title={t('common.tableColumns')}>
+              <Button aria-label={t('common.tableColumns')} icon={<SettingOutlined />} />
             </Tooltip>
           </Popover>
         </Space>
@@ -292,10 +297,10 @@ export function AdminTable<T extends object>({
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          title={`已选择 ${selection.selectedRowKeys.length} 项`}
+          title={t('common.tableSelectedCount', { count: selection.selectedRowKeys.length })}
           action={
             <Button size="small" type="link" onClick={() => selection.onChange([])}>
-              清空选择
+              {t('common.tableClearSelection')}
             </Button>
           }
         />
@@ -305,12 +310,12 @@ export function AdminTable<T extends object>({
         <Alert
           type="error"
           showIcon
-          title="数据加载失败"
-          description={formatApiErrorDescription(error, '无法加载列表数据，请检查网络或权限后重试')}
+          title={t('common.tableLoadError')}
+          description={formatApiErrorDescription(error, t('common.tableLoadErrorDesc'))}
           action={
             onRetry && (
               <Button size="small" onClick={onRetry}>
-                重试
+                {t('common.retry')}
               </Button>
             )
           }
@@ -332,7 +337,7 @@ export function AdminTable<T extends object>({
               : undefined
           }
           locale={{
-            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription} />,
+            emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={resolvedEmptyDescription} />,
           }}
           pagination={{
             current: page,
@@ -340,7 +345,7 @@ export function AdminTable<T extends object>({
             total,
             showSizeChanger: true,
             pageSizeOptions: [10, 20, 50, 100],
-            showTotal: (t) => `共 ${t} 条`,
+            showTotal: (tot) => t('common.tableTotal', { total: tot }),
             onChange: onPageChange,
           }}
         />

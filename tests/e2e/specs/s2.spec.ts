@@ -112,7 +112,7 @@ test('F04-A/B publish, read and acknowledge through inbox', async ({ page }, inf
   await expect(dialog).toHaveCount(0);
   await row.getByText('预览受众').click();
   await expect(dialog.getByText('合成公告正文')).toBeVisible();
-  await dialog.getByText('立即发布').click();
+  await dialog.getByRole('button', { name: '立即发布' }).click();
   await expect(row.getByText('已发布')).toBeVisible();
   await page.goto('/notifications');
   await expect(async () => {
@@ -138,7 +138,7 @@ test('F04-A/B publish, read and acknowledge through inbox', async ({ page }, inf
   await dialog.screenshot({ path: info.outputPath('receipt.png') });
   await dialog.locator('.ant-modal-close').click();
   await row.getByRole('button', { name: /撤\s*回/ }).click();
-  await page.locator('.ant-popconfirm').getByRole('button', { name: /确\s*定/ }).click();
+  await page.locator('.ant-popconfirm').getByRole('button', { name: /确\s*定|确\s*认/ }).click();
   await expect(row.getByText('已撤回')).toBeVisible();
   expect((await page.request.get(link)).status()).toBe(404);
   console.log('F03-C', link, 'withdrawn=404');

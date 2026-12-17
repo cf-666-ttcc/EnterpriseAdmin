@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/api/client';
 import type { PagedResult } from '@/api/types';
 import { useAuth } from '@/app/AuthContext';
+import { useI18n } from '@/shared/i18n';
 
 interface DepartmentOptionNode {
   id: string;
@@ -40,12 +41,17 @@ interface TreeOption {
   children?: TreeOption[];
 }
 
-function mapDeptTree(nodes: DepartmentOptionNode[], disableInactive: boolean, keepValue?: string | null): TreeOption[] {
+function mapDeptTree(
+  nodes: DepartmentOptionNode[],
+  disableInactive: boolean,
+  disabledSuffix: string,
+  keepValue?: string | null,
+): TreeOption[] {
   return nodes.map((n) => ({
     value: n.id,
-    title: n.isActive ? `${n.name} (${n.code})` : `${n.name} (${n.code}) [已停用]`,
+    title: n.isActive ? `${n.name} (${n.code})` : `${n.name} (${n.code}) ${disabledSuffix}`,
     disabled: disableInactive && !n.isActive && n.id !== keepValue,
-    children: n.children.length > 0 ? mapDeptTree(n.children, disableInactive, keepValue) : undefined,
+    children: n.children.length > 0 ? mapDeptTree(n.children, disableInactive, disabledSuffix, keepValue) : undefined,
   }));
 }
 
@@ -64,14 +70,16 @@ export const DepartmentTreeSelect: React.FC<DepartmentTreeSelectProps> = ({
   value,
   onChange,
   multiple = false,
-  placeholder = '请选择部门',
+  placeholder,
   allowClear = true,
   disabled = false,
   disableInactive = false,
   style,
 }) => {
+  const { t } = useI18n();
   const { hasPermission } = useAuth();
   const canRead = hasPermission('departments.read');
+  const disabledSuffix = t('common.disabledSuffix');
   const query = useQuery({
     queryKey: ['departments', 'tree'] as const,
     queryFn: ({ signal }) => apiRequest<DepartmentOptionNode[]>('/api/v1/departments/tree', { signal }),
@@ -80,8 +88,8 @@ export const DepartmentTreeSelect: React.FC<DepartmentTreeSelectProps> = ({
   });
 
   const treeData = useMemo(
-    () => mapDeptTree(query.data ?? [], disableInactive, typeof value === 'string' ? value : undefined),
-    [disableInactive, query.data, value],
+    () => mapDeptTree(query.data ?? [], disableInactive, disabledSuffix, typeof value === 'string' ? value : undefined),
+    [disableInactive, disabledSuffix, query.data, value],
   );
 
   return (
@@ -96,7 +104,7 @@ export const DepartmentTreeSelect: React.FC<DepartmentTreeSelectProps> = ({
       showSearch
       treeDefaultExpandAll
       treeNodeFilterProp="title"
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('common.selectDepartment')}
       style={style}
     />
   );
@@ -119,14 +127,17 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
   value,
   fallbackLabel,
   onChange,
-  placeholder = '请选择岗位',
+  placeholder,
   allowClear = true,
   disabled = false,
   activeOnly = true,
   style,
 }) => {
+  const { t } = useI18n();
   const { hasPermission } = useAuth();
   const canRead = hasPermission('positions.read');
+  const disabledSuffix = t('common.disabledSuffix');
+  const historicalSuffix = t('common.historicalDisabledSuffix');
   const params = useMemo(
     () => ({
       page: 1,
@@ -148,7 +159,7 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
   const options = useMemo(() => {
     const list = (query.data?.items ?? []).map((p) => ({
       value: p.id,
-      label: p.isActive ? `${p.name} (${p.code})` : `${p.name} (${p.code}) [已停用]`,
+      label: p.isActive ? `${p.name} (${p.code})` : `${p.name} (${p.code}) ${disabledSuffix}`,
       disabled: activeOnly && !p.isActive,
     }));
     if (value && !list.some((opt) => opt.value === value)) {
@@ -158,13 +169,13 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
         label: fallbackLabel
           ? isStillLoading
             ? fallbackLabel
-            : `${fallbackLabel} [历史/已停用]`
+            : `${fallbackLabel} ${historicalSuffix}`
           : value,
         disabled: !isStillLoading,
       });
     }
     return list;
-  }, [activeOnly, fallbackLabel, query.data?.items, query.isLoading, query.isSuccess, value]);
+  }, [activeOnly, disabledSuffix, fallbackLabel, historicalSuffix, query.data?.items, query.isLoading, query.isSuccess, value]);
 
   return (
     <Select
@@ -176,7 +187,7 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
       allowClear={allowClear}
       showSearch
       optionFilterProp="label"
-      placeholder={activeOnly && !departmentId ? '请先选择主部门' : placeholder}
+      placeholder={activeOnly && !departmentId ? t('common.selectDepartmentFirst') : (placeholder ?? t('common.selectPosition'))}
       style={style}
     />
   );
@@ -198,13 +209,15 @@ export const UserSelect: React.FC<UserSelectProps> = ({
   onChange,
   mode,
   departmentId,
-  placeholder = '搜索并选择用户',
+  placeholder,
   allowClear = true,
   disabled = false,
   style,
 }) => {
+  const { t } = useI18n();
   const { hasPermission } = useAuth();
   const canRead = hasPermission('users.read');
+  const disabledSuffix = t('common.disabledSuffix');
   const [inputKeyword, setInputKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
 
@@ -230,9 +243,9 @@ export const UserSelect: React.FC<UserSelectProps> = ({
     () =>
       (query.data?.items ?? []).map((u) => ({
         value: u.id,
-        label: u.isActive ? `${u.displayName} (${u.userName})` : `${u.displayName} (${u.userName}) [已停用]`,
+        label: u.isActive ? `${u.displayName} (${u.userName})` : `${u.displayName} (${u.userName}) ${disabledSuffix}`,
       })),
-    [query.data?.items],
+    [disabledSuffix, query.data?.items],
   );
 
   return (
@@ -247,7 +260,7 @@ export const UserSelect: React.FC<UserSelectProps> = ({
       showSearch
       filterOption={false}
       onSearch={setInputKeyword}
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('common.selectUser')}
       style={style}
     />
   );
@@ -264,10 +277,11 @@ export interface RoleSelectProps {
 export const RoleSelect: React.FC<RoleSelectProps> = ({
   value,
   onChange,
-  placeholder = '请选择角色',
+  placeholder,
   disabled = false,
   style,
 }) => {
+  const { t } = useI18n();
   const { hasPermission } = useAuth();
   const canRead = hasPermission('roles.read');
 
@@ -297,7 +311,7 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
       disabled={disabled || !canRead}
       showSearch
       optionFilterProp="label"
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('common.selectRole')}
       style={style}
     />
   );

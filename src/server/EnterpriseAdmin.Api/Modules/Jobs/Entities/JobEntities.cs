@@ -57,6 +57,8 @@ public sealed class BackgroundJob : IConcurrencyConflictEntity
     public DateTime? LeaseUntilUtc { get; set; }
     public string? DeduplicationKey { get; set; }
     public string? PayloadJson { get; set; }
+    public int? PayloadVersion { get; set; }
+    public Guid? ScheduleRunId { get; set; }
     public string? TraceParent { get; set; }
     public string? CorrelationId { get; set; }
     public Guid? ResultFileId { get; set; }

@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -12,6 +13,7 @@ namespace EnterpriseAdmin.Api.Modules.Transfers.Controllers;
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}")]
 [Authorize]
+[ModuleOwner("transfers")]
 public sealed class TransfersController(PositionTransfers service) : ControllerBase
 {
     [HttpGet("transfers/positions/template")]

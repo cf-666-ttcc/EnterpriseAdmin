@@ -1,6 +1,8 @@
 import React from 'react';
 import { Alert, App as AntdApp, Button, Drawer, Skeleton, Space } from 'antd';
 import { formatApiErrorDescription } from '@/shared/formErrors';
+import { useDirtyGuard } from '@/shared/hooks/useDirtyGuard';
+import { useI18n } from '@/shared/i18n';
 
 export interface EditDrawerProps {
   open: boolean;
@@ -34,20 +36,22 @@ export const EditDrawer: React.FC<EditDrawerProps> = ({
   onReloadConflict,
   onClose,
   onSubmit,
-  submitText = '保存',
+  submitText,
   children,
 }) => {
   const { modal } = AntdApp.useApp();
+  const { t } = useI18n();
+  useDirtyGuard(open && isDirty);
 
   const handleRequestClose = () => {
     if (submitting) return;
     if (isDirty) {
       modal.confirm({
-        title: '放弃未保存的修改？',
-        content: '当前表单存在尚未保存的更改，关闭后这些内容将丢失。',
-        okText: '放弃修改',
+        title: t('common.drawerDiscardTitle'),
+        content: t('common.drawerDiscardContent'),
+        okText: t('common.drawerDiscardOk'),
         okType: 'danger',
-        cancelText: '继续编辑',
+        cancelText: t('common.drawerDiscardCancel'),
         onOk: onClose,
       });
       return;
@@ -67,7 +71,7 @@ export const EditDrawer: React.FC<EditDrawerProps> = ({
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <Space>
             <Button onClick={handleRequestClose} disabled={submitting}>
-              取消
+              {t('common.cancel')}
             </Button>
             <Button
               type="primary"
@@ -75,7 +79,7 @@ export const EditDrawer: React.FC<EditDrawerProps> = ({
               disabled={loading || Boolean(loadError)}
               onClick={onSubmit}
             >
-              {submitText}
+              {submitText ?? t('common.save')}
             </Button>
           </Space>
         </div>
@@ -86,12 +90,12 @@ export const EditDrawer: React.FC<EditDrawerProps> = ({
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          title="数据版本已变更"
+          title={t('common.drawerConflictTitle')}
           description={conflictMessage}
           action={
             onReloadConflict && (
               <Button size="small" onClick={onReloadConflict}>
-                重新加载
+                {t('common.reload')}
               </Button>
             )
           }
@@ -104,12 +108,12 @@ export const EditDrawer: React.FC<EditDrawerProps> = ({
         <Alert
           type="error"
           showIcon
-          title="详情加载失败"
-          description={formatApiErrorDescription(loadError, '无法获取最新记录详情，请重试')}
+          title={t('common.drawerDetailLoadError')}
+          description={formatApiErrorDescription(loadError, t('common.drawerDetailLoadErrorDesc'))}
           action={
             onRetryLoad && (
               <Button size="small" onClick={onRetryLoad}>
-                重试
+                {t('common.retry')}
               </Button>
             )
           }
@@ -145,33 +149,36 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
   onClose,
   extra,
   children,
-}) => (
-  <Drawer
-    open={open}
-    title={title}
-    size={width}
-    destroyOnHidden
-    onClose={onClose}
-    extra={extra}
-  >
-    {error ? (
-      <Alert
-        type="error"
-        showIcon
-        title="详情加载失败"
-        description={formatApiErrorDescription(error)}
-        action={
-          onRetry && (
-            <Button size="small" onClick={onRetry}>
-              重试
-            </Button>
-          )
-        }
-      />
-    ) : loading ? (
-      <Skeleton active paragraph={{ rows: 6 }} />
-    ) : (
-      children
-    )}
-  </Drawer>
-);
+}) => {
+  const { t } = useI18n();
+  return (
+    <Drawer
+      open={open}
+      title={title}
+      size={width}
+      destroyOnHidden
+      onClose={onClose}
+      extra={extra}
+    >
+      {error ? (
+        <Alert
+          type="error"
+          showIcon
+          title={t('common.drawerDetailLoadError')}
+          description={formatApiErrorDescription(error)}
+          action={
+            onRetry && (
+              <Button size="small" onClick={onRetry}>
+                {t('common.retry')}
+              </Button>
+            )
+          }
+        />
+      ) : loading ? (
+        <Skeleton active paragraph={{ rows: 6 }} />
+      ) : (
+        children
+      )}
+    </Drawer>
+  );
+};

@@ -28,7 +28,7 @@ SELECT gen_random_uuid(), r."Id", m."Id" FROM roles r, menus m WHERE r."Name" = 
 CREATE VIEW upgrade_rows AS
 SELECT 'expenses' AS kind, to_jsonb(e) AS data FROM expense_requests e
 UNION ALL SELECT 'assets', to_jsonb(a) FROM assets a
-UNION ALL SELECT 'jobs', to_jsonb(j) FROM jobs j
+UNION ALL SELECT 'jobs', to_jsonb(j) - 'PayloadVersion' - 'ScheduleRunId' FROM jobs j
 UNION ALL SELECT 'menus', to_jsonb(m) FROM menus m
 UNION ALL SELECT 'role_menus', to_jsonb(b) FROM role_menus b
 UNION ALL SELECT 'role_permission_scopes', to_jsonb(g) FROM role_permission_scopes g

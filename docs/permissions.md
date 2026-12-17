@@ -166,6 +166,17 @@
 | F04-B　`GET /announcements/{id}/receipts` | `announcements.receipts`，先限制公告，再按发布时的收件人和部门快照应用当前范围 | 汇总与明细同范围，跨页总数一致。只读回执权限不授予编辑详情 |
 | F03-C、F04-B　`/me/announcements/{id}`、确认及附件 | 已登录且为该版本已送达的收件人 | 已读与确认分别记录。确认限需确认的有效版本并保留首次时间。读取附件同时验证精确引用及可见性，撤回后详情和原链接均为 `404` |
 
+### S3 调度与平台管理
+
+| 能力 | 所需权限 |
+| --- | --- |
+| 公告预约与取消 | 预约需要 `announcements.publish`。取消接受该权限或 `announcements.withdraw`。查看回执需要 `announcements.receipts` |
+| 查看计划、目录和执行历史 | `schedules.read`。预览接受 `schedules.read` 或 `schedules.manage` |
+| 新建、编辑、暂停、恢复、移交计划 | `schedules.manage` |
+| 手动触发、失败重试 | `schedules.run`。下载仍由任务结果策略单独授权 |
+| 读取设置分组、写入、查看历史及恢复 | `settings.manage`。`GET /api/v1/settings/public` 只对外提供品牌和默认值 |
+| 查看模块、预览及提交状态变更 | 查看需要 `modules.read`，预览和提交需要 `modules.manage`。重新启用不会为角色自动增加授权 |
+
 ## 5. 跨模块验收账号矩阵（Acceptance Accounts）
 
 测试环境通过显式开发种子命令（`dotnet run -- --seed`）幂等生成以下 6 个标准验收账号与 2 个部门（`Dept A`、`Dept B`）及示例待审批申请（`A1` 属于 Dept A，`B1` 属于 Dept B）。**严禁将生产账号或密码写入源码，生产环境禁止运行开发种子命令。**

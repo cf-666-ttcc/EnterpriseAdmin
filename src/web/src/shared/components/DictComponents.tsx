@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Select, Tag } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/api/client';
+import { useI18n } from '@/shared/i18n';
 
 interface DictionaryItemOption {
   value: string;
@@ -43,12 +44,14 @@ export const DictSelect: React.FC<DictSelectProps> = ({
   typeCode,
   value,
   onChange,
-  placeholder = '请选择',
+  placeholder,
   allowClear = true,
   disabled = false,
   style,
 }) => {
+  const { t } = useI18n();
   const { items, isLoading } = useDictionaryItems(typeCode);
+  const disabledSuffix = t('common.disabledSuffix');
 
   const options = useMemo(
     () =>
@@ -56,10 +59,10 @@ export const DictSelect: React.FC<DictSelectProps> = ({
         .filter((item) => item.isActive || item.value === value)
         .map((item) => ({
           value: item.value,
-          label: item.isActive ? item.label : `${item.label} [已停用]`,
+          label: item.isActive ? item.label : `${item.label} ${disabledSuffix}`,
           disabled: !item.isActive,
         })),
-    [items, value],
+    [disabledSuffix, items, value],
   );
 
   return (
@@ -70,7 +73,7 @@ export const DictSelect: React.FC<DictSelectProps> = ({
       loading={isLoading}
       allowClear={allowClear}
       disabled={disabled}
-      placeholder={placeholder}
+      placeholder={placeholder ?? t('common.pleaseSelect')}
       style={style}
     />
   );
@@ -79,16 +82,18 @@ export const DictSelect: React.FC<DictSelectProps> = ({
 export interface DictTagProps {
   typeCode: string;
   value?: string | null;
+  fallbackLabel?: string | null;
 }
 
-export const DictTag: React.FC<DictTagProps> = ({ typeCode, value }) => {
+export const DictTag: React.FC<DictTagProps> = ({ typeCode, value, fallbackLabel }) => {
+  const { t } = useI18n();
   const { items } = useDictionaryItems(typeCode);
   if (!value) return <span>-</span>;
   const matched = items.find((i) => i.value === value);
-  if (!matched) return <Tag>{value}</Tag>;
+  if (!matched) return <Tag>{fallbackLabel || value}</Tag>;
   return (
     <Tag color={matched.isActive ? 'blue' : 'default'}>
-      {matched.isActive ? matched.label : `${matched.label} (已停用)`}
+      {matched.isActive ? matched.label : `${matched.label} ${t('common.disabledParen')}`}
     </Tag>
   );
 };

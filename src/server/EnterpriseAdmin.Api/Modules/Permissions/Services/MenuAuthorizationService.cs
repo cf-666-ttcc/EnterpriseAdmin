@@ -1,4 +1,6 @@
+using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -19,7 +21,10 @@ public interface IMenuAuthorizationService
 /// Caches the menu/button resource catalog and resolves user-specific navigation
 /// on demand (only invoked by login/me endpoints, adding zero overhead to regular API calls).
 /// </summary>
-public sealed class MenuAuthorizationService(AppDbContext db, AuthCache cache) : IMenuAuthorizationService
+public sealed class MenuAuthorizationService(
+    AppDbContext db,
+    AuthCache cache,
+    IModuleStateProvider? moduleStates = null) : IMenuAuthorizationService
 {
     private (long Generation, List<MenuItem> Items)? _menus;
 
@@ -49,9 +54,28 @@ public sealed class MenuAuthorizationService(AppDbContext db, AuthCache cache) :
             token => db.RoleMenus.AsNoTracking().Where(rm => roleIds.Contains(rm.RoleId))
                 .Select(rm => rm.MenuItemId).Distinct().ToListAsync(token), ct);
 
+        HashSet<string>? enabledModuleSet = null;
+        if (moduleStates is ModuleStateProvider concrete)
+        {
+            var snapshots = await concrete.GetAllSnapshotsAsync(ct);
+            enabledModuleSet = snapshots
+                .Where(kv => kv.Value.Status is ModuleRuntimeStatus.Enabled or ModuleRuntimeStatus.Draining
+                    || (kv.Value.Status == ModuleRuntimeStatus.PendingRestart && kv.Value.DesiredStatus == ModuleRuntimeStatus.Disabled))
+                .Select(kv => kv.Key)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        else if (moduleStates is not null)
+        {
+            var statuses = await moduleStates.GetAllStatusesAsync(ct);
+            enabledModuleSet = statuses
+                .Where(kv => kv.Value is ModuleRuntimeStatus.Enabled or ModuleRuntimeStatus.Draining)
+                .Select(kv => kv.Key)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+
         var grantedSet = new HashSet<Guid>(grantedMenuIds);
         var permissionSet = new HashSet<string>(userPermissionCodes, StringComparer.Ordinal);
 
-        return MenuTreeBuilder.BuildUserNavigation(allMenus, grantedSet, permissionSet);
+        return MenuTreeBuilder.BuildUserNavigation(allMenus, grantedSet, permissionSet, enabledModuleSet);
     }
 }

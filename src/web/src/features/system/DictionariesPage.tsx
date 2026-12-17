@@ -19,12 +19,15 @@ import {
 } from 'antd';
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { systemApi } from './api';
-import type { DictionaryItemDto, DictionaryTypeDto } from './types';
+import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/AuthContext';
+import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
+import { useDirtyGuard } from '@/shared/hooks/useDirtyGuard';
+import { useI18n } from '@/shared/i18n';
+import { systemApi } from './api';
 import { BUTTON_CODES } from './buttonCodes';
 import { dictionariesKeys } from './queryKeys';
-import { applyApiFormError, formatApiErrorDescription } from '@/shared/formErrors';
+import type { DictionaryItemDto, DictionaryTypeDto } from './types';
 
 interface ItemFormValues {
   value: string;
@@ -35,8 +38,10 @@ interface ItemFormValues {
 
 export const DictionariesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
+  const { t } = useI18n();
   const { hasPermission, hasButton } = useAuth();
-  const canManage = hasPermission('dictionaries.manage') && hasButton(BUTTON_CODES.DICTIONARIES_MANAGE);
+  const canManage =
+    hasPermission('dictionaries.manage') && hasButton(BUTTON_CODES.DICTIONARIES_MANAGE);
   const qc = useQueryClient();
 
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
@@ -45,9 +50,15 @@ export const DictionariesPage: React.FC = () => {
   const [editingItem, setEditingItem] = useState<DictionaryItemDto | null>(null);
   const [typeFormError, setTypeFormError] = useState<string | null>(null);
   const [itemFormError, setItemFormError] = useState<string | null>(null);
+  const [itemConflict, setItemConflict] = useState<string | null>(null);
+  const [isTypeDirty, setIsTypeDirty] = useState(false);
+  const [isItemDirty, setIsItemDirty] = useState(false);
 
   const [typeForm] = Form.useForm<{ code: string; name: string; description?: string }>();
   const [itemForm] = Form.useForm<ItemFormValues>();
+  const watchedIsActive = Form.useWatch('isActive', itemForm);
+
+  useDirtyGuard((typeModalOpen && isTypeDirty) || (itemModalOpen && isItemDirty));
 
   const query = useQuery({
     queryKey: dictionariesKeys.all,
@@ -56,7 +67,18 @@ export const DictionariesPage: React.FC = () => {
 
   const types = query.data ?? [];
   const activeType: DictionaryTypeDto | undefined =
-    types.find((t) => t.code === selectedCode) ?? types[0];
+    types.find((type) => type.code === selectedCode) ?? types[0];
+
+  const isDeactivating = Boolean(editingItem && editingItem.isActive && watchedIsActive === false);
+
+  const referencesQuery = useQuery({
+    queryKey: dictionariesKeys.references(activeType?.code ?? null, editingItem?.id ?? null),
+    queryFn: ({ signal }) =>
+      systemApi.getDictionaryItemReferences(activeType!.code, editingItem!.id, signal),
+    enabled: itemModalOpen && Boolean(activeType?.code && editingItem?.id && editingItem.isActive),
+    staleTime: 10_000,
+    retry: false,
+  });
 
   useEffect(() => {
     if (!itemModalOpen) return;
@@ -81,8 +103,9 @@ export const DictionariesPage: React.FC = () => {
     mutationFn: (vals: { code: string; name: string; description?: string }) =>
       systemApi.createDictionary(vals),
     onSuccess: async (created) => {
-      message.success('字典类型已创建');
+      message.success(t('system.dictTypeCreated'));
       setTypeFormError(null);
+      setIsTypeDirty(false);
       setSelectedCode(created.code);
       setTypeModalOpen(false);
       typeForm.resetFields();
@@ -91,7 +114,7 @@ export const DictionariesPage: React.FC = () => {
     onError: (err) => {
       const applied = applyApiFormError(typeForm, err, {
         validFields: new Set(['code', 'name', 'description']),
-        fallbackMessage: '创建字典类型失败',
+        fallbackMessage: t('system.dictTypeCreateFailed'),
       });
       setTypeFormError(applied.bannerMessage);
     },
@@ -116,40 +139,60 @@ export const DictionariesPage: React.FC = () => {
           })
         : systemApi.createDictionaryItem(typeCode, vals),
     onSuccess: async (_, variables) => {
-      message.success(variables.item ? '字典项已更新' : '字典项已新增');
+      message.success(variables.item ? t('system.dictItemUpdated') : t('system.dictItemCreated'));
       setItemFormError(null);
+      setItemConflict(null);
+      setIsItemDirty(false);
       setItemModalOpen(false);
       setEditingItem(null);
       itemForm.resetFields();
       await qc.invalidateQueries({ queryKey: dictionariesKeys.all });
     },
     onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) {
+        setItemConflict(err.problem?.detail || t('system.dictConflictDesc'));
+        return;
+      }
       const applied = applyApiFormError(itemForm, err, {
         validFields: new Set(['value', 'label', 'sortOrder', 'isActive']),
-        fallbackMessage: '保存字典项失败',
+        fallbackMessage: t('system.dictItemSaveFailed'),
       });
       setItemFormError(applied.bannerMessage);
     },
   });
 
+  const handleReloadItemConflict = async () => {
+    const result = await query.refetch();
+    setItemConflict(null);
+    setItemFormError(null);
+    if (!activeType || !editingItem) return;
+    const latestType = result.data?.find((d) => d.code === activeType.code);
+    const latestItem = latestType?.items.find((i) => i.id === editingItem.id) ?? null;
+    if (latestItem) {
+      setEditingItem(latestItem);
+    }
+  };
+
   const itemColumns = useMemo<ProColumns<DictionaryItemDto>[]>(
     () => [
-      { title: '编码', dataIndex: 'value', key: 'value', width: 150 },
-      { title: '显示名称', dataIndex: 'label', key: 'label' },
-      { title: '排序', dataIndex: 'sortOrder', key: 'sortOrder', width: 90 },
+      { title: t('system.dictColCode'), dataIndex: 'value', key: 'value', width: 150 },
+      { title: t('system.dictColLabel'), dataIndex: 'label', key: 'label' },
+      { title: t('common.sortOrder'), dataIndex: 'sortOrder', key: 'sortOrder', width: 90 },
       {
-        title: '状态',
+        title: t('common.status'),
         dataIndex: 'isActive',
         key: 'isActive',
         width: 100,
         render: (_, { isActive: active }) => (
-          <Tag color={active ? 'success' : 'default'}>{active ? '启用' : '已停用'}</Tag>
+          <Tag color={active ? 'success' : 'default'}>
+            {active ? t('system.dictStatusActive') : t('system.dictStatusInactive')}
+          </Tag>
         ),
       },
       ...(canManage
         ? [
             {
-              title: '操作',
+              title: t('common.actions'),
               key: 'actions',
               width: 100,
               render: (_: unknown, record: DictionaryItemDto) => (
@@ -157,48 +200,64 @@ export const DictionariesPage: React.FC = () => {
                   type="link"
                   size="small"
                   icon={<EditOutlined />}
+                  data-testid={`dict-edit-item-${record.value}`}
                   onClick={() => {
+                    setItemFormError(null);
+                    setItemConflict(null);
+                    setIsItemDirty(false);
                     setEditingItem(record);
                     setItemModalOpen(true);
                   }}
                 >
-                  编辑
+                  {t('common.edit')}
                 </Button>
               ),
             },
           ]
         : []),
     ],
-    [canManage],
+    [canManage, t],
   );
 
   return (
     <PageContainer
-      title={<h1>数据字典管理</h1>}
-      content="停用字典项不再允许新选择，但历史记录仍能正常显示"
+      title={<h1>{t('system.dictTitle')}</h1>}
+      content={t('system.dictSubtitle')}
       extra={
         <Space wrap>
-          <Button icon={<ReloadOutlined />} onClick={() => void query.refetch()} loading={query.isFetching}>
-            刷新
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => void query.refetch()}
+            loading={query.isFetching}
+          >
+            {t('common.refresh')}
           </Button>
           {canManage && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setTypeModalOpen(true)}>
-              新建字典类型
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setTypeFormError(null);
+                setIsTypeDirty(false);
+                setTypeModalOpen(true);
+              }}
+            >
+              {t('system.dictCreateType')}
             </Button>
           )}
         </Space>
       }
     >
-      <div className="page-stack">
+      <div className="page-stack" data-testid="dictionaries-page">
         {query.isError && (
           <Alert
             type="error"
             showIcon
-            title="字典加载失败"
+            title={t('system.dictLoadError')}
             description={formatApiErrorDescription(query.error)}
             action={
               <Button size="small" onClick={() => void query.refetch()}>
-                重试
+                {t('common.retry')}
               </Button>
             }
           />
@@ -207,12 +266,12 @@ export const DictionariesPage: React.FC = () => {
         <Row gutter={[16, 16]}>
           <Col xs={24} md={8}>
             <ProList<DictionaryTypeDto>
-              headerTitle="字典类型"
+              headerTitle={t('system.dictTypesHeader')}
               className="compact-list"
               rowKey="code"
               loading={query.isLoading}
               dataSource={types}
-              locale={{ emptyText: <Empty description="暂无字典类型" /> }}
+              locale={{ emptyText: <Empty description={t('system.dictTypesEmpty')} /> }}
               onItem={(type) => ({
                 onClick: () => setSelectedCode(type.code),
                 className: activeType?.code === type.code ? 'list-item-highlight' : undefined,
@@ -222,7 +281,11 @@ export const DictionariesPage: React.FC = () => {
                   listSlot: 'title',
                   dataIndex: 'name',
                   render: (_, type) => (
-                    <button className="list-title-button" type="button" aria-pressed={activeType?.code === type.code}>
+                    <button
+                      className="list-title-button"
+                      type="button"
+                      aria-pressed={activeType?.code === type.code}
+                    >
                       {type.name}
                     </button>
                   ),
@@ -231,7 +294,9 @@ export const DictionariesPage: React.FC = () => {
                 {
                   listSlot: 'aside',
                   key: 'count',
-                  render: (_, type) => <Tag>{type.items.length} 项</Tag>,
+                  render: (_, type) => (
+                    <Tag>{t('system.dictItemsCount', { count: type.items.length })}</Tag>
+                  ),
                 },
               ]}
             />
@@ -239,22 +304,36 @@ export const DictionariesPage: React.FC = () => {
 
           <Col xs={24} md={16}>
             <ProTable<DictionaryItemDto>
-              headerTitle={activeType ? `字典项：${activeType.name} (${activeType.code})` : '字典项'}
+              headerTitle={
+                activeType
+                  ? t('system.dictItemsHeaderNamed', {
+                      name: activeType.name,
+                      code: activeType.code,
+                    })
+                  : t('system.dictItemsHeader')
+              }
               scroll={{ x: 580 }}
-              toolBarRender={() => activeType && canManage ? [
-                <Button
-                  key="create"
-                  type="primary"
-                  size="small"
-                  icon={<PlusOutlined />}
-                  onClick={() => {
-                    setEditingItem(null);
-                    setItemModalOpen(true);
-                  }}
-                >
-                  新增字典项
-                </Button>,
-              ] : []}
+              toolBarRender={() =>
+                activeType && canManage
+                  ? [
+                      <Button
+                        key="create"
+                        type="primary"
+                        size="small"
+                        icon={<PlusOutlined />}
+                        onClick={() => {
+                          setItemFormError(null);
+                          setItemConflict(null);
+                          setIsItemDirty(false);
+                          setEditingItem(null);
+                          setItemModalOpen(true);
+                        }}
+                      >
+                        {t('system.dictAddItem')}
+                      </Button>,
+                    ]
+                  : []
+              }
               search={false}
               options={{ reload: false }}
               rowKey="id"
@@ -262,21 +341,24 @@ export const DictionariesPage: React.FC = () => {
               dataSource={activeType?.items ?? []}
               pagination={false}
               size="small"
-              locale={{ emptyText: <Empty description="暂无字典项" /> }}
+              locale={{ emptyText: <Empty description={t('system.dictItemsEmpty')} /> }}
             />
           </Col>
         </Row>
 
         <ModalForm<{ code: string; name: string; description?: string }>
-          title="新建字典类型"
+          title={t('system.dictCreateType')}
           open={typeModalOpen}
           form={typeForm}
           width={520}
+          onValuesChange={() => setIsTypeDirty(true)}
           modalProps={{
-            okText: '创建',
+            okText: t('common.create'),
+            cancelText: t('common.cancel'),
             destroyOnHidden: true,
             onCancel: () => {
               setTypeModalOpen(false);
+              setIsTypeDirty(false);
               typeForm.resetFields();
             },
           }}
@@ -289,35 +371,48 @@ export const DictionariesPage: React.FC = () => {
           {typeFormError && (
             <Alert type="error" showIcon title={typeFormError} style={{ marginBottom: 16 }} />
           )}
-          <Form.Item label="类型编码" name="code" rules={[{ required: true, message: '请输入类型编码' }]}>
-            <Input placeholder="例如：employment_status" />
+          <Form.Item
+            label={t('system.dictTypeCode')}
+            name="code"
+            rules={[{ required: true, message: t('system.dictTypeCodeRequired') }]}
+          >
+            <Input placeholder={t('system.dictTypeCodePlaceholder')} />
           </Form.Item>
-          <Form.Item label="类型名称" name="name" rules={[{ required: true, message: '请输入类型名称' }]}>
-            <Input placeholder="例如：部门类别" />
+          <Form.Item
+            label={t('system.dictTypeName')}
+            name="name"
+            rules={[{ required: true, message: t('system.dictTypeNameRequired') }]}
+          >
+            <Input placeholder={t('system.dictTypeNamePlaceholder')} />
           </Form.Item>
-          <Form.Item label="说明" name="description">
+          <Form.Item label={t('common.description')} name="description">
             <Input.TextArea rows={2} />
           </Form.Item>
         </ModalForm>
 
         <ModalForm<ItemFormValues>
-          title={editingItem ? '编辑字典项' : '新增字典项'}
+          title={editingItem ? t('system.dictEditItem') : t('system.dictAddItem')}
           open={itemModalOpen}
           form={itemForm}
           width={520}
           initialValues={{ sortOrder: 0, isActive: true }}
+          onValuesChange={() => setIsItemDirty(true)}
           modalProps={{
-            okText: '保存',
+            okText: t('common.save'),
+            cancelText: t('common.cancel'),
             destroyOnHidden: true,
             onCancel: () => {
               setItemModalOpen(false);
+              setIsItemDirty(false);
               setEditingItem(null);
+              setItemConflict(null);
             },
           }}
           submitter={{ submitButtonProps: { loading: saveItemMutation.isPending } }}
           onFinish={async (vals) => {
-            if (!activeType) throw new Error('请选择字典类型');
+            if (!activeType) throw new Error(t('system.dictSelectTypeRequired'));
             setItemFormError(null);
+            setItemConflict(null);
             saveItemMutation.mutate({
               typeCode: activeType.code,
               item: editingItem,
@@ -325,20 +420,70 @@ export const DictionariesPage: React.FC = () => {
             });
           }}
         >
-          {itemFormError && (
+          {itemConflict && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              title={t('system.dictConflictTitle')}
+              description={itemConflict}
+              action={
+                <Button
+                  size="small"
+                  data-testid="dict-conflict-reload-btn"
+                  onClick={() => void handleReloadItemConflict()}
+                >
+                  {t('common.reload')}
+                </Button>
+              }
+            />
+          )}
+          {itemFormError && !itemConflict && (
             <Alert type="error" showIcon title={itemFormError} style={{ marginBottom: 16 }} />
           )}
-          <Form.Item label="项编码" name="value" rules={[{ required: true, message: '请输入项编码' }]}>
-            <Input disabled={Boolean(editingItem)} placeholder="例如：travel" />
+          {isDeactivating && (
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 16 }}
+              data-testid="dict-deactivate-warning"
+              title={t('system.dictDeactivateTitle')}
+              description={
+                referencesQuery.data && referencesQuery.data.referenceCount > 0
+                  ? t('system.dictDeactivateWithRefs', {
+                      count: referencesQuery.data.referenceCount,
+                    })
+                  : t('system.dictDeactivateNoRefs')
+              }
+            />
+          )}
+          <Form.Item
+            label={t('system.dictItemValue')}
+            name="value"
+            extra={editingItem ? t('system.dictItemValueImmutable') : undefined}
+            rules={[{ required: true, message: t('system.dictItemValueRequired') }]}
+          >
+            <Input
+              disabled={Boolean(editingItem)}
+              placeholder={t('system.dictItemValuePlaceholder')}
+            />
           </Form.Item>
-          <Form.Item label="显示名称" name="label" rules={[{ required: true, message: '请输入显示名称' }]}>
-            <Input placeholder="例如：差旅费" />
+          <Form.Item
+            label={t('system.dictItemLabel')}
+            name="label"
+            rules={[{ required: true, message: t('system.dictItemLabelRequired') }]}
+          >
+            <Input placeholder={t('system.dictItemLabelPlaceholder')} />
           </Form.Item>
-          <Form.Item label="排序号" name="sortOrder">
+          <Form.Item label={t('system.dictItemSortOrder')} name="sortOrder">
             <InputNumber style={{ width: '100%' }} min={0} max={9999} />
           </Form.Item>
-          <Form.Item label="是否启用" name="isActive" valuePropName="checked">
-            <Switch />
+          <Form.Item
+            label={t('system.dictItemIsActive')}
+            name="isActive"
+            valuePropName="checked"
+          >
+            <Switch data-testid="dict-item-active-switch" />
           </Form.Item>
         </ModalForm>
       </div>

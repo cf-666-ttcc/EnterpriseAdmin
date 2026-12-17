@@ -18,6 +18,7 @@ internal sealed class BackgroundJobConfiguration : IEntityTypeConfiguration<Back
         entity.Property(j => j.RowVersion).IsConcurrencyToken();
         entity.HasIndex(j => new { j.Status, j.LeaseUntilUtc, j.CreatedAtUtc });
         entity.HasIndex(j => new { j.OwnerId, j.CreatedAtUtc, j.Id });
+        entity.HasIndex(j => j.ScheduleRunId);
         entity.HasIndex(j => new { j.OwnerId, j.JobType, j.DeduplicationKey })
             .IsUnique()
             .HasFilter("\"DeduplicationKey\" IS NOT NULL AND \"Status\" <> 3");

@@ -1,9 +1,11 @@
 using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Files;
 using EnterpriseAdmin.Api.Modules.Jobs;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Profile;
+using EnterpriseAdmin.Api.Modules.Schedules;
 using EnterpriseAdmin.Api.Modules.System;
 using Microsoft.EntityFrameworkCore;
 
@@ -44,7 +46,10 @@ public sealed record ModuleManifest(
     IReadOnlyDictionary<string, string[]>? BuiltInRoleMenus = null,
     string Version = "1.0.0",
     bool IsRequired = false,
-    IReadOnlyList<string>? Dependencies = null);
+    IReadOnlyList<string>? Dependencies = null,
+    bool RequiresRestart = false,
+    IReadOnlyList<string>? JobTypes = null,
+    IReadOnlyList<string>? WorkbenchCardKeys = null);
 
 public sealed record ManifestValidationError(string Rule, string Target, string Message);
 
@@ -63,6 +68,47 @@ public static partial class ModuleCatalog
 
     public static IReadOnlyList<ModuleMenuSpec> ProductionDefaultMenus { get; } =
         AllMenus.Where(m => m.EnabledInProductionMenuByDefault).ToList();
+
+    private static readonly Dictionary<string, string> JobTypeOwners = All
+        .Where(m => m.JobTypes is { Count: > 0 })
+        .SelectMany(m => m.JobTypes!.Select(jobType => (jobType, m.Key)))
+        .ToDictionary(x => x.jobType, x => x.Key, StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> MenuCodeOwners = All
+        .SelectMany(m => m.Menus.Select(menu => (menu.Code, m.Key)))
+        .ToDictionary(x => x.Code, x => x.Key, StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> ComponentKeyOwners = All
+        .SelectMany(m => m.Menus.Where(menu => !string.IsNullOrWhiteSpace(menu.ComponentKey))
+            .Select(menu => (menu.ComponentKey!, m.Key)))
+        .GroupBy(x => x.Item1, StringComparer.Ordinal)
+        .ToDictionary(g => g.Key, g => g.First().Key, StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> PermissionOwners = All
+        .SelectMany(m => m.Permissions.Select(p => (p.Code, m.Key)))
+        .ToDictionary(x => x.Code, x => x.Key, StringComparer.Ordinal);
+
+    public static string? GetOwnerModuleKeyForJobType(string jobType) =>
+        JobTypeOwners.TryGetValue(jobType, out var owner) ? owner : null;
+
+    public static string? GetOwnerModuleKeyForMenuCode(string menuCode) =>
+        MenuCodeOwners.TryGetValue(menuCode, out var owner) ? owner : null;
+
+    public static string? GetOwnerModuleKeyForComponentKey(string componentKey) =>
+        ComponentKeyOwners.TryGetValue(componentKey, out var owner) ? owner : null;
+
+    public static string? GetOwnerModuleKeyForPermission(string permissionCode) =>
+        PermissionOwners.TryGetValue(permissionCode, out var owner) ? owner : null;
+
+    public static IReadOnlyList<string> GetJobTypesForModules(IEnumerable<string> moduleKeys)
+    {
+        var keySet = moduleKeys.ToHashSet(StringComparer.Ordinal);
+        return All
+            .Where(m => keySet.Contains(m.Key) && m.JobTypes is { Count: > 0 })
+            .SelectMany(m => m.JobTypes!)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+    }
 
     private static string ResolveEdition()
     {
@@ -90,6 +136,8 @@ public static partial class ModuleCatalog
             PermissionsModule.Manifest,
             SystemModule.Manifest,
             JobsModule.Manifest,
+            FilesModule.Manifest,
+            SchedulesModule.Manifest,
             Transfers.TransfersModule.Manifest,
             Announcements.AnnouncementsModule.Manifest,
             ProfileModule.Manifest,

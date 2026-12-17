@@ -15,6 +15,8 @@ namespace EnterpriseAdmin.Api.Modules.Organization.Services;
 
 public sealed class PositionService : IPositionOperations
 {
+    public const string CategoryDictionaryCode = "position_category";
+
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
@@ -42,12 +44,15 @@ public sealed class PositionService : IPositionOperations
         string? keyword,
         string? sortBy,
         string? sortDir,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? category = null,
+        DateTime? createdFromUtc = null,
+        DateTime? createdToUtc = null)
     {
         var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.PositionsRead, ct);
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
 
-        var ordered = Query(actor, scope, departmentId, isActive, keyword, sortBy, sortDir);
+        var ordered = Query(actor, scope, departmentId, isActive, keyword, sortBy, sortDir, category, createdFromUtc, createdToUtc);
         var total = await ordered.CountAsync(ct);
 
         var rows = await ordered
@@ -59,6 +64,7 @@ public sealed class PositionService : IPositionOperations
                 pos.Code,
                 pos.Name,
                 pos.Description,
+                pos.Category,
                 pos.DepartmentId,
                 DepartmentName = pos.Department != null ? pos.Department.Name : string.Empty,
                 pos.SortOrder,
@@ -82,6 +88,13 @@ public sealed class PositionService : IPositionOperations
             .Select(g => new { PositionId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.PositionId, x => x.Count, ct);
 
+        var categoryValues = rows
+            .Select(r => r.Category)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var categoryLabels = await LoadCategoryLabelsAsync(categoryValues!, ct);
+
         var items = rows.Select(r => new PositionDto(
             r.Id,
             r.Code,
@@ -94,7 +107,9 @@ public sealed class PositionService : IPositionOperations
             userCounts.GetValueOrDefault(r.Id),
             r.RowVersion.ToString(),
             r.CreatedAtUtc,
-            r.UpdatedAtUtc)).ToList();
+            r.UpdatedAtUtc,
+            r.Category,
+            r.Category is not null ? categoryLabels.GetValueOrDefault(r.Category) : null)).ToList();
 
         return new PagedResult<PositionDto>(items, p, ps, total);
     }
@@ -112,6 +127,7 @@ public sealed class PositionService : IPositionOperations
                 pos.Code,
                 pos.Name,
                 pos.Description,
+                pos.Category,
                 pos.DepartmentId,
                 DepartmentName = pos.Department != null ? pos.Department.Name : string.Empty,
                 pos.SortOrder,
@@ -127,6 +143,13 @@ public sealed class PositionService : IPositionOperations
             .AsNoTracking()
             .CountAsync(u => u.PositionId == id && u.IsActive, ct);
 
+        string? categoryLabel = null;
+        if (!string.IsNullOrWhiteSpace(row.Category))
+        {
+            var labels = await LoadCategoryLabelsAsync([row.Category], ct);
+            categoryLabel = labels.GetValueOrDefault(row.Category);
+        }
+
         return new PositionDto(
             row.Id,
             row.Code,
@@ -139,7 +162,9 @@ public sealed class PositionService : IPositionOperations
             activeUserCount,
             row.RowVersion.ToString(),
             row.CreatedAtUtc,
-            row.UpdatedAtUtc);
+            row.UpdatedAtUtc,
+            row.Category,
+            categoryLabel);
     }
 
     public async Task<(Dictionary<string, Guid> Departments, HashSet<string> UsedCodes)> ResolveCodesAsync(
@@ -156,9 +181,18 @@ public sealed class PositionService : IPositionOperations
         return (map, used);
     }
 
-    public IQueryable<PositionExportRow> QueryForExport(UserAuthContext actor, EffectiveDataScope scope,
-        Guid? departmentId, bool? isActive, string? keyword, string? sortBy, string? sortDir) =>
-        Query(actor, scope, departmentId, isActive, keyword, sortBy, sortDir)
+    public IQueryable<PositionExportRow> QueryForExport(
+        UserAuthContext actor,
+        EffectiveDataScope scope,
+        Guid? departmentId,
+        bool? isActive,
+        string? keyword,
+        string? sortBy,
+        string? sortDir,
+        string? category = null,
+        DateTime? createdFromUtc = null,
+        DateTime? createdToUtc = null) =>
+        Query(actor, scope, departmentId, isActive, keyword, sortBy, sortDir, category, createdFromUtc, createdToUtc)
             .Select(p => new PositionExportRow
             {
                 Id = p.Id, Code = p.Code, Name = p.Name, Department = p.Department!.Code, SortOrder = p.SortOrder
@@ -167,8 +201,17 @@ public sealed class PositionService : IPositionOperations
     Guid IPositionOperations.StageCreation(Guid owner, string actorName, string trace, CreatePositionRequest request) =>
         StageCreation(owner, actorName, trace, request).Id;
 
-    private IQueryable<Position> Query(UserAuthContext actor, EffectiveDataScope scope,
-        Guid? departmentId, bool? isActive, string? keyword, string? sortBy, string? sortDir)
+    private IQueryable<Position> Query(
+        UserAuthContext actor,
+        EffectiveDataScope scope,
+        Guid? departmentId,
+        bool? isActive,
+        string? keyword,
+        string? sortBy,
+        string? sortDir,
+        string? category = null,
+        DateTime? createdFromUtc = null,
+        DateTime? createdToUtc = null)
     {
         var query = ApplyPositionReadScope(_dbContext.Positions.AsNoTracking(), actor, scope);
 
@@ -186,6 +229,29 @@ public sealed class PositionService : IPositionOperations
         {
             var kw = SearchPattern.ContainsLiteral(keyword.Trim());
             query = query.Where(pos => EF.Functions.ILike(pos.Code, kw, "!") || EF.Functions.ILike(pos.Name, kw, "!"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            var cat = category.Trim();
+            query = query.Where(pos => pos.Category == cat);
+        }
+
+        DateTime? fromNormalized = createdFromUtc.HasValue ? NormalizeToUtc(createdFromUtc.Value) : null;
+        DateTime? toNormalized = createdToUtc.HasValue ? NormalizeToUtc(createdToUtc.Value) : null;
+        if (fromNormalized.HasValue && toNormalized.HasValue && fromNormalized.Value > toNormalized.Value)
+        {
+            throw ApiException.BadRequest("INVALID_DATE_RANGE", "开始时间不能晚于结束时间");
+        }
+
+        if (fromNormalized.HasValue)
+        {
+            query = query.Where(pos => pos.CreatedAtUtc >= fromNormalized.Value);
+        }
+
+        if (toNormalized.HasValue)
+        {
+            query = query.Where(pos => pos.CreatedAtUtc < toNormalized.Value);
         }
 
         var desc = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
@@ -209,6 +275,7 @@ public sealed class PositionService : IPositionOperations
             Code = request.Code.Trim(),
             Name = request.Name.Trim(),
             Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Category = string.IsNullOrWhiteSpace(request.Category) ? null : request.Category.Trim(),
             DepartmentId = request.DepartmentId,
             SortOrder = request.SortOrder,
             IsActive = true,
@@ -254,6 +321,13 @@ public sealed class PositionService : IPositionOperations
             throw ApiException.BadRequest("VALIDATION_ERROR", "岗位名称不能为空", new Dictionary<string, string[]> { ["name"] = ["岗位名称不能为空"] });
         }
 
+        var normalizedCategory = string.IsNullOrWhiteSpace(request.Category) ? null : request.Category.Trim();
+        if (normalizedCategory is not null && normalizedCategory.Length > 64)
+        {
+            throw ApiException.BadRequest("VALIDATION_ERROR", "岗位类别编码不能超过 64 个字符",
+                new Dictionary<string, string[]> { ["category"] = ["岗位类别编码不能超过 64 个字符"] });
+        }
+
         return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
             var dept = await _dbContext.Departments
@@ -271,7 +345,13 @@ public sealed class PositionService : IPositionOperations
                 throw ApiException.Conflict("POSITION_CODE_EXISTS", $"岗位编码 {code} 已存在");
             }
 
-            var position = StageCreation(currentUserId, actor.DisplayName, traceId, request);
+            string? categoryLabel = null;
+            if (normalizedCategory is not null)
+            {
+                categoryLabel = await RequireActiveCategoryLabelAsync(normalizedCategory, token);
+            }
+
+            var position = StageCreation(currentUserId, actor.DisplayName, traceId, request with { Category = normalizedCategory });
 
             await _dbContext.SaveChangesAsync(token);
 
@@ -287,7 +367,9 @@ public sealed class PositionService : IPositionOperations
                 ActiveUserCount: 0,
                 position.RowVersion.ToString(),
                 position.CreatedAtUtc,
-                position.UpdatedAtUtc);
+                position.UpdatedAtUtc,
+                position.Category,
+                categoryLabel);
         }, ct);
     }
 
@@ -381,6 +463,28 @@ public sealed class PositionService : IPositionOperations
                 position.Description = trimmedDesc;
             }
 
+            string? resolvedCategoryLabel = null;
+            if (request.Category.IsSpecified)
+            {
+                var nextCategory = string.IsNullOrWhiteSpace(request.Category.Value)
+                    ? null
+                    : request.Category.Value.Trim();
+                if (nextCategory is not null && nextCategory.Length > 64)
+                {
+                    throw ApiException.BadRequest("VALIDATION_ERROR", "岗位类别编码不能超过 64 个字符",
+                        new Dictionary<string, string[]> { ["category"] = ["岗位类别编码不能超过 64 个字符"] });
+                }
+
+                // Only enforce active dictionary item when Category actually changes to a new non-empty value;
+                // preserving an unchanged historical/deactivated Category during unrelated edits is allowed.
+                if (nextCategory is not null && !string.Equals(nextCategory, position.Category, StringComparison.Ordinal))
+                {
+                    resolvedCategoryLabel = await RequireActiveCategoryLabelAsync(nextCategory, token);
+                }
+
+                position.Category = nextCategory;
+            }
+
             if (request.SortOrder.HasValue)
             {
                 position.SortOrder = request.SortOrder.Value;
@@ -431,6 +535,12 @@ public sealed class PositionService : IPositionOperations
 
             await _dbContext.SaveChangesAsync(token);
 
+            if (resolvedCategoryLabel is null && !string.IsNullOrWhiteSpace(position.Category))
+            {
+                var labels = await LoadCategoryLabelsAsync([position.Category], token);
+                resolvedCategoryLabel = labels.GetValueOrDefault(position.Category);
+            }
+
             return new PositionDto(
                 position.Id,
                 position.Code,
@@ -443,9 +553,55 @@ public sealed class PositionService : IPositionOperations
                 activeUserCount,
                 position.RowVersion.ToString(),
                 position.CreatedAtUtc,
-                position.UpdatedAtUtc);
+                position.UpdatedAtUtc,
+                position.Category,
+                resolvedCategoryLabel);
         }, ct);
     }
+
+    private async Task<string> RequireActiveCategoryLabelAsync(string categoryValue, CancellationToken ct)
+    {
+        var label = await _dbContext.DictionaryItems
+            .AsNoTracking()
+            .Where(i => i.DictionaryType.Code == CategoryDictionaryCode
+                && i.DictionaryType.IsActive
+                && i.Value == categoryValue
+                && i.IsActive)
+            .Select(i => i.Label)
+            .FirstOrDefaultAsync(ct);
+
+        if (label is null)
+        {
+            throw ApiException.BadRequest(
+                "DICTIONARY_ITEM_INACTIVE",
+                $"岗位类别字典项不存在或已停用：{categoryValue}",
+                new Dictionary<string, string[]> { ["category"] = ["所选岗位类别不存在或已停用，请选择有效字典项"] });
+        }
+
+        return label;
+    }
+
+    private async Task<Dictionary<string, string>> LoadCategoryLabelsAsync(string[] values, CancellationToken ct)
+    {
+        if (values.Length == 0)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+
+        // Include deactivated dictionary items so historical positions keep readable category labels.
+        return await _dbContext.DictionaryItems
+            .AsNoTracking()
+            .Where(i => i.DictionaryType.Code == CategoryDictionaryCode && values.Contains(i.Value))
+            .Select(i => new { i.Value, i.Label })
+            .ToDictionaryAsync(x => x.Value, x => x.Label, StringComparer.Ordinal, ct);
+    }
+
+    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 
     private static IQueryable<Position> ApplyPositionReadScope(
         IQueryable<Position> query,

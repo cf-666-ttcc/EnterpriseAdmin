@@ -4,13 +4,15 @@ import { Badge, Button, Empty, Popover, Typography } from 'antd';
 import { BellOutlined, CheckOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { notificationsApi } from './api';
-import type { NotificationDto } from './types';
-import { isSafeInternalPath } from '@/shared/navigation';
-import { notificationsKeys } from './queryKeys';
 import { useDisplayFormat, useUserPreferences } from '@/app/UserPreferencesContext';
+import { useI18n } from '@/shared/i18n';
+import { isSafeInternalPath } from '@/shared/navigation';
+import { notificationsApi } from './api';
+import { notificationsKeys } from './queryKeys';
+import type { NotificationDto } from './types';
 
 export const NotificationsPopover: React.FC = () => {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -61,7 +63,7 @@ export const NotificationsPopover: React.FC = () => {
           marginBottom: 8,
         }}
       >
-        <Typography.Text strong>站内通知</Typography.Text>
+        <Typography.Text strong>{t('notifications.popoverTitle')}</Typography.Text>
         <Button
           type="link"
           size="small"
@@ -70,7 +72,7 @@ export const NotificationsPopover: React.FC = () => {
             navigate('/notifications');
           }}
         >
-          查看全部
+          {t('common.viewAll')}
         </Button>
       </div>
 
@@ -83,7 +85,11 @@ export const NotificationsPopover: React.FC = () => {
         split
         loading={listQuery.isLoading}
         dataSource={listQuery.data?.items ?? []}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无通知" /> }}
+        locale={{
+          emptyText: (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('notifications.popoverEmpty')} />
+          ),
+        }}
         onItem={(item) => ({
           className: item.isRead ? undefined : 'notification-unread-item',
           onClick: () => handleItemClick(item),
@@ -93,7 +99,11 @@ export const NotificationsPopover: React.FC = () => {
             listSlot: 'title',
             dataIndex: 'title',
             render: (_, item) => (
-              <button type="button" className="list-title-button" style={{ fontWeight: item.isRead ? 400 : 600 }}>
+              <button
+                type="button"
+                className="list-title-button"
+                style={{ fontWeight: item.isRead ? 400 : 600 }}
+              >
                 {item.title}
               </button>
             ),
@@ -106,19 +116,20 @@ export const NotificationsPopover: React.FC = () => {
           {
             listSlot: 'actions',
             key: 'read',
-            render: (_, item) => item.isRead ? null : (
-              <Button
-                aria-label="标为已读"
-                type="text"
-                size="small"
-                icon={<CheckOutlined />}
-                loading={markReadMutation.isPending && markReadMutation.variables === item.id}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  markReadMutation.mutate(item.id);
-                }}
-              />
-            ),
+            render: (_, item) =>
+              item.isRead ? null : (
+                <Button
+                  aria-label={t('notifications.markReadAria')}
+                  type="text"
+                  size="small"
+                  icon={<CheckOutlined />}
+                  loading={markReadMutation.isPending && markReadMutation.variables === item.id}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    markReadMutation.mutate(item.id);
+                  }}
+                />
+              ),
           },
         ]}
       />
@@ -133,7 +144,7 @@ export const NotificationsPopover: React.FC = () => {
       open={open}
       onOpenChange={setOpen}
     >
-      <Button type="text" aria-label="站内通知" style={{ height: 40 }}>
+      <Button type="text" aria-label={t('notifications.popoverTitle')} style={{ height: 40 }}>
         <Badge count={remindersEnabled ? unreadQuery.data?.count : 0} size="small">
           <BellOutlined style={{ fontSize: 18 }} />
         </Badge>

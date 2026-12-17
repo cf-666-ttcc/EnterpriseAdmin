@@ -12,8 +12,10 @@ import {
   hasAccessibleRoutePattern,
   isSafeReturnPath,
 } from '@/shared/navigation';
+import { translate } from '@/shared/i18n';
 import { findFeatureRoute } from './features';
 import { useLayoutSettings } from './LayoutSettingsContext';
+import { brandKeys } from './BrandContext';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 
@@ -24,15 +26,21 @@ interface AuthContextValue {
   isRetryingAuth: boolean;
   /** True immediately after an explicit logout so RequireAuth does not carry the previous account's URL to the next login. */
   suppressReturnPath: boolean;
+  /** Monotonic generation counter incremented on login/logout/401 to guard against stale in-flight writebacks. */
+  sessionGeneration: number;
   permissions: Set<string>;
   buttonCodes: Set<string>;
   menus: UserMenuNodeDto[];
   accessibleRoutes: AccessibleRouteDto[];
+  enabledModules: ReadonlySet<string>;
+  moduleStates: Readonly<Record<string, string>>;
   hasPermission: (code: string) => boolean;
   hasAnyPermission: (codes: string[]) => boolean;
   hasButton: (code: string) => boolean;
   hasAnyButton: (codes: string[]) => boolean;
   hasMenuPath: (pathname: string) => boolean;
+  isModuleEnabled: (moduleKey?: string | null) => boolean;
+  getModuleState: (moduleKey: string) => string | undefined;
   login: (input: LoginInput) => Promise<CurrentUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<CurrentUser | null>;
@@ -40,6 +48,18 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+function isExactQueryKey(queryKey: readonly unknown[], target: readonly unknown[]): boolean {
+  return queryKey.length === target.length && target.every((part, index) => queryKey[index] === part);
+}
+
+function isBrandQueryKey(queryKey: readonly unknown[]): boolean {
+  return isExactQueryKey(queryKey, brandKeys.public);
+}
+
+function isPersistentRootQueryKey(queryKey: readonly unknown[]): boolean {
+  return isBrandQueryKey(queryKey) || isExactQueryKey(queryKey, authKeys.me);
+}
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { message, notification } = AntdApp.useApp();
@@ -49,6 +69,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Deduplicates concurrent 401 redirects/toasts when multiple queries fail simultaneously
   const unauthorizedHandledRef = useRef(false);
   const [suppressReturnPath, setSuppressReturnPath] = useState(false);
+  const [sessionGeneration, setSessionGeneration] = useState(0);
 
   const meQuery = useQuery<CurrentUser | null, ApiError>({
     queryKey: authKeys.me,
@@ -83,13 +104,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     bindUser(user?.id ?? null);
   }, [bindUser, user?.id]);
 
+  // Remove all user-scoped queries while keeping permanently mounted root queries
+  // (authKeys.me & brandKeys.public) attached to their active TanStack Query observers.
+  const clearScopedSessionCache = useCallback(() => {
+    queryClient.removeQueries({
+      predicate: (query) => !isPersistentRootQueryKey(query.queryKey),
+    });
+    queryClient.getMutationCache().clear();
+  }, [queryClient]);
+
   const clearSessionState = useCallback(() => {
+    setSessionGeneration((g) => g + 1);
     bindUser(null);
     clearCsrfToken();
-    void queryClient.cancelQueries();
-    queryClient.clear();
+    void queryClient.cancelQueries({
+      predicate: (query) => !isBrandQueryKey(query.queryKey),
+    });
+    clearScopedSessionCache();
     queryClient.setQueryData<CurrentUser | null>(authKeys.me, null);
-  }, [bindUser, queryClient]);
+  }, [bindUser, clearScopedSessionCache, queryClient]);
 
   const refreshUser = useCallback(async (): Promise<CurrentUser | null> => {
     const result = await meQuery.refetch();
@@ -119,7 +152,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearSessionState();
         message.warning({
           key: 'api-error-401',
-          content: '登录会话已过期或已失效，请重新登录',
+          content: translate('auth.sessionExpired'),
         });
         navigate('/login', {
           replace: true,
@@ -131,68 +164,84 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           ? Object.values(error.fieldErrors).flat().find(Boolean)
           : undefined;
         const detail = firstFieldMsg || error.problem?.detail || error.problem?.title || error.message;
-        const traceText = error.traceId ? `（追踪编号：${error.traceId}）` : '';
+        const traceText = error.traceId ? translate('errors.traceParen', { traceId: error.traceId }) : '';
         message.error({
           key: `api-error-400-${error.code ?? detail}`,
           content: `${detail}${traceText}`,
         });
       },
       onForbidden: (error) => {
-        const detail = error.problem?.detail || error.problem?.title || '您没有执行此操作的权限';
+        if (error.code === 'MODULE_DISABLED') {
+          message.warning({
+            key: 'api-error-module-disabled',
+            content: error.problem?.detail || translate('errors.moduleDisabledToast'),
+          });
+          void refreshUser();
+          return;
+        }
+        const detail = error.problem?.detail || error.problem?.title || translate('errors.forbiddenDefault');
         message.error({
           key: `api-error-403-${error.code ?? detail}`,
           content: detail,
         });
       },
       onNotFound: (error) => {
-        const detail = error.problem?.detail || error.problem?.title || '目标资源不存在或无权访问';
+        const detail = error.problem?.detail || error.problem?.title || translate('errors.notFoundDefault');
         message.error({
           key: `api-error-404-${error.code ?? detail}`,
           content: detail,
         });
       },
       onConflict: (error) => {
-        const traceText = error.traceId ? `（追踪编号：${error.traceId}）` : '';
+        if (error.code === 'MODULE_DRAINING') {
+          message.warning({
+            key: 'api-error-module-draining',
+            content: error.problem?.detail || translate('errors.moduleDrainingToast'),
+          });
+          void refreshUser();
+          return;
+        }
+        const traceText = error.traceId ? translate('errors.traceParen', { traceId: error.traceId }) : '';
         notification.warning({
           key: `api-error-409-${error.code ?? 'conflict'}`,
-          message: error.problem?.title || '数据状态已变更',
-          description: `${
-            error.problem?.detail ||
-            '当前记录可能已被其他用户修改，请刷新页面获取最新状态后再操作。'
-          }${traceText}`,
+          message: error.problem?.title || translate('errors.conflictTitle'),
+          description: `${error.problem?.detail || translate('errors.conflictDefault')}${traceText}`,
         });
       },
       onRateLimited: (error) => {
-        const waitText = error.retryAfterSeconds
-          ? `请在 ${error.retryAfterSeconds} 秒后重试`
-          : '请稍后重试';
+        const wait = error.retryAfterSeconds
+          ? translate('auth.waitSeconds', { seconds: error.retryAfterSeconds })
+          : translate('auth.waitLater');
         message.warning({
           key: 'api-error-429',
-          content: `请求过于频繁，${waitText}`,
+          content: translate('errors.rateLimited', { wait }),
         });
       },
       onServerError: (error) => {
         const codeText = error.code ? `[${error.code}] ` : '';
-        const traceText = error.traceId ? `（追踪编号：${error.traceId}）` : '';
+        const traceText = error.traceId ? translate('errors.traceParen', { traceId: error.traceId }) : '';
         notification.error({
           key: `api-error-5xx-${error.traceId ?? error.code ?? error.status}`,
-          message: '系统发生异常',
-          description: `${codeText}${error.problem?.title || '服务暂时不可用，请联系管理员'}${traceText}`,
+          message: translate('errors.serverErrorTitle'),
+          description: `${codeText}${error.problem?.title || translate('errors.serverErrorDefault')}${traceText}`,
         });
       },
       onNetworkError: (error) => {
         message.error({
           key: 'api-error-network',
-          content: error.message || '网络连接异常，请检查网络后重试',
+          content: error.message || translate('errors.networkError'),
         });
       },
     });
-  }, [clearSessionState, message, navigate, notification]);
+  }, [clearSessionState, message, navigate, notification, refreshUser]);
 
   const login = useCallback(
     async (input: LoginInput): Promise<CurrentUser> => {
-      await queryClient.cancelQueries();
-      queryClient.clear();
+      setSessionGeneration((g) => g + 1);
+      await queryClient.cancelQueries({
+        predicate: (query) => !isBrandQueryKey(query.queryKey),
+      });
+      clearScopedSessionCache();
       const me = await authApi.login(input);
       unauthorizedHandledRef.current = false;
       setSuppressReturnPath(false);
@@ -200,7 +249,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       queryClient.setQueryData<CurrentUser | null>(authKeys.me, me);
       return me;
     },
-    [bindUser, queryClient],
+    [bindUser, clearScopedSessionCache, queryClient],
   );
 
   const logout = useCallback(async () => {
@@ -209,19 +258,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } finally {
       unauthorizedHandledRef.current = true;
       setSuppressReturnPath(true);
-      await queryClient.cancelQueries();
+      setSessionGeneration((g) => g + 1);
+      await queryClient.cancelQueries({
+        predicate: (query) => !isBrandQueryKey(query.queryKey),
+      });
       bindUser(null);
       clearCsrfToken();
-      queryClient.clear();
+      clearScopedSessionCache();
       queryClient.setQueryData<CurrentUser | null>(authKeys.me, null);
       navigate('/login', { replace: true, state: null });
     }
-  }, [bindUser, navigate, queryClient]);
+  }, [bindUser, clearScopedSessionCache, navigate, queryClient]);
 
   const permissions = useMemo(() => new Set(user?.permissions ?? []), [user]);
   const buttonCodes = useMemo(() => new Set(user?.buttonCodes ?? []), [user]);
   const menus = useMemo(() => user?.menus ?? [], [user]);
   const accessibleRoutes = useMemo(() => user?.accessibleRoutes ?? [], [user]);
+  const hasExplicitEnabledModules = Array.isArray(user?.enabledModules);
+  const enabledModules = useMemo<ReadonlySet<string>>(
+    () => new Set(user?.enabledModules ?? []),
+    [user?.enabledModules],
+  );
+  const moduleStates = useMemo<Readonly<Record<string, string>>>(
+    () => user?.moduleStates ?? {},
+    [user?.moduleStates],
+  );
 
   const hasPermission = useCallback(
     (code: string) => permissions.has(code),
@@ -255,6 +316,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [accessibleRoutes],
   );
 
+  const isModuleEnabled = useCallback(
+    (moduleKey?: string | null) => {
+      if (!moduleKey) return true;
+      if (!hasExplicitEnabledModules) {
+        const state = moduleStates[moduleKey];
+        return state === undefined || state === 'Enabled' || state === 'Draining' || state === 'PendingRestart';
+      }
+      return enabledModules.has(moduleKey);
+    },
+    [enabledModules, hasExplicitEnabledModules, moduleStates],
+  );
+
+  const getModuleState = useCallback(
+    (moduleKey: string) => moduleStates[moduleKey],
+    [moduleStates],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
@@ -262,15 +340,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       authError,
       isRetryingAuth: meQuery.isFetching,
       suppressReturnPath,
+      sessionGeneration,
       permissions,
       buttonCodes,
       menus,
       accessibleRoutes,
+      enabledModules,
+      moduleStates,
       hasPermission,
       hasAnyPermission,
       hasButton,
       hasAnyButton,
       hasMenuPath,
+      isModuleEnabled,
+      getModuleState,
       login,
       logout,
       refreshUser,
@@ -282,15 +365,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       authError,
       meQuery.isFetching,
       suppressReturnPath,
+      sessionGeneration,
       permissions,
       buttonCodes,
       menus,
       accessibleRoutes,
+      enabledModules,
+      moduleStates,
       hasPermission,
       hasAnyPermission,
       hasButton,
       hasAnyButton,
       hasMenuPath,
+      isModuleEnabled,
+      getModuleState,
       login,
       logout,
       refreshUser,

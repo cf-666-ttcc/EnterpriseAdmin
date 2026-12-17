@@ -166,6 +166,17 @@ erDiagram
 
 ## 2. 唯一性约束、索引与并发控制
 
+### S3 平台表
+
+| 表 | 约束与生命周期 |
+| --- | --- |
+| `job_schedules` | 按 `Status` 和 `NextRunAtUtc` 扫描到期计划。负责人停用时需要其身份的计划暂停，等待交接 |
+| `schedule_runs` | 对计划与计划触发时刻建唯一索引。非空手动请求键按计划去重。通过 `JobId` 追溯执行任务 |
+| `setting_revisions` | `Group` 与 `VersionNumber` 联合唯一。历史恢复会生成新版本，保留来源 `RestoredFromRevisionId` |
+| `module_states` | 保存模块运行状态和并发版本。排空期间等待在途任务完成，重新启用保留原有历史和暂停状态 |
+
+两版分别沿用自己的迁移链。S3 末次迁移为 Framework 的 `20261216203048_FrameworkS3PlatformCapabilities` 和 Full 的 `20261216202200_S3PlatformCapabilities`。
+
 | 表名 | 唯一约束 / 唯一索引 | 查询与范围索引 | 并发控制与引用策略 |
 | :--- | :--- | :--- | :--- |
 | `departments` | `UX(code)` | `IX(parent_id, sort_order)` | `parent_id` 使用 `Restrict`，禁止自父节点与循环引用 |

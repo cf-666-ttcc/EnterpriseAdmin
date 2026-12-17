@@ -17,7 +17,16 @@ public interface IPositionOperations
 {
     Task<(Dictionary<string, Guid> Departments, HashSet<string> UsedCodes)> ResolveCodesAsync(
         string[] departments, string[] codes, EffectiveDataScope scope, CancellationToken ct);
-    IQueryable<PositionExportRow> QueryForExport(UserAuthContext actor, EffectiveDataScope scope,
-        Guid? departmentId, bool? isActive, string? keyword, string? sortBy, string? sortDir);
+    IQueryable<PositionExportRow> QueryForExport(
+        UserAuthContext actor,
+        EffectiveDataScope scope,
+        Guid? departmentId,
+        bool? isActive,
+        string? keyword,
+        string? sortBy,
+        string? sortDir,
+        string? category = null,
+        DateTime? createdFromUtc = null,
+        DateTime? createdToUtc = null);
     Guid StageCreation(Guid owner, string actorName, string trace, CreatePositionRequest request);
 }

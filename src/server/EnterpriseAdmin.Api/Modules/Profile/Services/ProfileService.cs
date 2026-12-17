@@ -276,7 +276,7 @@ public sealed class ProfileService
     public async Task<UserPreferencesDto> GetPreferencesAsync(Guid userId, CancellationToken ct)
     {
         await _authScope.GetCurrentUserContextAsync(userId, ct);
-        var siteDefaults = await _settings.GetSiteDefaultsAsync(_dbContext, ct);
+        var (siteDefaults, brandPrimaryColor) = await _settings.GetSiteDefaultsWithBrandAsync(_dbContext, ct);
         var rows = await _dbContext.UserPreferences
             .AsNoTracking()
             .Where(p => p.UserId == userId)
@@ -284,11 +284,11 @@ public sealed class ProfileService
 
         return new UserPreferencesDto(
             siteDefaults,
-            PreferenceSchemaValidator.BuildGroupDto(GroupAppearance, rows.GetValueOrDefault(GroupAppearance), siteDefaults),
-            PreferenceSchemaValidator.BuildGroupDto(GroupLocale, rows.GetValueOrDefault(GroupLocale), siteDefaults),
-            PreferenceSchemaValidator.BuildGroupDto(GroupHome, rows.GetValueOrDefault(GroupHome), siteDefaults),
-            PreferenceSchemaValidator.BuildGroupDto(GroupNotifications, rows.GetValueOrDefault(GroupNotifications), siteDefaults),
-            PreferenceSchemaValidator.BuildGroupDto(GroupTables, rows.GetValueOrDefault(GroupTables), siteDefaults));
+            PreferenceSchemaValidator.BuildGroupDto(GroupAppearance, rows.GetValueOrDefault(GroupAppearance), siteDefaults, brandPrimaryColor),
+            PreferenceSchemaValidator.BuildGroupDto(GroupLocale, rows.GetValueOrDefault(GroupLocale), siteDefaults, brandPrimaryColor),
+            PreferenceSchemaValidator.BuildGroupDto(GroupHome, rows.GetValueOrDefault(GroupHome), siteDefaults, brandPrimaryColor),
+            PreferenceSchemaValidator.BuildGroupDto(GroupNotifications, rows.GetValueOrDefault(GroupNotifications), siteDefaults, brandPrimaryColor),
+            PreferenceSchemaValidator.BuildGroupDto(GroupTables, rows.GetValueOrDefault(GroupTables), siteDefaults, brandPrimaryColor));
     }
 
     public async Task<PreferenceGroupDto> PatchPreferenceGroupAsync(
@@ -391,8 +391,8 @@ public sealed class ProfileService
 
         await _dbContext.SaveChangesAsync(ct);
 
-        var siteDefaults = await _settings.GetSiteDefaultsAsync(_dbContext, ct);
-        return PreferenceSchemaValidator.BuildGroupDto(normalizedGroup, existing, siteDefaults);
+        var (siteDefaults, brandPrimaryColor) = await _settings.GetSiteDefaultsWithBrandAsync(_dbContext, ct);
+        return PreferenceSchemaValidator.BuildGroupDto(normalizedGroup, existing, siteDefaults, brandPrimaryColor);
     }
 
     private async Task ScheduleUnlinkedFilesForCleanupAsync(
