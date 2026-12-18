@@ -18,7 +18,13 @@ import type {
   UserMenuNodeDto,
 } from '@/api/types';
 import type { AuditEventDto } from '@/features/audit/types';
-import type { BackgroundJobDto } from '@/features/jobs/types';
+import type {
+  BackgroundJobDto,
+  CreateRecurringTaskRequest,
+  RecurringTaskDto,
+  RecurringTaskTemplateDto,
+  UpdateRecurringTaskRequest,
+} from '@/features/jobs/types';
 import type { ChangePasswordInput, LoginInput } from '@/features/auth/types';
 import type {
   CreateDepartmentInput,
@@ -84,20 +90,6 @@ import type {
   UserPreferencesDto,
   UserProfileDto,
 } from '@/features/profile/types';
-import type {
-  CreateScheduleInput,
-  HandoverScheduleInput,
-  JobScheduleDto,
-  ManualRunScheduleInput,
-  PauseScheduleInput,
-  ResumeScheduleInput,
-  SchedulableJobCatalogItem,
-  SchedulePreviewDto,
-  SchedulePreviewInput,
-  SchedulePreviewOccurrence,
-  ScheduleRunDto,
-  UpdateScheduleInput,
-} from '@/features/schedules/types';
 import type {
   ModuleStateChangePreviewDto,
   ModuleStatusDto,
@@ -321,39 +313,7 @@ export type _CheckUserPreferences = Expect<
   IsResponseContract<UserPreferencesDto, Schemas['UserPreferencesDto']>
 >;
 
-/* ==================== S3 Schedules & Modules Response Checks ==================== */
-
-export type _CheckSchedulableJobCatalogItem = Expect<
-  IsResponseContract<
-    Widen<SchedulableJobCatalogItem, 'executionIdentity' | 'defaultMisfirePolicy'>,
-    Schemas['SchedulableJobCatalogItemDto']
-  >
->;
-
-export type _CheckJobSchedule = Expect<
-  IsResponseContract<
-    Widen<
-      JobScheduleDto,
-      'scheduleKind' | 'executionIdentity' | 'overlapPolicy' | 'misfirePolicy' | 'status'
-    >,
-    Schemas['JobScheduleDto']
-  >
->;
-
-export type _CheckSchedulePreviewOccurrence = Expect<
-  IsResponseContract<SchedulePreviewOccurrence, Schemas['SchedulePreviewOccurrenceDto']>
->;
-
-export type _CheckSchedulePreview = Expect<
-  IsResponseContract<SchedulePreviewDto, Schemas['SchedulePreviewDto']>
->;
-
-export type _CheckScheduleRun = Expect<
-  IsResponseContract<
-    Widen<ScheduleRunDto, 'triggerType' | 'status'>,
-    Schemas['ScheduleRunDto']
-  >
->;
+/* ==================== S3 Modules Response Checks ==================== */
 
 export type _CheckModuleStatus = Expect<
   IsResponseContract<
@@ -434,25 +394,6 @@ export type _CheckPagedSettingRevisions = Expect<
   IsResponseContract<
     PagedResult<SettingRevisionDto>,
     Schemas['PagedResultOfSettingRevisionDto']
-  >
->;
-
-export type _CheckPagedSchedules = Expect<
-  IsResponseContract<
-    PagedResult<
-      Widen<
-        JobScheduleDto,
-        'scheduleKind' | 'executionIdentity' | 'overlapPolicy' | 'misfirePolicy' | 'status'
-      >
-    >,
-    Schemas['PagedResultOfJobScheduleDto']
-  >
->;
-
-export type _CheckPagedScheduleRuns = Expect<
-  IsResponseContract<
-    PagedResult<Widen<ScheduleRunDto, 'triggerType' | 'status'>>,
-    Schemas['PagedResultOfScheduleRunDto']
   >
 >;
 
@@ -539,30 +480,21 @@ export type _CheckRestoreSettingRevisionInput = Expect<
 export type _CheckScheduleAnnouncementInput = Expect<
   IsRequestContract<ScheduleAnnouncementInput, Schemas['ScheduleAnnouncementInput']>
 >;
-export type _CheckSchedulePreviewInput = Expect<
-  IsRequestContract<SchedulePreviewInput, Schemas['SchedulePreviewRequest']>
->;
-export type _CheckCreateScheduleInput = Expect<
-  IsRequestContract<CreateScheduleInput, Schemas['CreateScheduleRequest']>
->;
-export type _CheckUpdateScheduleInput = Expect<
-  IsRequestContract<UpdateScheduleInput, Schemas['UpdateScheduleRequest']>
->;
-export type _CheckPauseScheduleInput = Expect<
-  IsRequestContract<PauseScheduleInput, Schemas['PauseScheduleRequest']>
->;
-export type _CheckResumeScheduleInput = Expect<
-  IsRequestContract<ResumeScheduleInput, Schemas['ResumeScheduleRequest']>
->;
-export type _CheckHandoverScheduleInput = Expect<
-  IsRequestContract<HandoverScheduleInput, Schemas['HandoverScheduleRequest']>
->;
-export type _CheckManualRunScheduleInput = Expect<
-  IsRequestContract<ManualRunScheduleInput, Schemas['ManualRunScheduleRequest']>
->;
 export type _CheckPreviewModuleStateInput = Expect<
   IsRequestContract<PreviewModuleStateInput, Schemas['PreviewModuleStateRequest']>
 >;
 export type _CheckUpdateModuleStateInput = Expect<
   IsRequestContract<UpdateModuleStateInput, Schemas['UpdateModuleStateRequest']>
+>;
+export type _CheckRecurringTaskTemplateDto = Expect<
+  IsResponseContract<RecurringTaskTemplateDto, Schemas['RecurringTaskTemplateDto']>
+>;
+export type _CheckRecurringTaskDto = Expect<
+  IsResponseContract<RecurringTaskDto, Schemas['RecurringTaskDto']>
+>;
+export type _CheckCreateRecurringTaskRequest = Expect<
+  IsRequestContract<CreateRecurringTaskRequest, Schemas['CreateRecurringTaskRequest']>
+>;
+export type _CheckUpdateRecurringTaskRequest = Expect<
+  IsRequestContract<UpdateRecurringTaskRequest, Schemas['UpdateRecurringTaskRequest']>
 >;

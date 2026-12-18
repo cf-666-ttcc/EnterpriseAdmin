@@ -1193,700 +1193,6 @@
         }
       }
     },
-    "/api/v1/schedules/catalog": {
-      "get": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.read。数据范围按具体操作校验。",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SchedulableJobCatalogItemDto"
-                  }
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SchedulableJobCatalogItemDto"
-                  }
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SchedulableJobCatalogItemDto"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules": {
-      "get": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.read。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "jobType",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "needsHandover",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "keyword",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagedResultOfJobScheduleDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagedResultOfJobScheduleDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagedResultOfJobScheduleDto"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.manage。数据范围按具体操作校验。",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateScheduleRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateScheduleRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "headers": {
-              "Location": {
-                "description": "新资源地址",
-                "required": true,
-                "schema": {
-                  "type": "string",
-                  "format": "uri-reference"
-                }
-              }
-            },
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/{id}": {
-      "get": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.read。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.manage。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateScheduleRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateScheduleRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/preview": {
-      "post": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.read, schedules.manage。数据范围按具体操作校验。",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SchedulePreviewRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SchedulePreviewRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/SchedulePreviewRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SchedulePreviewDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SchedulePreviewDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SchedulePreviewDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/{id}/pause": {
-      "post": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.manage。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PauseScheduleRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PauseScheduleRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/PauseScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/{id}/resume": {
-      "post": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.manage。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResumeScheduleRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResumeScheduleRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/ResumeScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/{id}/handover": {
-      "post": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.manage。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HandoverScheduleRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/HandoverScheduleRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/HandoverScheduleRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScheduleDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/{id}/run": {
-      "post": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.run。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ManualRunScheduleRequest"
-                  }
-                ]
-              }
-            },
-            "text/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ManualRunScheduleRequest"
-                  }
-                ]
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/ManualRunScheduleRequest"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleRunDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleRunDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleRunDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/{id}/runs": {
-      "get": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.read。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "page",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          {
-            "name": "pageSize",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagedResultOfScheduleRunDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagedResultOfScheduleRunDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PagedResultOfScheduleRunDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/schedules/{id}/runs/{runId}/retry": {
-      "post": {
-        "tags": [
-          "Schedules"
-        ],
-        "description": "所需权限（任一） schedules.run。数据范围按具体操作校验。",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "runId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleRunDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleRunDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScheduleRunDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/me/profile": {
       "get": {
         "tags": [
@@ -3611,46 +2917,6 @@
         }
       }
     },
-    "/api/v1/jobs/{id}/retry": {
-      "post": {
-        "tags": [
-          "Jobs"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackgroundJobDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackgroundJobDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackgroundJobDto"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/jobs/{id}/result": {
       "get": {
         "tags": [
@@ -3670,6 +2936,543 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-tasks/templates": {
+      "get": {
+        "tags": [
+          "RecurringTasks"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecurringTaskTemplateDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecurringTaskTemplateDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecurringTaskTemplateDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-tasks": {
+      "get": {
+        "tags": [
+          "RecurringTasks"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "templateKey",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "isEnabled",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfRecurringTaskDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfRecurringTaskDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfRecurringTaskDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "RecurringTasks"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecurringTaskRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecurringTaskRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecurringTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "Location": {
+                "description": "新资源地址",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-tasks/{id}": {
+      "put": {
+        "tags": [
+          "RecurringTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecurringTaskRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecurringTaskRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRecurringTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "RecurringTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-tasks/{id}/toggle": {
+      "post": {
+        "tags": [
+          "RecurringTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleRecurringTaskRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleRecurringTaskRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToggleRecurringTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringTaskDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-tasks/{id}/trigger": {
+      "post": {
+        "tags": [
+          "RecurringTasks"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "headers": {
+              "Location": {
+                "description": "任务状态地址，与 statusUrl 一致",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -6254,19 +6057,11 @@
               "string"
             ]
           },
-          "scheduleId": {
+          "scheduledJobId": {
             "type": [
               "null",
               "string"
-            ],
-            "format": "uuid"
-          },
-          "scheduleRunId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
+            ]
           },
           "jobId": {
             "type": [
@@ -6383,19 +6178,11 @@
               "string"
             ]
           },
-          "scheduleId": {
+          "scheduledJobId": {
             "type": [
               "null",
               "string"
-            ],
-            "format": "uuid"
-          },
-          "scheduleRunId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
+            ]
           },
           "jobId": {
             "type": [
@@ -6740,8 +6527,6 @@
           "jobType",
           "status",
           "progress",
-          "attempts",
-          "maxAttempts",
           "resultFileId",
           "errorMessage",
           "createdAtUtc",
@@ -6769,14 +6554,6 @@
             "type": "integer",
             "format": "int32"
           },
-          "attempts": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "maxAttempts": {
-            "type": "integer",
-            "format": "int32"
-          },
           "resultFileId": {
             "type": [
               "null",
@@ -6797,10 +6574,6 @@
           "updatedAtUtc": {
             "type": "string",
             "format": "date-time"
-          },
-          "canRetry": {
-            "type": "boolean",
-            "default": false
           },
           "canDownloadResult": {
             "type": "boolean",
@@ -7086,6 +6859,51 @@
           }
         }
       },
+      "CreateRecurringTaskRequest": {
+        "required": [
+          "taskKey",
+          "name",
+          "description",
+          "templateKey",
+          "cronExpression",
+          "timezone",
+          "payloadJson"
+        ],
+        "type": "object",
+        "properties": {
+          "taskKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "templateKey": {
+            "type": "string"
+          },
+          "cronExpression": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "payloadJson": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "CreateRoleRequest": {
         "required": [
           "name",
@@ -7101,103 +6919,6 @@
               "null",
               "string"
             ]
-          }
-        }
-      },
-      "CreateScheduleRequest": {
-        "required": [
-          "name",
-          "jobType",
-          "payloadVersion",
-          "payloadJson",
-          "scheduleKind",
-          "cronExpression",
-          "oneShotAtUtc",
-          "timezone",
-          "ownerId",
-          "overlapPolicy",
-          "misfirePolicy"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "jobType": {
-            "type": "string"
-          },
-          "payloadVersion": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "payloadJson": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "scheduleKind": {
-            "enum": [
-              "Cron",
-              "OneShot"
-            ],
-            "type": "string"
-          },
-          "cronExpression": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "oneShotAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "timezone": {
-            "type": "string"
-          },
-          "ownerId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "overlapPolicy": {
-            "enum": [
-              "Skip",
-              "Allow",
-              null
-            ],
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "misfirePolicy": {
-            "enum": [
-              "Skip",
-              "CoalesceOnce",
-              "Expire",
-              null
-            ],
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "expiresAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
           }
         }
       },
@@ -8139,28 +7860,6 @@
           }
         }
       },
-      "HandoverScheduleRequest": {
-        "required": [
-          "rowVersion",
-          "newOwnerId"
-        ],
-        "type": "object",
-        "properties": {
-          "rowVersion": {
-            "type": "string"
-          },
-          "newOwnerId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "IFormFile": {
         "type": "string",
         "format": "binary"
@@ -8245,187 +7944,6 @@
           }
         }
       },
-      "JobScheduleDto": {
-        "required": [
-          "id",
-          "name",
-          "jobType",
-          "payloadVersion",
-          "payloadJson",
-          "scheduleKind",
-          "cronExpression",
-          "oneShotAtUtc",
-          "timezone",
-          "ownerId",
-          "ownerName",
-          "ownerActive",
-          "executionIdentity",
-          "overlapPolicy",
-          "misfirePolicy",
-          "status",
-          "pauseReason",
-          "needsHandover",
-          "nextRunAtUtc",
-          "lastRunAtUtc",
-          "lastRunStatus",
-          "sourceModuleKey",
-          "sourceResourceType",
-          "sourceResourceId",
-          "expiresAtUtc",
-          "rowVersion",
-          "createdAtUtc",
-          "updatedAtUtc"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "jobType": {
-            "type": "string"
-          },
-          "payloadVersion": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "payloadJson": {
-            "type": "string"
-          },
-          "scheduleKind": {
-            "enum": [
-              "Cron",
-              "OneShot"
-            ],
-            "type": "string"
-          },
-          "cronExpression": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "oneShotAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "timezone": {
-            "type": "string"
-          },
-          "ownerId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "ownerName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "ownerActive": {
-            "type": "boolean"
-          },
-          "executionIdentity": {
-            "enum": [
-              "Owner",
-              "SystemMaintenance"
-            ],
-            "type": "string"
-          },
-          "overlapPolicy": {
-            "enum": [
-              "Skip",
-              "Allow"
-            ],
-            "type": "string"
-          },
-          "misfirePolicy": {
-            "enum": [
-              "Skip",
-              "CoalesceOnce",
-              "Expire"
-            ],
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              "Active",
-              "Paused",
-              "Completed",
-              "Expired"
-            ],
-            "type": "string"
-          },
-          "pauseReason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "needsHandover": {
-            "type": "boolean"
-          },
-          "nextRunAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "lastRunAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "lastRunStatus": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "sourceModuleKey": {
-            "type": "string"
-          },
-          "sourceResourceType": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "sourceResourceId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "expiresAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "rowVersion": {
-            "type": "string"
-          },
-          "createdAtUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAtUtc": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
       "LoginRequest": {
         "required": [
           "userName",
@@ -8438,17 +7956,6 @@
           },
           "password": {
             "type": "string"
-          }
-        }
-      },
-      "ManualRunScheduleRequest": {
-        "type": "object",
-        "properties": {
-          "requestKey": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -9062,41 +8569,6 @@
           }
         }
       },
-      "PagedResultOfJobScheduleDto": {
-        "required": [
-          "items",
-          "page",
-          "pageSize",
-          "total"
-        ],
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/JobScheduleDto"
-            }
-          },
-          "page": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "pageSize": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "total": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "nextCursor": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "PagedResultOfNotificationDto": {
         "required": [
           "items",
@@ -9167,7 +8639,7 @@
           }
         }
       },
-      "PagedResultOfScheduleRunDto": {
+      "PagedResultOfRecurringTaskDto": {
         "required": [
           "items",
           "page",
@@ -9179,7 +8651,7 @@
           "items": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ScheduleRunDto"
+              "$ref": "#/components/schemas/RecurringTaskDto"
             }
           },
           "page": {
@@ -9349,23 +8821,6 @@
             "additionalProperties": {
               "type": "string"
             }
-          }
-        }
-      },
-      "PauseScheduleRequest": {
-        "required": [
-          "rowVersion"
-        ],
-        "type": "object",
-        "properties": {
-          "rowVersion": {
-            "type": "string"
-          },
-          "reason": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -9666,6 +9121,42 @@
           }
         }
       },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PublicBrandDto": {
         "required": [
           "siteName",
@@ -9848,6 +9339,133 @@
           }
         }
       },
+      "RecurringTaskDto": {
+        "required": [
+          "id",
+          "taskKey",
+          "name",
+          "description",
+          "templateKey",
+          "templateDisplayName",
+          "ownerModuleKey",
+          "templateAvailable",
+          "cronExpression",
+          "timezone",
+          "payloadJson",
+          "isEnabled",
+          "isBuiltIn",
+          "lastTriggeredAtUtc",
+          "nextExecutionUtc",
+          "createdAtUtc",
+          "updatedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "templateKey": {
+            "type": "string"
+          },
+          "templateDisplayName": {
+            "type": "string"
+          },
+          "ownerModuleKey": {
+            "type": "string"
+          },
+          "templateAvailable": {
+            "type": "boolean"
+          },
+          "cronExpression": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "payloadJson": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "isBuiltIn": {
+            "type": "boolean"
+          },
+          "lastTriggeredAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "nextExecutionUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RecurringTaskTemplateDto": {
+        "required": [
+          "templateKey",
+          "displayName",
+          "description",
+          "defaultCron",
+          "defaultPayloadJson",
+          "ownerModuleKey",
+          "moduleEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "templateKey": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "defaultCron": {
+            "type": "string"
+          },
+          "defaultPayloadJson": {
+            "type": "string"
+          },
+          "ownerModuleKey": {
+            "type": "string"
+          },
+          "moduleEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "RestoreSettingRevisionRequest": {
         "required": [
           "expectedVersion",
@@ -9860,17 +9478,6 @@
             "format": "int32"
           },
           "reason": {
-            "type": "string"
-          }
-        }
-      },
-      "ResumeScheduleRequest": {
-        "required": [
-          "rowVersion"
-        ],
-        "type": "object",
-        "properties": {
-          "rowVersion": {
             "type": "string"
           }
         }
@@ -10010,70 +9617,6 @@
           }
         }
       },
-      "SchedulableJobCatalogItemDto": {
-        "required": [
-          "jobType",
-          "displayName",
-          "moduleKey",
-          "currentPayloadVersion",
-          "supportedPayloadVersions",
-          "executionIdentity",
-          "defaultMisfirePolicy",
-          "supportsOverlap",
-          "allowManualCreate",
-          "description"
-        ],
-        "type": "object",
-        "properties": {
-          "jobType": {
-            "type": "string"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "moduleKey": {
-            "type": "string"
-          },
-          "currentPayloadVersion": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "supportedPayloadVersions": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32"
-            }
-          },
-          "executionIdentity": {
-            "enum": [
-              "Owner",
-              "SystemMaintenance"
-            ],
-            "type": "string"
-          },
-          "defaultMisfirePolicy": {
-            "enum": [
-              "Skip",
-              "CoalesceOnce",
-              "Expire"
-            ],
-            "type": "string"
-          },
-          "supportsOverlap": {
-            "type": "boolean"
-          },
-          "allowManualCreate": {
-            "type": "boolean"
-          },
-          "description": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "ScheduleAnnouncementInput": {
         "required": [
           "version",
@@ -10099,277 +9642,6 @@
               "string"
             ],
             "format": "date-time"
-          }
-        }
-      },
-      "SchedulePreviewDto": {
-        "required": [
-          "timezone",
-          "description",
-          "descriptionEn",
-          "occurrences",
-          "skippedSlots",
-          "dstNotes"
-        ],
-        "type": "object",
-        "properties": {
-          "timezone": {
-            "type": "string"
-          },
-          "description": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "descriptionEn": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "occurrences": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SchedulePreviewOccurrenceDto"
-            }
-          },
-          "skippedSlots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SchedulePreviewOccurrenceDto"
-            }
-          },
-          "dstNotes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "SchedulePreviewOccurrenceDto": {
-        "required": [
-          "scheduledAtUtc",
-          "localTime",
-          "kind",
-          "note"
-        ],
-        "type": "object",
-        "properties": {
-          "scheduledAtUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "localTime": {
-            "type": "string"
-          },
-          "kind": {
-            "type": "string"
-          },
-          "note": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "SchedulePreviewRequest": {
-        "required": [
-          "scheduleKind",
-          "cronExpression",
-          "oneShotAtUtc",
-          "timezone"
-        ],
-        "type": "object",
-        "properties": {
-          "scheduleKind": {
-            "enum": [
-              "Cron",
-              "OneShot"
-            ],
-            "type": "string"
-          },
-          "cronExpression": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "oneShotAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "timezone": {
-            "type": "string"
-          },
-          "count": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32",
-            "default": 5
-          },
-          "fromUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          }
-        }
-      },
-      "ScheduleRunDto": {
-        "required": [
-          "id",
-          "scheduleId",
-          "triggerType",
-          "scheduledAtUtc",
-          "requestKey",
-          "retryOfRunId",
-          "status",
-          "skipReason",
-          "jobId",
-          "payloadVersion",
-          "attempts",
-          "startedAtUtc",
-          "finishedAtUtc",
-          "errorMessage",
-          "triggeredById",
-          "triggeredByName",
-          "correlationId",
-          "createdAtUtc",
-          "updatedAtUtc",
-          "canRetry",
-          "canDownloadResult"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "scheduleId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "triggerType": {
-            "enum": [
-              "Scheduled",
-              "Manual",
-              "Retry"
-            ],
-            "type": "string"
-          },
-          "scheduledAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "requestKey": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "retryOfRunId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "status": {
-            "enum": [
-              "Pending",
-              "Running",
-              "Succeeded",
-              "Failed",
-              "Skipped",
-              "Expired"
-            ],
-            "type": "string"
-          },
-          "skipReason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "jobId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "payloadVersion": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "attempts": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "startedAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "finishedAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "errorMessage": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "triggeredById": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "triggeredByName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "correlationId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "createdAtUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAtUtc": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "canRetry": {
-            "type": "boolean"
-          },
-          "canDownloadResult": {
-            "type": "boolean"
           }
         }
       },
@@ -10592,6 +9864,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ToggleRecurringTaskRequest": {
+        "required": [
+          "isEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "isEnabled": {
+            "type": "boolean"
           }
         }
       },
@@ -10922,6 +10205,43 @@
           }
         }
       },
+      "UpdateRecurringTaskRequest": {
+        "required": [
+          "name",
+          "description",
+          "cronExpression",
+          "timezone",
+          "payloadJson",
+          "isEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cronExpression": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "payloadJson": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "UpdateRoleGrantsRequest": {
         "required": [
           "rowVersion",
@@ -10965,96 +10285,6 @@
           },
           "rowVersion": {
             "type": "string"
-          }
-        }
-      },
-      "UpdateScheduleRequest": {
-        "required": [
-          "rowVersion"
-        ],
-        "type": "object",
-        "properties": {
-          "rowVersion": {
-            "type": "string"
-          },
-          "name": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "payloadVersion": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "payloadJson": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "scheduleKind": {
-            "enum": [
-              "Cron",
-              "OneShot",
-              null
-            ],
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "cronExpression": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "oneShotAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "timezone": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "overlapPolicy": {
-            "enum": [
-              "Skip",
-              "Allow",
-              null
-            ],
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "misfirePolicy": {
-            "enum": [
-              "Skip",
-              "CoalesceOnce",
-              "Expire",
-              null
-            ],
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "expiresAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
           }
         }
       },
@@ -11604,9 +10834,6 @@
       "name": "Settings"
     },
     {
-      "name": "Schedules"
-    },
-    {
       "name": "Me"
     },
     {
@@ -11629,6 +10856,9 @@
     },
     {
       "name": "Jobs"
+    },
+    {
+      "name": "RecurringTasks"
     },
     {
       "name": "Dashboard"

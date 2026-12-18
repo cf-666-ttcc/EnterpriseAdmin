@@ -994,501 +994,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/schedules/catalog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） schedules.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["SchedulableJobCatalogItemDto"][];
-                        "application/json": components["schemas"]["SchedulableJobCatalogItemDto"][];
-                        "text/json": components["schemas"]["SchedulableJobCatalogItemDto"][];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schedules": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） schedules.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                    status?: string;
-                    jobType?: string;
-                    needsHandover?: boolean;
-                    keyword?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["PagedResultOfJobScheduleDto"];
-                        "application/json": components["schemas"]["PagedResultOfJobScheduleDto"];
-                        "text/json": components["schemas"]["PagedResultOfJobScheduleDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        /** @description 所需权限（任一） schedules.manage。数据范围按具体操作校验。 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreateScheduleRequest"];
-                    "text/json": components["schemas"]["CreateScheduleRequest"];
-                    "application/*+json": components["schemas"]["CreateScheduleRequest"];
-                };
-            };
-            responses: {
-                /** @description Created */
-                201: {
-                    headers: {
-                        /** @description 新资源地址 */
-                        Location: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["JobScheduleDto"];
-                        "application/json": components["schemas"]["JobScheduleDto"];
-                        "text/json": components["schemas"]["JobScheduleDto"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schedules/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） schedules.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["JobScheduleDto"];
-                        "application/json": components["schemas"]["JobScheduleDto"];
-                        "text/json": components["schemas"]["JobScheduleDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** @description 所需权限（任一） schedules.manage。数据范围按具体操作校验。 */
-        patch: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["UpdateScheduleRequest"];
-                    "text/json": components["schemas"]["UpdateScheduleRequest"];
-                    "application/*+json": components["schemas"]["UpdateScheduleRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["JobScheduleDto"];
-                        "application/json": components["schemas"]["JobScheduleDto"];
-                        "text/json": components["schemas"]["JobScheduleDto"];
-                    };
-                };
-            };
-        };
-        trace?: never;
-    };
-    "/api/v1/schedules/preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description 所需权限（任一） schedules.read, schedules.manage。数据范围按具体操作校验。 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["SchedulePreviewRequest"];
-                    "text/json": components["schemas"]["SchedulePreviewRequest"];
-                    "application/*+json": components["schemas"]["SchedulePreviewRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["SchedulePreviewDto"];
-                        "application/json": components["schemas"]["SchedulePreviewDto"];
-                        "text/json": components["schemas"]["SchedulePreviewDto"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schedules/{id}/pause": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description 所需权限（任一） schedules.manage。数据范围按具体操作校验。 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["PauseScheduleRequest"];
-                    "text/json": components["schemas"]["PauseScheduleRequest"];
-                    "application/*+json": components["schemas"]["PauseScheduleRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["JobScheduleDto"];
-                        "application/json": components["schemas"]["JobScheduleDto"];
-                        "text/json": components["schemas"]["JobScheduleDto"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schedules/{id}/resume": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description 所需权限（任一） schedules.manage。数据范围按具体操作校验。 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ResumeScheduleRequest"];
-                    "text/json": components["schemas"]["ResumeScheduleRequest"];
-                    "application/*+json": components["schemas"]["ResumeScheduleRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["JobScheduleDto"];
-                        "application/json": components["schemas"]["JobScheduleDto"];
-                        "text/json": components["schemas"]["JobScheduleDto"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schedules/{id}/handover": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description 所需权限（任一） schedules.manage。数据范围按具体操作校验。 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["HandoverScheduleRequest"];
-                    "text/json": components["schemas"]["HandoverScheduleRequest"];
-                    "application/*+json": components["schemas"]["HandoverScheduleRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["JobScheduleDto"];
-                        "application/json": components["schemas"]["JobScheduleDto"];
-                        "text/json": components["schemas"]["JobScheduleDto"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schedules/{id}/run": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description 所需权限（任一） schedules.run。数据范围按具体操作校验。 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": null | components["schemas"]["ManualRunScheduleRequest"];
-                    "text/json": null | components["schemas"]["ManualRunScheduleRequest"];
-                    "application/*+json": null | components["schemas"]["ManualRunScheduleRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ScheduleRunDto"];
-                        "application/json": components["schemas"]["ScheduleRunDto"];
-                        "text/json": components["schemas"]["ScheduleRunDto"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schedules/{id}/runs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） schedules.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                };
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["PagedResultOfScheduleRunDto"];
-                        "application/json": components["schemas"]["PagedResultOfScheduleRunDto"];
-                        "text/json": components["schemas"]["PagedResultOfScheduleRunDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/schedules/{id}/runs/{runId}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description 所需权限（任一） schedules.run。数据范围按具体操作校验。 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                    runId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["ScheduleRunDto"];
-                        "application/json": components["schemas"]["ScheduleRunDto"];
-                        "text/json": components["schemas"]["ScheduleRunDto"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/me/profile": {
         parameters: {
             query?: never;
@@ -2843,45 +2348,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/jobs/{id}/retry": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["BackgroundJobDto"];
-                        "application/json": components["schemas"]["BackgroundJobDto"];
-                        "text/json": components["schemas"]["BackgroundJobDto"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/jobs/{id}/result": {
         parameters: {
             query?: never;
@@ -2911,6 +2377,371 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-tasks/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RecurringTaskTemplateDto"][];
+                        "application/json": components["schemas"]["RecurringTaskTemplateDto"][];
+                        "text/json": components["schemas"]["RecurringTaskTemplateDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    templateKey?: string;
+                    isEnabled?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfRecurringTaskDto"];
+                        "application/json": components["schemas"]["PagedResultOfRecurringTaskDto"];
+                        "text/json": components["schemas"]["PagedResultOfRecurringTaskDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateRecurringTaskRequest"];
+                    "text/json": components["schemas"]["CreateRecurringTaskRequest"];
+                    "application/*+json": components["schemas"]["CreateRecurringTaskRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RecurringTaskDto"];
+                        "application/json": components["schemas"]["RecurringTaskDto"];
+                        "text/json": components["schemas"]["RecurringTaskDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateRecurringTaskRequest"];
+                    "text/json": components["schemas"]["UpdateRecurringTaskRequest"];
+                    "application/*+json": components["schemas"]["UpdateRecurringTaskRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RecurringTaskDto"];
+                        "application/json": components["schemas"]["RecurringTaskDto"];
+                        "text/json": components["schemas"]["RecurringTaskDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-tasks/{id}/toggle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ToggleRecurringTaskRequest"];
+                    "text/json": components["schemas"]["ToggleRecurringTaskRequest"];
+                    "application/*+json": components["schemas"]["ToggleRecurringTaskRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RecurringTaskDto"];
+                        "application/json": components["schemas"]["RecurringTaskDto"];
+                        "text/json": components["schemas"]["RecurringTaskDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/recurring-tasks/{id}/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4872,10 +4703,7 @@ export interface components {
             /** Format: date-time */
             scheduledAtUtc?: null | string;
             scheduleTimezone?: null | string;
-            /** Format: uuid */
-            scheduleId?: null | string;
-            /** Format: uuid */
-            scheduleRunId?: null | string;
+            scheduledJobId?: null | string;
             /** Format: uuid */
             jobId?: null | string;
             /** Format: uuid */
@@ -4908,10 +4736,7 @@ export interface components {
             /** Format: date-time */
             scheduledAtUtc?: null | string;
             scheduleTimezone?: null | string;
-            /** Format: uuid */
-            scheduleId?: null | string;
-            /** Format: uuid */
-            scheduleRunId?: null | string;
+            scheduledJobId?: null | string;
             /** Format: uuid */
             jobId?: null | string;
             /** Format: uuid */
@@ -5010,10 +4835,6 @@ export interface components {
             status: "Pending" | "Running" | "Succeeded" | "Failed";
             /** Format: int32 */
             progress: number;
-            /** Format: int32 */
-            attempts: number;
-            /** Format: int32 */
-            maxAttempts: number;
             /** Format: uuid */
             resultFileId: null | string;
             errorMessage: null | string;
@@ -5021,8 +4842,6 @@ export interface components {
             createdAtUtc: string;
             /** Format: date-time */
             updatedAtUtc: string;
-            /** @default false */
-            canRetry: boolean;
             /** @default false */
             canDownloadResult: boolean;
         };
@@ -5113,30 +4932,20 @@ export interface components {
             sortOrder: number;
             category?: null | string;
         };
+        CreateRecurringTaskRequest: {
+            taskKey: string;
+            name: string;
+            description: null | string;
+            templateKey: string;
+            cronExpression: string;
+            timezone: string;
+            payloadJson: null | string;
+            /** @default true */
+            isEnabled: boolean;
+        };
         CreateRoleRequest: {
             name: string;
             description: null | string;
-        };
-        CreateScheduleRequest: {
-            name: string;
-            jobType: string;
-            /** Format: int32 */
-            payloadVersion: null | number;
-            payloadJson: null | string;
-            /** @enum {string} */
-            scheduleKind: "Cron" | "OneShot";
-            cronExpression: null | string;
-            /** Format: date-time */
-            oneShotAtUtc: null | string;
-            timezone: string;
-            /** Format: uuid */
-            ownerId: null | string;
-            /** @enum {null|string} */
-            overlapPolicy: "Skip" | "Allow" | null;
-            /** @enum {null|string} */
-            misfirePolicy: "Skip" | "CoalesceOnce" | "Expire" | null;
-            /** Format: date-time */
-            expiresAtUtc?: null | string;
         };
         CreateUserRequest: {
             userName: string;
@@ -5384,12 +5193,6 @@ export interface components {
             /** Format: date-time */
             updatedAtUtc: null | string;
         };
-        HandoverScheduleRequest: {
-            rowVersion: string;
-            /** Format: uuid */
-            newOwnerId: string;
-            reason?: null | string;
-        };
         /** Format: binary */
         IFormFile: string;
         ImportPreview: {
@@ -5417,56 +5220,9 @@ export interface components {
             fileId: string;
             version: string;
         };
-        JobScheduleDto: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            jobType: string;
-            /** Format: int32 */
-            payloadVersion: number;
-            payloadJson: string;
-            /** @enum {string} */
-            scheduleKind: "Cron" | "OneShot";
-            cronExpression: null | string;
-            /** Format: date-time */
-            oneShotAtUtc: null | string;
-            timezone: string;
-            /** Format: uuid */
-            ownerId: string;
-            ownerName: null | string;
-            ownerActive: boolean;
-            /** @enum {string} */
-            executionIdentity: "Owner" | "SystemMaintenance";
-            /** @enum {string} */
-            overlapPolicy: "Skip" | "Allow";
-            /** @enum {string} */
-            misfirePolicy: "Skip" | "CoalesceOnce" | "Expire";
-            /** @enum {string} */
-            status: "Active" | "Paused" | "Completed" | "Expired";
-            pauseReason: null | string;
-            needsHandover: boolean;
-            /** Format: date-time */
-            nextRunAtUtc: null | string;
-            /** Format: date-time */
-            lastRunAtUtc: null | string;
-            lastRunStatus: null | string;
-            sourceModuleKey: string;
-            sourceResourceType: null | string;
-            sourceResourceId: null | string;
-            /** Format: date-time */
-            expiresAtUtc: null | string;
-            rowVersion: string;
-            /** Format: date-time */
-            createdAtUtc: string;
-            /** Format: date-time */
-            updatedAtUtc: string;
-        };
         LoginRequest: {
             userName: string;
             password: string;
-        };
-        ManualRunScheduleRequest: {
-            requestKey?: null | string;
         };
         MenuTreeNodeDto: {
             /** Format: uuid */
@@ -5618,16 +5374,6 @@ export interface components {
             total: number;
             nextCursor?: null | string;
         };
-        PagedResultOfJobScheduleDto: {
-            items: components["schemas"]["JobScheduleDto"][];
-            /** Format: int32 */
-            page: number;
-            /** Format: int32 */
-            pageSize: number;
-            /** Format: int32 */
-            total: number;
-            nextCursor?: null | string;
-        };
         PagedResultOfNotificationDto: {
             items: components["schemas"]["NotificationDto"][];
             /** Format: int32 */
@@ -5648,8 +5394,8 @@ export interface components {
             total: number;
             nextCursor?: null | string;
         };
-        PagedResultOfScheduleRunDto: {
-            items: components["schemas"]["ScheduleRunDto"][];
+        PagedResultOfRecurringTaskDto: {
+            items: components["schemas"]["RecurringTaskDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -5702,10 +5448,6 @@ export interface components {
             values: {
                 [key: string]: string;
             };
-        };
-        PauseScheduleRequest: {
-            rowVersion: string;
-            reason?: null | string;
         };
         PermissionDefinition: {
             code: string;
@@ -5781,6 +5523,14 @@ export interface components {
             /** @enum {string} */
             targetState: "Enabled" | "Disabled";
         };
+        ProblemDetails: {
+            type?: null | string;
+            title?: null | string;
+            /** Format: int32 */
+            status?: null | number;
+            detail?: null | string;
+            instance?: null | string;
+        };
         PublicBrandDto: {
             siteName: string;
             primaryColor: string;
@@ -5833,13 +5583,43 @@ export interface components {
             acknowledgedAtUtc: null | string;
             isRead: boolean;
         };
+        RecurringTaskDto: {
+            /** Format: uuid */
+            id: string;
+            taskKey: string;
+            name: string;
+            description: null | string;
+            templateKey: string;
+            templateDisplayName: string;
+            ownerModuleKey: string;
+            templateAvailable: boolean;
+            cronExpression: string;
+            timezone: string;
+            payloadJson: null | string;
+            isEnabled: boolean;
+            isBuiltIn: boolean;
+            /** Format: date-time */
+            lastTriggeredAtUtc: null | string;
+            /** Format: date-time */
+            nextExecutionUtc: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+        };
+        RecurringTaskTemplateDto: {
+            templateKey: string;
+            displayName: string;
+            description: string;
+            defaultCron: string;
+            defaultPayloadJson: string;
+            ownerModuleKey: string;
+            moduleEnabled: boolean;
+        };
         RestoreSettingRevisionRequest: {
             /** Format: int32 */
             expectedVersion: number;
             reason: string;
-        };
-        ResumeScheduleRequest: {
-            rowVersion: string;
         };
         RoleGrantDto: {
             permissionCode: string;
@@ -5873,21 +5653,6 @@ export interface components {
             code: string;
             suggestion: string;
         };
-        SchedulableJobCatalogItemDto: {
-            jobType: string;
-            displayName: string;
-            moduleKey: string;
-            /** Format: int32 */
-            currentPayloadVersion: number;
-            supportedPayloadVersions: number[];
-            /** @enum {string} */
-            executionIdentity: "Owner" | "SystemMaintenance";
-            /** @enum {string} */
-            defaultMisfirePolicy: "Skip" | "CoalesceOnce" | "Expire";
-            supportsOverlap: boolean;
-            allowManualCreate: boolean;
-            description: null | string;
-        };
         ScheduleAnnouncementInput: {
             /** Format: uuid */
             version: string;
@@ -5896,73 +5661,6 @@ export interface components {
             timezone: string;
             /** Format: date-time */
             expiresAtUtc?: null | string;
-        };
-        SchedulePreviewDto: {
-            timezone: string;
-            description: null | string;
-            descriptionEn: null | string;
-            occurrences: components["schemas"]["SchedulePreviewOccurrenceDto"][];
-            skippedSlots: components["schemas"]["SchedulePreviewOccurrenceDto"][];
-            dstNotes: string[];
-        };
-        SchedulePreviewOccurrenceDto: {
-            /** Format: date-time */
-            scheduledAtUtc: string;
-            localTime: string;
-            kind: string;
-            note: null | string;
-        };
-        SchedulePreviewRequest: {
-            /** @enum {string} */
-            scheduleKind: "Cron" | "OneShot";
-            cronExpression: null | string;
-            /** Format: date-time */
-            oneShotAtUtc: null | string;
-            timezone: string;
-            /**
-             * Format: int32
-             * @default 5
-             */
-            count: null | number;
-            /** Format: date-time */
-            fromUtc?: null | string;
-        };
-        ScheduleRunDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            scheduleId: string;
-            /** @enum {string} */
-            triggerType: "Scheduled" | "Manual" | "Retry";
-            /** Format: date-time */
-            scheduledAtUtc: null | string;
-            requestKey: null | string;
-            /** Format: uuid */
-            retryOfRunId: null | string;
-            /** @enum {string} */
-            status: "Pending" | "Running" | "Succeeded" | "Failed" | "Skipped" | "Expired";
-            skipReason: null | string;
-            /** Format: uuid */
-            jobId: null | string;
-            /** Format: int32 */
-            payloadVersion: number;
-            /** Format: int32 */
-            attempts: number;
-            /** Format: date-time */
-            startedAtUtc: null | string;
-            /** Format: date-time */
-            finishedAtUtc: null | string;
-            errorMessage: null | string;
-            /** Format: uuid */
-            triggeredById: null | string;
-            triggeredByName: null | string;
-            correlationId: null | string;
-            /** Format: date-time */
-            createdAtUtc: string;
-            /** Format: date-time */
-            updatedAtUtc: string;
-            canRetry: boolean;
-            canDownloadResult: boolean;
         };
         SettingDiffEntry: {
             key: string;
@@ -6023,6 +5721,9 @@ export interface components {
             /** Format: date-time */
             updatedAtUtc: null | string;
             rowVersion: null | string;
+        };
+        ToggleRecurringTaskRequest: {
+            isEnabled: boolean;
         };
         UnreadCountDto: {
             /** Format: int32 */
@@ -6099,6 +5800,14 @@ export interface components {
             rowVersion: string;
             category: components["schemas"]["OptionalOfstring"];
         };
+        UpdateRecurringTaskRequest: {
+            name: string;
+            description: null | string;
+            cronExpression: string;
+            timezone: string;
+            payloadJson: null | string;
+            isEnabled: boolean;
+        };
         UpdateRoleGrantsRequest: {
             rowVersion: string;
             grants: components["schemas"]["RoleGrantInput"][];
@@ -6107,25 +5816,6 @@ export interface components {
         UpdateRoleRequest: {
             description: null | string;
             rowVersion: string;
-        };
-        UpdateScheduleRequest: {
-            rowVersion: string;
-            name?: null | string;
-            /** Format: int32 */
-            payloadVersion?: null | number;
-            payloadJson?: null | string;
-            /** @enum {null|string} */
-            scheduleKind?: "Cron" | "OneShot" | null;
-            cronExpression?: null | string;
-            /** Format: date-time */
-            oneShotAtUtc?: null | string;
-            timezone?: null | string;
-            /** @enum {null|string} */
-            overlapPolicy?: "Skip" | "Allow" | null;
-            /** @enum {null|string} */
-            misfirePolicy?: "Skip" | "CoalesceOnce" | "Expire" | null;
-            /** Format: date-time */
-            expiresAtUtc?: null | string;
         };
         UpdateSettingsRequest: {
             settings: null | {
