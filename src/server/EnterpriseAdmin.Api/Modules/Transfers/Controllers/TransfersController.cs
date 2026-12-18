@@ -49,7 +49,7 @@ public sealed class TransfersController(PositionTransfers service) : ControllerB
     [ProducesResponseType<EnqueuedJobResponse>(StatusCodes.Status202Accepted)]
     public async Task<ActionResult<EnqueuedJobResponse>> Errors(Guid id, CancellationToken ct)
     {
-        var response = EnqueuedJobResponse.For(await service.ReportAsync(User.GetRequiredUserId(), id, ct));
+        var response = EnqueuedJobResponse.For(await service.ReportAsync(User.GetRequiredUserId(), id, ct, HttpContext.TraceIdentifier));
         return Accepted(response.StatusUrl, response);
     }
 
@@ -58,7 +58,7 @@ public sealed class TransfersController(PositionTransfers service) : ControllerB
     [ProducesResponseType<EnqueuedJobResponse>(StatusCodes.Status202Accepted)]
     public async Task<ActionResult<EnqueuedJobResponse>> Export(PositionExport input, CancellationToken ct)
     {
-        var response = EnqueuedJobResponse.For(await service.ExportAsync(User.GetRequiredUserId(), input, ct));
+        var response = EnqueuedJobResponse.For(await service.ExportAsync(User.GetRequiredUserId(), input, ct, HttpContext.TraceIdentifier));
         return Accepted(response.StatusUrl, response);
     }
 }

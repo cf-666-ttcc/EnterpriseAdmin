@@ -111,6 +111,87 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                     b.ToTable("announcements", (string)null);
                 });
 
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Announcements.Entities.AnnouncementScheduleRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AnnouncementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DeliveryJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ExecutedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ExecutionTraceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime?>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("FailureSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("HangfireJobId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("PublishedVersion")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("RecipientCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ScheduleTraceId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTime>("ScheduledAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ScheduledById")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ScheduledVersion")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Timezone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeliveryJobId");
+
+                    b.HasIndex("AnnouncementId", "ScheduledVersion");
+
+                    b.HasIndex("AnnouncementId", "CreatedAtUtc", "Id");
+
+                    b.ToTable("announcement_schedule_runs", (string)null);
+                });
+
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Announcements.Entities.Recipient", b =>
                 {
                     b.Property<Guid>("AnnouncementId")
@@ -241,6 +322,9 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<Guid?>("LastRetryById")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
 
@@ -252,6 +336,11 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
 
                     b.Property<Guid?>("ResultFileId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("RetryGeneration")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -308,6 +397,75 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                         .IsUnique();
 
                     b.ToTable("file_links", (string)null);
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.JobExecution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("ErrorSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("FinishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HangfireJobId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ResultFileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("RetryGeneration")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("TraceId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("TriggerKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("TriggeredById")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TraceId");
+
+                    b.HasIndex("JobId", "RetryGeneration", "AttemptNumber");
+
+                    b.HasIndex("JobId", "StartedAtUtc", "Id");
+
+                    b.ToTable("job_executions", (string)null);
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.RecurringTask", b =>
@@ -1616,6 +1774,17 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                     b.ToTable("user_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Announcements.Entities.AnnouncementScheduleRun", b =>
+                {
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Announcements.Entities.Announcement", "Announcement")
+                        .WithMany()
+                        .HasForeignKey("AnnouncementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Announcement");
+                });
+
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Announcements.Entities.Recipient", b =>
                 {
                     b.HasOne("EnterpriseAdmin.Api.Modules.Announcements.Entities.Announcement", "Announcement")
@@ -1636,6 +1805,17 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                         .IsRequired();
 
                     b.Navigation("File");
+                });
+
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.JobExecution", b =>
+                {
+                    b.HasOne("EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob", "Job")
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Job");
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Monitoring.Entities.AlertIncident", b =>

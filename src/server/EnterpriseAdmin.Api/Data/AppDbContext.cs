@@ -28,6 +28,7 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<FileLink> FileLinks => Set<FileLink>();
     public DbSet<BackgroundJob> Jobs => Set<BackgroundJob>();
+    public DbSet<JobExecution> JobExecutions => Set<JobExecution>();
     public DbSet<RecurringTask> RecurringTasks => Set<RecurringTask>();
     public DbSet<DictionaryType> DictionaryTypes => Set<DictionaryType>();
     public DbSet<DictionaryItem> DictionaryItems => Set<DictionaryItem>();

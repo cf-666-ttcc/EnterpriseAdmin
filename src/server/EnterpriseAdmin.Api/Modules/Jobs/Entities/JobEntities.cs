@@ -46,6 +46,8 @@ public sealed class BackgroundJob
     public Guid OwnerId { get; set; }
     public BackgroundJobStatus Status { get; set; } = BackgroundJobStatus.Pending;
     public int Progress { get; set; }
+    public int RetryGeneration { get; set; } = 1;
+    public Guid? LastRetryById { get; set; }
     public string? DeduplicationKey { get; set; }
     public string? PayloadJson { get; set; }
     public string? CorrelationId { get; set; }
@@ -53,4 +55,27 @@ public sealed class BackgroundJob
     public string? ErrorMessage { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
+}
+
+/// <summary>
+/// Persistent attempt history for a BackgroundJob. Each automatic or manual retry appends a new row
+/// keyed by a stable ExecutionId and RetryGeneration so manual retries never overwrite prior attempts.
+/// </summary>
+public sealed class JobExecution
+{
+    public Guid Id { get; set; }
+    public Guid JobId { get; set; }
+    public BackgroundJob? Job { get; set; }
+    public int RetryGeneration { get; set; } = 1;
+    public int AttemptNumber { get; set; } = 1;
+    public string TriggerKind { get; set; } = "Initial";
+    public Guid? TriggeredById { get; set; }
+    public string? HangfireJobId { get; set; }
+    public string Status { get; set; } = "Running";
+    public string TraceId { get; set; } = string.Empty;
+    public Guid? ResultFileId { get; set; }
+    public string? ErrorCode { get; set; }
+    public string? ErrorSummary { get; set; }
+    public DateTime StartedAtUtc { get; set; }
+    public DateTime? FinishedAtUtc { get; set; }
 }
