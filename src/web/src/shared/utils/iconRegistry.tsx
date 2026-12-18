@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   AccountBookOutlined,
+  AlertOutlined,
   ApartmentOutlined,
   AppstoreOutlined,
   AuditOutlined,
@@ -23,6 +24,7 @@ import {
   IdcardOutlined,
   LockOutlined,
   MenuOutlined,
+  MonitorOutlined,
   PieChartOutlined,
   SafetyCertificateOutlined,
   ScheduleOutlined,
@@ -36,6 +38,7 @@ import {
 
 const ICON_COMPONENTS: Record<string, React.ComponentType> = {
   AccountBookOutlined,
+  AlertOutlined,
   ApartmentOutlined,
   AppstoreOutlined,
   AuditOutlined,
@@ -58,6 +61,7 @@ const ICON_COMPONENTS: Record<string, React.ComponentType> = {
   IdcardOutlined,
   LockOutlined,
   MenuOutlined,
+  MonitorOutlined,
   PieChartOutlined,
   SafetyCertificateOutlined,
   ScheduleOutlined,
