@@ -1,22 +1,28 @@
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
 import type { ProFormInstance } from '@ant-design/pro-components/form';
-import React, { useMemo, useRef, useState } from 'react';
-import { Button, Empty, Tag } from 'antd';
-import { EyeOutlined, ReloadOutlined } from '@ant-design/icons';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { App as AntdApp, Button, Empty, Space, Tag } from 'antd';
+import { DownloadOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import { auditApi } from '../api';
 import { auditKeys } from '../api/queryKeys';
 import { AuditDetailDrawer, type AuditDetailTarget } from '../components/AuditDetailDrawer';
 import { isAuditReferenceType, type AuditEventDto } from '../types';
+import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
 
 interface AuditSearchValues {
   action?: string;
+  actorName?: string;
+  resourceType?: string;
+  resourceId?: string;
+  outcome?: string;
+  clientIp?: string;
   traceId?: string;
   timeRange?: [Dayjs | string | null, Dayjs | string | null] | null;
 }
@@ -51,18 +57,33 @@ function resolveUrlTarget(searchParams: URLSearchParams): AuditDetailTarget | nu
 
 export const AuditLogPage: React.FC = () => {
   const { t } = useI18n();
+  const { notification } = AntdApp.useApp();
+  const { hasPermission, hasButton } = useAuth();
   const { formatDateTime } = useDisplayFormat();
+  const canExport = hasPermission('audit.read') && hasButton('btn.audit.export');
   const [searchParams, setSearchParams] = useSearchParams();
   const formRef = useRef<ProFormInstance<AuditSearchValues> | undefined>(undefined);
+  const initialTraceId = searchParams.get('traceId')?.trim() || undefined;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [appliedFilters, setAppliedFilters] = useState<{
     action?: string;
+    actorName?: string;
+    resourceType?: string;
+    resourceId?: string;
+    outcome?: string;
+    clientIp?: string;
     traceId?: string;
     fromUtc?: string;
     toUtc?: string;
-  }>({});
+  }>(() => (initialTraceId ? { traceId: initialTraceId } : {}));
   const [selectedEvent, setSelectedEvent] = useState<AuditDetailTarget | null>(null);
+
+  useEffect(() => {
+    if (initialTraceId) {
+      formRef.current?.setFieldValue('traceId', initialTraceId);
+    }
+  }, [initialTraceId]);
 
   const urlTarget = useMemo(() => resolveUrlTarget(searchParams), [searchParams]);
   const activeDetailTarget = selectedEvent ?? urlTarget;
@@ -72,6 +93,11 @@ export const AuditLogPage: React.FC = () => {
       page,
       pageSize,
       action: appliedFilters.action,
+      actorName: appliedFilters.actorName,
+      resourceType: appliedFilters.resourceType,
+      resourceId: appliedFilters.resourceId,
+      outcome: appliedFilters.outcome,
+      clientIp: appliedFilters.clientIp,
       traceId: appliedFilters.traceId,
       fromUtc: appliedFilters.fromUtc,
       toUtc: appliedFilters.toUtc,
@@ -83,6 +109,32 @@ export const AuditLogPage: React.FC = () => {
     queryKey: auditKeys.list(auditParams),
     queryFn: ({ signal }) => auditApi.list(auditParams, signal),
     placeholderData: keepPreviousData,
+  });
+
+  const exportMutation = useMutation({
+    mutationFn: () =>
+      auditApi.exportEvents({
+        action: appliedFilters.action ?? null,
+        actorName: appliedFilters.actorName ?? null,
+        resourceType: appliedFilters.resourceType ?? null,
+        resourceId: appliedFilters.resourceId ?? null,
+        outcome: appliedFilters.outcome ?? null,
+        clientIp: appliedFilters.clientIp ?? null,
+        traceId: appliedFilters.traceId ?? null,
+        fromUtc: appliedFilters.fromUtc ?? null,
+        toUtc: appliedFilters.toUtc ?? null,
+      }),
+    onSuccess: () => {
+      notification.success({
+        title: t('audit.exportCsv'),
+        description: (
+          <Space orientation="vertical" size={4}>
+            <span>{t('audit.exportEnqueued')}</span>
+            <Link to="/jobs">{t('audit.exportOpenJobs')}</Link>
+          </Space>
+        ),
+      });
+    },
   });
 
   const handleCloseDetail = () => {
@@ -111,7 +163,10 @@ export const AuditLogPage: React.FC = () => {
         dataIndex: 'actorName',
         key: 'actorName',
         width: 130,
-        search: false,
+        fieldProps: {
+          placeholder: t('audit.actorNamePlaceholder'),
+          allowClear: true,
+        },
         render: (_, record) => record.actorName || t('audit.actorSystem'),
       },
       {
@@ -132,14 +187,54 @@ export const AuditLogPage: React.FC = () => {
         render: (_, r) => `${r.resourceType}${r.resourceId ? ` #${r.resourceId.slice(0, 8)}` : ''}`,
       },
       {
+        title: t('audit.detailResourceType'),
+        dataIndex: 'resourceType',
+        key: 'resourceType',
+        hideInTable: true,
+        fieldProps: {
+          placeholder: t('audit.resourceTypePlaceholder'),
+          allowClear: true,
+        },
+      },
+      {
+        title: t('audit.detailResourceId'),
+        dataIndex: 'resourceId',
+        key: 'resourceId',
+        hideInTable: true,
+        fieldProps: {
+          placeholder: t('audit.resourceIdPlaceholder'),
+          allowClear: true,
+        },
+      },
+      {
         title: t('audit.colOutcome'),
         dataIndex: 'outcome',
         key: 'outcome',
         width: 100,
-        search: false,
+        valueType: 'select',
+        valueEnum: {
+          Success: { text: t('audit.outcomeSuccess') },
+          Failure: { text: t('audit.outcomeFailure') },
+          Denied: { text: t('audit.outcomeDenied') },
+        },
+        fieldProps: {
+          placeholder: t('audit.outcomePlaceholder'),
+          allowClear: true,
+        },
         render: (_, { outcome: res }) => (
           <Tag color={res === 'Success' || res === 'Succeeded' ? 'success' : 'error'}>{res}</Tag>
         ),
+      },
+      {
+        title: t('audit.colClientIp'),
+        dataIndex: 'clientIp',
+        key: 'clientIp',
+        width: 135,
+        fieldProps: {
+          placeholder: t('audit.clientIpPlaceholder'),
+          allowClear: true,
+        },
+        render: (_, record) => record.clientIp || '-',
       },
       {
         title: 'TraceId',
@@ -192,9 +287,20 @@ export const AuditLogPage: React.FC = () => {
       title={<h1>{t('audit.title')}</h1>}
       content={t('audit.subtitle')}
       extra={
-        <Button icon={<ReloadOutlined />} onClick={() => void query.refetch()} loading={query.isFetching}>
-          {t('common.refresh')}
-        </Button>
+        <Space>
+          {canExport && (
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exportMutation.isPending}
+              onClick={() => exportMutation.mutate()}
+            >
+              {t('audit.exportCsv')}
+            </Button>
+          )}
+          <Button icon={<ReloadOutlined />} onClick={() => void query.refetch()} loading={query.isFetching}>
+            {t('common.refresh')}
+          </Button>
+        </Space>
       }
     >
       <div className="page-stack">
@@ -212,12 +318,16 @@ export const AuditLogPage: React.FC = () => {
             setting: true,
           }}
           onSubmit={(values) => {
-            const nextAction = typeof values.action === 'string' ? values.action.trim() : '';
-            const nextTraceId = typeof values.traceId === 'string' ? values.traceId.trim() : '';
+            const trimStr = (val: unknown) => (typeof val === 'string' ? val.trim() : '');
             const range = Array.isArray(values.timeRange) ? values.timeRange : null;
             setAppliedFilters({
-              action: nextAction || undefined,
-              traceId: nextTraceId || undefined,
+              action: trimStr(values.action) || undefined,
+              actorName: trimStr(values.actorName) || undefined,
+              resourceType: trimStr(values.resourceType) || undefined,
+              resourceId: trimStr(values.resourceId) || undefined,
+              outcome: trimStr(values.outcome) || undefined,
+              clientIp: trimStr(values.clientIp) || undefined,
+              traceId: trimStr(values.traceId) || undefined,
               fromUtc: toUtcIso(range?.[0]),
               toUtc: toUtcIso(range?.[1]),
             });

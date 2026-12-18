@@ -22,6 +22,7 @@ using Hangfire.PostgreSql;
 using FluentValidation;
 using System.Text.Json.Nodes;
 using EnterpriseAdmin.Api.Modules;
+using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Filters;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -321,11 +322,12 @@ public static class ServiceCollectionExtensions
         services
             .AddIdentity<ApplicationUser, ApplicationRole>(options =>
             {
-                options.Password.RequireDigit = true;
-                options.Password.RequireLowercase = true;
-                options.Password.RequireUppercase = true;
+                // Dynamic password policy is enforced at runtime by DynamicPasswordValidator via ISecurityPolicyProvider.
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
                 options.Password.RequireNonAlphanumeric = false;
-                options.Password.RequiredLength = 8;
+                options.Password.RequiredLength = 1;
 
                 options.Lockout.AllowedForNewUsers = true;
                 options.Lockout.MaxFailedAccessAttempts = maxFailedAttempts;
@@ -333,6 +335,7 @@ public static class ServiceCollectionExtensions
 
                 options.User.RequireUniqueEmail = true;
             })
+            .AddPasswordValidator<DynamicPasswordValidator>()
             .AddEntityFrameworkStores<AppDbContext>()
             .AddDefaultTokenProviders();
 
@@ -362,13 +365,42 @@ public static class ServiceCollectionExtensions
                     return;
                 }
 
+                var policyProvider = ctx.HttpContext.RequestServices.GetService<ISecurityPolicyProvider>();
+                var effectiveIdleMinutes = idleTimeoutMinutes;
+                var effectiveAbsoluteHours = absoluteTimeoutHours;
+                if (policyProvider is not null)
+                {
+                    var policy = await policyProvider.GetSnapshotAsync(ctx.HttpContext.RequestAborted);
+                    effectiveIdleMinutes = policy.SessionIdleTimeoutMinutes;
+                    effectiveAbsoluteHours = policy.SessionAbsoluteTimeoutHours;
+                }
+
                 // Enforce absolute session timeout regardless of sliding expiration activity
                 var nowUtc = ctx.HttpContext.RequestServices.GetService<TimeProvider>()?.GetUtcNow() ?? DateTimeOffset.UtcNow;
                 if (ctx.Properties.IssuedUtc.HasValue
-                    && nowUtc - ctx.Properties.IssuedUtc.Value > TimeSpan.FromHours(absoluteTimeoutHours))
+                    && nowUtc - ctx.Properties.IssuedUtc.Value > TimeSpan.FromHours(effectiveAbsoluteHours))
                 {
                     ctx.RejectPrincipal();
                     await ctx.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                    return;
+                }
+
+                // Validate persistent UserSession (sid claim) with 60s throttled activity touch
+                var sessionService = ctx.HttpContext.RequestServices.GetService<UserSessionService>();
+                if (sessionService is not null)
+                {
+                    if (!ctx.Principal.TryGetSessionId(out var sessionId)
+                        || !ctx.Principal.TryGetUserId(out var userId)
+                        || !await sessionService.ValidateAndTouchAsync(
+                            sessionId,
+                            userId,
+                            ClientNetworkHelper.GetClientIp(ctx.HttpContext),
+                            TimeSpan.FromMinutes(effectiveIdleMinutes),
+                            ctx.HttpContext.RequestAborted))
+                    {
+                        ctx.RejectPrincipal();
+                        await ctx.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                    }
                 }
             };
 
@@ -593,6 +625,17 @@ public static class ServiceCollectionExtensions
                     factory: _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = 60,
+                        Window = TimeSpan.FromMinutes(1),
+                        SegmentsPerWindow = 6,
+                        QueueLimit = 0
+                    }));
+
+            options.AddPolicy("setup", httpContext =>
+                RateLimitPartition.GetSlidingWindowLimiter(
+                    partitionKey: $"setup:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+                    factory: _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = 5,
                         Window = TimeSpan.FromMinutes(1),
                         SegmentsPerWindow = 6,
                         QueueLimit = 0

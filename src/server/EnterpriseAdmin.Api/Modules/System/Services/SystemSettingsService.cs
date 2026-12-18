@@ -4,6 +4,7 @@ using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
+using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
@@ -41,6 +42,8 @@ public sealed class SystemSettingsService
     private readonly TimeProvider _timeProvider;
     private readonly HybridCache? _cache;
     private readonly IAppCache? _appCache;
+    private readonly ISecurityPolicyProvider? _securityPolicy;
+    private readonly IHttpContextAccessor? _httpContextAccessor;
 
     public SystemSettingsService(
         AppDbContext dbContext,
@@ -51,7 +54,9 @@ public sealed class SystemSettingsService
         IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null,
         HybridCache? cache = null,
-        IAppCache? appCache = null)
+        IAppCache? appCache = null,
+        ISecurityPolicyProvider? securityPolicy = null,
+        IHttpContextAccessor? httpContextAccessor = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
@@ -62,6 +67,8 @@ public sealed class SystemSettingsService
         _timeProvider = timeProvider ?? TimeProvider.System;
         _cache = cache;
         _appCache = appCache;
+        _securityPolicy = securityPolicy;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     public async Task<PublicBrandDto> GetPublicBrandAsync(CancellationToken ct)
@@ -94,10 +101,22 @@ public sealed class SystemSettingsService
             ct);
     }
 
-    public ValueTask InvalidatePublicBrandCacheAsync(CancellationToken ct = default) =>
-        _appCache is not null
-            ? _appCache.RemoveByTagAsync(PublicBrandRegionKey, PublicBrandCacheTag, ct)
-            : _cache?.RemoveByTagAsync(PublicBrandCacheTag, ct) ?? ValueTask.CompletedTask;
+    public async ValueTask InvalidatePublicBrandCacheAsync(CancellationToken ct = default)
+    {
+        if (_appCache is not null)
+        {
+            await _appCache.RemoveByTagAsync(PublicBrandRegionKey, PublicBrandCacheTag, ct);
+        }
+        else if (_cache is not null)
+        {
+            await _cache.RemoveByTagAsync(PublicBrandCacheTag, ct);
+        }
+
+        if (_securityPolicy is not null)
+        {
+            await _securityPolicy.InvalidateAsync(ct);
+        }
+    }
 
     private async Task<PublicBrandDto> LoadPublicBrandAsync(CancellationToken ct)
     {
@@ -108,7 +127,12 @@ public sealed class SystemSettingsService
             SystemSettingValidator.SiteLogoFileId,
             SystemSettingValidator.DefaultLocale,
             SystemSettingValidator.DefaultTimezone,
-            SystemSettingValidator.DefaultDateFormat
+            SystemSettingValidator.DefaultDateFormat,
+            SystemSettingValidator.MaintenanceModeEnabled,
+            SystemSettingValidator.MaintenanceMessage,
+            SystemSettingValidator.SiteBannerEnabled,
+            SystemSettingValidator.SiteBannerMessage,
+            SystemSettingValidator.SiteBannerLevel
         ];
 
         var saved = await _dbContext.SystemSettings
@@ -126,6 +150,11 @@ public sealed class SystemSettingsService
         var defaultLocale = Resolve(SystemSettingValidator.DefaultLocale, "zh-CN");
         var defaultTimezone = Resolve(SystemSettingValidator.DefaultTimezone, "Asia/Shanghai");
         var defaultDateFormat = Resolve(SystemSettingValidator.DefaultDateFormat, "YYYY-MM-DD");
+        var maintenanceModeEnabled = string.Equals(Resolve(SystemSettingValidator.MaintenanceModeEnabled, "false"), "true", StringComparison.OrdinalIgnoreCase);
+        var maintenanceMessage = Resolve(SystemSettingValidator.MaintenanceMessage, SystemSettingValidator.DefaultMaintenanceMessage);
+        var siteBannerEnabled = string.Equals(Resolve(SystemSettingValidator.SiteBannerEnabled, "false"), "true", StringComparison.OrdinalIgnoreCase);
+        var siteBannerMessage = Resolve(SystemSettingValidator.SiteBannerMessage, string.Empty);
+        var siteBannerLevel = Resolve(SystemSettingValidator.SiteBannerLevel, SystemSettingValidator.DefaultSiteBannerLevel);
 
         string? logoUrl = null;
         var hasCustomLogo = false;
@@ -160,7 +189,12 @@ public sealed class SystemSettingsService
             hasCustomLogo,
             defaultLocale,
             defaultTimezone,
-            defaultDateFormat);
+            defaultDateFormat,
+            maintenanceModeEnabled,
+            maintenanceMessage,
+            siteBannerEnabled,
+            siteBannerMessage,
+            siteBannerLevel);
     }
 
     public async Task<(Stream Stream, string ContentType)> OpenPublishedBrandLogoAsync(CancellationToken ct)
@@ -355,6 +389,8 @@ public sealed class SystemSettingsService
                     diff.Add(new SettingDiffEntry(def.Key, beforeVal, afterVal));
                 }
             }
+
+            ValidateCrossFieldAndSelfLockout(normalizedGroup, afterSnapshot);
 
             if (logoChanged)
             {
@@ -560,6 +596,8 @@ public sealed class SystemSettingsService
                 }
             }
 
+            ValidateCrossFieldAndSelfLockout(targetGroup, afterSnapshot);
+
             if (logoChanged)
             {
                 await UpdateBrandLogoLinkAsync(logoLinkOwnerId ?? userId, restoredLogoFileId, token);
@@ -610,6 +648,54 @@ public sealed class SystemSettingsService
 
         await InvalidatePublicBrandCacheAsync(ct);
         return result;
+    }
+
+    public void EnsureClientNotLockedOutByAllowlist(string? allowlistCsv)
+    {
+        if (string.IsNullOrWhiteSpace(allowlistCsv))
+        {
+            return;
+        }
+
+        var clientIp = ClientNetworkHelper.GetClientIp(_httpContextAccessor?.HttpContext);
+        if (!string.IsNullOrWhiteSpace(clientIp) && !ClientNetworkHelper.IsIpAllowed(clientIp, allowlistCsv))
+        {
+            throw ApiException.BadRequest(
+                "SECURITY_POLICY_SELF_LOCKOUT",
+                $"当前客户端 IP（{clientIp}）不在新的白名单范围内，为防止误锁已拒绝保存",
+                new Dictionary<string, string[]>
+                {
+                    [SystemSettingValidator.AdminIpAllowlist] = [$"当前客户端 IP（{clientIp}）未命中新白名单"]
+                });
+        }
+    }
+
+    private void ValidateCrossFieldAndSelfLockout(string group, Dictionary<string, string?> afterSnapshot)
+    {
+        if (string.Equals(group, SystemSettingValidator.GroupMaintenance, StringComparison.Ordinal))
+        {
+            var bannerEnabled = string.Equals(
+                afterSnapshot.GetValueOrDefault(SystemSettingValidator.SiteBannerEnabled),
+                "true",
+                StringComparison.OrdinalIgnoreCase);
+            var bannerMessage = afterSnapshot.GetValueOrDefault(SystemSettingValidator.SiteBannerMessage);
+            if (bannerEnabled && string.IsNullOrWhiteSpace(bannerMessage))
+            {
+                throw ApiException.BadRequest(
+                    "VALIDATION_ERROR",
+                    "启用全站公告横幅时，横幅内容不能为空",
+                    new Dictionary<string, string[]>
+                    {
+                        [SystemSettingValidator.SiteBannerMessage] = ["启用全站公告横幅时，横幅内容不能为空"]
+                    });
+            }
+        }
+
+        if (string.Equals(group, SystemSettingValidator.GroupSecurity, StringComparison.Ordinal)
+            && afterSnapshot.TryGetValue(SystemSettingValidator.AdminIpAllowlist, out var allowlist))
+        {
+            EnsureClientNotLockedOutByAllowlist(allowlist);
+        }
     }
 
     private async Task<SettingGroupDto> ExecuteSettingRevisionTransactionAsync(

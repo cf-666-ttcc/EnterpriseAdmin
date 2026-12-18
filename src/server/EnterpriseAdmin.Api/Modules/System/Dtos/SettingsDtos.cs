@@ -48,3 +48,19 @@ public sealed record SettingRevisionDto(
 public sealed record RestoreSettingRevisionRequest(
     int ExpectedVersion,
     string Reason);
+
+public sealed record ClientIpInfoDto(
+    string? ClientIp);
+
+public sealed record RetentionTablePreviewDto(
+    string TableKey,
+    string DisplayName,
+    int RetentionDays,
+    DateTime CutoffUtc,
+    long EligibleCount,
+    DateTime? OldestRecordUtc);
+
+public sealed record RetentionPreviewDto(
+    bool CleanupEnabled,
+    DateTime EvaluatedAtUtc,
+    IReadOnlyList<RetentionTablePreviewDto> Tables);

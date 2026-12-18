@@ -10,6 +10,7 @@ public sealed class AuditEvent
     public string? ResourceId { get; set; }
     public string Outcome { get; set; } = "Success";
     public string TraceId { get; set; } = string.Empty;
+    public string? ClientIp { get; set; }
     public string? MetadataJson { get; set; }
     public DateTime CreatedAtUtc { get; set; }
 }

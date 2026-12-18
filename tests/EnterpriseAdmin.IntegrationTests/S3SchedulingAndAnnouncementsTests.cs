@@ -65,8 +65,6 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero));
         await using var app = new PostgresApp { CustomTimeProvider = clock };
         using var admin = await app.LoginAsync("sysadmin");
-        using var empA = await app.LoginAsync("emp.a");
-        using var auditor = await app.LoginAsync("auditor");
         await using var db = app.CreateDb();
 
         var hq = await db.Departments.SingleAsync(d => d.Code == "HQ");
@@ -206,39 +204,44 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
             .ToArrayAsync();
         Assert.Equal(expectedIds, postChangeRecipientIds);
 
+        // Re-authenticate after the 1-hour clock jump exceeds the 30-minute session idle timeout.
+        using var adminActive = await app.LoginAsync("sysadmin");
+        using var empAActive = await app.LoginAsync("emp.a");
+        using var auditorActive = await app.LoginAsync("auditor");
+
         // Recent announcements card endpoint (F07)
-        var recentForEmpA = await empA.GetFromJsonAsync<List<RecentAnnouncementDto>>("/api/v1/me/announcements/recent?limit=5");
+        var recentForEmpA = await empAActive.GetFromJsonAsync<List<RecentAnnouncementDto>>("/api/v1/me/announcements/recent?limit=5");
         Assert.Contains(recentForEmpA!, r => r.Id == announcement.Id && r.RequireAcknowledgement && r.AcknowledgedAtUtc is null);
-        var recentForAuditor = await auditor.GetFromJsonAsync<List<RecentAnnouncementDto>>("/api/v1/me/announcements/recent?limit=5");
+        var recentForAuditor = await auditorActive.GetFromJsonAsync<List<RecentAnnouncementDto>>("/api/v1/me/announcements/recent?limit=5");
         Assert.DoesNotContain(recentForAuditor!, r => r.Id == announcement.Id);
 
         // Unauthorized user blocked from list, personal detail, attachment
         var personalPath = $"/api/v1/me/announcements/{announcement.Id}";
         var attachmentPath = $"{personalPath}/files/{uploadedFile.Id}";
-        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.GetAsync("/api/v1/announcements")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await auditor.GetAsync(personalPath)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await auditor.GetAsync(attachmentPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditorActive.GetAsync("/api/v1/announcements")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await auditorActive.GetAsync(personalPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await auditorActive.GetAsync(attachmentPath)).StatusCode);
 
         // Authorized user: read-all leaves pendingAcknowledgement unchanged; double ack preserves first timestamp
-        (await empA.PostAsync($"/api/v1/notifications/read-all?before={clock.GetUtcNow().UtcDateTime.AddMinutes(1):O}", null))
+        (await empAActive.PostAsync($"/api/v1/notifications/read-all?before={clock.GetUtcNow().UtcDateTime.AddMinutes(1):O}", null))
             .EnsureSuccessStatusCode();
-        var unreadAfterReadAll = await empA.GetFromJsonAsync<UnreadCountDto>("/api/v1/notifications/unread-count");
+        var unreadAfterReadAll = await empAActive.GetFromJsonAsync<UnreadCountDto>("/api/v1/notifications/unread-count");
         Assert.Equal(0, unreadAfterReadAll!.Count);
         Assert.Equal(1, unreadAfterReadAll.PendingAcknowledgement);
 
-        var opened = await empA.GetFromJsonAsync<PersonalAnnouncement>(personalPath);
+        var opened = await empAActive.GetFromJsonAsync<PersonalAnnouncement>(personalPath);
         Assert.Equal(draft.Body, opened!.Body);
         Assert.Single(opened.Files, f => f.Id == uploadedFile.Id);
-        Assert.Equal("v01-attachment-body", await empA.GetStringAsync(attachmentPath));
+        Assert.Equal("v01-attachment-body", await empAActive.GetStringAsync(attachmentPath));
 
         var ackUrl = $"{personalPath}/acknowledge?versionId={publishedEntity.Version}";
-        var ack1 = await (await empA.PostAsync(ackUrl, null)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<DateTime>();
+        var ack1 = await (await empAActive.PostAsync(ackUrl, null)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<DateTime>();
         clock.Advance(TimeSpan.FromSeconds(15));
-        var ack2 = await (await empA.PostAsync(ackUrl, null)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<DateTime>();
+        var ack2 = await (await empAActive.PostAsync(ackUrl, null)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<DateTime>();
         Assert.Equal(ack1, ack2);
 
         // Cancel-schedule AFTER publish -> 409 ANNOUNCEMENT_ALREADY_PUBLISHED
-        var cancelPublished = await admin.PostAsync($"{annPath}/cancel-schedule?versionId={publishedEntity.Version}", null);
+        var cancelPublished = await adminActive.PostAsync($"{annPath}/cancel-schedule?versionId={publishedEntity.Version}", null);
         Assert.Equal(HttpStatusCode.Conflict, cancelPublished.StatusCode);
         Assert.Equal("ANNOUNCEMENT_ALREADY_PUBLISHED", await ReadProblemCodeAsync(cancelPublished));
 
@@ -247,30 +250,30 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
         var beforeWithdrawUnread = await moverInClient.GetFromJsonAsync<UnreadCountDto>("/api/v1/notifications/unread-count");
         Assert.Equal(1, beforeWithdrawUnread!.PendingAcknowledgement);
 
-        (await admin.PostAsync($"{annPath}/withdraw?versionId={publishedEntity.Version}", null)).EnsureSuccessStatusCode();
+        (await adminActive.PostAsync($"{annPath}/withdraw?versionId={publishedEntity.Version}", null)).EnsureSuccessStatusCode();
 
         Assert.Equal(HttpStatusCode.NotFound, (await moverInClient.GetAsync(personalPath)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await moverInClient.GetAsync(attachmentPath)).StatusCode);
         var afterWithdrawUnread = await moverInClient.GetFromJsonAsync<UnreadCountDto>("/api/v1/notifications/unread-count");
         Assert.Equal(0, afterWithdrawUnread!.PendingAcknowledgement);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await empA.GetAsync(annPath + "/receipts")).StatusCode);
-        var report = await admin.GetFromJsonAsync<ReceiptReport>(annPath + "/receipts");
+        Assert.Equal(HttpStatusCode.Forbidden, (await empAActive.GetAsync(annPath + "/receipts")).StatusCode);
+        var report = await adminActive.GetFromJsonAsync<ReceiptReport>(annPath + "/receipts");
         Assert.Equal(expectedIds.Length, report!.Total);
         Assert.Equal(expectedIds.Length, report.Delivered);
         Assert.Equal(1, report.Acknowledged);
         Assert.Contains(report.Items, r => r.UserId == empAUser.Id && r.AcknowledgedAtUtc == ack1);
 
         // Separate scheduled announcement cancelled before T_due -> 0 jobs/recipients/notifications at T_due
-        var draft2Resp = await admin.PostAsJsonAsync(
+        var draft2Resp = await adminActive.PostAsJsonAsync(
             "/api/v1/announcements",
             new Draft("V01 待取消预约", "取消后不发送", new Audience(false, [deptA.Id], [], []), false, []));
         var ann2 = (await draft2Resp.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AnnouncementDto>())!;
         var due2 = clock.GetUtcNow().UtcDateTime.AddMinutes(20);
-        var sched2 = (await (await admin.PostAsJsonAsync(
+        var sched2 = (await (await adminActive.PostAsJsonAsync(
             $"/api/v1/announcements/{ann2.Id}/schedule",
             new ScheduleAnnouncementInput(ann2.Version, due2, "UTC"))).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AnnouncementSummary>())!;
-        var cancelled2 = (await (await admin.PostAsync(
+        var cancelled2 = (await (await adminActive.PostAsync(
             $"/api/v1/announcements/{ann2.Id}/cancel-schedule?versionId={sched2.Version}", null))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AnnouncementSummary>())!;
         Assert.Equal("Draft", cancelled2.Status);

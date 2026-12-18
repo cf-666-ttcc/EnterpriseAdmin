@@ -11,4 +11,6 @@ export const BUTTON_CODES = {
   USERS_EDIT: 'btn.users.edit',
   USERS_ASSIGN_ROLES: 'btn.users.assign_roles',
   USERS_TOGGLE: 'btn.users.toggle',
+  USERS_RESET_PASSWORD: 'btn.users.reset_password',
+  USERS_UNLOCK: 'btn.users.unlock',
 } as const;

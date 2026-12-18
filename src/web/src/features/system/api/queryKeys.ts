@@ -11,3 +11,10 @@ export const settingsKeys = {
   history: (group: string | undefined, page: number, pageSize: number) =>
     ['system-settings', 'history', { group, page, pageSize }] as const,
 };
+
+export const sessionsKeys = {
+  all: ['sessions'] as const,
+  list: (params: Record<string, unknown>) => ['sessions', 'list', params] as const,
+  summary: ['sessions', 'summary'] as const,
+  mine: ['sessions', 'mine'] as const,
+};

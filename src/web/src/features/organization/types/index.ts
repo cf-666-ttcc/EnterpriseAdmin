@@ -67,6 +67,7 @@ export interface UserListParams {
   departmentId?: string;
   positionId?: string;
   isActive?: boolean;
+  isLockedOut?: boolean;
 }
 
 export interface CreateUserInput {
@@ -77,6 +78,13 @@ export interface CreateUserInput {
   positionId?: string | null;
   initialPassword: string;
   roleIds?: string[];
+  mustChangePassword?: boolean;
+}
+
+export interface ResetPasswordInput {
+  newPassword: string;
+  requirePasswordChange?: boolean;
+  unlockAccount?: boolean;
 }
 
 export interface UpdateUserInput {

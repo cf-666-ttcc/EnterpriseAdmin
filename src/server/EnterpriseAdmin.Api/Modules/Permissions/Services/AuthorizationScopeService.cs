@@ -19,7 +19,8 @@ public sealed record UserAuthContext(
     string? Email = null,
     IReadOnlyList<Guid>? RoleIds = null,
     string? SecurityStamp = null,
-    Guid? AvatarFileId = null)
+    Guid? AvatarFileId = null,
+    bool MustChangePassword = false)
 {
     public IReadOnlyList<string> PermissionCodes =>
         Grants.Select(g => g.PermissionCode).Distinct(StringComparer.Ordinal).OrderBy(x => x).ToList();
@@ -100,7 +101,8 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
                 DepartmentName = u.Department != null ? u.Department.Name : null,
                 u.SecurityStamp,
                 u.AvatarFileId,
-                u.IsActive
+                u.IsActive,
+                u.MustChangePassword
             })
             .FirstOrDefaultAsync(ct);
 
@@ -124,7 +126,8 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
             user.Email,
             roleIds,
             user.SecurityStamp,
-            user.AvatarFileId);
+            user.AvatarFileId,
+            user.MustChangePassword);
     }
 
     // HybridCache can share this read-only snapshot by reference across all users.

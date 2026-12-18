@@ -91,6 +91,9 @@ public static class WebApplicationExtensions
         app.UseRateLimiter();
         app.UseRequestTimeouts();
         app.UseMiddleware<CsrfValidationMiddleware>();
+        app.UseMiddleware<IpAllowlistMiddleware>();
+        app.UseMiddleware<MaintenanceModeMiddleware>();
+        app.UseMiddleware<MustChangePasswordMiddleware>();
 
         return app;
     }

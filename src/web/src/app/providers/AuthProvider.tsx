@@ -17,6 +17,7 @@ import { findFeatureRoute } from '../router/features';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './AuthContext';
 import { useLayoutSettings } from './LayoutSettingsContext';
 import { brandKeys } from './BrandContext';
+import { setupKeys } from '@/features/setup/api';
 
 function isExactQueryKey(queryKey: readonly unknown[], target: readonly unknown[]): boolean {
   return queryKey.length === target.length && target.every((part, index) => queryKey[index] === part);
@@ -27,7 +28,11 @@ function isBrandQueryKey(queryKey: readonly unknown[]): boolean {
 }
 
 function isPersistentRootQueryKey(queryKey: readonly unknown[]): boolean {
-  return isBrandQueryKey(queryKey) || isExactQueryKey(queryKey, authKeys.me);
+  return (
+    isBrandQueryKey(queryKey) ||
+    isExactQueryKey(queryKey, setupKeys.status) ||
+    isExactQueryKey(queryKey, authKeys.me)
+  );
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -140,6 +145,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       },
       onForbidden: (error) => {
+        if (error.code === 'PASSWORD_CHANGE_REQUIRED') {
+          message.warning({
+            key: 'api-error-password-change-required',
+            content: translate('errors.PASSWORD_CHANGE_REQUIRED'),
+          });
+          void refreshUser();
+          navigate('/force-change-password', { replace: true });
+          return;
+        }
         if (error.code === 'MODULE_DISABLED') {
           message.warning({
             key: 'api-error-module-disabled',
@@ -186,6 +200,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       },
       onServerError: (error) => {
+        if (error.status === 503 && error.code === 'SERVICE_IN_MAINTENANCE') {
+          void queryClient.invalidateQueries({ queryKey: brandKeys.public });
+          if (window.location.pathname !== '/maintenance' && window.location.pathname !== '/login') {
+            navigate('/maintenance', {
+              replace: true,
+              state: { detail: error.problem?.detail },
+            });
+          }
+          return;
+        }
         const codeText = error.code ? `[${error.code}] ` : '';
         const traceText = error.traceId ? translate('errors.traceParen', { traceId: error.traceId }) : '';
         message.error({
@@ -200,7 +224,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       },
     });
-  }, [clearSessionState, message, navigate, refreshUser]);
+  }, [clearSessionState, message, navigate, queryClient, refreshUser]);
 
   const login = useCallback(
     async (input: LoginInput): Promise<CurrentUser> => {
@@ -218,6 +242,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     },
     [bindUser, clearScopedSessionCache, queryClient],
   );
+
+  const handleSessionRevoked = useCallback(() => {
+    if (unauthorizedHandledRef.current) return;
+    unauthorizedHandledRef.current = true;
+    setSuppressReturnPath(true);
+    clearSessionState();
+    message.warning({
+      key: 'api-error-session-revoked',
+      content: translate('auth.sessionForceRevoked'),
+    });
+    navigate('/login', { replace: true, state: null });
+  }, [clearSessionState, message, navigate]);
 
   const logout = useCallback(async () => {
     try {
@@ -323,6 +359,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       getModuleState,
       login,
       logout,
+      handleSessionRevoked,
       refreshUser,
       retryAuth,
     }),
@@ -348,6 +385,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       getModuleState,
       login,
       logout,
+      handleSessionRevoked,
       refreshUser,
       retryAuth,
     ],

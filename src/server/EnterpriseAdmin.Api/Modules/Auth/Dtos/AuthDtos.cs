@@ -27,4 +27,30 @@ public sealed record CurrentUserDto(
     IReadOnlyList<AccessibleRouteDto> AccessibleRoutes,
     string? AvatarUrl = null,
     IReadOnlyList<string>? EnabledModules = null,
-    IReadOnlyDictionary<string, string>? ModuleStates = null);
+    IReadOnlyDictionary<string, string>? ModuleStates = null,
+    bool MustChangePassword = false,
+    Guid? CurrentSessionId = null);
+
+public sealed record UserSessionDto(
+    Guid Id,
+    Guid UserId,
+    string UserName,
+    string DisplayName,
+    Guid? DepartmentId,
+    string? DepartmentName,
+    string? ClientIp,
+    string? LastSeenIp,
+    string DeviceSummary,
+    DateTime CreatedAtUtc,
+    DateTime LastSeenAtUtc,
+    DateTime ExpiresAtUtc,
+    DateTime AbsoluteExpiresAtUtc,
+    DateTime? RevokedAtUtc,
+    string? RevokeReason,
+    bool IsCurrent);
+
+public sealed record SessionSummaryDto(
+    int ActiveSessionCount,
+    int ActiveUserCount);
+
+public sealed record RevokeSessionsResultDto(int RevokedCount);

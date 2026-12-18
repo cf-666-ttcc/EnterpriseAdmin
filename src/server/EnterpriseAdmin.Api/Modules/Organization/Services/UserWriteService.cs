@@ -1,8 +1,11 @@
+using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Persistence;
+using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -23,6 +26,8 @@ public sealed partial class UserWriteService
     private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
     private readonly IReadOnlyList<IUserDeactivationHook> _deactivationHooks;
+    private readonly IRealtimePublisher _realtime;
+    private readonly IAppCache? _cache;
 
     public UserWriteService(
         AppDbContext dbContext,
@@ -30,7 +35,9 @@ public sealed partial class UserWriteService
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
         TimeProvider? timeProvider = null,
-        IEnumerable<IUserDeactivationHook>? deactivationHooks = null)
+        IEnumerable<IUserDeactivationHook>? deactivationHooks = null,
+        IRealtimePublisher? realtime = null,
+        IAppCache? cache = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
@@ -38,6 +45,8 @@ public sealed partial class UserWriteService
         _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _deactivationHooks = (deactivationHooks ?? []).ToList();
+        _realtime = realtime ?? NullRealtimePublisher.Instance;
+        _cache = cache;
     }
 
     public async Task<UserSummaryDto> CreateAsync(Guid currentUserId, CreateUserRequest request, string traceId, CancellationToken ct)
@@ -113,6 +122,8 @@ public sealed partial class UserWriteService
                 DepartmentId = request.DepartmentId,
                 PositionId = request.PositionId,
                 IsActive = true,
+                MustChangePassword = request.MustChangePassword,
+                PasswordChangedAtUtc = request.MustChangePassword ? null : utcNow,
                 CreatedAtUtc = utcNow,
                 UpdatedAtUtc = utcNow
             };
@@ -154,7 +165,7 @@ public sealed partial class UserWriteService
             await _dbContext.SaveChangesAsync(token);
 
             var roles = await _userManager.GetRolesAsync(user);
-            return MapUser(user, departmentName, positionName, roles);
+            return MapUser(user, departmentName, positionName, roles, _timeProvider.GetUtcNow());
         }, ct);
     }
 
@@ -298,7 +309,7 @@ public sealed partial class UserWriteService
             }
         }
 
-        if (preview) return MapUser(user, departmentName, positionName, currentRoles);
+        if (preview) return MapUser(user, departmentName, positionName, currentRoles, _timeProvider.GetUtcNow());
         user.DepartmentId = assignedDepartmentId;
         user.PositionId = nextPositionId;
 
@@ -343,7 +354,7 @@ public sealed partial class UserWriteService
             });
         await _dbContext.SaveChangesAsync(token);
 
-        return MapUser(user, departmentName, positionName, currentRoles);
+        return MapUser(user, departmentName, positionName, currentRoles, _timeProvider.GetUtcNow());
     }
 
     public async Task DisableAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
@@ -490,7 +501,112 @@ public sealed partial class UserWriteService
             await _dbContext.SaveChangesAsync(token);
 
             var updatedRoles = await _userManager.GetRolesAsync(user);
-            return MapUser(user, user.Department?.Name, user.Position?.Name, updatedRoles);
+            return MapUser(user, user.Department?.Name, user.Position?.Name, updatedRoles, _timeProvider.GetUtcNow());
+        }, ct);
+    }
+
+    public async Task ResetPasswordAsync(
+        Guid currentUserId,
+        Guid id,
+        ResetPasswordRequest request,
+        string traceId,
+        CancellationToken ct)
+    {
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+
+        if (id == currentUserId)
+        {
+            throw ApiException.BadRequest("SELF_PASSWORD_RESET_NOT_ALLOWED", "不能重置当前登录账号自身的密码，请使用个人修改密码功能");
+        }
+
+        var revokedSessionIds = await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
+        {
+            var target = (await LoadTargetsAsync(currentUserId, manageScope, [id], false, token)).Single();
+            var (user, targetRoles) = target;
+            EnsureCanModifyTargetUser(actor.Roles, targetRoles);
+
+            var resetToken = await _userManager.GeneratePasswordResetTokenAsync(user);
+            var resetResult = await _userManager.ResetPasswordAsync(user, resetToken, request.NewPassword);
+            if (!resetResult.Succeeded)
+            {
+                throw ApiException.BadRequest("PASSWORD_POLICY_VIOLATION", "新密码不符合密码策略要求", new Dictionary<string, string[]>
+                {
+                    ["newPassword"] = resetResult.Errors.Select(e => e.Description).ToArray()
+                });
+            }
+
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            user.MustChangePassword = request.RequirePasswordChange;
+            user.PasswordChangedAtUtc = request.RequirePasswordChange ? null : utcNow;
+            user.UpdatedAtUtc = utcNow;
+            if (request.UnlockAccount)
+            {
+                user.LockoutEnd = null;
+                user.AccessFailedCount = 0;
+            }
+
+            EnsureIdentitySucceeded(await _userManager.UpdateSecurityStampAsync(user), "USER_STAMP_UPDATE_FAILED", "刷新账号安全令牌失败");
+
+            var activeSessions = await _dbContext.UserSessions
+                .Where(s => s.UserId == user.Id && s.RevokedAtUtc == null)
+                .ToListAsync(token);
+
+            var sessionIds = new List<Guid>(activeSessions.Count);
+            foreach (var session in activeSessions)
+            {
+                session.RevokedAtUtc = utcNow;
+                session.RevokedByUserId = currentUserId;
+                session.RevokeReason = "PasswordReset";
+                sessionIds.Add(session.Id);
+            }
+
+            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.reset_password", "User", user.Id.ToString(), "Success", traceId,
+                new Dictionary<string, object?>
+                {
+                    ["targetUserId"] = user.Id,
+                    ["requirePasswordChange"] = request.RequirePasswordChange,
+                    ["unlocked"] = request.UnlockAccount
+                });
+            await _dbContext.SaveChangesAsync(token);
+            return sessionIds;
+        }, ct);
+
+        if (_cache is not null)
+        {
+            await _cache.RemoveByTagAsync(UserSessionService.CacheRegionKey, UserSessionService.UserSessionsTag(id), ct);
+        }
+
+        await _realtime.PublishToUserAsync(
+            id,
+            RealtimeChannels.Sessions,
+            "revoked",
+            new { sessionIds = revokedSessionIds, reason = "PasswordReset" },
+            ct);
+    }
+
+    public async Task UnlockAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
+    {
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+
+        await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
+        {
+            var target = (await LoadTargetsAsync(currentUserId, manageScope, [id], false, token)).Single();
+            var (user, targetRoles) = target;
+            EnsureCanModifyTargetUser(actor.Roles, targetRoles);
+
+            var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+            var previousLockoutEndUtc = user.LockoutEnd?.UtcDateTime;
+            user.LockoutEnd = null;
+            user.AccessFailedCount = 0;
+            user.UpdatedAtUtc = utcNow;
+
+            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.unlock", "User", user.Id.ToString(), "Success", traceId,
+                new Dictionary<string, object?>
+                {
+                    ["targetUserId"] = user.Id,
+                    ["previousLockoutEndUtc"] = previousLockoutEndUtc?.ToString("O")
+                });
+            await _dbContext.SaveChangesAsync(token);
         }, ct);
     }
 
@@ -609,18 +725,32 @@ public sealed partial class UserWriteService
         }
     }
 
-    internal static UserSummaryDto MapUser(ApplicationUser user, string? departmentName, string? positionName, IEnumerable<string> roles) => new(
-        user.Id,
-        user.UserName ?? string.Empty,
-        user.DisplayName,
-        user.Email,
-        user.DepartmentId,
-        departmentName,
-        user.IsActive,
-        roles.ToList(),
-        user.CreatedAtUtc,
-        user.PositionId,
-        positionName);
+    internal static UserSummaryDto MapUser(
+        ApplicationUser user,
+        string? departmentName,
+        string? positionName,
+        IEnumerable<string> roles,
+        DateTimeOffset? utcNow = null)
+    {
+        var now = utcNow ?? DateTimeOffset.UtcNow;
+        var isLockedOut = user.LockoutEnd.HasValue && user.LockoutEnd.Value > now;
+        return new(
+            user.Id,
+            user.UserName ?? string.Empty,
+            user.DisplayName,
+            user.Email,
+            user.DepartmentId,
+            departmentName,
+            user.IsActive,
+            roles.ToList(),
+            user.CreatedAtUtc,
+            user.PositionId,
+            positionName,
+            isLockedOut,
+            isLockedOut ? user.LockoutEnd!.Value.UtcDateTime : null,
+            user.MustChangePassword,
+            user.PasswordChangedAtUtc);
+    }
 
     public static void EnsureNotLastActiveAdmin(Guid targetUserId, IReadOnlyCollection<Guid> activeAdminIds)
     {

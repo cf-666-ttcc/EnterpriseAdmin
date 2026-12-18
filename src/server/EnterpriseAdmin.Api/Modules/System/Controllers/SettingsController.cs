@@ -75,6 +75,14 @@ public sealed class SettingsController : ControllerBase
     public async Task<ActionResult<SiteDefaultsDto>> GetDefaults(CancellationToken ct) =>
         Ok(await _settings.GetSiteDefaultsAsync(_dbContext, ct));
 
+    [HttpGet("client-ip")]
+    [RequirePermission(SystemModule.SettingsManage)]
+    public async Task<ActionResult<ClientIpInfoDto>> GetClientIp(CancellationToken ct)
+    {
+        await _authScope.RequirePermissionWithContextAsync(User.GetRequiredUserId(), SystemModule.SettingsManage, ct);
+        return Ok(new ClientIpInfoDto(ClientNetworkHelper.GetClientIp(HttpContext)));
+    }
+
     [HttpGet("groups")]
     [RequirePermission(SystemModule.SettingsManage)]
     public async Task<ActionResult<IReadOnlyList<SettingGroupDto>>> GetGroups(CancellationToken ct) =>
@@ -124,6 +132,10 @@ public sealed class SettingsController : ControllerBase
         foreach (var (key, rawValue) in request.Settings)
         {
             var validated = _settings.Validate(key, rawValue);
+            if (string.Equals(key, SystemSettingValidator.AdminIpAllowlist, StringComparison.Ordinal))
+            {
+                _settingsService.EnsureClientNotLockedOutByAllowlist(validated);
+            }
             existingByKey.TryGetValue(key, out var existing);
             string? expected = null;
             var supplied = request.RowVersions?.TryGetValue(key, out expected) == true;

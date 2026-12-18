@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 
@@ -52,17 +53,20 @@ public sealed class AuditWriter : IAuditWriter
     private readonly AppDbContext _dbContext;
     private readonly IServiceScopeFactory? _scopeFactory;
     private readonly TimeProvider _timeProvider;
+    private readonly IHttpContextAccessor? _httpContextAccessor;
 
     public bool HasRecordedDenial { get; private set; }
 
     public AuditWriter(
         AppDbContext dbContext,
         IServiceScopeFactory? scopeFactory = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IHttpContextAccessor? httpContextAccessor = null)
     {
         _dbContext = dbContext;
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     public void Stage(
@@ -140,6 +144,7 @@ public sealed class AuditWriter : IAuditWriter
             ResourceId = Truncate(resourceId, 100),
             Outcome = Truncate(outcome, 32) ?? string.Empty,
             TraceId = Truncate(traceId, 128) ?? string.Empty,
+            ClientIp = ClientNetworkHelper.GetClientIp(_httpContextAccessor?.HttpContext),
             MetadataJson = sanitizedJson,
             CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
         };

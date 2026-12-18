@@ -18,7 +18,12 @@ public sealed record PublicBrandDto(
     bool HasCustomLogo,
     string DefaultLocale,
     string DefaultTimezone,
-    string DefaultDateFormat);
+    string DefaultDateFormat,
+    bool MaintenanceModeEnabled = false,
+    string MaintenanceMessage = SystemSettingValidator.DefaultMaintenanceMessage,
+    bool SiteBannerEnabled = false,
+    string SiteBannerMessage = "",
+    string SiteBannerLevel = SystemSettingValidator.DefaultSiteBannerLevel);
 
 public sealed record SettingDefinition(
     string Key,
@@ -45,6 +50,9 @@ public sealed partial class SystemSettingValidator
     public const string GroupFiles = "files";
     public const string GroupMessaging = "messaging";
     public const string GroupMonitoring = "monitoring";
+    public const string GroupMaintenance = "maintenance";
+    public const string GroupSecurity = "security";
+    public const string GroupRetention = "retention";
     public const string GroupGeneral = "general";
 
     public const string SiteName = "SiteName";
@@ -57,13 +65,45 @@ public sealed partial class SystemSettingValidator
     public const string AnnouncementDefaultRequireAck = "AnnouncementDefaultRequireAck";
     public const string AnnouncementMaxPinned = "AnnouncementMaxPinned";
 
+    // Maintenance & banner group
+    public const string MaintenanceModeEnabled = "MaintenanceModeEnabled";
+    public const string MaintenanceMessage = "MaintenanceMessage";
+    public const string MaintenanceAllowIps = "MaintenanceAllowIps";
+    public const string SiteBannerEnabled = "SiteBannerEnabled";
+    public const string SiteBannerMessage = "SiteBannerMessage";
+    public const string SiteBannerLevel = "SiteBannerLevel";
+
+    // Security policy group
+    public const string PasswordMinLength = "PasswordMinLength";
+    public const string PasswordRequireDigit = "PasswordRequireDigit";
+    public const string PasswordRequireLowercase = "PasswordRequireLowercase";
+    public const string PasswordRequireUppercase = "PasswordRequireUppercase";
+    public const string PasswordRequireNonAlphanumeric = "PasswordRequireNonAlphanumeric";
+    public const string LockoutMaxFailedAttempts = "LockoutMaxFailedAttempts";
+    public const string LockoutMinutes = "LockoutMinutes";
+    public const string SessionIdleTimeoutMinutes = "SessionIdleTimeoutMinutes";
+    public const string SessionAbsoluteTimeoutHours = "SessionAbsoluteTimeoutHours";
+    public const string AdminIpAllowlist = "AdminIpAllowlist";
+
+    // Data retention group
+    public const string RetentionCleanupEnabled = "RetentionCleanupEnabled";
+    public const string AuditRetentionDays = "AuditRetentionDays";
+    public const string LoginLogRetentionDays = "LoginLogRetentionDays";
+    public const string RevokedSessionRetentionDays = "RevokedSessionRetentionDays";
+    public const string ReadNotificationRetentionDays = "ReadNotificationRetentionDays";
+    public const string JobExecutionRetentionDays = "JobExecutionRetentionDays";
+    public const string MonitoringSampleRetentionDays = "MonitoringSampleRetentionDays";
+
+    public const string DefaultMaintenanceMessage = "系统正在例行维护，请稍后再试。";
+    public const string DefaultSiteBannerLevel = "info";
+
     public const string DefaultBrandPrimaryColor = "#1890ff";
     public const string BrandLogoPurpose = "brand-logo";
     public const string BrandLogoResourceType = "SiteBrand";
     public static readonly Guid BrandLogoResourceId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
     public static readonly IReadOnlyList<string> OrderedGroups =
-        [GroupBrand, GroupRegional, GroupFiles, GroupMessaging, GroupMonitoring];
+        [GroupBrand, GroupRegional, GroupFiles, GroupMessaging, GroupMonitoring, GroupMaintenance, GroupSecurity, GroupRetention];
 
     public static readonly IReadOnlyDictionary<string, string> GroupDisplayNames =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -73,8 +113,14 @@ public sealed partial class SystemSettingValidator
             [GroupFiles] = "文件与存储",
             [GroupMessaging] = "消息与公告",
             [GroupMonitoring] = "监控与告警",
+            [GroupMaintenance] = "运维与横幅",
+            [GroupSecurity] = "安全策略",
+            [GroupRetention] = "数据保留",
             [GroupGeneral] = "通用参数"
         };
+
+    public static readonly IReadOnlySet<string> SupportedBannerLevels =
+        new HashSet<string>(["info", "warning", "error"], StringComparer.OrdinalIgnoreCase);
 
     public static readonly IReadOnlySet<string> SupportedLocales =
         new HashSet<string>(["zh-CN", "en-US"], StringComparer.Ordinal);

@@ -4,10 +4,15 @@ using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Contracts;
+using EnterpriseAdmin.Api.Modules.Audit.Dtos;
+using EnterpriseAdmin.Api.Modules.Audit.Jobs;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
+using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Audit.Controllers;
@@ -22,7 +27,8 @@ public sealed record AuditEventDto(
     string Outcome,
     string TraceId,
     string? MetadataJson,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    string? ClientIp = null);
 
 [ApiController]
 [Asp.Versioning.ApiVersion(1.0)]
@@ -35,17 +41,20 @@ public sealed class AuditEventsController : ControllerBase
     private readonly IAuthorizationScopeService _authScope;
     private readonly TimeProvider _timeProvider;
     private readonly AuditTraceService _traceService;
+    private readonly UserJobDispatcher? _jobDispatcher;
 
     public AuditEventsController(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         TimeProvider? timeProvider = null,
-        AuditTraceService? traceService = null)
+        AuditTraceService? traceService = null,
+        UserJobDispatcher? jobDispatcher = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _traceService = traceService ?? new AuditTraceService(dbContext, []);
+        _jobDispatcher = jobDispatcher;
     }
 
     [HttpGet]
@@ -58,64 +67,93 @@ public sealed class AuditEventsController : ControllerBase
         [FromQuery] DateTime? fromUtc,
         [FromQuery] DateTime? toUtc,
         CancellationToken ct,
-        [FromQuery] string? cursor = null)
+        [FromQuery] string? cursor = null,
+        [FromQuery] Guid? actorId = null,
+        [FromQuery] string? actorName = null,
+        [FromQuery] string? resourceType = null,
+        [FromQuery] string? resourceId = null,
+        [FromQuery] string? outcome = null,
+        [FromQuery] string? clientIp = null)
     {
         var userId = User.GetRequiredUserId();
         await _authScope.RequirePermissionAndScopeAsync(userId, AuditModule.Read, ct);
 
-        DateTime? normalizedFrom = fromUtc.HasValue ? NormalizeToUtc(fromUtc.Value) : null;
-        DateTime? normalizedTo = toUtc.HasValue ? NormalizeToUtc(toUtc.Value) : null;
+        var (normalizedFrom, normalizedTo) = AuditQueryFilter.ValidateAndNormalizeRange(
+            fromUtc, toUtc, _timeProvider.GetUtcNow().UtcDateTime);
 
-        if (normalizedFrom.HasValue && normalizedTo.HasValue)
-        {
-            if (normalizedFrom.Value > normalizedTo.Value)
-            {
-                throw ApiException.BadRequest("AUDIT_INVALID_RANGE", "开始时间不能晚于结束时间");
-            }
-
-            if ((normalizedTo.Value - normalizedFrom.Value).TotalDays > 90)
-            {
-                throw ApiException.BadRequest("AUDIT_RANGE_TOO_LARGE", "审计查询时间范围不能超过 90 天");
-            }
-        }
-        else if (normalizedFrom.HasValue && (_timeProvider.GetUtcNow().UtcDateTime - normalizedFrom.Value).TotalDays > 90)
-        {
-            throw ApiException.BadRequest("AUDIT_RANGE_TOO_LARGE", "单侧时间范围不能早于 90 天前，请同时指定结束时间");
-        }
+        var filter = new AuditFilterCriteria(
+            action,
+            traceId,
+            actorId,
+            actorName,
+            resourceType,
+            resourceId,
+            outcome,
+            clientIp,
+            normalizedFrom,
+            normalizedTo);
 
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
-        var query = _dbContext.AuditEvents.AsNoTracking().AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(action))
-        {
-            var act = SearchPattern.ContainsLiteral(action.Trim());
-            query = query.Where(a => EF.Functions.ILike(a.Action, act, "!"));
-        }
-
-        if (!string.IsNullOrWhiteSpace(traceId))
-        {
-            var tid = traceId.Trim();
-            query = query.Where(a => a.TraceId == tid);
-        }
-
-        if (normalizedFrom.HasValue)
-        {
-            query = query.Where(a => a.CreatedAtUtc >= normalizedFrom.Value);
-        }
-
-        if (normalizedTo.HasValue)
-        {
-            query = query.Where(a => a.CreatedAtUtc <= normalizedTo.Value);
-        }
+        var query = AuditQueryFilter.Apply(
+            _dbContext.AuditEvents.AsNoTracking(),
+            filter,
+            _dbContext.Database.IsRelational());
 
         var window = await PaginationHelper.WindowAsync(query, p, ps, cursor, ct);
         var items = await window.Query
             .Select(a => new AuditEventDto(
                 a.Id, a.ActorId, a.ActorName, a.Action, a.ResourceType, a.ResourceId,
-                a.Outcome, a.TraceId, a.MetadataJson, a.CreatedAtUtc))
+                a.Outcome, a.TraceId, a.MetadataJson, a.CreatedAtUtc, a.ClientIp))
             .ToListAsync(ct);
 
         return Ok(window.Result(items, x => (x.CreatedAtUtc, x.Id)));
+    }
+
+    [HttpPost("exports")]
+    [RequirePermission(AuditModule.Read)]
+    [EnableRateLimiting("export")]
+    [ProducesResponseType<EnqueuedJobResponse>(StatusCodes.Status202Accepted)]
+    public async Task<ActionResult<EnqueuedJobResponse>> Export(
+        [FromBody] ExportAuditEventsRequest request,
+        CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, AuditModule.Read, ct);
+
+        var (normalizedFrom, normalizedTo) = AuditQueryFilter.ValidateAndNormalizeRange(
+            request.FromUtc,
+            request.ToUtc,
+            _timeProvider.GetUtcNow().UtcDateTime,
+            defaultLast30DaysIfEmpty: true);
+        var canonicalOutcome = AuditQueryFilter.ValidateOutcome(request.Outcome);
+
+        var dispatcher = _jobDispatcher
+            ?? throw new InvalidOperationException("UserJobDispatcher is not registered.");
+
+        var payload = new AuditExportJobPayload(
+            request.Action,
+            request.TraceId,
+            request.ActorId,
+            request.ActorName,
+            request.ResourceType,
+            request.ResourceId,
+            canonicalOutcome,
+            request.ClientIp,
+            normalizedFrom,
+            normalizedTo);
+
+        var jobId = await dispatcher.EnqueueAsync<AuditExportJob>(
+            userId,
+            AuditExportJob.JobType,
+            payload,
+            dedupKey: null,
+            jobCall: (job, id, token) => job.RunAsync(id, token),
+            ct: ct,
+            correlationId: HttpContext.TraceIdentifier,
+            queue: "heavy");
+
+        var response = EnqueuedJobResponse.For(jobId);
+        return Accepted(response.StatusUrl, response);
     }
 
     [HttpGet("{id:guid}")]
@@ -130,7 +168,7 @@ public sealed class AuditEventsController : ControllerBase
 
         return Ok(new AuditEventDto(
             a.Id, a.ActorId, a.ActorName, a.Action, a.ResourceType, a.ResourceId,
-            a.Outcome, a.TraceId, a.MetadataJson, a.CreatedAtUtc));
+            a.Outcome, a.TraceId, a.MetadataJson, a.CreatedAtUtc, a.ClientIp));
     }
 
     [HttpGet("{id:guid}/detail")]
@@ -153,11 +191,4 @@ public sealed class AuditEventsController : ControllerBase
         await _authScope.RequirePermissionAndScopeAsync(userId, AuditModule.Read, ct);
         return Ok(await _traceService.LookupByReferenceAsync(refType, refId, userId, ct));
     }
-
-    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
-    {
-        DateTimeKind.Utc => value,
-        DateTimeKind.Local => value.ToUniversalTime(),
-        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
-    };
 }

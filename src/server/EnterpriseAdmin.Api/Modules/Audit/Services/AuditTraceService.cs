@@ -202,7 +202,8 @@ public sealed class AuditTraceService(
         a.Outcome,
         a.TraceId,
         a.MetadataJson,
-        a.CreatedAtUtc);
+        a.CreatedAtUtc,
+        a.ClientIp);
 
     private static Dictionary<string, string> ParseMetadata(string? metadataJson)
     {

@@ -3,6 +3,7 @@ import { App, Button, Result, Space, Spin, Typography } from 'antd';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { useAuth } from '../providers/AuthContext';
+import { useSiteBrand } from '../providers/BrandContext';
 import { featureRoutes, findFeatureRoute, isHomeRoute } from './features';
 import { useUserPreferences } from '../providers/UserPreferencesContext';
 import { MenuRouteGuard } from '@/shared/guards/MenuRouteGuard';
@@ -15,6 +16,15 @@ const AdminLayout = lazy(() =>
 );
 const LoginPage = lazy(() =>
   import('@/features/auth/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const ForceChangePasswordPage = lazy(() =>
+  import('@/features/auth/pages/ForceChangePasswordPage').then((m) => ({ default: m.ForceChangePasswordPage })),
+);
+const MaintenancePage = lazy(() =>
+  import('../pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })),
+);
+const SetupWizardPage = lazy(() =>
+  import('@/features/setup/pages/SetupWizardPage').then((m) => ({ default: m.SetupWizardPage })),
 );
 const DynamicMenuFallback = lazy(() =>
   import('../pages/DynamicMenuFallback').then((m) => ({ default: m.DynamicMenuFallback })),
@@ -95,7 +105,7 @@ const AuthErrorPage: React.FC = () => {
 };
 
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { status, suppressReturnPath } = useAuth();
+  const { status, user, suppressReturnPath } = useAuth();
   const location = useLocation();
 
   if (status === 'loading') {
@@ -114,12 +124,15 @@ const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       />
     );
   }
+  if (user?.mustChangePassword) {
+    return <Navigate to="/force-change-password" replace />;
+  }
   return <>{children}</>;
 };
 
 const LoginRedirect: React.FC = () => {
   const { t } = useI18n();
-  const { accessibleRoutes, isModuleEnabled } = useAuth();
+  const { user, accessibleRoutes, isModuleEnabled } = useAuth();
   const { preferences, isLoading } = useUserPreferences();
   const { message } = App.useApp();
   const location = useLocation();
@@ -145,16 +158,40 @@ const LoginRedirect: React.FC = () => {
     }
   }, [message, moduleDisabled, t, unavailable]);
 
+  if (user?.mustChangePassword) return <Navigate to="/force-change-password" replace />;
   if (!target && isLoading) return <FullPageLoading />;
   return <Navigate to={target ?? (available && homePath ? homePath : '/')} replace />;
 };
 
 export const AppRoutes: React.FC = () => {
   const { status, user } = useAuth();
+  const { setupStatus, setupStatusLoaded } = useSiteBrand();
+  const location = useLocation();
+
+  const shouldRedirectToSetup =
+    Boolean(setupStatus?.requiresSetup && setupStatus.setupWizardEnabled) &&
+    location.pathname !== '/setup';
+
+  if (shouldRedirectToSetup) {
+    return <Navigate to="/setup" replace />;
+  }
 
   return (
     <Suspense fallback={<PageLoadingFallback />}>
       <Routes>
+        <Route
+          path="/setup"
+          element={
+            !setupStatusLoaded ? (
+              <FullPageLoading />
+            ) : setupStatus?.requiresSetup && setupStatus.setupWizardEnabled ? (
+              <SetupWizardPage />
+            ) : (
+              <Navigate to={status === 'authenticated' ? '/' : '/login'} replace />
+            )
+          }
+        />
+
         <Route
           path="/login"
           element={
@@ -169,6 +206,25 @@ export const AppRoutes: React.FC = () => {
             )
           }
         />
+
+        <Route
+          path="/force-change-password"
+          element={
+            status === 'loading' ? (
+              <FullPageLoading />
+            ) : status === 'error' ? (
+              <AuthErrorPage />
+            ) : status === 'unauthenticated' ? (
+              <Navigate to="/login" replace />
+            ) : !user?.mustChangePassword ? (
+              <LoginRedirect />
+            ) : (
+              <ForceChangePasswordPage />
+            )
+          }
+        />
+
+        <Route path="/maintenance" element={<MaintenancePage />} />
 
         <Route
           path="/"

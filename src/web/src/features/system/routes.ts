@@ -10,5 +10,9 @@ export const systemFeature = {
       title: '系统参数',
       titleKey: 'system.settingsTitle',
     }),
+    page('/system/sessions', 'SessionsPage', 'sessions.read', () => import('./pages/SessionsPage'), {
+      title: '在线会话',
+      titleKey: 'system.sessionsTitle',
+    }),
   ],
 };

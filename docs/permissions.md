@@ -59,6 +59,8 @@
 | `settings.manage` | SystemConfig | 维护非敏感系统参数白名单 | 否 |
 | `cache.read` | SystemConfig | 查看缓存运行态指标、分域命中统计与非敏感公共域摘要 | 否 |
 | `cache.manage` | SystemConfig | 执行缓存预热、按目标精准失效与受控清空操作 | 否 |
+| `sessions.read` | System | 查看数据范围内的在线会话列表与概览统计 | 是 |
+| `sessions.manage` | System | 强制踢下线数据范围内的单条或整账号活跃会话 | 是 |
 | `assets.read` | Assets | 查看资产列表与详情 | 是 |
 | `assets.manage` | Assets | 新建、编辑与停用资产 | 是 |
 
@@ -180,6 +182,20 @@
 | 查看模块、预览及提交状态变更 | 查看需要 `modules.read`，预览和提交需要 `modules.manage`。重新启用不会为角色自动增加授权 |
 | 查看缓存总览与公共域诊断预览 | `cache.read`（敏感认证域禁止预览，返回 `400 CACHE_PREVIEW_NOT_SUPPORTED`） |
 | 缓存域清理、按目标精准失效、预热与全量清空 | `cache.manage`（全部操作写入 `audit_events` 审计日志，并经过同源 Cookie + CSRF + 限流校验） |
+
+### 4.8 核心安全、角色运维、系统控制与首装向导（admin-core-ops）
+
+| 能力与端点 | 所需权限与数据范围 | 服务端关键护栏 |
+| --- | --- | --- |
+| 管理员重置密码 `POST /api/v1/users/{id}/reset-password` | `users.manage`（`Scope(users.manage)`） | 禁止重置本人密码（`400 SELF_PASSWORD_RESET_NOT_ALLOWED`）；非 `SystemAdmin` 不可重置超管；重置后轮转 `SecurityStamp`、撤销该用户全部活跃会话并推送 SignalR `sessions:revoked` |
+| 手动解锁账号 `POST /api/v1/users/{id}/unlock` | `users.manage`（`Scope(users.manage)`） | 幂等清零 `LockoutEnd` 与 `AccessFailedCount`，写入 `users.unlock` 审计 |
+| 首次登录强制改密拦截 | 已认证（`MustChangePassword == true`） | `MustChangePasswordMiddleware` 拦截除豁免列表外全部 `/api/*` 返回 `403 PASSWORD_CHANGE_REQUIRED`；改密禁复用旧密码（`400 PASSWORD_SAME_AS_CURRENT`） |
+| 在线会话管理 `GET /api/v1/sessions`、`POST /api/v1/sessions/{id}/revoke`、`POST /api/v1/users/{userId}/sessions/revoke-all` | `sessions.read` / `sessions.manage`（按用户所属部门数据范围过滤） | 禁止踢自己当前会话（`400 CANNOT_REVOKE_CURRENT_SESSION`）；非超管禁踢 `SystemAdmin`；个人自助端点 `/api/v1/me/sessions*` 仅限本人 |
+| 审计导出与登录日志 `POST /api/v1/audit-events/exports`、`GET /api/v1/login-logs*`、`GET /api/v1/me/login-logs` | `audit.read`（`/me/login-logs` 限已认证本人） | 查询与导出强制 ≤ 90 天时间跨度；CSV 防公式注入；执行与下载结果双重复核 `audit.read` |
+| 角色运维 `DELETE /api/v1/roles/{id}`、`POST /api/v1/roles/{id}/clone`、`GET/POST/DELETE /api/v1/roles/{id}/members*` | 删除/克隆需 `roles.manage`；成员查看需 `roles.read` + `users.read`；成员增删需 `roles.manage` + `users.manage` | 禁删系统角色与有成员角色（`409 ROLE_IN_USE`）；克隆防非超管提权（`403 ROLE_CLONE_ESCALATION_FORBIDDEN`）；移除成员保护最后一名活跃 `SystemAdmin`（`409 LAST_SYSADMIN_PROTECTED`） |
+| 有效权限诊断 `GET /api/v1/permissions/effective?userId=...` | `roles.read` + `users.read`（查本人无需额外范围，查他人按 `Scope(users.read)`） | 复用 `AuthorizationScopeService` 与 `MenuAuthorizationService` 真实逻辑，高亮停用模块拦截态 |
+| 系统运维控制（维护模式/动态安全策略/数据保留）`GET /api/v1/settings/client-ip`、`POST /api/v1/system/retention/preview` | `settings.manage` | 维护模式永久放行 `SystemAdmin` 与维护白名单 IP；保存 `AdminIpAllowlist` 强制防自锁（`400 SECURITY_POLICY_SELF_LOCKOUT`）；审计/登录日志保留下限 30 天，绝不删除未读通知或活跃会话 |
+| 首装初始化向导 `GET /api/v1/setup/status`、`GET /api/v1/setup/preflight`、`POST /api/v1/setup/complete` | `[AllowAnonymous]`（`complete` 强制 CSRF；非 Dev 须配置 ≥24 位 `SETUP_WIZARD_TOKEN` 并恒定时间校验 `X-Setup-Token`；限流 `5/min`） | 首个 `SystemAdmin` 存在后进程级不可逆锁定，所有预检与提交永久返回 `409 SETUP_ALREADY_COMPLETED` |
 
 ## 5. 跨模块验收账号矩阵（Acceptance Accounts）
 

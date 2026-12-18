@@ -1,10 +1,16 @@
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
 import type {
+  AddRoleMembersInput,
+  AddRoleMembersResultDto,
+  CloneRoleInput,
   CreateMenuInput,
   CreateRoleInput,
+  EffectivePermissionsDto,
   MenuTreeNodeDto,
   PermissionCatalogItem,
   RoleDto,
+  RoleMembersPagedDto,
+  RoleMembersParams,
   UpdateMenuInput,
   UpdateRoleGrantsInput,
   UpdateRoleInput,
@@ -62,6 +68,73 @@ export const permissionsApi = {
         },
       }),
       'PUT',
+    ),
+
+  deleteRole: (id: string, rowVersion: string) =>
+    unwrapOpenApi<void>(
+      openapiClient.DELETE('/api/v1/roles/{id}', {
+        params: { path: { id }, query: { rowVersion } },
+      }),
+      'DELETE',
+    ),
+
+  cloneRole: (id: string, input: CloneRoleInput) =>
+    unwrapOpenApi<RoleDto>(
+      openapiClient.POST('/api/v1/roles/{id}/clone', {
+        params: { path: { id } },
+        body: {
+          name: input.name,
+          description: input.description ?? null,
+          includeMenus: input.includeMenus ?? true,
+        },
+      }),
+      'POST',
+    ),
+
+  listRoleMembers: (id: string, params: RoleMembersParams = {}, signal?: AbortSignal) =>
+    unwrapOpenApi<RoleMembersPagedDto>(
+      openapiClient.GET('/api/v1/roles/{id}/members', {
+        params: {
+          path: { id },
+          query: {
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            keyword: params.keyword,
+            departmentId: params.departmentId,
+            isActive: params.isActive,
+          },
+        },
+        signal,
+      }),
+      'GET',
+    ),
+
+  addRoleMembers: (id: string, input: AddRoleMembersInput) =>
+    unwrapOpenApi<AddRoleMembersResultDto>(
+      openapiClient.POST('/api/v1/roles/{id}/members', {
+        params: { path: { id } },
+        body: {
+          userIds: input.userIds,
+        },
+      }),
+      'POST',
+    ),
+
+  removeRoleMember: (id: string, userId: string) =>
+    unwrapOpenApi<void>(
+      openapiClient.DELETE('/api/v1/roles/{id}/members/{userId}', {
+        params: { path: { id, userId } },
+      }),
+      'DELETE',
+    ),
+
+  getEffectivePermissions: (userId: string, signal?: AbortSignal) =>
+    unwrapOpenApi<EffectivePermissionsDto>(
+      openapiClient.GET('/api/v1/permissions/effective', {
+        params: { query: { userId } },
+        signal,
+      }),
+      'GET',
     ),
 };
 

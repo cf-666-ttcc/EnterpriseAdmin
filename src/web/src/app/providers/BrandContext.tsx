@@ -1,9 +1,12 @@
 import { createContext, useContext } from 'react';
 import type { PublicBrandDto } from '@/api/types';
+import type { SetupStatusDto } from '@/features/setup/types';
 
 export const brandKeys = {
   public: ['public-brand'] as const,
 };
+
+export type SiteBannerLevel = 'info' | 'warning' | 'error';
 
 export interface SiteBrandState {
   siteName: string;
@@ -13,9 +16,17 @@ export interface SiteBrandState {
   defaultLocale: string;
   defaultTimezone: string;
   defaultDateFormat: string;
+  maintenanceModeEnabled: boolean;
+  maintenanceMessage: string;
+  siteBannerEnabled: boolean;
+  siteBannerMessage: string;
+  siteBannerLevel: SiteBannerLevel;
+  setupStatus: SetupStatusDto | null;
+  setupStatusLoaded: boolean;
   isLoaded: boolean;
   isError: boolean;
   refreshBrand: () => Promise<void>;
+  refreshSetupStatus: () => Promise<void>;
 }
 
 export const DEFAULT_BRAND: PublicBrandDto = {
@@ -26,6 +37,11 @@ export const DEFAULT_BRAND: PublicBrandDto = {
   defaultLocale: 'zh-CN',
   defaultTimezone: 'Asia/Shanghai',
   defaultDateFormat: 'YYYY-MM-DD',
+  maintenanceModeEnabled: false,
+  maintenanceMessage: '系统正在例行维护，请稍后再试。',
+  siteBannerEnabled: false,
+  siteBannerMessage: '',
+  siteBannerLevel: 'info',
 };
 
 export const BrandContext = createContext<SiteBrandState>({
@@ -36,9 +52,17 @@ export const BrandContext = createContext<SiteBrandState>({
   defaultLocale: DEFAULT_BRAND.defaultLocale,
   defaultTimezone: DEFAULT_BRAND.defaultTimezone,
   defaultDateFormat: DEFAULT_BRAND.defaultDateFormat,
+  maintenanceModeEnabled: false,
+  maintenanceMessage: DEFAULT_BRAND.maintenanceMessage ?? '',
+  siteBannerEnabled: false,
+  siteBannerMessage: '',
+  siteBannerLevel: 'info',
+  setupStatus: null,
+  setupStatusLoaded: false,
   isLoaded: false,
   isError: false,
   refreshBrand: async () => {},
+  refreshSetupStatus: async () => {},
 });
 
 export function useSiteBrand(): SiteBrandState {

@@ -6,6 +6,7 @@ import {
 import type { PagedResult } from '@/api/types';
 import type { StoredFileDto } from '@/features/profile/types';
 import type {
+  ClientIpInfoDto,
   CreateDictionaryTypeInput,
   DictionaryItemDto,
   DictionaryItemReferencesDto,
@@ -13,6 +14,10 @@ import type {
   PatchSettingGroupInput,
   PublicBrandDto,
   RestoreSettingRevisionInput,
+  RetentionPreviewDto,
+  RevokeSessionsResultDto,
+  SessionListParams,
+  SessionSummaryDto,
   SettingGroupDto,
   SettingRevisionDto,
   SiteDefaultsDto,
@@ -20,6 +25,7 @@ import type {
   UpdateDictionaryItemInput,
   UpdateSystemSettingsInput,
   UpsertDictionaryItemInput,
+  UserSessionDto,
 } from '../types';
 
 export const systemApi = {
@@ -117,6 +123,18 @@ export const systemApi = {
       'GET',
     ),
 
+  getClientIp: (signal?: AbortSignal) =>
+    unwrapOpenApi<ClientIpInfoDto>(
+      openapiClient.GET('/api/v1/settings/client-ip', { signal }),
+      'GET',
+    ),
+
+  previewRetention: () =>
+    unwrapOpenApi<RetentionPreviewDto>(
+      openapiClient.POST('/api/v1/system/retention/preview', {}),
+      'POST',
+    ),
+
   patchSettingGroup: (group: string, input: PatchSettingGroupInput) =>
     unwrapOpenApi<SettingGroupDto>(
       openapiClient.PATCH('/api/v1/settings/groups/{group}', {
@@ -163,5 +181,66 @@ export const systemApi = {
         },
       }),
       'PATCH',
+    ),
+
+  listSessions: (params: SessionListParams, signal?: AbortSignal) =>
+    unwrapOpenApi<PagedResult<UserSessionDto>>(
+      openapiClient.GET('/api/v1/sessions', {
+        params: {
+          query: {
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            keyword: params.keyword,
+            departmentId: params.departmentId,
+            userId: params.userId,
+            clientIp: params.clientIp,
+            includeRevoked: params.includeRevoked ?? false,
+          },
+        },
+        signal,
+      }),
+      'GET',
+    ),
+
+  getSessionsSummary: (signal?: AbortSignal) =>
+    unwrapOpenApi<SessionSummaryDto>(
+      openapiClient.GET('/api/v1/sessions/summary', { signal }),
+      'GET',
+    ),
+
+  revokeSession: (id: string) =>
+    unwrapOpenApi<void>(
+      openapiClient.POST('/api/v1/sessions/{id}/revoke', {
+        params: { path: { id } },
+      }),
+      'POST',
+    ),
+
+  revokeUserSessions: (userId: string) =>
+    unwrapOpenApi<RevokeSessionsResultDto>(
+      openapiClient.POST('/api/v1/users/{userId}/sessions/revoke-all', {
+        params: { path: { userId } },
+      }),
+      'POST',
+    ),
+
+  listMySessions: (signal?: AbortSignal) =>
+    unwrapOpenApi<UserSessionDto[]>(
+      openapiClient.GET('/api/v1/me/sessions', { signal }),
+      'GET',
+    ),
+
+  revokeMySession: (id: string) =>
+    unwrapOpenApi<void>(
+      openapiClient.POST('/api/v1/me/sessions/{id}/revoke', {
+        params: { path: { id } },
+      }),
+      'POST',
+    ),
+
+  revokeMyOtherSessions: () =>
+    unwrapOpenApi<RevokeSessionsResultDto>(
+      openapiClient.POST('/api/v1/me/sessions/revoke-others'),
+      'POST',
     ),
 };

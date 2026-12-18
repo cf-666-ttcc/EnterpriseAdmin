@@ -30,6 +30,9 @@ public static class PermissionsModule
             new("btn.roles.create", MenuType.Button, "新建角色", "menu.roles", null, null, null, RolesManage, 10),
             new("btn.roles.edit", MenuType.Button, "编辑角色", "menu.roles", null, null, null, RolesManage, 20),
             new("btn.roles.grant", MenuType.Button, "配置权限", "menu.roles", null, null, null, RolesManage, 30, IsSystemProtected: true),
+            new("btn.roles.delete", MenuType.Button, "删除角色", "menu.roles", null, null, null, RolesManage, 40),
+            new("btn.roles.clone", MenuType.Button, "克隆角色", "menu.roles", null, null, null, RolesManage, 50),
+            new("btn.roles.members", MenuType.Button, "管理成员", "menu.roles", null, null, null, RolesManage, 60),
             new("menu.menus", MenuType.Menu, "菜单与按钮管理", "dir.permissions", "/permissions/menus", "MenusPage", "MenuOutlined", MenusRead, 20, IsSystemProtected: true),
             new("btn.menus.create", MenuType.Button, "新建菜单/按钮", "menu.menus", null, null, null, MenusManage, 10, IsSystemProtected: true),
             new("btn.menus.edit", MenuType.Button, "编辑菜单/按钮", "menu.menus", null, null, null, MenusManage, 20, IsSystemProtected: true),
@@ -42,6 +45,8 @@ public static class PermissionsModule
             services.AddScoped<IAuthorizationScopeService>(sp => sp.GetRequiredService<AuthorizationScopeService>());
             services.AddScoped<IMenuAuthorizationService, MenuAuthorizationService>();
             services.AddScoped<RoleGrantService>();
+            services.AddScoped<RoleManagementService>();
+            services.AddScoped<EffectivePermissionService>();
             services.AddSingleton<ICacheRegionRegistration, AuthUsersCacheRegion>();
             services.AddSingleton<ICacheRegionRegistration, AuthRolesCacheRegion>();
             services.AddSingleton<ICacheRegionRegistration, AuthDepartmentsCacheRegion>();
@@ -55,9 +60,9 @@ public static class PermissionsModule
         },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["SYSTEMADMIN"] = ["dir.permissions", "menu.roles", "btn.roles.create", "btn.roles.edit", "btn.roles.grant", "menu.menus", "btn.menus.create", "btn.menus.edit", "btn.menus.delete"]
+            ["SYSTEMADMIN"] = ["dir.permissions", "menu.roles", "btn.roles.create", "btn.roles.edit", "btn.roles.grant", "btn.roles.delete", "btn.roles.clone", "btn.roles.members", "menu.menus", "btn.menus.create", "btn.menus.edit", "btn.menus.delete"]
         },
-        AuditMetadataKeys: ["roleName", "grantCount", "menuCount", "code", "type", "isActive"],
+        AuditMetadataKeys: ["roleName", "sourceRoleId", "sourceRoleName", "addedCount", "skippedCount", "grantCount", "menuCount", "code", "type", "isActive"],
         IsRequired: true,
         Dependencies: ["core", "organization", "audit"]);
 }

@@ -291,6 +291,36 @@
         }
       }
     },
+    "/api/v1/system/retention/preview": {
+      "post": {
+        "tags": [
+          "DataRetention"
+        ],
+        "description": "所需权限（任一） settings.manage。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dictionaries": {
       "get": {
         "tags": [
@@ -938,6 +968,36 @@
         }
       }
     },
+    "/api/v1/settings/client-ip": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "description": "所需权限（任一） settings.manage。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientIpInfoDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientIpInfoDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientIpInfoDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/groups": {
       "get": {
         "tags": [
@@ -1186,6 +1246,113 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SettingGroupDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup/status": {
+      "get": {
+        "tags": [
+          "Setup"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup/preflight": {
+      "get": {
+        "tags": [
+          "Setup"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPreflightDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPreflightDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPreflightDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup/complete": {
+      "post": {
+        "tags": [
+          "Setup"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSetupRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSetupRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteSetupResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteSetupResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteSetupResultDto"
                 }
               }
             }
@@ -1793,6 +1960,35 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "rowVersion",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/api/v1/roles/{id}/grants": {
@@ -1849,6 +2045,278 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoleSummaryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{id}/clone": {
+      "post": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloneRoleRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloneRoleRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloneRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleSummaryDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleSummaryDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleSummaryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{id}/members": {
+      "get": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "isActive",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleMembersPagedDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleMembersPagedDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleMembersPagedDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRoleMembersRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRoleMembersRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRoleMembersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddRoleMembersResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddRoleMembersResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddRoleMembersResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{id}/members/{userId}": {
+      "delete": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/permissions/effective": {
+      "get": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePermissionsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePermissionsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePermissionsDto"
                 }
               }
             }
@@ -2382,6 +2850,13 @@
             }
           },
           {
+            "name": "isLockedOut",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "keyword",
             "in": "query",
             "schema": {
@@ -2723,6 +3198,74 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/reset-password": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/unlock": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -4899,6 +5442,276 @@
         }
       }
     },
+    "/api/v1/sessions": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "description": "所需权限（任一） sessions.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "clientIp",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "includeRevoked",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfUserSessionDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfUserSessionDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfUserSessionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/summary": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "description": "所需权限（任一） sessions.read。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSummaryDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSummaryDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionSummaryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{id}/revoke": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "description": "所需权限（任一） sessions.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{userId}/sessions/revoke-all": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "description": "所需权限（任一） sessions.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSessionsResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSessionsResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSessionsResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserSessionDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserSessionDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserSessionDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/{id}/revoke": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/me/sessions/revoke-others": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSessionsResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSessionsResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeSessionsResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/audit-events": {
       "get": {
         "tags": [
@@ -4958,6 +5771,49 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "actorName",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resourceType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientIp",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4977,6 +5833,66 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PagedResultOfAuditEventDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit-events/exports": {
+      "post": {
+        "tags": [
+          "AuditEvents"
+        ],
+        "description": "所需权限（任一） audit.read。数据范围按具体操作校验。",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportAuditEventsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportAuditEventsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportAuditEventsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "headers": {
+              "Location": {
+                "description": "任务状态地址，与 statusUrl 一致",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueuedJobResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueuedJobResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueuedJobResponse"
                 }
               }
             }
@@ -5105,6 +6021,176 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AuditEventDetailDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/login-logs": {
+      "get": {
+        "tags": [
+          "LoginLogs"
+        ],
+        "description": "所需权限（任一） audit.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "userName",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "eventType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "clientIp",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fromUtc",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "toUtc",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfLoginLogDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfLoginLogDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfLoginLogDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/login-logs/summary": {
+      "get": {
+        "tags": [
+          "LoginLogs"
+        ],
+        "description": "所需权限（任一） audit.read。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginLogSummaryDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginLogSummaryDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginLogSummaryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/login-logs": {
+      "get": {
+        "tags": [
+          "LoginLogs"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfLoginLogDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfLoginLogDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfLoginLogDto"
                 }
               }
             }
@@ -5860,6 +6946,38 @@
           },
           "rowVersion": {
             "type": "string"
+          }
+        }
+      },
+      "AddRoleMembersRequest": {
+        "required": [
+          "userIds"
+        ],
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "AddRoleMembersResultDto": {
+        "required": [
+          "addedCount",
+          "skippedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "addedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skippedCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -7399,6 +8517,12 @@
           "createdAtUtc": {
             "type": "string",
             "format": "date-time"
+          },
+          "clientIp": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -8005,6 +9129,125 @@
           }
         }
       },
+      "ClientIpInfoDto": {
+        "required": [
+          "clientIp"
+        ],
+        "type": "object",
+        "properties": {
+          "clientIp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CloneRoleRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "includeMenus": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "CompleteSetupRequest": {
+        "required": [
+          "rootDepartmentCode",
+          "rootDepartmentName",
+          "adminUserName",
+          "adminDisplayName",
+          "adminEmail",
+          "adminPassword",
+          "siteName",
+          "primaryColor",
+          "defaultLocale",
+          "defaultTimezone"
+        ],
+        "type": "object",
+        "properties": {
+          "rootDepartmentCode": {
+            "type": "string"
+          },
+          "rootDepartmentName": {
+            "type": "string"
+          },
+          "adminUserName": {
+            "type": "string"
+          },
+          "adminDisplayName": {
+            "type": "string"
+          },
+          "adminEmail": {
+            "type": "string"
+          },
+          "adminPassword": {
+            "type": "string"
+          },
+          "siteName": {
+            "type": "string"
+          },
+          "primaryColor": {
+            "type": "string"
+          },
+          "defaultLocale": {
+            "type": "string"
+          },
+          "defaultTimezone": {
+            "type": "string"
+          },
+          "enabledOptionalModuleKeys": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CompleteSetupResultDto": {
+        "required": [
+          "adminUserId",
+          "adminUserName",
+          "initializedMenusCount",
+          "enabledModules"
+        ],
+        "type": "object",
+        "properties": {
+          "adminUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "adminUserName": {
+            "type": "string"
+          },
+          "initializedMenusCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabledModules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ConfirmImport": {
         "required": [
           "fileId",
@@ -8327,6 +9570,10 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -8443,6 +9690,17 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "default": false
+          },
+          "currentSessionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -8736,6 +9994,225 @@
           }
         }
       },
+      "EffectiveDepartmentRefDto": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EffectivePermissionItemDto": {
+        "required": [
+          "permissionCode",
+          "displayName",
+          "moduleKey",
+          "moduleStatus",
+          "blockedByDisabledModule",
+          "finalScopeType",
+          "isCompanyWide",
+          "includeSelf",
+          "resolvedDepartments",
+          "sources"
+        ],
+        "type": "object",
+        "properties": {
+          "permissionCode": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "moduleKey": {
+            "type": "string"
+          },
+          "moduleStatus": {
+            "type": "string"
+          },
+          "blockedByDisabledModule": {
+            "type": "boolean"
+          },
+          "finalScopeType": {
+            "type": "string"
+          },
+          "isCompanyWide": {
+            "type": "boolean"
+          },
+          "includeSelf": {
+            "type": "boolean"
+          },
+          "resolvedDepartments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveDepartmentRefDto"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectivePermissionSourceDto"
+            }
+          }
+        }
+      },
+      "EffectivePermissionsDto": {
+        "required": [
+          "user",
+          "roles",
+          "effectivePermissions",
+          "accessibleMenuCount",
+          "buttonCodes"
+        ],
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/EffectiveUserInfoDto"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveRoleInfoDto"
+            }
+          },
+          "effectivePermissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectivePermissionItemDto"
+            }
+          },
+          "accessibleMenuCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buttonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "EffectivePermissionSourceDto": {
+        "required": [
+          "roleId",
+          "roleName",
+          "scopeType",
+          "includeSubDepartments",
+          "specificDepartments"
+        ],
+        "type": "object",
+        "properties": {
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roleName": {
+            "type": "string"
+          },
+          "scopeType": {
+            "type": "string"
+          },
+          "includeSubDepartments": {
+            "type": "boolean"
+          },
+          "specificDepartments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveDepartmentRefDto"
+            }
+          }
+        }
+      },
+      "EffectiveRoleInfoDto": {
+        "required": [
+          "id",
+          "name",
+          "isSystemProtected"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isSystemProtected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EffectiveUserInfoDto": {
+        "required": [
+          "userId",
+          "userName",
+          "displayName",
+          "departmentId",
+          "departmentName",
+          "positionId",
+          "positionName",
+          "isActive",
+          "isLockedOut",
+          "isSystemAdmin"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "positionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "positionName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isLockedOut": {
+            "type": "boolean"
+          },
+          "isSystemAdmin": {
+            "type": "boolean"
+          }
+        }
+      },
       "EnqueuedJobResponse": {
         "required": [
           "jobId",
@@ -8760,6 +10237,74 @@
         "properties": {
           "targetId": {
             "type": "string"
+          }
+        }
+      },
+      "ExportAuditEventsRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "traceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "actorId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "actorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "resourceType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "resourceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clientIp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fromUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "toUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -9571,6 +11116,143 @@
           }
         }
       },
+      "LoginLogDto": {
+        "required": [
+          "id",
+          "userId",
+          "userName",
+          "displayName",
+          "eventType",
+          "failureCode",
+          "clientIp",
+          "browser",
+          "operatingSystem",
+          "sessionId",
+          "traceId",
+          "createdAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clientIp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "browser": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "operatingSystem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sessionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "LoginLogSummaryDto": {
+        "required": [
+          "successCount",
+          "failureCount",
+          "lockedCount",
+          "uniqueFailedIpCount",
+          "topFailedIps",
+          "topFailedUsers"
+        ],
+        "type": "object",
+        "properties": {
+          "successCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failureCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lockedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "uniqueFailedIpCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "topFailedIps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoginLogTopItemDto"
+            }
+          },
+          "topFailedUsers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoginLogTopItemDto"
+            }
+          }
+        }
+      },
+      "LoginLogTopItemDto": {
+        "required": [
+          "key",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "LoginRequest": {
         "required": [
           "userName",
@@ -10216,6 +11898,41 @@
           }
         }
       },
+      "PagedResultOfLoginLogDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoginLogDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PagedResultOfNotificationDto": {
         "required": [
           "items",
@@ -10369,6 +12086,41 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UserAssignmentHistoryDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PagedResultOfUserSessionDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserSessionDto"
             }
           },
           "page": {
@@ -10959,6 +12711,26 @@
           },
           "defaultDateFormat": {
             "type": "string"
+          },
+          "maintenanceModeEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "maintenanceMessage": {
+            "type": "string",
+            "default": "系统正在例行维护，请稍后再试。"
+          },
+          "siteBannerEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "siteBannerMessage": {
+            "type": "string",
+            "default": ""
+          },
+          "siteBannerLevel": {
+            "type": "string",
+            "default": "info"
           }
         }
       },
@@ -11233,6 +13005,25 @@
           }
         }
       },
+      "ResetPasswordRequest": {
+        "required": [
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "newPassword": {
+            "type": "string"
+          },
+          "requirePasswordChange": {
+            "type": "boolean",
+            "default": true
+          },
+          "unlockAccount": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "RestoreSettingRevisionRequest": {
         "required": [
           "expectedVersion",
@@ -11246,6 +13037,79 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "RetentionPreviewDto": {
+        "required": [
+          "cleanupEnabled",
+          "evaluatedAtUtc",
+          "tables"
+        ],
+        "type": "object",
+        "properties": {
+          "cleanupEnabled": {
+            "type": "boolean"
+          },
+          "evaluatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionTablePreviewDto"
+            }
+          }
+        }
+      },
+      "RetentionTablePreviewDto": {
+        "required": [
+          "tableKey",
+          "displayName",
+          "retentionDays",
+          "cutoffUtc",
+          "eligibleCount",
+          "oldestRecordUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "tableKey": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cutoffUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eligibleCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "oldestRecordUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "RevokeSessionsResultDto": {
+        "required": [
+          "revokedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "revokedCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -11317,6 +13181,101 @@
           }
         }
       },
+      "RoleMemberDto": {
+        "required": [
+          "userId",
+          "userName",
+          "displayName",
+          "email",
+          "departmentId",
+          "departmentName",
+          "positionId",
+          "positionName",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "departmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "positionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "positionName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RoleMembersPagedDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalInScope",
+          "totalAllMembers"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleMemberDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalInScope": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalAllMembers": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "RoleSummaryDto": {
         "required": [
           "id",
@@ -11357,6 +13316,11 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -11500,6 +13464,23 @@
           }
         }
       },
+      "SessionSummaryDto": {
+        "required": [
+          "activeSessionCount",
+          "activeUserCount"
+        ],
+        "type": "object",
+        "properties": {
+          "activeSessionCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeUserCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SettingDiffEntry": {
         "required": [
           "key",
@@ -11624,6 +13605,90 @@
           "createdAtUtc": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "SetupOptionalModuleDto": {
+        "required": [
+          "key",
+          "displayName",
+          "dependencies",
+          "defaultEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "defaultEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetupPreflightDto": {
+        "required": [
+          "databaseConnected",
+          "pendingMigrationsCount",
+          "storageWritable",
+          "dataProtectionConfigured",
+          "edition",
+          "optionalModules"
+        ],
+        "type": "object",
+        "properties": {
+          "databaseConnected": {
+            "type": "boolean"
+          },
+          "pendingMigrationsCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "storageWritable": {
+            "type": "boolean"
+          },
+          "dataProtectionConfigured": {
+            "type": "boolean"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "optionalModules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupOptionalModuleDto"
+            }
+          }
+        }
+      },
+      "SetupStatusDto": {
+        "required": [
+          "requiresSetup",
+          "setupWizardEnabled",
+          "requiresSetupToken",
+          "edition"
+        ],
+        "type": "object",
+        "properties": {
+          "requiresSetup": {
+            "type": "boolean"
+          },
+          "setupWizardEnabled": {
+            "type": "boolean"
+          },
+          "requiresSetupToken": {
+            "type": "boolean"
+          },
+          "edition": {
+            "type": "string"
           }
         }
       },
@@ -12612,6 +14677,103 @@
           }
         }
       },
+      "UserSessionDto": {
+        "required": [
+          "id",
+          "userId",
+          "userName",
+          "displayName",
+          "departmentId",
+          "departmentName",
+          "clientIp",
+          "lastSeenIp",
+          "deviceSummary",
+          "createdAtUtc",
+          "lastSeenAtUtc",
+          "expiresAtUtc",
+          "absoluteExpiresAtUtc",
+          "revokedAtUtc",
+          "revokeReason",
+          "isCurrent"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clientIp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastSeenIp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deviceSummary": {
+            "type": "string"
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastSeenAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "absoluteExpiresAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revokedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "revokeReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCurrent": {
+            "type": "boolean"
+          }
+        }
+      },
       "UserSummaryDto": {
         "required": [
           "id",
@@ -12680,6 +14842,28 @@
               "null",
               "string"
             ]
+          },
+          "isLockedOut": {
+            "type": "boolean",
+            "default": false
+          },
+          "lockoutEndUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "default": false
+          },
+          "passwordChangedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       }
@@ -12690,6 +14874,9 @@
       "name": "Transfers"
     },
     {
+      "name": "DataRetention"
+    },
+    {
       "name": "Dictionaries"
     },
     {
@@ -12697,6 +14884,9 @@
     },
     {
       "name": "Settings"
+    },
+    {
+      "name": "Setup"
     },
     {
       "name": "Me"
@@ -12744,7 +14934,13 @@
       "name": "Auth"
     },
     {
+      "name": "Sessions"
+    },
+    {
       "name": "AuditEvents"
+    },
+    {
+      "name": "LoginLogs"
     },
     {
       "name": "Announcements"

@@ -28,6 +28,7 @@ const messages: LocaleMessages = {
   'jobs.cardRecentEmpty': '暂无最近任务',
   'jobs.cardRecentError': '最近任务加载失败',
   'jobs.label.announcements.deliver': '公告投递',
+  'jobs.label.audit.export': '审计日志导出',
   'jobs.label.positions.import': '岗位导入',
   'jobs.label.positions.export': '岗位导出',
   'jobs.label.positions.errors': '岗位导入错误报告',

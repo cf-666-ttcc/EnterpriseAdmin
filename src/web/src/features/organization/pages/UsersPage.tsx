@@ -9,6 +9,7 @@ import {
   Select,
   Space,
   Tag,
+  Tooltip,
   Typography,
   type TableColumnsType,
 } from 'antd';
@@ -16,9 +17,11 @@ import {
   CheckCircleOutlined,
   EditOutlined,
   EyeOutlined,
+  KeyOutlined,
   PlusOutlined,
   SafetyOutlined,
   StopOutlined,
+  UnlockOutlined,
 } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -36,12 +39,14 @@ import { UserDetailDrawer } from '../components/UserDetailDrawer';
 import { UserEditDrawer } from '../components/UserEditDrawer';
 import { UserRolesModal } from '../components/UserRolesModal';
 import { UserBatchModal } from '../components/UserBatchModal';
+import { ResetPasswordModal } from '../components/ResetPasswordModal';
 
 interface UserSearchValues {
   keyword?: string;
   departmentId?: string;
   positionId?: string;
   isActive?: 'true' | 'false';
+  isLockedOut?: 'true' | 'false';
 }
 
 const EMPTY_USERS: UserSummaryDto[] = [];
@@ -57,6 +62,8 @@ export const UsersPage: React.FC = () => {
   const canEdit = canManage && hasButton(BUTTON_CODES.USERS_EDIT);
   const canAssignRoles = canManage && hasButton(BUTTON_CODES.USERS_ASSIGN_ROLES);
   const canToggle = canManage && hasButton(BUTTON_CODES.USERS_TOGGLE);
+  const canResetPassword = canManage && hasButton(BUTTON_CODES.USERS_RESET_PASSWORD);
+  const canUnlock = canManage && hasButton(BUTTON_CODES.USERS_UNLOCK);
   const canReadRoles = hasPermission('roles.read');
   const qc = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -70,6 +77,8 @@ export const UsersPage: React.FC = () => {
   const positionId = searchParams.get('positionId') ?? undefined;
   const isActiveParam = searchParams.get('isActive');
   const isActive = isActiveParam === 'true' ? true : isActiveParam === 'false' ? false : undefined;
+  const isLockedOutParam = searchParams.get('isLockedOut');
+  const isLockedOut = isLockedOutParam === 'true' ? true : isLockedOutParam === 'false' ? false : undefined;
 
   const [searchForm] = Form.useForm<UserSearchValues>();
   const searchParamsKey = searchParams.toString();
@@ -91,6 +100,7 @@ export const UsersPage: React.FC = () => {
   const [editingFallback, setEditingFallback] = useState<UserSummaryDto | null>(null);
   const [detailUserId, setDetailUserId] = useState<string | null>(null);
   const [rolesModalUser, setRolesModalUser] = useState<UserSummaryDto | null>(null);
+  const [resetPasswordUser, setResetPasswordUser] = useState<UserSummaryDto | null>(null);
 
   useEffect(() => {
     searchForm.setFieldsValue({
@@ -98,8 +108,9 @@ export const UsersPage: React.FC = () => {
       departmentId,
       positionId,
       isActive: isActiveParam === 'true' || isActiveParam === 'false' ? isActiveParam : undefined,
+      isLockedOut: isLockedOutParam === 'true' || isLockedOutParam === 'false' ? isLockedOutParam : undefined,
     });
-  }, [departmentId, isActiveParam, keyword, positionId, searchForm]);
+  }, [departmentId, isActiveParam, isLockedOutParam, keyword, positionId, searchForm]);
 
   const listParams = useMemo(
     () => ({
@@ -109,8 +120,9 @@ export const UsersPage: React.FC = () => {
       departmentId,
       positionId,
       isActive,
+      isLockedOut,
     }),
-    [departmentId, isActive, keyword, page, pageSize, positionId],
+    [departmentId, isActive, isLockedOut, keyword, page, pageSize, positionId],
   );
 
   const usersQuery = useQuery({
@@ -127,6 +139,7 @@ export const UsersPage: React.FC = () => {
       departmentId?: string;
       positionId?: string;
       isActive?: string;
+      isLockedOut?: string;
     }) => {
       const params = new URLSearchParams();
       if (next.page && next.page > 1) params.set('page', String(next.page));
@@ -135,6 +148,7 @@ export const UsersPage: React.FC = () => {
       if (next.departmentId) params.set('departmentId', next.departmentId);
       if (next.positionId) params.set('positionId', next.positionId);
       if (next.isActive) params.set('isActive', next.isActive);
+      if (next.isLockedOut) params.set('isLockedOut', next.isLockedOut);
       setSearchParams(params);
     },
     [setSearchParams],
@@ -161,6 +175,20 @@ export const UsersPage: React.FC = () => {
   });
 
   const toggleUserStatus = toggleStatusMutation.mutate;
+
+  const unlockMutation = useMutation({
+    mutationFn: (u: UserSummaryDto) => organizationApi.unlockUser(u.id),
+    onSuccess: async () => {
+      message.success(t('organization.userUnlockSuccess'));
+      await qc.invalidateQueries({ queryKey: usersKeys.all });
+    },
+  });
+
+  const unlockUser = unlockMutation.mutate;
+
+  const openResetPasswordModal = useCallback((u: UserSummaryDto) => {
+    setResetPasswordUser(u);
+  }, []);
 
   const openCreate = useCallback(() => {
     setEditingUserId(null);
@@ -222,11 +250,27 @@ export const UsersPage: React.FC = () => {
         title: t('common.status'),
         dataIndex: 'isActive',
         key: 'isActive',
-        width: 90,
-        render: (active: boolean) => (
-          <Tag color={active ? 'success' : 'error'}>
-            {active ? t('common.enabled') : t('common.accountDisabled')}
-          </Tag>
+        width: 170,
+        render: (active: boolean, record) => (
+          <Space size={4} wrap>
+            <Tag color={active ? 'success' : 'error'}>
+              {active ? t('common.enabled') : t('common.accountDisabled')}
+            </Tag>
+            {record.isLockedOut && (
+              <Tooltip
+                title={
+                  record.lockoutEndUtc
+                    ? t('organization.userLockedUntil', { time: formatDateTime(record.lockoutEndUtc) })
+                    : t('organization.userLocked')
+                }
+              >
+                <Tag color="warning">{t('organization.userLocked')}</Tag>
+              </Tooltip>
+            )}
+            {record.mustChangePassword && (
+              <Tag color="processing">{t('organization.userMustChangePassword')}</Tag>
+            )}
+          </Space>
         ),
       },
       {
@@ -239,10 +283,10 @@ export const UsersPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 280,
+        width: 360,
         fixed: 'right',
         render: (_, record) => (
-          <Space size="small">
+          <Space size="small" wrap>
             <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => openDetail(record)}>
               {t('common.detail')}
             </Button>
@@ -261,6 +305,30 @@ export const UsersPage: React.FC = () => {
               >
                 {t('organization.userRoles')}
               </Button>
+            )}
+            {canResetPassword && (
+              <Button
+                type="link"
+                size="small"
+                icon={<KeyOutlined />}
+                disabled={record.id === currentUser?.id}
+                onClick={() => openResetPasswordModal(record)}
+              >
+                {t('organization.userResetPassword')}
+              </Button>
+            )}
+            {canUnlock && record.isLockedOut && (
+              <Popconfirm
+                title={t('organization.userUnlockConfirm', { name: record.userName })}
+                description={t('organization.userUnlockDesc')}
+                onConfirm={() => unlockUser(record)}
+                okText={t('common.confirm')}
+                cancelText={t('common.cancel')}
+              >
+                <Button type="link" size="small" icon={<UnlockOutlined />}>
+                  {t('organization.userUnlock')}
+                </Button>
+              </Popconfirm>
             )}
             {canToggle && (
               <Popconfirm
@@ -292,7 +360,7 @@ export const UsersPage: React.FC = () => {
         ),
       },
     ],
-    [canAssignRoles, canEdit, canReadRoles, canToggle, currentUser?.id, formatDateTime, openDetail, openEdit, openRolesModal, t, toggleUserStatus],
+    [canAssignRoles, canEdit, canReadRoles, canResetPassword, canToggle, canUnlock, currentUser?.id, formatDateTime, openDetail, openEdit, openResetPasswordModal, openRolesModal, t, toggleUserStatus, unlockUser],
   );
 
   const refetchUsers = usersQuery.refetch;
@@ -310,9 +378,10 @@ export const UsersPage: React.FC = () => {
         departmentId,
         positionId,
         isActive: isActiveParam ?? undefined,
+        isLockedOut: isLockedOutParam ?? undefined,
       });
     },
-    [departmentId, isActiveParam, keyword, positionId, setSelectedRowKeys, updateUrl],
+    [departmentId, isActiveParam, isLockedOutParam, keyword, positionId, setSelectedRowKeys, updateUrl],
   );
 
   const tableSelection = useMemo(
@@ -325,6 +394,7 @@ export const UsersPage: React.FC = () => {
 
   const handleCloseDetail = useCallback(() => setDetailUserId(null), []);
   const handleCloseRoles = useCallback(() => setRolesModalUser(null), []);
+  const handleCloseResetPassword = useCallback(() => setResetPasswordUser(null), []);
 
   return (
     <PageContainer
@@ -348,7 +418,7 @@ export const UsersPage: React.FC = () => {
         <SearchForm<UserSearchValues>
           form={searchForm}
           loading={usersQuery.isFetching}
-          defaultExpanded={Boolean(positionId || isActiveParam)}
+          defaultExpanded={Boolean(positionId || isActiveParam || isLockedOutParam)}
           onSearch={(values) => {
             setSelectedRowKeys([]);
             updateUrl({
@@ -358,6 +428,7 @@ export const UsersPage: React.FC = () => {
               departmentId: values.departmentId,
               positionId: values.positionId,
               isActive: values.isActive,
+              isLockedOut: values.isLockedOut,
             });
           }}
           onReset={() => {
@@ -387,6 +458,17 @@ export const UsersPage: React.FC = () => {
                   options={[
                     { value: 'true', label: t('common.enabled') },
                     { value: 'false', label: t('common.accountDisabled') },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item name="isLockedOut" label={t('organization.userLockStatusFilter')} style={{ marginBottom: 12 }}>
+                <Select
+                  allowClear
+                  placeholder={t('organization.userLockStatusAll')}
+                  style={{ width: 150 }}
+                  options={[
+                    { value: 'true', label: t('organization.userLockStatusLocked') },
+                    { value: 'false', label: t('organization.userLockStatusUnlocked') },
                   ]}
                 />
               </Form.Item>
@@ -432,6 +514,11 @@ export const UsersPage: React.FC = () => {
           canAssignRoles={canAssignRoles}
           canReadRoles={canReadRoles}
           onClose={handleCloseRoles}
+        />
+
+        <ResetPasswordModal
+          user={resetPasswordUser}
+          onClose={handleCloseResetPassword}
         />
       </div>
     </PageContainer>

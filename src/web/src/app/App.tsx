@@ -18,10 +18,39 @@ import { LayoutSettingsProvider } from './providers/LayoutSettingsProvider';
 import { useThemeSettings } from './providers/LayoutSettingsContext';
 import { UserPreferencesProvider } from './providers/UserPreferencesProvider';
 import { DirtyGuardProvider } from '@/shared/hooks/useDirtyGuard';
-import { RealtimeProvider } from '@/shared/realtime';
+import { RealtimeProvider, useRealtimeEvent } from '@/shared/realtime';
 import { I18nProvider, type AppLocale } from '@/shared/i18n';
 
 dayjs.locale('zh-cn');
+
+interface SessionRevokedPayload {
+  sessionIds?: string[];
+  reason?: string;
+}
+
+const SessionRevocationListener: React.FC = () => {
+  const { user, handleSessionRevoked } = useAuth();
+
+  useRealtimeEvent<SessionRevokedPayload>(
+    'sessions',
+    'revoked',
+    (evt) => {
+      if (!user?.id) return;
+      const ids = evt.payload?.sessionIds;
+      const affectsCurrent =
+        !Array.isArray(ids) ||
+        ids.length === 0 ||
+        !user.currentSessionId ||
+        ids.includes(user.currentSessionId);
+      if (affectsCurrent) {
+        handleSessionRevoked();
+      }
+    },
+    Boolean(user?.id),
+  );
+
+  return null;
+};
 
 const AuthRealtimeShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { status, user, sessionGeneration } = useAuth();
@@ -30,6 +59,7 @@ const AuthRealtimeShell: React.FC<{ children: React.ReactNode }> = ({ children }
       enabled={status === 'authenticated' && Boolean(user?.id)}
       sessionKey={user?.id ? `${user.id}:${sessionGeneration}` : null}
     >
+      <SessionRevocationListener />
       {children}
     </RealtimeProvider>
   );

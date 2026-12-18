@@ -15,7 +15,16 @@ export function isSafeInternalPath(url: string | null | undefined): url is strin
 export function isSafeReturnPath(url: string | null | undefined): url is string {
   if (!isSafeInternalPath(url)) return false;
   const pathname = normalizePath(url.split(/[?#]/, 1)[0] ?? '');
-  return pathname !== '/login' && !pathname.startsWith('/login/');
+  return (
+    pathname !== '/login' &&
+    !pathname.startsWith('/login/') &&
+    pathname !== '/force-change-password' &&
+    !pathname.startsWith('/force-change-password/') &&
+    pathname !== '/setup' &&
+    !pathname.startsWith('/setup/') &&
+    pathname !== '/maintenance' &&
+    !pathname.startsWith('/maintenance/')
+  );
 }
 
 export function normalizePath(path: string): string {

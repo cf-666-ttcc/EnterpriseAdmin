@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { App as AntdApp, Avatar, Button, Dropdown, Space, Spin, Tooltip, Typography, type MenuProps } from 'antd';
+import { Alert, App as AntdApp, Avatar, Button, Dropdown, Space, Spin, Tooltip, Typography, type MenuProps } from 'antd';
 import {
   DefaultFooter,
   ProLayout,
@@ -547,6 +547,23 @@ export const AdminLayout: React.FC = () => {
         pageTitleRender={pageTitleRender}
         actionsRender={actionsRender}
       >
+        {brand.maintenanceModeEnabled && (
+          <Alert
+            banner
+            type="warning"
+            showIcon
+            title={t('shell.maintenanceBannerAdmin')}
+          />
+        )}
+        {brand.siteBannerEnabled && brand.siteBannerMessage && (
+          <Alert
+            banner
+            closable
+            type={brand.siteBannerLevel}
+            showIcon
+            title={brand.siteBannerMessage}
+          />
+        )}
         {isDesktop && (
           <WorkbenchTabBar
             resolveTabTitle={resolveTabTitle}

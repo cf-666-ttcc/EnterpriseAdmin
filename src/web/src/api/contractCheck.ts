@@ -23,9 +23,13 @@ import type {
   AuditCorrelationSummaryDto,
   AuditEventDetailDto,
   AuditEventDto,
+  ExportAuditEventsInput,
   JobExecutionAttemptDto,
   JobResultFileEntryDto,
   JobTraceDto,
+  LoginLogDto,
+  LoginLogSummaryDto,
+  LoginLogTopItemDto,
   PositionImportTraceDto,
 } from '@/features/audit/types';
 import type {
@@ -46,12 +50,20 @@ import type {
 } from '@/features/jobs/types';
 import type { ChangePasswordInput, LoginInput } from '@/features/auth/types';
 import type {
+  CompleteSetupInput,
+  CompleteSetupResultDto,
+  SetupOptionalModuleDto,
+  SetupPreflightDto,
+  SetupStatusDto,
+} from '@/features/setup/types';
+import type {
   CreateDepartmentInput,
   CreatePositionInput,
   CreateUserInput,
   DepartmentNode,
   PositionDto,
   PositionExport,
+  ResetPasswordInput,
   UserBatchInput,
   UpdatePositionInput,
   UpdateUserInput,
@@ -67,6 +79,7 @@ import type {
   FileStorageStatsDto,
 } from '@/features/files/types';
 import type {
+  ClientIpInfoDto,
   CreateDictionaryTypeInput,
   DictionaryItemDto,
   DictionaryItemReferencesDto,
@@ -75,6 +88,10 @@ import type {
   PatchSettingGroupInput,
   PublicBrandDto,
   RestoreSettingRevisionInput,
+  RetentionPreviewDto,
+  RetentionTablePreviewDto,
+  RevokeSessionsResultDto,
+  SessionSummaryDto,
   SettingDiffEntry,
   SettingGroupDto,
   SettingRevisionDto,
@@ -83,13 +100,25 @@ import type {
   UpdateDictionaryItemInput,
   UpdateSystemSettingsInput,
   UpsertDictionaryItemInput,
+  UserSessionDto,
 } from '@/features/system/types';
 import type {
+  AddRoleMembersInput,
+  AddRoleMembersResultDto,
+  CloneRoleInput,
   CreateMenuInput,
   CreateRoleInput,
+  EffectiveDepartmentRefDto,
+  EffectivePermissionItemDto,
+  EffectivePermissionsDto,
+  EffectivePermissionSourceDto,
+  EffectiveRoleInfoDto,
+  EffectiveUserInfoDto,
   MenuTreeNodeDto,
   PermissionCatalogItem,
   RoleDto,
+  RoleMemberDto,
+  RoleMembersPagedDto,
   RolePermissionGrantDto,
   UpdateRoleGrantsInput,
   UpdateRoleInput,
@@ -251,6 +280,33 @@ export type _CheckRoleSummary = Expect<
     Schemas['RoleSummaryDto']
   >
 >;
+export type _CheckAddRoleMembersResult = Expect<
+  IsResponseContract<AddRoleMembersResultDto, Schemas['AddRoleMembersResultDto']>
+>;
+export type _CheckRoleMember = Expect<
+  IsResponseContract<RoleMemberDto, Schemas['RoleMemberDto']>
+>;
+export type _CheckRoleMembersPaged = Expect<
+  IsResponseContract<RoleMembersPagedDto, Schemas['RoleMembersPagedDto']>
+>;
+export type _CheckEffectiveUserInfo = Expect<
+  IsResponseContract<EffectiveUserInfoDto, Schemas['EffectiveUserInfoDto']>
+>;
+export type _CheckEffectiveRoleInfo = Expect<
+  IsResponseContract<EffectiveRoleInfoDto, Schemas['EffectiveRoleInfoDto']>
+>;
+export type _CheckEffectiveDepartmentRef = Expect<
+  IsResponseContract<EffectiveDepartmentRefDto, Schemas['EffectiveDepartmentRefDto']>
+>;
+export type _CheckEffectivePermissionSource = Expect<
+  IsResponseContract<EffectivePermissionSourceDto, Schemas['EffectivePermissionSourceDto']>
+>;
+export type _CheckEffectivePermissionItem = Expect<
+  IsResponseContract<EffectivePermissionItemDto, Schemas['EffectivePermissionItemDto']>
+>;
+export type _CheckEffectivePermissions = Expect<
+  IsResponseContract<EffectivePermissionsDto, Schemas['EffectivePermissionsDto']>
+>;
 
 export type _CheckAuditEvent = Expect<
   IsResponseContract<AuditEventDto, Schemas['AuditEventDto']>
@@ -278,6 +334,21 @@ export type _CheckAnnouncementTrace = Expect<
 >;
 export type _CheckAuditEventDetail = Expect<
   IsResponseContract<AuditEventDetailDto, Schemas['AuditEventDetailDto']>
+>;
+export type _CheckExportAuditEvents = Expect<
+  IsRequestContract<ExportAuditEventsInput, Schemas['ExportAuditEventsRequest']>
+>;
+export type _CheckLoginLog = Expect<
+  IsResponseContract<LoginLogDto, Schemas['LoginLogDto']>
+>;
+export type _CheckLoginLogTopItem = Expect<
+  IsResponseContract<LoginLogTopItemDto, Schemas['LoginLogTopItemDto']>
+>;
+export type _CheckLoginLogSummary = Expect<
+  IsResponseContract<LoginLogSummaryDto, Schemas['LoginLogSummaryDto']>
+>;
+export type _CheckPagedLoginLogs = Expect<
+  IsResponseContract<PagedResult<LoginLogDto>, Schemas['PagedResultOfLoginLogDto']>
 >;
 
 export type _CheckAuditCorrelationRef = Expect<
@@ -355,6 +426,42 @@ export type _CheckSettingDiffEntry = Expect<
 
 export type _CheckSettingRevision = Expect<
   IsResponseContract<SettingRevisionDto, Schemas['SettingRevisionDto']>
+>;
+export type _CheckUserSession = Expect<
+  IsResponseContract<UserSessionDto, Schemas['UserSessionDto']>
+>;
+export type _CheckSessionSummary = Expect<
+  IsResponseContract<SessionSummaryDto, Schemas['SessionSummaryDto']>
+>;
+export type _CheckRevokeSessionsResult = Expect<
+  IsResponseContract<RevokeSessionsResultDto, Schemas['RevokeSessionsResultDto']>
+>;
+export type _CheckPagedUserSessions = Expect<
+  IsResponseContract<PagedResult<UserSessionDto>, Schemas['PagedResultOfUserSessionDto']>
+>;
+export type _CheckClientIpInfo = Expect<
+  IsResponseContract<ClientIpInfoDto, Schemas['ClientIpInfoDto']>
+>;
+export type _CheckRetentionTablePreview = Expect<
+  IsResponseContract<RetentionTablePreviewDto, Schemas['RetentionTablePreviewDto']>
+>;
+export type _CheckRetentionPreview = Expect<
+  IsResponseContract<RetentionPreviewDto, Schemas['RetentionPreviewDto']>
+>;
+export type _CheckSetupStatus = Expect<
+  IsResponseContract<SetupStatusDto, Schemas['SetupStatusDto']>
+>;
+export type _CheckSetupOptionalModule = Expect<
+  IsResponseContract<SetupOptionalModuleDto, Schemas['SetupOptionalModuleDto']>
+>;
+export type _CheckSetupPreflight = Expect<
+  IsResponseContract<SetupPreflightDto, Schemas['SetupPreflightDto']>
+>;
+export type _CheckCompleteSetupResult = Expect<
+  IsResponseContract<CompleteSetupResultDto, Schemas['CompleteSetupResultDto']>
+>;
+export type _CheckCompleteSetupInput = Expect<
+  IsRequestContract<CompleteSetupInput, Schemas['CompleteSetupRequest']>
 >;
 
 export type _CheckNotification = Expect<
@@ -522,7 +629,16 @@ export type _CheckUpdatePositionInput = Expect<
   >
 >;
 export type _CheckCreateUserInput = Expect<
-  IsRequestContract<CreateUserInput, Schemas['CreateUserRequest']>
+  IsRequestContract<
+    Omit<CreateUserInput, 'mustChangePassword'>,
+    Omit<Schemas['CreateUserRequest'], 'mustChangePassword'>
+  >
+>;
+export type _CheckResetPasswordInput = Expect<
+  IsRequestContract<
+    Omit<ResetPasswordInput, 'requirePasswordChange' | 'unlockAccount'>,
+    Omit<Schemas['ResetPasswordRequest'], 'requirePasswordChange' | 'unlockAccount'>
+  >
 >;
 export type _CheckUpdateUserInput = Expect<
   IsRequestContract<
@@ -541,6 +657,12 @@ export type _CheckUpdateRoleInput = Expect<
 >;
 export type _CheckUpdateRoleGrantsInput = Expect<
   IsRequestContract<UpdateRoleGrantsInput, Schemas['UpdateRoleGrantsRequest']>
+>;
+export type _CheckCloneRoleInput = Expect<
+  IsRequestContract<Omit<CloneRoleInput, 'includeMenus'>, Omit<Schemas['CloneRoleRequest'], 'includeMenus'>>
+>;
+export type _CheckAddRoleMembersInput = Expect<
+  IsRequestContract<AddRoleMembersInput, Schemas['AddRoleMembersRequest']>
 >;
 export type _CheckCreateMenuInput = Expect<
   IsRequestContract<

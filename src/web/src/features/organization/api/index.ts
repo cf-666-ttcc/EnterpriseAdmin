@@ -11,6 +11,7 @@ import type {
   DepartmentNode,
   PositionDto,
   PositionListParams,
+  ResetPasswordInput,
   UpdateDepartmentInput,
   UpdatePositionInput,
   UpdateUserInput,
@@ -215,6 +216,7 @@ export const organizationApi = {
             departmentId: params.departmentId,
             positionId: params.positionId,
             isActive: params.isActive,
+            isLockedOut: params.isLockedOut,
           },
         },
         signal,
@@ -261,6 +263,7 @@ export const organizationApi = {
           departmentId: input.departmentId ?? null,
           positionId: input.positionId ?? null,
           roleIds: input.roleIds ?? null,
+          mustChangePassword: input.mustChangePassword ?? true,
         },
       }),
       'POST',
@@ -305,5 +308,27 @@ export const organizationApi = {
         body: input,
       }),
       'PUT',
+    ),
+
+  resetUserPassword: (id: string, input: ResetPasswordInput) =>
+    unwrapOpenApi<void>(
+      openapiClient.POST('/api/v1/users/{id}/reset-password', {
+        params: { path: { id } },
+        body: {
+          newPassword: input.newPassword,
+          requirePasswordChange: input.requirePasswordChange ?? true,
+          unlockAccount: input.unlockAccount ?? true,
+        },
+      }),
+      'POST',
+      { suppressValidationError: true },
+    ),
+
+  unlockUser: (id: string) =>
+    unwrapOpenApi<void>(
+      openapiClient.POST('/api/v1/users/{id}/unlock', {
+        params: { path: { id } },
+      }),
+      'POST',
     ),
 };

@@ -258,6 +258,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/retention/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） settings.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RetentionPreviewDto"];
+                        "application/json": components["schemas"]["RetentionPreviewDto"];
+                        "text/json": components["schemas"]["RetentionPreviewDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dictionaries": {
         parameters: {
             query?: never;
@@ -822,6 +860,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/client-ip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） settings.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ClientIpInfoDto"];
+                        "application/json": components["schemas"]["ClientIpInfoDto"];
+                        "text/json": components["schemas"]["ClientIpInfoDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/groups": {
         parameters: {
             query?: never;
@@ -984,6 +1060,123 @@ export interface paths {
                         "text/plain": components["schemas"]["SettingGroupDto"];
                         "application/json": components["schemas"]["SettingGroupDto"];
                         "text/json": components["schemas"]["SettingGroupDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SetupStatusDto"];
+                        "application/json": components["schemas"]["SetupStatusDto"];
+                        "text/json": components["schemas"]["SetupStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SetupPreflightDto"];
+                        "application/json": components["schemas"]["SetupPreflightDto"];
+                        "text/json": components["schemas"]["SetupPreflightDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompleteSetupRequest"];
+                    "text/json": components["schemas"]["CompleteSetupRequest"];
+                    "application/*+json": components["schemas"]["CompleteSetupRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CompleteSetupResultDto"];
+                        "application/json": components["schemas"]["CompleteSetupResultDto"];
+                        "text/json": components["schemas"]["CompleteSetupResultDto"];
                     };
                 };
             };
@@ -1550,6 +1743,7 @@ export interface paths {
                     departmentId?: string;
                     positionId?: string;
                     isActive?: boolean;
+                    isLockedOut?: boolean;
                     keyword?: string;
                 };
                 header?: never;
@@ -1832,6 +2026,84 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResetPasswordRequest"];
+                    "text/json": components["schemas"]["ResetPasswordRequest"];
+                    "application/*+json": components["schemas"]["ResetPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -3967,7 +4239,29 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: {
+                    rowVersion?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
@@ -4042,6 +4336,205 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CloneRoleRequest"];
+                    "text/json": components["schemas"]["CloneRoleRequest"];
+                    "application/*+json": components["schemas"]["CloneRoleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RoleSummaryDto"];
+                        "application/json": components["schemas"]["RoleSummaryDto"];
+                        "text/json": components["schemas"]["RoleSummaryDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） roles.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    departmentId?: string;
+                    isActive?: boolean;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RoleMembersPagedDto"];
+                        "application/json": components["schemas"]["RoleMembersPagedDto"];
+                        "text/json": components["schemas"]["RoleMembersPagedDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddRoleMembersRequest"];
+                    "text/json": components["schemas"]["AddRoleMembersRequest"];
+                    "application/*+json": components["schemas"]["AddRoleMembersRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AddRoleMembersResultDto"];
+                        "application/json": components["schemas"]["AddRoleMembersResultDto"];
+                        "text/json": components["schemas"]["AddRoleMembersResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permissions/effective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） roles.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    userId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EffectivePermissionsDto"];
+                        "application/json": components["schemas"]["EffectivePermissionsDto"];
+                        "text/json": components["schemas"]["EffectivePermissionsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -4518,6 +5011,275 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） sessions.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    departmentId?: string;
+                    userId?: string;
+                    clientIp?: string;
+                    includeRevoked?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfUserSessionDto"];
+                        "application/json": components["schemas"]["PagedResultOfUserSessionDto"];
+                        "text/json": components["schemas"]["PagedResultOfUserSessionDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） sessions.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SessionSummaryDto"];
+                        "application/json": components["schemas"]["SessionSummaryDto"];
+                        "text/json": components["schemas"]["SessionSummaryDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sessions/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） sessions.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{userId}/sessions/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） sessions.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RevokeSessionsResultDto"];
+                        "application/json": components["schemas"]["RevokeSessionsResultDto"];
+                        "text/json": components["schemas"]["RevokeSessionsResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["UserSessionDto"][];
+                        "application/json": components["schemas"]["UserSessionDto"][];
+                        "text/json": components["schemas"]["UserSessionDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sessions/revoke-others": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RevokeSessionsResultDto"];
+                        "application/json": components["schemas"]["RevokeSessionsResultDto"];
+                        "text/json": components["schemas"]["RevokeSessionsResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-events": {
         parameters: {
             query?: never;
@@ -4536,6 +5298,12 @@ export interface paths {
                     fromUtc?: string;
                     toUtc?: string;
                     cursor?: string;
+                    actorId?: string;
+                    actorName?: string;
+                    resourceType?: string;
+                    resourceId?: string;
+                    outcome?: string;
+                    clientIp?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4558,6 +5326,52 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-events/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExportAuditEventsRequest"];
+                    "text/json": components["schemas"]["ExportAuditEventsRequest"];
+                    "application/*+json": components["schemas"]["ExportAuditEventsRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EnqueuedJobResponse"];
+                        "application/json": components["schemas"]["EnqueuedJobResponse"];
+                        "text/json": components["schemas"]["EnqueuedJobResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4673,6 +5487,131 @@ export interface paths {
                         "text/plain": components["schemas"]["AuditEventDetailDto"];
                         "application/json": components["schemas"]["AuditEventDetailDto"];
                         "text/json": components["schemas"]["AuditEventDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/login-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    userName?: string;
+                    userId?: string;
+                    eventType?: string;
+                    clientIp?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfLoginLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfLoginLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfLoginLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/login-logs/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LoginLogSummaryDto"];
+                        "application/json": components["schemas"]["LoginLogSummaryDto"];
+                        "text/json": components["schemas"]["LoginLogSummaryDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/login-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfLoginLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfLoginLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfLoginLogDto"];
                     };
                 };
             };
@@ -5465,6 +6404,15 @@ export interface components {
             note: null | string;
             rowVersion: string;
         };
+        AddRoleMembersRequest: {
+            userIds: string[];
+        };
+        AddRoleMembersResultDto: {
+            /** Format: int32 */
+            addedCount: number;
+            /** Format: int32 */
+            skippedCount: number;
+        };
         AlertIncidentDetailDto: {
             /** Format: uuid */
             id: string;
@@ -5882,6 +6830,7 @@ export interface components {
             metadataJson: null | string;
             /** Format: date-time */
             createdAtUtc: string;
+            clientIp?: null | string;
         };
         BackgroundJobDto: {
             /** Format: uuid */
@@ -6037,6 +6986,36 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        ClientIpInfoDto: {
+            clientIp: null | string;
+        };
+        CloneRoleRequest: {
+            name: string;
+            description?: null | string;
+            /** @default true */
+            includeMenus: boolean;
+        };
+        CompleteSetupRequest: {
+            rootDepartmentCode: string;
+            rootDepartmentName: string;
+            adminUserName: string;
+            adminDisplayName: string;
+            adminEmail: string;
+            adminPassword: string;
+            siteName: string;
+            primaryColor: string;
+            defaultLocale: string;
+            defaultTimezone: string;
+            enabledOptionalModuleKeys?: null | string[];
+        };
+        CompleteSetupResultDto: {
+            /** Format: uuid */
+            adminUserId: string;
+            adminUserName: string;
+            /** Format: int32 */
+            initializedMenusCount: number;
+            enabledModules: string[];
+        };
         ConfirmImport: {
             /** Format: uuid */
             fileId: string;
@@ -6146,6 +7125,8 @@ export interface components {
             roleIds?: null | string[];
             /** Format: uuid */
             positionId?: null | string;
+            /** @default true */
+            mustChangePassword: boolean;
         };
         CsrfTokenResponse: {
             token: string;
@@ -6170,6 +7151,10 @@ export interface components {
             moduleStates?: null | {
                 [key: string]: string;
             };
+            /** @default false */
+            mustChangePassword: boolean;
+            /** Format: uuid */
+            currentSessionId?: null | string;
         };
         DashboardSummaryDto: {
             /** Format: int32 */
@@ -6260,6 +7245,60 @@ export interface components {
             version?: null | string;
             summary?: null | string;
         };
+        EffectiveDepartmentRefDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        EffectivePermissionItemDto: {
+            permissionCode: string;
+            displayName: string;
+            moduleKey: string;
+            moduleStatus: string;
+            blockedByDisabledModule: boolean;
+            finalScopeType: string;
+            isCompanyWide: boolean;
+            includeSelf: boolean;
+            resolvedDepartments: components["schemas"]["EffectiveDepartmentRefDto"][];
+            sources: components["schemas"]["EffectivePermissionSourceDto"][];
+        };
+        EffectivePermissionsDto: {
+            user: components["schemas"]["EffectiveUserInfoDto"];
+            roles: components["schemas"]["EffectiveRoleInfoDto"][];
+            effectivePermissions: components["schemas"]["EffectivePermissionItemDto"][];
+            /** Format: int32 */
+            accessibleMenuCount: number;
+            buttonCodes: string[];
+        };
+        EffectivePermissionSourceDto: {
+            /** Format: uuid */
+            roleId: string;
+            roleName: string;
+            scopeType: string;
+            includeSubDepartments: boolean;
+            specificDepartments: components["schemas"]["EffectiveDepartmentRefDto"][];
+        };
+        EffectiveRoleInfoDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isSystemProtected: boolean;
+        };
+        EffectiveUserInfoDto: {
+            /** Format: uuid */
+            userId: string;
+            userName: string;
+            displayName: string;
+            /** Format: uuid */
+            departmentId: null | string;
+            departmentName: null | string;
+            /** Format: uuid */
+            positionId: null | string;
+            positionName: null | string;
+            isActive: boolean;
+            isLockedOut: boolean;
+            isSystemAdmin: boolean;
+        };
         EnqueuedJobResponse: {
             /** Format: uuid */
             jobId: string;
@@ -6324,6 +7363,21 @@ export interface components {
             updatedAtUtc: string;
             /** Format: date-time */
             submittedAtUtc: null | string;
+        };
+        ExportAuditEventsRequest: {
+            action?: null | string;
+            traceId?: null | string;
+            /** Format: uuid */
+            actorId?: null | string;
+            actorName?: null | string;
+            resourceType?: null | string;
+            resourceId?: null | string;
+            outcome?: null | string;
+            clientIp?: null | string;
+            /** Format: date-time */
+            fromUtc?: null | string;
+            /** Format: date-time */
+            toUtc?: null | string;
         };
         ExternalSourcesSummaryDto: {
             historyQueryConfigured: boolean;
@@ -6544,6 +7598,41 @@ export interface components {
             /** Format: int32 */
             failedLast24hCount: number;
         };
+        LoginLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: null | string;
+            userName: string;
+            displayName: null | string;
+            eventType: string;
+            failureCode: null | string;
+            clientIp: null | string;
+            browser: null | string;
+            operatingSystem: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            traceId: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        LoginLogSummaryDto: {
+            /** Format: int32 */
+            successCount: number;
+            /** Format: int32 */
+            failureCount: number;
+            /** Format: int32 */
+            lockedCount: number;
+            /** Format: int32 */
+            uniqueFailedIpCount: number;
+            topFailedIps: components["schemas"]["LoginLogTopItemDto"][];
+            topFailedUsers: components["schemas"]["LoginLogTopItemDto"][];
+        };
+        LoginLogTopItemDto: {
+            key: string;
+            /** Format: int32 */
+            count: number;
+        };
         LoginRequest: {
             userName: string;
             password: string;
@@ -6725,6 +7814,16 @@ export interface components {
             total: number;
             nextCursor?: null | string;
         };
+        PagedResultOfLoginLogDto: {
+            items: components["schemas"]["LoginLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
         PagedResultOfNotificationDto: {
             items: components["schemas"]["NotificationDto"][];
             /** Format: int32 */
@@ -6767,6 +7866,16 @@ export interface components {
         };
         PagedResultOfUserAssignmentHistoryDto: {
             items: components["schemas"]["UserAssignmentHistoryDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfUserSessionDto: {
+            items: components["schemas"]["UserSessionDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -6919,6 +8028,16 @@ export interface components {
             defaultLocale: string;
             defaultTimezone: string;
             defaultDateFormat: string;
+            /** @default false */
+            maintenanceModeEnabled: boolean;
+            /** @default 系统正在例行维护，请稍后再试。 */
+            maintenanceMessage: string;
+            /** @default false */
+            siteBannerEnabled: boolean;
+            /** @default  */
+            siteBannerMessage: string;
+            /** @default info */
+            siteBannerLevel: string;
         };
         PublishInput: {
             /** Format: uuid */
@@ -6996,10 +8115,39 @@ export interface components {
             ownerModuleKey: string;
             moduleEnabled: boolean;
         };
+        ResetPasswordRequest: {
+            newPassword: string;
+            /** @default true */
+            requirePasswordChange: boolean;
+            /** @default true */
+            unlockAccount: boolean;
+        };
         RestoreSettingRevisionRequest: {
             /** Format: int32 */
             expectedVersion: number;
             reason: string;
+        };
+        RetentionPreviewDto: {
+            cleanupEnabled: boolean;
+            /** Format: date-time */
+            evaluatedAtUtc: string;
+            tables: components["schemas"]["RetentionTablePreviewDto"][];
+        };
+        RetentionTablePreviewDto: {
+            tableKey: string;
+            displayName: string;
+            /** Format: int32 */
+            retentionDays: number;
+            /** Format: date-time */
+            cutoffUtc: string;
+            /** Format: int64 */
+            eligibleCount: number;
+            /** Format: date-time */
+            oldestRecordUtc: null | string;
+        };
+        RevokeSessionsResultDto: {
+            /** Format: int32 */
+            revokedCount: number;
         };
         RoleGrantDto: {
             permissionCode: string;
@@ -7016,6 +8164,31 @@ export interface components {
             includeSubDepartments: boolean;
             specificDepartmentIds?: null | string[];
         };
+        RoleMemberDto: {
+            /** Format: uuid */
+            userId: string;
+            userName: string;
+            displayName: string;
+            email: null | string;
+            /** Format: uuid */
+            departmentId: null | string;
+            departmentName: null | string;
+            /** Format: uuid */
+            positionId: null | string;
+            positionName: null | string;
+            isActive: boolean;
+        };
+        RoleMembersPagedDto: {
+            items: components["schemas"]["RoleMemberDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalInScope: number;
+            /** Format: int32 */
+            totalAllMembers: number;
+        };
         RoleSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -7025,6 +8198,11 @@ export interface components {
             rowVersion: string;
             grants: components["schemas"]["RoleGrantDto"][];
             menuIds: string[];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            memberCount: number;
         };
         RoutePerformanceDto: {
             method: string;
@@ -7069,6 +8247,12 @@ export interface components {
             dataSource: string;
             inAppLimitationNote: string;
         };
+        SessionSummaryDto: {
+            /** Format: int32 */
+            activeSessionCount: number;
+            /** Format: int32 */
+            activeUserCount: number;
+        };
         SettingDiffEntry: {
             key: string;
             oldValue: null | string;
@@ -7101,6 +8285,27 @@ export interface components {
             traceId: null | string;
             /** Format: date-time */
             createdAtUtc: string;
+        };
+        SetupOptionalModuleDto: {
+            key: string;
+            displayName: string;
+            dependencies: string[];
+            defaultEnabled: boolean;
+        };
+        SetupPreflightDto: {
+            databaseConnected: boolean;
+            /** Format: int32 */
+            pendingMigrationsCount: number;
+            storageWritable: boolean;
+            dataProtectionConfigured: boolean;
+            edition: string;
+            optionalModules: components["schemas"]["SetupOptionalModuleDto"][];
+        };
+        SetupStatusDto: {
+            requiresSetup: boolean;
+            setupWizardEnabled: boolean;
+            requiresSetupToken: boolean;
+            edition: string;
         };
         SiteDefaultsDto: {
             siteName: string;
@@ -7346,6 +8551,32 @@ export interface components {
             /** Format: date-time */
             createdAtUtc: string;
         };
+        UserSessionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            userName: string;
+            displayName: string;
+            /** Format: uuid */
+            departmentId: null | string;
+            departmentName: null | string;
+            clientIp: null | string;
+            lastSeenIp: null | string;
+            deviceSummary: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            lastSeenAtUtc: string;
+            /** Format: date-time */
+            expiresAtUtc: string;
+            /** Format: date-time */
+            absoluteExpiresAtUtc: string;
+            /** Format: date-time */
+            revokedAtUtc: null | string;
+            revokeReason: null | string;
+            isCurrent: boolean;
+        };
         UserSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -7362,6 +8593,14 @@ export interface components {
             /** Format: uuid */
             positionId?: null | string;
             positionName?: null | string;
+            /** @default false */
+            isLockedOut: boolean;
+            /** Format: date-time */
+            lockoutEndUtc?: null | string;
+            /** @default false */
+            mustChangePassword: boolean;
+            /** Format: date-time */
+            passwordChangedAtUtc?: null | string;
         };
     };
     responses: never;

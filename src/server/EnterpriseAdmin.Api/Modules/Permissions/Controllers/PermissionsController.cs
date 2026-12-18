@@ -34,6 +34,8 @@ public sealed class PermissionsController : ControllerBase
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly RoleGrantService _grants;
+    private readonly RoleManagementService? _roleManagement;
+    private readonly EffectivePermissionService? _effectivePermissions;
     private readonly TimeProvider _timeProvider;
 
     public PermissionsController(
@@ -42,7 +44,9 @@ public sealed class PermissionsController : ControllerBase
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
         RoleGrantService grants,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        RoleManagementService? roleManagement = null,
+        EffectivePermissionService? effectivePermissions = null)
     {
         _dbContext = dbContext;
         _roleManager = roleManager;
@@ -50,6 +54,8 @@ public sealed class PermissionsController : ControllerBase
         _auditWriter = auditWriter;
         _grants = grants;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _roleManagement = roleManagement;
+        _effectivePermissions = effectivePermissions;
     }
 
     [HttpGet("permissions/catalog")]
@@ -79,7 +85,13 @@ public sealed class PermissionsController : ControllerBase
             .OrderBy(r => r.Name)
             .ToListAsync(ct);
 
-        return Ok(roles.Select(RoleGrantService.MapRole).ToList());
+        var memberCounts = await _dbContext.UserRoles
+            .AsNoTracking()
+            .GroupBy(ur => ur.RoleId)
+            .Select(g => new { RoleId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.RoleId, x => x.Count, ct);
+
+        return Ok(roles.Select(r => RoleGrantService.MapRole(r, memberCounts.GetValueOrDefault(r.Id))).ToList());
     }
 
     [HttpGet("roles/{id:guid}")]
@@ -97,7 +109,8 @@ public sealed class PermissionsController : ControllerBase
             .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
 
-        return Ok(RoleGrantService.MapRole(role));
+        var memberCount = await _dbContext.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == role.Id, ct);
+        return Ok(RoleGrantService.MapRole(role, memberCount));
     }
 
     [HttpPost("roles")]
@@ -173,7 +186,8 @@ public sealed class PermissionsController : ControllerBase
             new Dictionary<string, object?> { ["roleName"] = role.Name });
         await _dbContext.SaveChangesAsync(ct);
 
-        return Ok(RoleGrantService.MapRole(role));
+        var memberCount = await _dbContext.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == role.Id, ct);
+        return Ok(RoleGrantService.MapRole(role, memberCount));
     }
 
     [HttpPut("roles/{id:guid}/grants")]
@@ -184,5 +198,71 @@ public sealed class PermissionsController : ControllerBase
         CancellationToken ct)
     {
         return Ok(await _grants.UpdateAsync(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier, ct));
+    }
+
+    [HttpDelete("roles/{id:guid}")]
+    [RequirePermission(PermissionsModule.RolesManage)]
+    public async Task<IActionResult> DeleteRole(Guid id, [FromQuery] string rowVersion, CancellationToken ct)
+    {
+        var svc = _roleManagement ?? throw new InvalidOperationException("RoleManagementService is not registered.");
+        await svc.DeleteRoleAsync(User.GetRequiredUserId(), id, rowVersion, HttpContext.TraceIdentifier, ct);
+        return NoContent();
+    }
+
+    [HttpPost("roles/{id:guid}/clone")]
+    [RequirePermission(PermissionsModule.RolesManage)]
+    public async Task<ActionResult<RoleSummaryDto>> CloneRole(
+        Guid id,
+        [FromBody] CloneRoleRequest request,
+        CancellationToken ct)
+    {
+        var svc = _roleManagement ?? throw new InvalidOperationException("RoleManagementService is not registered.");
+        var cloned = await svc.CloneRoleAsync(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier, ct);
+        return Created($"/api/v1/roles/{cloned.Id}", cloned);
+    }
+
+    [HttpGet("roles/{id:guid}/members")]
+    [RequirePermission(PermissionsModule.RolesRead)]
+    public async Task<ActionResult<RoleMembersPagedDto>> ListRoleMembers(
+        Guid id,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        [FromQuery] string? keyword,
+        [FromQuery] Guid? departmentId,
+        [FromQuery] bool? isActive,
+        CancellationToken ct)
+    {
+        var svc = _roleManagement ?? throw new InvalidOperationException("RoleManagementService is not registered.");
+        return Ok(await svc.ListMembersAsync(User.GetRequiredUserId(), id, page, pageSize, keyword, departmentId, isActive, ct));
+    }
+
+    [HttpPost("roles/{id:guid}/members")]
+    [RequirePermission(PermissionsModule.RolesManage)]
+    public async Task<ActionResult<AddRoleMembersResultDto>> AddRoleMembers(
+        Guid id,
+        [FromBody] AddRoleMembersRequest request,
+        CancellationToken ct)
+    {
+        var svc = _roleManagement ?? throw new InvalidOperationException("RoleManagementService is not registered.");
+        return Ok(await svc.AddMembersAsync(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier, ct));
+    }
+
+    [HttpDelete("roles/{id:guid}/members/{userId:guid}")]
+    [RequirePermission(PermissionsModule.RolesManage)]
+    public async Task<IActionResult> RemoveRoleMember(Guid id, Guid userId, CancellationToken ct)
+    {
+        var svc = _roleManagement ?? throw new InvalidOperationException("RoleManagementService is not registered.");
+        await svc.RemoveMemberAsync(User.GetRequiredUserId(), id, userId, HttpContext.TraceIdentifier, ct);
+        return NoContent();
+    }
+
+    [HttpGet("permissions/effective")]
+    [RequirePermission(PermissionsModule.RolesRead)]
+    public async Task<ActionResult<EffectivePermissionsDto>> GetEffectivePermissions(
+        [FromQuery] Guid userId,
+        CancellationToken ct)
+    {
+        var svc = _effectivePermissions ?? throw new InvalidOperationException("EffectivePermissionService is not registered.");
+        return Ok(await svc.InspectAsync(User.GetRequiredUserId(), userId, ct));
     }
 }

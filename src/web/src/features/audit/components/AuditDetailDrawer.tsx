@@ -688,6 +688,9 @@ export const AuditDetailDrawer: React.FC<AuditDetailDrawerProps> = ({
               <Descriptions.Item label={t('audit.colOutcome')}>
                 <Tag color={outcomeColor(activeEvent.outcome)}>{activeEvent.outcome}</Tag>
               </Descriptions.Item>
+              <Descriptions.Item label={t('audit.colClientIp')}>
+                {activeEvent.clientIp || '-'}
+              </Descriptions.Item>
               <Descriptions.Item label={t('audit.detailTraceId')}>
                 <Typography.Text code copyable={{ text: activeEvent.traceId }}>
                   {activeEvent.traceId}

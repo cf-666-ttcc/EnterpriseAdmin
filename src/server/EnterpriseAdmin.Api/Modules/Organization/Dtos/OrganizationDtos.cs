@@ -21,4 +21,8 @@ public sealed record UserSummaryDto(
     IReadOnlyList<string> Roles,
     DateTime CreatedAtUtc,
     Guid? PositionId = null,
-    string? PositionName = null);
+    string? PositionName = null,
+    bool IsLockedOut = false,
+    DateTime? LockoutEndUtc = null,
+    bool MustChangePassword = false,
+    DateTime? PasswordChangedAtUtc = null);

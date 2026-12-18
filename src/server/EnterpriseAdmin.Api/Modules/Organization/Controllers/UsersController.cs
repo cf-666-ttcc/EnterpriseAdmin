@@ -25,17 +25,20 @@ public sealed class UsersController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthorizationScopeService _authScope;
     private readonly UserWriteService _writes;
+    private readonly TimeProvider _timeProvider;
 
     public UsersController(
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
         IAuthorizationScopeService authScope,
-        UserWriteService writes)
+        UserWriteService writes,
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _authScope = authScope;
         _writes = writes;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet]
@@ -46,12 +49,14 @@ public sealed class UsersController : ControllerBase
         [FromQuery] Guid? departmentId,
         [FromQuery] Guid? positionId,
         [FromQuery] bool? isActive,
+        [FromQuery] bool? isLockedOut,
         [FromQuery] string? keyword,
         CancellationToken ct)
     {
         var currentUserId = User.GetRequiredUserId();
         var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, OrganizationModule.UsersRead, ct);
         var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+        var utcNowOffset = _timeProvider.GetUtcNow();
 
         var query = _authScope.ApplyUserScope(
             _dbContext.Users.AsNoTracking(),
@@ -71,6 +76,13 @@ public sealed class UsersController : ControllerBase
         if (isActive.HasValue)
         {
             query = query.Where(u => u.IsActive == isActive.Value);
+        }
+
+        if (isLockedOut.HasValue)
+        {
+            query = isLockedOut.Value
+                ? query.Where(u => u.LockoutEnd != null && u.LockoutEnd > utcNowOffset)
+                : query.Where(u => u.LockoutEnd == null || u.LockoutEnd <= utcNowOffset);
         }
 
         if (!string.IsNullOrWhiteSpace(keyword))
@@ -96,7 +108,10 @@ public sealed class UsersController : ControllerBase
                 u.PositionId,
                 PositionName = u.Position != null ? u.Position.Name : null,
                 u.IsActive,
-                u.CreatedAtUtc
+                u.CreatedAtUtc,
+                u.LockoutEnd,
+                u.MustChangePassword,
+                u.PasswordChangedAtUtc
             })
             .ToListAsync(ct);
 
@@ -115,19 +130,27 @@ public sealed class UsersController : ControllerBase
 
         var roleLookup = roleAssignments.ToLookup(x => x.UserId, x => x.RoleName);
 
-        var items = users.Select(u => new UserSummaryDto(
-            u.Id,
-            u.UserName,
-            u.DisplayName,
-            u.Email,
-            u.DepartmentId,
-            u.DepartmentName,
-            u.IsActive,
-            roleLookup[u.Id].Where(r => !string.IsNullOrEmpty(r)).ToList(),
-            u.CreatedAtUtc,
-            u.PositionId,
-            u.PositionName
-        )).ToList();
+        var items = users.Select(u =>
+        {
+            var locked = u.LockoutEnd.HasValue && u.LockoutEnd.Value > utcNowOffset;
+            return new UserSummaryDto(
+                u.Id,
+                u.UserName,
+                u.DisplayName,
+                u.Email,
+                u.DepartmentId,
+                u.DepartmentName,
+                u.IsActive,
+                roleLookup[u.Id].Where(r => !string.IsNullOrEmpty(r)).ToList(),
+                u.CreatedAtUtc,
+                u.PositionId,
+                u.PositionName,
+                locked,
+                locked ? u.LockoutEnd!.Value.UtcDateTime : null,
+                u.MustChangePassword,
+                u.PasswordChangedAtUtc
+            );
+        }).ToList();
 
         return Ok(new PagedResult<UserSummaryDto>(items, p, ps, total));
     }
@@ -151,7 +174,7 @@ public sealed class UsersController : ControllerBase
         }
 
         var roles = await _userManager.GetRolesAsync(user);
-        return Ok(UserWriteService.MapUser(user, user.Department?.Name, user.Position?.Name, roles));
+        return Ok(UserWriteService.MapUser(user, user.Department?.Name, user.Position?.Name, roles, _timeProvider.GetUtcNow()));
     }
 
     [HttpGet("{id:guid}/assignment-history")]
@@ -244,5 +267,21 @@ public sealed class UsersController : ControllerBase
     public async Task<ActionResult<UserSummaryDto>> AssignRoles(Guid id, [FromBody] AssignUserRolesRequest request, CancellationToken ct)
     {
         return Ok(await _writes.AssignRolesAsync(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier, ct));
+    }
+
+    [HttpPost("{id:guid}/reset-password")]
+    [RequirePermission(OrganizationModule.UsersManage)]
+    public async Task<IActionResult> ResetPassword(Guid id, [FromBody] ResetPasswordRequest request, CancellationToken ct)
+    {
+        await _writes.ResetPasswordAsync(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier, ct);
+        return NoContent();
+    }
+
+    [HttpPost("{id:guid}/unlock")]
+    [RequirePermission(OrganizationModule.UsersManage)]
+    public async Task<IActionResult> Unlock(Guid id, CancellationToken ct)
+    {
+        await _writes.UnlockAsync(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier, ct);
+        return NoContent();
     }
 }
