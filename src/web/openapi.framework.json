@@ -1793,6 +1793,35 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "rowVersion",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/api/v1/roles/{id}/grants": {
@@ -1849,6 +1878,278 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoleSummaryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{id}/clone": {
+      "post": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloneRoleRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloneRoleRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloneRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleSummaryDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleSummaryDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleSummaryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{id}/members": {
+      "get": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departmentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "isActive",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleMembersPagedDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleMembersPagedDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleMembersPagedDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRoleMembersRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRoleMembersRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRoleMembersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddRoleMembersResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddRoleMembersResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddRoleMembersResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{id}/members/{userId}": {
+      "delete": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/permissions/effective": {
+      "get": {
+        "tags": [
+          "Permissions"
+        ],
+        "description": "所需权限（任一） roles.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePermissionsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePermissionsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EffectivePermissionsDto"
                 }
               }
             }
@@ -6481,6 +6782,38 @@
           }
         }
       },
+      "AddRoleMembersRequest": {
+        "required": [
+          "userIds"
+        ],
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "AddRoleMembersResultDto": {
+        "required": [
+          "addedCount",
+          "skippedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "addedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skippedCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "AlertIncidentDetailDto": {
         "required": [
           "id",
@@ -8629,6 +8962,27 @@
           }
         }
       },
+      "CloneRoleRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "includeMenus": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "ConfirmImport": {
         "required": [
           "fileId",
@@ -9372,6 +9726,225 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "EffectiveDepartmentRefDto": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "EffectivePermissionItemDto": {
+        "required": [
+          "permissionCode",
+          "displayName",
+          "moduleKey",
+          "moduleStatus",
+          "blockedByDisabledModule",
+          "finalScopeType",
+          "isCompanyWide",
+          "includeSelf",
+          "resolvedDepartments",
+          "sources"
+        ],
+        "type": "object",
+        "properties": {
+          "permissionCode": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "moduleKey": {
+            "type": "string"
+          },
+          "moduleStatus": {
+            "type": "string"
+          },
+          "blockedByDisabledModule": {
+            "type": "boolean"
+          },
+          "finalScopeType": {
+            "type": "string"
+          },
+          "isCompanyWide": {
+            "type": "boolean"
+          },
+          "includeSelf": {
+            "type": "boolean"
+          },
+          "resolvedDepartments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveDepartmentRefDto"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectivePermissionSourceDto"
+            }
+          }
+        }
+      },
+      "EffectivePermissionsDto": {
+        "required": [
+          "user",
+          "roles",
+          "effectivePermissions",
+          "accessibleMenuCount",
+          "buttonCodes"
+        ],
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/EffectiveUserInfoDto"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveRoleInfoDto"
+            }
+          },
+          "effectivePermissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectivePermissionItemDto"
+            }
+          },
+          "accessibleMenuCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buttonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "EffectivePermissionSourceDto": {
+        "required": [
+          "roleId",
+          "roleName",
+          "scopeType",
+          "includeSubDepartments",
+          "specificDepartments"
+        ],
+        "type": "object",
+        "properties": {
+          "roleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roleName": {
+            "type": "string"
+          },
+          "scopeType": {
+            "type": "string"
+          },
+          "includeSubDepartments": {
+            "type": "boolean"
+          },
+          "specificDepartments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EffectiveDepartmentRefDto"
+            }
+          }
+        }
+      },
+      "EffectiveRoleInfoDto": {
+        "required": [
+          "id",
+          "name",
+          "isSystemProtected"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isSystemProtected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EffectiveUserInfoDto": {
+        "required": [
+          "userId",
+          "userName",
+          "displayName",
+          "departmentId",
+          "departmentName",
+          "positionId",
+          "positionName",
+          "isActive",
+          "isLockedOut",
+          "isSystemAdmin"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "departmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "positionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "positionName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isLockedOut": {
+            "type": "boolean"
+          },
+          "isSystemAdmin": {
+            "type": "boolean"
           }
         }
       },
@@ -12262,6 +12835,101 @@
           }
         }
       },
+      "RoleMemberDto": {
+        "required": [
+          "userId",
+          "userName",
+          "displayName",
+          "email",
+          "departmentId",
+          "departmentName",
+          "positionId",
+          "positionName",
+          "isActive"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "departmentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "departmentName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "positionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "positionName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RoleMembersPagedDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalInScope",
+          "totalAllMembers"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleMemberDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalInScope": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalAllMembers": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "RoleSummaryDto": {
         "required": [
           "id",
@@ -12302,6 +12970,11 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "memberCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },

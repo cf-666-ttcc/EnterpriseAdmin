@@ -1465,7 +1465,29 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: {
+                    rowVersion?: string;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
@@ -1540,6 +1562,205 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CloneRoleRequest"];
+                    "text/json": components["schemas"]["CloneRoleRequest"];
+                    "application/*+json": components["schemas"]["CloneRoleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RoleSummaryDto"];
+                        "application/json": components["schemas"]["RoleSummaryDto"];
+                        "text/json": components["schemas"]["RoleSummaryDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） roles.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    keyword?: string;
+                    departmentId?: string;
+                    isActive?: boolean;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RoleMembersPagedDto"];
+                        "application/json": components["schemas"]["RoleMembersPagedDto"];
+                        "text/json": components["schemas"]["RoleMembersPagedDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AddRoleMembersRequest"];
+                    "text/json": components["schemas"]["AddRoleMembersRequest"];
+                    "application/*+json": components["schemas"]["AddRoleMembersRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AddRoleMembersResultDto"];
+                        "application/json": components["schemas"]["AddRoleMembersResultDto"];
+                        "text/json": components["schemas"]["AddRoleMembersResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/roles/{id}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description 所需权限（任一） roles.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/permissions/effective": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） roles.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    userId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EffectivePermissionsDto"];
+                        "application/json": components["schemas"]["EffectivePermissionsDto"];
+                        "text/json": components["schemas"]["EffectivePermissionsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5265,6 +5486,15 @@ export interface components {
             note: null | string;
             rowVersion: string;
         };
+        AddRoleMembersRequest: {
+            userIds: string[];
+        };
+        AddRoleMembersResultDto: {
+            /** Format: int32 */
+            addedCount: number;
+            /** Format: int32 */
+            skippedCount: number;
+        };
         AlertIncidentDetailDto: {
             /** Format: uuid */
             id: string;
@@ -5803,6 +6033,12 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        CloneRoleRequest: {
+            name: string;
+            description?: null | string;
+            /** @default true */
+            includeMenus: boolean;
+        };
         ConfirmImport: {
             /** Format: uuid */
             fileId: string;
@@ -6000,6 +6236,60 @@ export interface components {
             /** Format: uuid */
             version?: null | string;
             summary?: null | string;
+        };
+        EffectiveDepartmentRefDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        EffectivePermissionItemDto: {
+            permissionCode: string;
+            displayName: string;
+            moduleKey: string;
+            moduleStatus: string;
+            blockedByDisabledModule: boolean;
+            finalScopeType: string;
+            isCompanyWide: boolean;
+            includeSelf: boolean;
+            resolvedDepartments: components["schemas"]["EffectiveDepartmentRefDto"][];
+            sources: components["schemas"]["EffectivePermissionSourceDto"][];
+        };
+        EffectivePermissionsDto: {
+            user: components["schemas"]["EffectiveUserInfoDto"];
+            roles: components["schemas"]["EffectiveRoleInfoDto"][];
+            effectivePermissions: components["schemas"]["EffectivePermissionItemDto"][];
+            /** Format: int32 */
+            accessibleMenuCount: number;
+            buttonCodes: string[];
+        };
+        EffectivePermissionSourceDto: {
+            /** Format: uuid */
+            roleId: string;
+            roleName: string;
+            scopeType: string;
+            includeSubDepartments: boolean;
+            specificDepartments: components["schemas"]["EffectiveDepartmentRefDto"][];
+        };
+        EffectiveRoleInfoDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isSystemProtected: boolean;
+        };
+        EffectiveUserInfoDto: {
+            /** Format: uuid */
+            userId: string;
+            userName: string;
+            displayName: string;
+            /** Format: uuid */
+            departmentId: null | string;
+            departmentName: null | string;
+            /** Format: uuid */
+            positionId: null | string;
+            positionName: null | string;
+            isActive: boolean;
+            isLockedOut: boolean;
+            isSystemAdmin: boolean;
         };
         EnqueuedJobResponse: {
             /** Format: uuid */
@@ -6761,6 +7051,31 @@ export interface components {
             includeSubDepartments: boolean;
             specificDepartmentIds?: null | string[];
         };
+        RoleMemberDto: {
+            /** Format: uuid */
+            userId: string;
+            userName: string;
+            displayName: string;
+            email: null | string;
+            /** Format: uuid */
+            departmentId: null | string;
+            departmentName: null | string;
+            /** Format: uuid */
+            positionId: null | string;
+            positionName: null | string;
+            isActive: boolean;
+        };
+        RoleMembersPagedDto: {
+            items: components["schemas"]["RoleMemberDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalInScope: number;
+            /** Format: int32 */
+            totalAllMembers: number;
+        };
         RoleSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -6770,6 +7085,11 @@ export interface components {
             rowVersion: string;
             grants: components["schemas"]["RoleGrantDto"][];
             menuIds: string[];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            memberCount: number;
         };
         RoutePerformanceDto: {
             method: string;

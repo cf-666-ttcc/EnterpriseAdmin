@@ -133,6 +133,11 @@ const messages: LocaleMessages = {
   'errors.AUDIT_RANGE_TOO_LARGE': '审计查询时间范围不能超过 90 天',
   'errors.AUDIT_INVALID_OUTCOME': '无效的审计结果状态',
   'errors.LOGIN_LOG_INVALID_EVENT_TYPE': '无效的登录日志事件类型',
+  'errors.SYSTEM_ROLE_PROTECTED': '受保护的系统角色不可修改或删除',
+  'errors.ROLE_IN_USE': '该角色仍有绑定成员，请先移除成员后再删除',
+  'errors.ROLE_ALREADY_EXISTS': '角色名称已存在',
+  'errors.ROLE_CLONE_ESCALATION_FORBIDDEN': '无权克隆包含超出自身权限或数据范围的角色',
+  'errors.LAST_SYSADMIN_PROTECTED': '系统必须至少保留一名启用状态的系统管理员',
 };
 
 export default messages;

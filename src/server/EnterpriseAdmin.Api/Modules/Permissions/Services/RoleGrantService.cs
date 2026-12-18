@@ -156,7 +156,8 @@ public sealed class RoleGrantService(
             });
         await dbContext.SaveChangesAsync(ct);
 
-        return MapRole(role);
+        var memberCount = await dbContext.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == role.Id, ct);
+        return MapRole(role, memberCount);
     }
 
     public static void ValidateGrantInputs(IReadOnlyList<RoleGrantInput> grants)
@@ -193,7 +194,7 @@ public sealed class RoleGrantService(
         }
     }
 
-    internal static RoleSummaryDto MapRole(ApplicationRole r) => new(
+    internal static RoleSummaryDto MapRole(ApplicationRole r, int memberCount = 0) => new(
         r.Id,
         r.Name ?? string.Empty,
         r.Description,
@@ -212,5 +213,6 @@ public sealed class RoleGrantService(
             .Select(rm => rm.MenuItemId)
             .Distinct()
             .OrderBy(id => id)
-            .ToList());
+            .ToList(),
+        memberCount);
 }

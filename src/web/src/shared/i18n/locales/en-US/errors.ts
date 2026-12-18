@@ -133,6 +133,11 @@ const messages: LocaleMessages = {
   'errors.AUDIT_RANGE_TOO_LARGE': 'Audit query time range cannot exceed 90 days.',
   'errors.AUDIT_INVALID_OUTCOME': 'Invalid audit outcome filter.',
   'errors.LOGIN_LOG_INVALID_EVENT_TYPE': 'Invalid login log event type.',
+  'errors.SYSTEM_ROLE_PROTECTED': 'Protected system roles cannot be modified or deleted.',
+  'errors.ROLE_IN_USE': 'This role still has assigned members. Remove all members before deleting.',
+  'errors.ROLE_ALREADY_EXISTS': 'A role with this name already exists.',
+  'errors.ROLE_CLONE_ESCALATION_FORBIDDEN': 'Cannot clone a role with permissions or scopes exceeding your own.',
+  'errors.LAST_SYSADMIN_PROTECTED': 'At least one active system administrator must remain.',
 };
 
 export default messages;

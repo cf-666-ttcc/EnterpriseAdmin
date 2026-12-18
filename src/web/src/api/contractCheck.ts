@@ -93,11 +93,22 @@ import type {
   UserSessionDto,
 } from '@/features/system/types';
 import type {
+  AddRoleMembersInput,
+  AddRoleMembersResultDto,
+  CloneRoleInput,
   CreateMenuInput,
   CreateRoleInput,
+  EffectiveDepartmentRefDto,
+  EffectivePermissionItemDto,
+  EffectivePermissionsDto,
+  EffectivePermissionSourceDto,
+  EffectiveRoleInfoDto,
+  EffectiveUserInfoDto,
   MenuTreeNodeDto,
   PermissionCatalogItem,
   RoleDto,
+  RoleMemberDto,
+  RoleMembersPagedDto,
   RolePermissionGrantDto,
   UpdateRoleGrantsInput,
   UpdateRoleInput,
@@ -258,6 +269,33 @@ export type _CheckRoleSummary = Expect<
     Omit<RoleDto, 'grants'> & { grants: Widen<RolePermissionGrantDto, 'scopeType'>[] },
     Schemas['RoleSummaryDto']
   >
+>;
+export type _CheckAddRoleMembersResult = Expect<
+  IsResponseContract<AddRoleMembersResultDto, Schemas['AddRoleMembersResultDto']>
+>;
+export type _CheckRoleMember = Expect<
+  IsResponseContract<RoleMemberDto, Schemas['RoleMemberDto']>
+>;
+export type _CheckRoleMembersPaged = Expect<
+  IsResponseContract<RoleMembersPagedDto, Schemas['RoleMembersPagedDto']>
+>;
+export type _CheckEffectiveUserInfo = Expect<
+  IsResponseContract<EffectiveUserInfoDto, Schemas['EffectiveUserInfoDto']>
+>;
+export type _CheckEffectiveRoleInfo = Expect<
+  IsResponseContract<EffectiveRoleInfoDto, Schemas['EffectiveRoleInfoDto']>
+>;
+export type _CheckEffectiveDepartmentRef = Expect<
+  IsResponseContract<EffectiveDepartmentRefDto, Schemas['EffectiveDepartmentRefDto']>
+>;
+export type _CheckEffectivePermissionSource = Expect<
+  IsResponseContract<EffectivePermissionSourceDto, Schemas['EffectivePermissionSourceDto']>
+>;
+export type _CheckEffectivePermissionItem = Expect<
+  IsResponseContract<EffectivePermissionItemDto, Schemas['EffectivePermissionItemDto']>
+>;
+export type _CheckEffectivePermissions = Expect<
+  IsResponseContract<EffectivePermissionsDto, Schemas['EffectivePermissionsDto']>
 >;
 
 export type _CheckAuditEvent = Expect<
@@ -585,6 +623,12 @@ export type _CheckUpdateRoleInput = Expect<
 >;
 export type _CheckUpdateRoleGrantsInput = Expect<
   IsRequestContract<UpdateRoleGrantsInput, Schemas['UpdateRoleGrantsRequest']>
+>;
+export type _CheckCloneRoleInput = Expect<
+  IsRequestContract<Omit<CloneRoleInput, 'includeMenus'>, Omit<Schemas['CloneRoleRequest'], 'includeMenus'>>
+>;
+export type _CheckAddRoleMembersInput = Expect<
+  IsRequestContract<AddRoleMembersInput, Schemas['AddRoleMembersRequest']>
 >;
 export type _CheckCreateMenuInput = Expect<
   IsRequestContract<

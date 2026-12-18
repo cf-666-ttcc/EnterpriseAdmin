@@ -24,6 +24,35 @@ export interface UpdateRoleGrantsInput {
   menuIds?: string[];
 }
 
+export interface CloneRoleInput {
+  name: string;
+  description?: string;
+  includeMenus?: boolean;
+}
+
+export interface AddRoleMembersInput {
+  userIds: string[];
+}
+
+export type AddRoleMembersResultDto = Schemas['AddRoleMembersResultDto'];
+export type RoleMemberDto = Schemas['RoleMemberDto'];
+export type RoleMembersPagedDto = Schemas['RoleMembersPagedDto'];
+
+export interface RoleMembersParams {
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+  departmentId?: string;
+  isActive?: boolean;
+}
+
+export type EffectiveUserInfoDto = Schemas['EffectiveUserInfoDto'];
+export type EffectiveRoleInfoDto = Schemas['EffectiveRoleInfoDto'];
+export type EffectiveDepartmentRefDto = Schemas['EffectiveDepartmentRefDto'];
+export type EffectivePermissionSourceDto = Schemas['EffectivePermissionSourceDto'];
+export type EffectivePermissionItemDto = Schemas['EffectivePermissionItemDto'];
+export type EffectivePermissionsDto = Schemas['EffectivePermissionsDto'];
+
 export type MenuTreeNodeDto = Schemas['MenuTreeNodeDto'];
 
 export interface CreateMenuInput {
