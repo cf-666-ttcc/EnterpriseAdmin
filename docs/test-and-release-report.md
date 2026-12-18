@@ -241,3 +241,75 @@ docker buildx build --load --build-arg NODE_IMAGE=public.ecr.aws/docker/library/
 归档前核对 `source-final.csv` 中源码、配置、部署和测试范围内 530 个文件的 SHA-256，全部一致。本次归档包含 S3 源码、双版迁移与快照、语言包、`tests/upgrade/`、`tests/e2e/fixtures/seed-v05-boundary.sql`、浏览器与后端回归用例、工作流和文档。`plans/`、`App_Data/` 和个人 Playwright 配置仅在本机保留。
 
 `.github/workflows/ci.yml` 已补双版 E2E、独立测试库、V05 数据及 i18n 检查，仅本地解析 YAML。按要求未触发远程 CI。未运行外部安全扫描、生产发布和完整灾备演练。管理员 MFA、一次性激活、恢复码及业务和运维签字仍待完成。当前结论限于本地验收。
+
+---
+
+## 6. 2026-12-18 S4-02 / ST-02 / V05 Docker 镜像源整改与最终验收
+
+> **重要说明**：本节仅代表 S4-02 模块验收结论，不代替整个 S4 阶段结论。所有测试均在本机隔离环境执行，未修改全局 Docker 配置、未清理共享缓存、未推送镜像、未触发远程 CI、未连接生产库。
+
+### 6.1 候选状态、环境基线与第一个失败点定位
+
+- **分支与基准提交**：`main`，完整 HEAD `4e4ba0a28d92aa54e445666a3cc93439ae7417a3`（未切换历史提交）。
+- **工作区状态**：
+  - 本模块修改文件：`deploy/Dockerfile`、`.dockerignore`、`deploy/verify-production-image.sh`、`docs/operations-runbook.md`、`README.md`、`docs/test-and-release-report.md`，以及经授权同步修复前端构建分包异常的 `src/web/vite.config.ts`。
+  - 既有未跟踪与并发工作区状态：`?? .openidea/`、`?? plans/`，以及并发开发链路落盘的 SignalR/实时通知未提交改动（含 `NotificationMessages` 迁移、`src/web/vite.config.ts` `/hubs` 代理等；均完整保留，未回退）。
+- **Docker / Buildx / 平台与代理状态**：
+  - Docker Client `29.9.2`（`context: kiri`，Windows `windows/amd64`）、Server `Kiri 0.3.2`（Engine `27.5.1`，`linux/amd64`）、`buildx v0.38.1`。
+  - 活动默认 builder：`kiri-build`（`docker-container` 驱动，BuildKit `v0.33.1`），目标平台 `linux/amd64`。
+  - 镜像加速与代理：`docker info` 显示 `RegistryConfig.Mirrors=[]`、`HTTPProxy=""`、`HTTPSProxy=""`、`NoProxy=""`；Shell 环境变量仅设 `NO_PROXY=nuget.kgmsoft.cn`，未启用 HTTP/HTTPS 代理（未输出任何凭据）。
+  - 构建入口与镜像参数：默认入口 `docker build -f deploy/Dockerfile -t enterprise-admin:local .`；镜像参数 `NODE_IMAGE=node:24-alpine`（Stage 1），其余阶段为 `mcr.microsoft.com/dotnet/sdk:10.0`（Stage 2）与 `mcr.microsoft.com/dotnet/aspnet:10.0`（Stage 3）。
+- **第一个失败点复现与归因**：
+  - 复现命令：`docker build -f deploy/Dockerfile -t enterprise-admin:s4-02-default-repro --progress=plain .`（退出码 `1`，日志 `App_Data/s4-02/repro-default-cmd.log`）。
+  - **第一失败阶段**：Stage 1（`web-build`）基础镜像元数据解析 `[internal] load metadata for docker.io/library/node:24-alpine`（`deploy/Dockerfile` `FROM ${NODE_IMAGE} AS web-build`）。
+  - **错误类型与真实仓库引用**：实际仓库引用 `docker.io/library/node:24-alpine`。BuildKit 容器日志记录 `Head "https://registry-1.docker.io/v2/library/node/manifests/24-alpine": dial tcp 23.101.24.70:443: connect: connection refused`（客户端表现为 `not found`）；宿主机 `docker buildx imagetools inspect docker.io/library/node:24-alpine` 与 `curl.exe -sSI https://registry-1.docker.io/v2/` 均超时失败。BuildKit 因 Node 元数据失败立即取消了并行的 `mcr.microsoft.com/dotnet/sdk:10.0` 与 `aspnet:10.0` HEAD 请求（`context canceled`），并非 `.NET` 基础镜像、npm、NuGet 或编译发布故障——独立冷测 `NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine` 后（`App_Data/s4-02/probe-ecr-current.log`），MCR 镜像拉取、`npm ci`、`npm run build`、`dotnet restore`（`nuget.config`）、`dotnet publish` 与 `apt-get install curl` 均以退出码 `0` 通过。
+
+### 6.2 最小整改与备选镜像核验
+
+1. **最小整改**：
+   - `deploy/Dockerfile`：保留 `ARG NODE_IMAGE=node:24-alpine` 默认值（不隐式切源、不关闭 TLS/校验、不重写 `mcr.microsoft.com` 或 NuGet/apt 源）；新增 `ARG INCLUDE_EXAMPLE_MODULES=true`（默认保持全量与 CI 兼容，显式传 `false` 时构建框架版 `npm run build:framework` + `-p:IncludeExampleModules=false -p:MigrationSet=Framework`，非法值立即报错中止）。
+   - `.dockerignore`：将 `App_Data/` 调整为 `**/App_Data` 并补充 `**/dist-framework`、`**/dist-ssr`，避免服务端测试残留或宿主机产物污染镜像上下文。
+   - `deploy/verify-production-image.sh`：增加 `INCLUDE_EXAMPLE_MODULES` 分版断言（默认 `true` 检查 `/api/v1/expenses` 返回 `403`；`false` 检查 `/api/v1/expenses` 返回 `404`），统一检查 `/api/v1/roles` 返回 `200`、`/api/v1/audit-events` 返回 `403`（SoD）以及 SPA HTML 含 `<div id="root">`；`bash -n` 语法检查退出码 `0`。
+   - `docs/operations-runbook.md` & `README.md`：补齐默认构建、框架版参数、显式切源、恢复默认、5 类构建失败分类排查表，以及基于 `deploy/docker-compose.yml` 与 `deploy/verify-production-image.sh` 的完整启动验收命令。
+   - `src/web/vite.config.ts`：针对首次 DK-03/DK-04 同源浏览器验收暴露的 `TypeError: n is not a function`（`use-sync-external-store` 跨块调用 `require("react")`），移除 `rolldownOptions.output.codeSplitting` 中的 `includeDependenciesRecursively: false` 与 `maxSize: 800_000` 强制切分，并将 `scheduler`、`use-sync-external-store` 归入 `vendor-react`、移除易造成循环依赖的独立 `vendor` 兜底组（`chunkSizeWarningLimit: 1200`）。修复后宿主机 `vite preview`（Framework & Full）及容器化镜像均消除运行时异常。
+2. **备选源版本与摘要对比（`linux/amd64`）**：
+   - 备选镜像：`public.ecr.aws/docker/library/node:24-alpine`（此前已在第 5.3 节使用）。
+   - 实测 `docker buildx imagetools inspect public.ecr.aws/docker/library/node:24-alpine`：OCI Index 摘要 `sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f`，`linux/amd64` 平台清单摘要 `sha256:315dfd2667ee8871f17e3ff68ceb3712a85c42f50356853103d1d341e7b5fb70`（`alpine:3.25`，构建来源 `https://github.com/nodejs/docker-node.git#b2c4882ec26580c99b471818debd76e04aac40d7:24/alpine3.25`，创建时间 `2026-12-16T02:46:13Z`）。
+   - `mcr.microsoft.com/dotnet/sdk:10.0`：Index `sha256:1c547a334138af68cb39bc40ac7cb312d805818994691ac7bd4548340947a0fa`（`linux/amd64`: `sha256:d97ec65b2aa644215bf7954983929c7df708af88ee8a96ca4e2cbfc76c7a627d`）。
+   - `mcr.microsoft.com/dotnet/aspnet:10.0`：Index `sha256:a84a78a01d38f9fe54058562a507c0fc24f9193625a4d3df124755a985d14d72`（`linux/amd64`: `sha256:8850e59268a8e50d507500e90c0963a81fb85373e00755c89c50aa0984e2adc5`）。
+   - **索引与批准状态差异说明**：因本机无法连通 `registry-1.docker.io`，无法在线获取 `docker.io/library/node:24-alpine` 的实时 Index/平台清单摘要进行逐字节比对，不能宣称与 Docker Hub 实时一致；`public.ecr.aws/docker/library/node:24-alpine` 具备明确 `nodejs/docker-node` OCI 来源注解，仅作为显式 `--build-arg NODE_IMAGE=...` 的受控备选路径，**未经审批前不得升格为默认正式发布路径**。
+
+### 6.3 最终候选验收矩阵（DK-01 ~ DK-04）
+
+- **冷环境依据**：DK-01 与 DK-02 在最终候选（含 `src/web/vite.config.ts` 修复）上分别新建完全隔离的 `docker-container` builder（`ea-s4-02-dk01-final`、`ea-s4-02-dk02-final`，使用全新空 BuildKit 缓存卷并加 `--no-cache --pull`，不依赖共享缓存或预拉基础镜像；验收完成后已清理临时 builder，未清理共享缓存）。
+
+| 用例 | 预期 | 实际 | 状态 | 证据 |
+| :--- | :--- | :--- | :---: | :--- |
+| **DK-01 默认源冷构建** | 隔离冷环境按默认 `NODE_IMAGE=node:24-alpine` 执行构建，记录解析与结果 | 最终候选在 `ea-s4-02-dk01-final` 中 `docker.io/library/node:24-alpine` 于 `load metadata` 失败（`Head "https://registry-1.docker.io/v2/library/node/manifests/24-alpine": dial tcp 162.125.80.5:443: connect: connection refused`，退出码 `1`，并发的 MCR 请求被 `CANCELED`）；此前在 `ea-s4-02-dk01`（`i/o timeout`）及默认入口 `docker build -f deploy/Dockerfile`（`not found`）均退出 `1` | **FAIL**（默认源受阻） | `App_Data/s4-02/dk01-default-cold-fw.log`、`App_Data/s4-02/dk01-default-cmd.log` |
+| **DK-02 备选源冷构建** | 独立冷环境显式指定 `NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine` 与 `INCLUDE_EXAMPLE_MODULES=false` 构建成功 | 退出码 `0`。在 `ea-s4-02-dk02-final` 冷拉取 ECR Node（`sha256:deb5d66...`）、MCR SDK（`sha256:1c547a3...`）、MCR ASP.NET（`sha256:a84a78a...`）；`npm ci`、`npm run build:framework`（3928 modules → `dist-framework`）、`dotnet restore`（`nuget.config`）、`dotnet publish -p:IncludeExampleModules=false -p:MigrationSet=Framework` 全部成功；生成最终框架版镜像 `enterprise-admin:s4-02-dk02-fw`（Manifest `sha256:972e69e6d0044c4d81e615d3215882772d4fdb7a88959c01c3f2f298d975c114`，Config ID `sha256:8a2b62f354dc7ef3e693dbf84f62fdf027dc98ceed72e75d10f91df2ea6e7270`，Size `109005908`） | **PASS** | `App_Data/s4-02/dk02-ecr-cold-fw.log` |
+| **DK-03 镜像运行验证（框架版）** | 启动框架版镜像，连隔离 PostgreSQL 16 按正式流程迁移初始化空库；就绪、同源前端真实渲染、测试账号登录并访问授权页面 | 1) **数据库与初始化**：独立 `docker pull postgres:16-alpine` 成功（`sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93`，PG 16.16）；缺库 `--migrate` 拒迁（exit 139）；空库 `--migrate` x2 共 **6 条**（至 `20261217062934_FrameworkNotificationMessages`），0 张示例表；`--bootstrap-admin` 一次成功二次拒绝；`--init-menus` 幂等（`1\|47\|41`）。<br>2) **容器就绪与 API**：非 root UID `1654`，`/health/live` & `/health/ready` 200；`/permissions/roles` 返回 `200 text/html`、匿名 `/api/v1/roles` 401、Cookie/CSRF 登录 200、`/api/v1/roles` 200、`/api/v1/audit-events` 403、`/api/v1/expenses` **404**、私有文件探针 404、重启会话保持 200。<br>3) **同源前端真实渲染与登录**：无头 Chromium 访问 `http://localhost:18082/login` 真实渲染登录表单（仅登录前未认证探活 `/api/v1/auth/me` 产生预期 401），以引导账号登录并进入 `/permissions/roles` 渲染 `SystemAdmin`（`rootTextLen=209`，登录后控制台错误 `0`、未捕获异常 `0`、5xx `0`） | **PASS** | `App_Data/s4-02/pg-pull-probe.log`、`App_Data/s4-02/dk03-dk04-smoke.log` |
+| **DK-04 范围回归（含示例版）** | 拓扑与依赖不扩张，Framework 0 示例泄漏；同步补跑 Full 版镜像构建与冒烟 | 1) 拓扑仍为单容器同源托管（UID 1654，0 新增运行依赖）；`/app` 71 项，Framework `/app/wwwroot` 177 文件（56 JS chunk，示例关键字扫描 `LEAKS=0`） vs Full 204 文件（65 JS chunk，5 个示例文件）；对比 S3 镜像 `sha256:5a472ab...` 未引入示例耦合。<br>2) Full 回归构建 `enterprise-admin:s4-02-dk04-full`（Manifest `sha256:5804cd6822c14447891a8ccede8cb3ab43cb94f2f9c3eae46dae27f8685ca4f6`，Config ID `sha256:7aade6ac0f6ec014a3d776e706bff3970e38dbb4d97dc08461028b1e504fffb0`，Size `109197402`）退出 `0`；PG 16 空库迁移 **16 条**（至 `20261217062449_NotificationMessages`，2 张示例表）；`1\|60\|41`；API `/api/v1/expenses` 403、`/api/v1/audit-events` 403、重启会话 200；无头 Chromium 访问 `http://localhost:18083/login` 登录并渲染 `/permissions/roles` 通过（`rootTextLen=209`，登录后控制台错误/页面异常/5xx 均为 `0`） | **PASS** | `App_Data/s4-02/dk04-ecr-full.log`、`App_Data/s4-02/dk03-dk04-smoke.log` |
+
+### 6.4 实际执行命令与脱敏日志索引
+
+- 复现默认构建：`docker build -f deploy/Dockerfile -t enterprise-admin:s4-02-default-repro --progress=plain .`（`exit 1`，`App_Data/s4-02/repro-default-cmd.log`）
+- 宿主机前端生产构建与预览渲染检查：`npm --prefix src/web run build:framework && npm --prefix src/web run build` + Playwright Chromium 校验 `dist-framework` 与 `dist`（`exit 0`，`errs: []`）
+- DK-01 默认源冷构建（最终候选）：`docker buildx build --builder ea-s4-02-dk01-final --platform linux/amd64 --no-cache --pull --load --build-arg INCLUDE_EXAMPLE_MODULES=false -f deploy/Dockerfile -t enterprise-admin:s4-02-dk01-fw --progress=plain .`（`exit 1`，`App_Data/s4-02/dk01-default-cold-fw.log`）
+- DK-02 ECR 备选源冷构建（最终候选 Framework）：`docker buildx build --builder ea-s4-02-dk02-final --platform linux/amd64 --no-cache --pull --load --build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine --build-arg INCLUDE_EXAMPLE_MODULES=false -f deploy/Dockerfile -t enterprise-admin:s4-02-dk02-fw --progress=plain .`（`exit 0`，`App_Data/s4-02/dk02-ecr-cold-fw.log`）
+- DK-04 ECR 回归构建（最终候选 Full）：`docker buildx build --builder ea-s4-02-dk02-final --platform linux/amd64 --no-cache --load --build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine --build-arg INCLUDE_EXAMPLE_MODULES=true -f deploy/Dockerfile -t enterprise-admin:s4-02-dk04-full --progress=plain .`（`exit 0`，`App_Data/s4-02/dk04-ecr-full.log`）
+- 数据库镜像冷拉取探测：`docker pull postgres:16-alpine`（`exit 0`，`App_Data/s4-02/pg-pull-probe.log`）
+- DK-03 & DK-04 隔离 PG 16 与无头浏览器冒烟：`pwsh -NoProfile -File App_Data/s4-02/smoke-dk03-dk04.ps1`（`exit 0`，`App_Data/s4-02/dk03-dk04-smoke.log`）
+- 脚本语法校验：`docker run --rm -v "${PWD}/deploy/verify-production-image.sh:/check.sh:ro" --entrypoint bash enterprise-admin:s4-02-dk02-fw -n /check.sh`（`exit 0`）
+
+### 6.5 S4-02 结论与最小补验步骤
+
+- **三条分项结论**：
+  1. **默认源构建**：**FAIL** — 失败环节为 `docker.io/library/node:24-alpine` 元数据拉取（当前网络受阻/连接被拒），并非 `.NET`、npm、NuGet 或编译失败。
+  2. **备选源构建**：**PASS** — **备选路径已验证，默认路径仍受阻**。使用 `NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine` 在冷环境下双版均构建成功；若发布要求默认源成功，Docker Hub 连通性仍是阻塞项；未获明确批准前，不将 ECR 备选源自动升格为正式默认发布路径。
+  3. **镜像启动与运行时验证**：**PASS** — 数据库依赖 `postgres:16-alpine` 拉取、框架版/全量版独立迁移、一次性引导、幂等菜单初始化、非 root（UID 1654）、`/health/live` & `/health/ready`、API 鉴权隔离、重启会话保持以及同源 Chromium 真实登录和授权页面渲染均通过（注：前序 Vitest 并发执行中并发通知模块的 `AnnouncementDraftModal.test.tsx` 曾出现单条 15000ms 超时，非本模块及 `vite.config.ts` 变更）。
+- **S4-02 综合判定**：**未通过（默认源构建受阻，备选路径与运行时全链路已通过）**。
+- **最小补验步骤**：
+  1. 在具备 Docker Hub 连通性的网络或正式审批采用 `NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine` 后，复跑默认源冷构建：
+     ```powershell
+     docker buildx build --load --platform linux/amd64 --no-cache --pull --build-arg INCLUDE_EXAMPLE_MODULES=false -f deploy/Dockerfile -t enterprise-admin:framework-default --progress=plain .
+     ```

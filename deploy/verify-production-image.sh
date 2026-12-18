@@ -25,6 +25,7 @@ PG_USER="${PG_USER:?PG_USER is required}"
 PG_PASSWORD="${PG_PASSWORD:?PG_PASSWORD is required}"
 BOOTSTRAP_ADMIN_USERNAME="${BOOTSTRAP_ADMIN_USERNAME:-prodadmin}"
 BOOTSTRAP_ADMIN_PASSWORD="${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD is required}"
+INCLUDE_EXAMPLE_MODULES="${INCLUDE_EXAMPLE_MODULES:-true}"
 CONTAINER_NAME="ea-prod-drill-$$"
 HOST_PORT="${HOST_PORT:-18080}"
 # curl treats localhost as a secure context for Secure cookies over loopback HTTP.
@@ -109,9 +110,10 @@ fi
 echo "OK: Container runs as non-root uid=${RUN_UID}."
 
 echo "==> [5/8] Verify SPA deep-link refresh & API JSON error responses"
-SPA_HEADERS="$(curl -sS -D - -o /dev/null "${BASE_URL}/permissions/roles")"
+SPA_HEADERS="$(curl -sS -D - -o "${WORK_DIR}/spa.html" "${BASE_URL}/permissions/roles")"
 echo "${SPA_HEADERS}" | grep -iq "^HTTP/.* 200"
 echo "${SPA_HEADERS}" | grep -iq "content-type:.*text/html"
+grep -q '<div id="root">' "${WORK_DIR}/spa.html"
 
 API_UNAUTH_STATUS="$(curl -sS -o "${WORK_DIR}/unauth.json" -w "%{http_code}" "${BASE_URL}/api/v1/roles")"
 if [ "${API_UNAUTH_STATUS}" != "401" ]; then
@@ -159,9 +161,29 @@ if (paths.has("/expenses") || paths.has("/audit")) {
 }
 ' "${WORK_DIR}/me.json"
 
-EXP_STATUS="$(curl -sS -b "${COOKIE_JAR}" -o /dev/null -w "%{http_code}" "${BASE_URL}/api/v1/expenses")"
-if [ "${EXP_STATUS}" != "403" ]; then
-  echo "ERROR: Expected 403 for SystemAdmin accessing /api/v1/expenses, got ${EXP_STATUS}"
+if [ "${INCLUDE_EXAMPLE_MODULES}" = "false" ]; then
+  EXP_STATUS="$(curl -sS -b "${COOKIE_JAR}" -o /dev/null -w "%{http_code}" "${BASE_URL}/api/v1/expenses")"
+  if [ "${EXP_STATUS}" != "404" ]; then
+    echo "ERROR: Expected 404 for /api/v1/expenses in framework edition, got ${EXP_STATUS}"
+    exit 1
+  fi
+else
+  EXP_STATUS="$(curl -sS -b "${COOKIE_JAR}" -o /dev/null -w "%{http_code}" "${BASE_URL}/api/v1/expenses")"
+  if [ "${EXP_STATUS}" != "403" ]; then
+    echo "ERROR: Expected 403 for SystemAdmin accessing /api/v1/expenses, got ${EXP_STATUS}"
+    exit 1
+  fi
+fi
+
+AUDIT_STATUS="$(curl -sS -b "${COOKIE_JAR}" -o /dev/null -w "%{http_code}" "${BASE_URL}/api/v1/audit-events")"
+if [ "${AUDIT_STATUS}" != "403" ]; then
+  echo "ERROR: Expected 403 for SystemAdmin accessing /api/v1/audit-events, got ${AUDIT_STATUS}"
+  exit 1
+fi
+
+ROLES_STATUS="$(curl -sS -b "${COOKIE_JAR}" -o /dev/null -w "%{http_code}" "${BASE_URL}/api/v1/roles")"
+if [ "${ROLES_STATUS}" != "200" ]; then
+  echo "ERROR: Expected 200 for SystemAdmin accessing /api/v1/roles, got ${ROLES_STATUS}"
   exit 1
 fi
 

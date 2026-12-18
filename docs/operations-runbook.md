@@ -98,8 +98,70 @@ dotnet run --project src/server/EnterpriseAdmin.Api -- --init-menus
   3. 空库首次部署时执行 `--bootstrap-admin`；
   4. 执行 `--init-menus --preview` 确认无冲突后执行 `--init-menus`；
   5. 启动/滚动更新成品镜像并验证 `/health/live`、`/health/ready`、SPA 深链、登录与菜单。
-- **自动化验证脚本**：[verify-production-image.sh](file:///d:/Demo/EnterpriseAdmin/deploy/verify-production-image.sh) 已接入 `.github/workflows/ci.yml` 的 `production-image-drill` 任务，覆盖非 root 运行、Data Protection 密钥持久化重启存活、私有文件不公开、SPA 深链刷新、API 401/403 JSON 错误、Cookie/CSRF、SystemAdmin 菜单与 `pg_dump`/文件备份演练。
+- **自动化验证脚本**：[verify-production-image.sh](file:///d:/Demo/EnterpriseAdmin/deploy/verify-production-image.sh) 已接入 `.github/workflows/ci.yml` 的 `production-image-drill` 任务，覆盖非 root 运行、Data Protection 密钥持久化重启存活、私有文件不公开、SPA 深链刷新、API 401/403（框架版 `/api/v1/expenses` 返回 404）JSON 错误、Cookie/CSRF、SystemAdmin 菜单与 `pg_dump`/文件备份演练。
 - **镜像回退约束**：仅当确认旧镜像与当前数据库结构向前兼容时才回退镜像版本，**严禁在生产环境盲跑 `dotnet ef database update <OldMigration>`（Down 迁移）**；若发生破坏性结构故障，按备份恢复旧库与私有文件。
+
+#### 容器镜像构建、显式切源、失败分类与启动验收
+
+所有容器构建命令均在仓库根目录执行，保留同源托管单镜像架构，**不隐式回退镜像源，不关闭 TLS/证书校验**。
+
+1. **默认构建（Docker Hub `node:24-alpine`）与恢复默认**：
+   ```bash
+   # 默认构建（Full 版，INCLUDE_EXAMPLE_MODULES=true）
+   docker build -f deploy/Dockerfile -t enterprise-admin:local .
+
+   # 框架版构建（无示例模块，MigrationSet=Framework，前端 build:framework）
+   docker build -f deploy/Dockerfile --build-arg INCLUDE_EXAMPLE_MODULES=false -t enterprise-admin:framework .
+
+   # 从切源构建恢复默认源（不传 NODE_IMAGE 或显式恢复默认值）
+   docker build -f deploy/Dockerfile --build-arg NODE_IMAGE=node:24-alpine -t enterprise-admin:local .
+   ```
+2. **显式切换受信任 Node 备选镜像源（AWS Public ECR）**：
+   - 当 Docker Hub（`docker.io/library/node:24-alpine`）因网络限制解析失败时，通过现有 `NODE_IMAGE` 参数显式切换为项目已验证的 AWS Public ECR 镜像（建议在受控发布中进一步锁定清单或平台摘要）：
+   ```bash
+   # 框架版（显式指定 ECR 源）
+   docker buildx build --load --platform linux/amd64 \
+     --build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine \
+     --build-arg INCLUDE_EXAMPLE_MODULES=false \
+     -f deploy/Dockerfile -t enterprise-admin:framework-ecr --progress=plain .
+
+   # Full 版（显式指定 ECR 源）
+   docker buildx build --load --platform linux/amd64 \
+     --build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine \
+     -f deploy/Dockerfile -t enterprise-admin:full-ecr --progress=plain .
+   ```
+   > 若需在离线或隔离环境排查多平台索引差异，可先运行 `docker buildx imagetools inspect public.ecr.aws/docker/library/node:24-alpine` 核对目标平台（如 `linux/amd64`）清单摘要；在已验证环境中切勿将未获审批的公开镜像站设为默认源。
+3. **构建失败分类排查**：
+
+| 失败阶段 | 典型日志特征 | 常见原因 | 处置方式 |
+| :--- | :--- | :--- | :--- |
+| Builder 启动镜像拉取 | `# [internal] booting buildkit` / `pulling image moby/buildkit:...` 失败 | BuildKit 容器镜像未缓存且上游不可达 | 切换已有本地 builder 或先排查 Buildx 驱动与基础运行环境，不归因为应用 Dockerfile 问题 |
+| Node / .NET 基础镜像拉取 | `[internal] load metadata for ...` 报 `not found`、`connection refused` 或 `i/o timeout` | 目标镜像仓库不可达（如 `registry-1.docker.io` 受阻会导致并发的 `mcr.microsoft.com` 请求被 `context canceled`） | 用 `docker buildx imagetools inspect <image>` 逐个定位真实不可达仓库；若仅 `docker.io` 受阻，显式传入 `NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine` |
+| npm / NuGet 依赖下载 | `npm ci` 或 `dotnet restore` 阶段网络超时/403/校验失败 | npm registry 或 `nuget.config` 指定的 `nuget.org` 源受阻/锁文件不一致 | 检查对应包源连通性与代理、`nuget.config` 及 `src/web/package-lock.json` |
+| 前端编译 / 后端发布 | `npm run build*`、`tsc`、`dotnet publish` 阶段报语法/类型/分析器错误 | 源码、契约或版本参数不匹配 | 按对应错误修复源码或核对 `INCLUDE_EXAMPLE_MODULES` 与 `MigrationSet` 配对 |
+| 运行依赖与启动验收 | `postgres:16-alpine` 拉取失败、`--migrate` 退出非 0、`/health/ready` 超时 | PostgreSQL 镜像不可用、连接串错误、迁移链路不匹配或未传 `DataProtection__KeysDirectory` | 单列数据库依赖或运行时配置问题，按第 2 节迁移与第 1 节 Fail-Fast 校验排查 |
+
+4. **完整启动与 PostgreSQL 冒烟验收命令**：
+   - 使用仓库现有的 `deploy/docker-compose.yml`（或独立的 `postgres:16-alpine` 容器）与 `deploy/verify-production-image.sh` 执行独立迁移、空库一次性初始化及同源运行时校验（Linux / WSL / Git Bash 环境；Windows PowerShell 可通过 `docker exec` + `curl` 执行等价步骤）：
+   ```bash
+   # 1. 启动隔离 PostgreSQL 16（以 deploy/docker-compose.yml 为例，需先配置 .env）
+   docker compose -f deploy/docker-compose.yml up -d
+
+   # 2. 对目标隔离空库执行正式迁移（请替换为隔离库连接串，严禁连接生产库）
+   CONN_STR="Host=127.0.0.1;Port=5432;Database=ea_smoke;Username=ea_dev_user;Password=<YourLocalStrongPassword>"
+   docker run --rm --network host -e ASPNETCORE_ENVIRONMENT=Production \
+     -e ConnectionStrings__DefaultConnection="${CONN_STR}" \
+     enterprise-admin:framework-ecr --migrate
+
+   # 3. 执行生产镜像全套冒烟（框架版设 INCLUDE_EXAMPLE_MODULES=false；Full 版设 true 或省略）
+   IMAGE_TAG=enterprise-admin:framework-ecr \
+   INCLUDE_EXAMPLE_MODULES=false \
+   PG_HOST=127.0.0.1 PG_PORT=5432 PG_DB=ea_smoke \
+   PG_USER=ea_dev_user PG_PASSWORD='<YourLocalStrongPassword>' \
+   BOOTSTRAP_ADMIN_USERNAME=prodadmin \
+   BOOTSTRAP_ADMIN_PASSWORD='<StrongBootstrapPassword!>' \
+   bash deploy/verify-production-image.sh
+   ```
 
 ### .NET 10 费用导入来源迁移
 

@@ -146,9 +146,18 @@ npm run build
 `deploy/Dockerfile` 采用多阶段构建：先构建 React 静态产物，再编译 ASP.NET Core API 并将前端产物打入 `wwwroot`，由单一容器同源提供 Web 与 `/api/v1`。
 
 ```powershell
+# 默认构建（Full 版）
 docker build -f deploy/Dockerfile -t enterprise-admin:local .
+
+# 框架版（不含示例模块）
+docker build -f deploy/Dockerfile --build-arg INCLUDE_EXAMPLE_MODULES=false -t enterprise-admin:framework .
+
+# Docker Hub 受限时显式切换 Node 镜像源（AWS Public ECR）
+docker buildx build --load --build-arg NODE_IMAGE=public.ecr.aws/docker/library/node:24-alpine -f deploy/Dockerfile -t enterprise-admin:local .
 ```
 
+> 详细构建失败分类、恢复默认路径与完整启动验收命令见 [docs/operations-runbook.md](docs/operations-runbook.md)。
+>
 > **生产迁移规范**：生产环境**不得**在应用启动时自动执行 `Database.Migrate()`，应以独立发布步骤使用专用迁移账户执行迁移（应用运行账户保持最小权限），并提前评估回退边界（回滚代码不等于回滚数据）。
 
 ---
