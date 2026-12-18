@@ -256,7 +256,9 @@ export const MonitoringOverviewPage: React.FC = () => {
             type="info"
             showIcon
             message={data.service.inAppLimitationNote}
-            description={`${t('monitoring.responseGeneratedAt')}：${formatDateTime(data.generatedAtUtc)}（${t('monitoring.lastSuccessAt')}以各模块真实采样时间为准，不随视图刷新重置）`}
+            description={t('monitoring.overviewGeneratedHint', {
+              time: formatDateTime(data.generatedAtUtc),
+            })}
           />
 
           {/* Alert Summary Banner */}
@@ -374,7 +376,7 @@ export const MonitoringOverviewPage: React.FC = () => {
                   />
                   {data.database.durationMs !== null && (
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {t('monitoring.probeDuration')}：{data.database.durationMs} ms
+                      {t('monitoring.probeDurationWithMs', { ms: data.database.durationMs })}
                     </Typography.Text>
                   )}
                   {data.database.pendingOutageStartedAtUtc && (

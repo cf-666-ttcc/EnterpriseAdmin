@@ -2206,6 +2206,375 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） monitoring.read, alerts.handle, alerts.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    status?: string;
+                    severity?: string;
+                    ruleKey?: string;
+                    scope?: string;
+                    keyword?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfAlertIncidentDto"];
+                        "application/json": components["schemas"]["PagedResultOfAlertIncidentDto"];
+                        "text/json": components["schemas"]["PagedResultOfAlertIncidentDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） monitoring.read, alerts.handle, alerts.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AlertIncidentDetailDto"];
+                        "application/json": components["schemas"]["AlertIncidentDetailDto"];
+                        "text/json": components["schemas"]["AlertIncidentDetailDto"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alerts/{id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） alerts.handle。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AcknowledgeAlertRequest"];
+                    "text/json": components["schemas"]["AcknowledgeAlertRequest"];
+                    "application/*+json": components["schemas"]["AcknowledgeAlertRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AlertIncidentDetailDto"];
+                        "application/json": components["schemas"]["AlertIncidentDetailDto"];
+                        "text/json": components["schemas"]["AlertIncidentDetailDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alert-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） monitoring.read, alerts.handle, alerts.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AlertRuleDto"][];
+                        "application/json": components["schemas"]["AlertRuleDto"][];
+                        "text/json": components["schemas"]["AlertRuleDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/alert-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） alerts.manage。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAlertRuleRequest"];
+                    "text/json": components["schemas"]["UpdateAlertRuleRequest"];
+                    "application/*+json": components["schemas"]["UpdateAlertRuleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AlertRuleDto"];
+                        "application/json": components["schemas"]["AlertRuleDto"];
+                        "text/json": components["schemas"]["AlertRuleDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/operations/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） monitoring.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OperationalOverviewDto"];
+                        "application/json": components["schemas"]["OperationalOverviewDto"];
+                        "text/json": components["schemas"]["OperationalOverviewDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/monitoring/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） monitoring.read, alerts.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["OperationalOverviewDto"];
+                        "application/json": components["schemas"]["OperationalOverviewDto"];
+                        "text/json": components["schemas"]["OperationalOverviewDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/modules": {
         parameters: {
             query?: never;
@@ -2751,6 +3120,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EnqueuedJobResponse"];
+                        "application/json": components["schemas"]["EnqueuedJobResponse"];
+                        "text/json": components["schemas"]["EnqueuedJobResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/recurring-tasks/templates": {
         parameters: {
             query?: never;
@@ -2758,6 +3168,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -2795,6 +3206,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
@@ -2824,6 +3236,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -2890,6 +3303,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         put: {
             parameters: {
                 query?: never;
@@ -2943,6 +3357,7 @@ export interface paths {
             };
         };
         post?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         delete: {
             parameters: {
                 query?: never;
@@ -2999,6 +3414,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -3066,6 +3482,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -3379,6 +3796,87 @@ export interface paths {
                         "text/plain": components["schemas"]["AuditEventDto"];
                         "application/json": components["schemas"]["AuditEventDto"];
                         "text/json": components["schemas"]["AuditEventDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-events/{id}/detail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AuditEventDetailDto"];
+                        "application/json": components["schemas"]["AuditEventDetailDto"];
+                        "text/json": components["schemas"]["AuditEventDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-events/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    refType?: string;
+                    refId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AuditEventDetailDto"];
+                        "application/json": components["schemas"]["AuditEventDetailDto"];
+                        "text/json": components["schemas"]["AuditEventDetailDto"];
                     };
                 };
             };
@@ -3958,6 +4456,162 @@ export interface components {
             parentTitles: string[];
             isVisible: boolean;
         };
+        AcknowledgeAlertRequest: {
+            note: null | string;
+            rowVersion: string;
+        };
+        AlertIncidentDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            ruleId: string;
+            ruleKey: string;
+            ruleName: string;
+            scope: string;
+            metricKey: string;
+            unit: string;
+            severity: string;
+            /** @enum {string} */
+            status: "Active" | "Acknowledged" | "Resolved";
+            dataSource: string;
+            /** Format: date-time */
+            triggeredAtUtc: string;
+            triggerReason: string;
+            /** Format: double */
+            triggerValue: null | number;
+            /** Format: double */
+            thresholdSnapshot: number;
+            comparisonOperatorSnapshot: string;
+            /** Format: date-time */
+            lastSampleAtUtc: string;
+            /** Format: date-time */
+            lastObservedAtUtc: string;
+            /** Format: double */
+            lastObservedValue: null | number;
+            /** Format: int64 */
+            sampleCount: null | number;
+            /** Format: uuid */
+            acknowledgedById: null | string;
+            acknowledgedByName: null | string;
+            /** Format: date-time */
+            acknowledgedAtUtc: null | string;
+            acknowledgeNote: null | string;
+            /** Format: date-time */
+            resolvedAtUtc: null | string;
+            resolvedReason: null | string;
+            ruleCurrentlyEnabled: boolean;
+            evaluationPausedReason: null | string;
+            relatedJobType: null | string;
+            auditCorrelation: components["schemas"]["AuditCorrelationRefDto"];
+            rowVersion: string;
+        };
+        AlertIncidentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            ruleId: string;
+            ruleKey: string;
+            ruleName: string;
+            scope: string;
+            metricKey: string;
+            unit: string;
+            severity: string;
+            /** @enum {string} */
+            status: "Active" | "Acknowledged" | "Resolved";
+            dataSource: string;
+            /** Format: date-time */
+            triggeredAtUtc: string;
+            triggerReason: string;
+            /** Format: double */
+            triggerValue: null | number;
+            /** Format: double */
+            thresholdSnapshot: number;
+            comparisonOperatorSnapshot: string;
+            /** Format: date-time */
+            lastSampleAtUtc: string;
+            /** Format: date-time */
+            lastObservedAtUtc: string;
+            /** Format: double */
+            lastObservedValue: null | number;
+            /** Format: int64 */
+            sampleCount: null | number;
+            acknowledgedByName: null | string;
+            /** Format: date-time */
+            acknowledgedAtUtc: null | string;
+            /** Format: date-time */
+            resolvedAtUtc: null | string;
+            ruleCurrentlyEnabled: boolean;
+            rowVersion: string;
+        };
+        AlertRuleDto: {
+            /** Format: uuid */
+            id: string;
+            ruleKey: string;
+            name: string;
+            description: null | string;
+            scope: string;
+            metricKey: string;
+            comparisonOperator: string;
+            unit: string;
+            /** Format: double */
+            threshold: number;
+            /** Format: int32 */
+            consecutiveBreachesRequired: number;
+            /** Format: int32 */
+            observationWindowSeconds: number;
+            /** Format: int32 */
+            minSampleCount: number;
+            severity: string;
+            isEnabled: boolean;
+            isThresholdConfirmed: boolean;
+            statusRangeNote: null | string;
+            /** Format: int32 */
+            consecutiveBreachCount: number;
+            /** Format: date-time */
+            lastEvaluatedAtUtc: null | string;
+            /** Format: date-time */
+            lastEvaluatedSampleAtUtc: null | string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+        };
+        AlertSummaryDto: {
+            dataAvailable: boolean;
+            /** Format: int32 */
+            activeCount: null | number;
+            /** Format: int32 */
+            acknowledgedCount: null | number;
+            /** Format: int32 */
+            enabledRuleCount: null | number;
+            /** Format: int32 */
+            totalRuleCount: null | number;
+            errorSummary: null | string;
+        };
+        AnnouncementAttachmentEntryDto: {
+            /** Format: uuid */
+            fileId: string;
+            fileName: string;
+            downloadUrl: string;
+        };
+        AnnouncementAuthorizedContentDto: {
+            title: string;
+            summary: null | string;
+            body: string;
+            requireAcknowledgement: boolean;
+            /** Format: int32 */
+            attachmentCount: number;
+        };
+        AnnouncementDeliverySummaryDto: {
+            /** Format: int32 */
+            totalRecipients: number;
+            /** Format: int32 */
+            deliveredCount: number;
+            /** Format: int32 */
+            readCount: number;
+            /** Format: int32 */
+            acknowledgedCount: number;
+            isScopedPartial: boolean;
+        };
         AnnouncementDto: {
             /** Format: uuid */
             id: string;
@@ -3990,6 +4644,35 @@ export interface components {
             publishFailedReason?: null | string;
             /** Format: date-time */
             publishFailedAtUtc?: null | string;
+        };
+        AnnouncementScheduleRunTraceDto: {
+            /** Format: uuid */
+            scheduleRunId: string;
+            /** Format: uuid */
+            scheduledVersion: string;
+            /** Format: uuid */
+            publishedVersion: null | string;
+            status: string;
+            /** Format: date-time */
+            scheduledAtUtc: string;
+            timezone: string;
+            /** Format: date-time */
+            expiresAtUtc: null | string;
+            hangfireJobId: null | string;
+            scheduleTraceId: string;
+            executionTraceId: null | string;
+            /** Format: uuid */
+            deliveryJobId: null | string;
+            /** Format: int32 */
+            recipientCount: null | number;
+            failureCode: null | string;
+            failureSummary: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            executedAtUtc: null | string;
+            /** Format: date-time */
+            cancelledAtUtc: null | string;
         };
         AnnouncementSummary: {
             /** Format: uuid */
@@ -4024,6 +4707,70 @@ export interface components {
             /** Format: date-time */
             publishFailedAtUtc?: null | string;
         };
+        AnnouncementTraceDto: {
+            /** Format: uuid */
+            announcementId: null | string;
+            /** Format: uuid */
+            targetVersion: null | string;
+            linkStatus: string;
+            lifecycleStatus: string;
+            /** Format: date-time */
+            publishedAtUtc: null | string;
+            /** Format: date-time */
+            withdrawnAtUtc: null | string;
+            /** Format: date-time */
+            scheduledAtUtc: null | string;
+            scheduleTimezone: null | string;
+            /** Format: date-time */
+            scheduledCancelledAtUtc: null | string;
+            /** Format: date-time */
+            publishFailedAtUtc: null | string;
+            publishFailureSummary: null | string;
+            contentAccessStatus: string;
+            content: null | components["schemas"]["AnnouncementAuthorizedContentDto"];
+            receiptsAccessStatus: string;
+            deliverySummary: null | components["schemas"]["AnnouncementDeliverySummaryDto"];
+            canOpenManagement: boolean;
+            canOpenPersonal: boolean;
+            accessibleAttachments: components["schemas"]["AnnouncementAttachmentEntryDto"][];
+            scheduleRuns: components["schemas"]["AnnouncementScheduleRunTraceDto"][];
+            deliveryJob: null | components["schemas"]["JobTraceDto"];
+        };
+        ApiPerformanceSignalDto: {
+            /** @enum {string} */
+            status: "NotCollected" | "Ok" | "NoTraffic" | "Stale" | "Failed" | "NotConfigured";
+            /** Format: int32 */
+            windowSeconds: number;
+            /** Format: int32 */
+            lowTrafficMinSamples: number;
+            isLowTraffic: boolean;
+            availabilityStatusRange: string;
+            diagnosticStatusRange: string;
+            /** Format: int64 */
+            totalRequests: null | number;
+            /** Format: int64 */
+            serverErrorCount: null | number;
+            /** Format: double */
+            serverErrorRatePercent: null | number;
+            /** Format: double */
+            p95LatencyMs: null | number;
+            /** Format: int64 */
+            clientErrorCount: null | number;
+            /** Format: int64 */
+            authDeniedCount: null | number;
+            /** Format: int64 */
+            validationAndOther4xxCount: null | number;
+            /** Format: date-time */
+            lastRequestRecordedAtUtc: null | string;
+            topRoutes: components["schemas"]["RoutePerformanceDto"][];
+            dataSource: string;
+            /** Format: date-time */
+            lastSuccessAtUtc: null | string;
+            /** Format: date-time */
+            lastAttemptAtUtc: null | string;
+            isStale: boolean;
+            errorSummary: null | string;
+        };
         AssignUserRolesRequest: {
             roles?: null | string[];
             roleIds?: null | string[];
@@ -4051,6 +4798,35 @@ export interface components {
             ruleSummary?: null | string;
             /** @default false */
             emptyFilterWarning: boolean;
+        };
+        AuditCorrelationRefDto: {
+            resourceType: string;
+            resourceId: string;
+            traceId: null | string;
+            auditDetailLinkEnabled: boolean;
+            integrationHint: string;
+            auditRefType?: null | string;
+            auditRefId?: null | string;
+            /** Format: uuid */
+            auditEventId?: null | string;
+        };
+        AuditCorrelationSummaryDto: {
+            chainType: string;
+            correlationStatus: string;
+            primaryResourceType: null | string;
+            primaryResourceId: null | string;
+            /** Format: uuid */
+            jobId: null | string;
+            /** Format: uuid */
+            scheduleRunId: null | string;
+        };
+        AuditEventDetailDto: {
+            event: components["schemas"]["AuditEventDto"];
+            correlation: components["schemas"]["AuditCorrelationSummaryDto"];
+            relatedEvents: components["schemas"]["AuditEventDto"][];
+            positionImport?: null | components["schemas"]["PositionImportTraceDto"];
+            announcement?: null | components["schemas"]["AnnouncementTraceDto"];
+            backgroundJob?: null | components["schemas"]["JobTraceDto"];
         };
         AuditEventDto: {
             /** Format: uuid */
@@ -4084,6 +4860,56 @@ export interface components {
             updatedAtUtc: string;
             /** @default false */
             canDownloadResult: boolean;
+        };
+        BackgroundProcessingSignalDto: {
+            /** @enum {string} */
+            status: "NotCollected" | "Ok" | "NoTraffic" | "Stale" | "Failed" | "NotConfigured";
+            hangfireServerEnabled: boolean;
+            workerState: string;
+            /** Format: int32 */
+            activeServerCount: null | number;
+            /** Format: int32 */
+            totalWorkers: null | number;
+            /** Format: date-time */
+            latestServerHeartbeatUtc: null | string;
+            /** Format: int64 */
+            pendingTotalCount: null | number;
+            /** Format: int64 */
+            executableNowCount: null | number;
+            /** Format: int64 */
+            waitingRetryBackoffCount: null | number;
+            /** Format: int64 */
+            processingCount: null | number;
+            /** Format: int64 */
+            failedJobCount: null | number;
+            leaseExpiredAvailable: boolean;
+            /** Format: int64 */
+            leaseExpiredCount: null | number;
+            leaseExpiredNote: string;
+            appJobStatsAvailable: boolean;
+            /** Format: int32 */
+            appJobsPendingCount: null | number;
+            /** Format: int32 */
+            appJobsRunningCount: null | number;
+            /** Format: int32 */
+            appJobsSucceededLast24hCount: null | number;
+            /** Format: int32 */
+            appJobsFailedLast24hCount: null | number;
+            /** Format: double */
+            oldestPendingAppJobAgeSeconds: null | number;
+            /** Format: int32 */
+            recurringTaskCount: null | number;
+            /** Format: int32 */
+            enabledRecurringTaskCount: null | number;
+            appJobsByType: components["schemas"]["JobTypeSummaryDto"][];
+            appJobStatsNote: null | string;
+            dataSource: string;
+            /** Format: date-time */
+            lastSuccessAtUtc: null | string;
+            /** Format: date-time */
+            lastAttemptAtUtc: null | string;
+            isStale: boolean;
+            errorSummary: null | string;
         };
         ChangePasswordRequest: {
             currentPassword: string;
@@ -4222,6 +5048,22 @@ export interface components {
             children: components["schemas"]["DepartmentNodeDto"][];
             rowVersion: string;
         };
+        DependencyProbeDto: {
+            /** @enum {string} */
+            status: "NotCollected" | "Ok" | "NoTraffic" | "Stale" | "Failed" | "NotConfigured";
+            ready: null | boolean;
+            /** Format: double */
+            durationMs: null | number;
+            dataSource: string;
+            /** Format: date-time */
+            lastSuccessAtUtc: null | string;
+            /** Format: date-time */
+            lastAttemptAtUtc: null | string;
+            isStale: boolean;
+            errorSummary: null | string;
+            /** Format: date-time */
+            pendingOutageStartedAtUtc: null | string;
+        };
         DictionaryItemDto: {
             /** Format: uuid */
             id: string;
@@ -4270,6 +5112,19 @@ export interface components {
             jobId: string;
             statusUrl: string;
         };
+        ExternalSourcesSummaryDto: {
+            historyQueryConfigured: boolean;
+            /** @enum {string} */
+            historyQueryStatus: "NotCollected" | "Ok" | "NoTraffic" | "Stale" | "Failed" | "NotConfigured";
+            historyQueryNote: string;
+            otlpExportConfigured: boolean;
+            /** @enum {string} */
+            hostMetricsStatus: "NotCollected" | "Ok" | "NoTraffic" | "Stale" | "Failed" | "NotConfigured";
+            hostMetricsNote: string;
+            /** @enum {string} */
+            dbResourceMetricsStatus: "NotCollected" | "Ok" | "NoTraffic" | "Stale" | "Failed" | "NotConfigured";
+            dbResourceMetricsNote: string;
+        };
         FileLinkSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -4312,6 +5167,45 @@ export interface components {
         FilePurposesResponseDto: {
             fileStorageEnabled: boolean;
             purposes: components["schemas"]["FilePurposeSpecDto"][];
+        };
+        FileStorageAggregateStatsDto: {
+            /** Format: int64 */
+            activeBytes: number;
+            /** Format: int32 */
+            activeCount: number;
+            /** Format: int32 */
+            linkedCount: number;
+            /** Format: int32 */
+            deletedCount: number;
+            /** Format: int32 */
+            expiredCount: number;
+            /** Format: int32 */
+            missingCount: number;
+            /** Format: int32 */
+            pendingCleanupCount: number;
+        };
+        FileStorageSignalDto: {
+            /** @enum {string} */
+            status: "NotCollected" | "Ok" | "NoTraffic" | "Stale" | "Failed" | "NotConfigured";
+            enabled: boolean;
+            ready: null | boolean;
+            provider: string;
+            /** Format: int32 */
+            minFreeSpaceMb: number;
+            /** Format: int64 */
+            availableFreeSpaceBytes: null | number;
+            /** Format: double */
+            probeDurationMs: null | number;
+            aggregateStatsAvailable: boolean;
+            aggregateStats: null | components["schemas"]["FileStorageAggregateStatsDto"];
+            aggregateStatsNote: null | string;
+            dataSource: string;
+            /** Format: date-time */
+            lastSuccessAtUtc: null | string;
+            /** Format: date-time */
+            lastAttemptAtUtc: null | string;
+            isStale: boolean;
+            errorSummary: null | string;
         };
         FileStorageStatsDto: {
             fileStorageEnabled: boolean;
@@ -4371,6 +5265,71 @@ export interface components {
             /** Format: uuid */
             fileId: string;
             version: string;
+        };
+        JobExecutionAttemptDto: {
+            /** Format: uuid */
+            executionId: string;
+            /** Format: int32 */
+            retryGeneration: number;
+            /** Format: int32 */
+            attemptNumber: number;
+            triggerKind: string;
+            /** Format: uuid */
+            triggeredById: null | string;
+            hangfireJobId: null | string;
+            status: string;
+            traceId: string;
+            /** Format: uuid */
+            resultFileId: null | string;
+            errorCode: null | string;
+            errorSummary: null | string;
+            /** Format: date-time */
+            startedAtUtc: string;
+            /** Format: date-time */
+            finishedAtUtc: null | string;
+        };
+        JobResultFileEntryDto: {
+            exists: boolean;
+            /** Format: uuid */
+            fileId: null | string;
+            status: string;
+            canDownload: boolean;
+            downloadUrl: null | string;
+            fileName: null | string;
+            /** Format: date-time */
+            expiresAtUtc: null | string;
+        };
+        JobTraceDto: {
+            /** Format: uuid */
+            jobId: string;
+            jobType: string;
+            status: string;
+            /** Format: int32 */
+            progress: number;
+            /** Format: int32 */
+            retryGeneration: number;
+            correlationId: null | string;
+            hangfireJobId: null | string;
+            errorSummary: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            isOwnerViewer: boolean;
+            canOpenJob: boolean;
+            resultFile: components["schemas"]["JobResultFileEntryDto"];
+            attempts: components["schemas"]["JobExecutionAttemptDto"][];
+        };
+        JobTypeSummaryDto: {
+            jobType: string;
+            /** Format: int32 */
+            pendingCount: number;
+            /** Format: int32 */
+            runningCount: number;
+            /** Format: int32 */
+            succeededLast24hCount: number;
+            /** Format: int32 */
+            failedLast24hCount: number;
         };
         LoginRequest: {
             userName: string;
@@ -4464,8 +5423,35 @@ export interface components {
             readAtUtc: null | string;
             pendingAcknowledgement: boolean;
         };
+        OperationalOverviewDto: {
+            /** Format: date-time */
+            generatedAtUtc: string;
+            /** Format: int32 */
+            sampleStaleThresholdSeconds: number;
+            /** Format: int32 */
+            httpWindowSeconds: number;
+            /** Format: int32 */
+            lowTrafficMinSamples: number;
+            service: components["schemas"]["ServiceLivenessDto"];
+            database: components["schemas"]["DependencyProbeDto"];
+            fileStorage: components["schemas"]["FileStorageSignalDto"];
+            apiPerformance: components["schemas"]["ApiPerformanceSignalDto"];
+            backgroundProcessing: components["schemas"]["BackgroundProcessingSignalDto"];
+            externalSources: components["schemas"]["ExternalSourcesSummaryDto"];
+            alertSummary: components["schemas"]["AlertSummaryDto"];
+        };
         OptionalOfGuid: unknown;
         OptionalOfstring: unknown;
+        PagedResultOfAlertIncidentDto: {
+            items: components["schemas"]["AlertIncidentDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
         PagedResultOfAnnouncementSummary: {
             items: components["schemas"]["AnnouncementSummary"][];
             /** Format: int32 */
@@ -4640,6 +5626,35 @@ export interface components {
             timezone?: null | string;
             locale?: null | string;
         };
+        PositionImportBatchSummaryDto: {
+            fileName: string;
+            templateVersion: string;
+            /** Format: int32 */
+            totalRows: number;
+            /** Format: int32 */
+            validRows: number;
+            /** Format: int32 */
+            invalidRows: number;
+            /** Format: int32 */
+            writtenRows: number;
+            /** Format: date-time */
+            expiresAtUtc: string;
+            /** Format: date-time */
+            completedAtUtc: null | string;
+        };
+        PositionImportTraceDto: {
+            /** Format: uuid */
+            batchId: null | string;
+            linkStatus: string;
+            enqueueOutcome: string;
+            businessOutcome: string;
+            batchAccessStatus: string;
+            batchDetail: null | components["schemas"]["PositionImportBatchSummaryDto"];
+            importJob: null | components["schemas"]["JobTraceDto"];
+            errorReportJob: null | components["schemas"]["JobTraceDto"];
+            resultFile: components["schemas"]["JobResultFileEntryDto"];
+            errorReportFile: components["schemas"]["JobResultFileEntryDto"];
+        };
         PreferenceGroupDto: {
             group: string;
             /** Format: int32 */
@@ -4778,6 +5793,18 @@ export interface components {
             grants: components["schemas"]["RoleGrantDto"][];
             menuIds: string[];
         };
+        RoutePerformanceDto: {
+            method: string;
+            routeTemplate: string;
+            /** Format: int64 */
+            totalRequests: number;
+            /** Format: int64 */
+            serverErrorCount: number;
+            /** Format: int64 */
+            clientErrorCount: number;
+            /** Format: double */
+            p95LatencyMs: null | number;
+        };
         RowError: {
             /** Format: int64 */
             line: number;
@@ -4793,6 +5820,21 @@ export interface components {
             timezone: string;
             /** Format: date-time */
             expiresAtUtc?: null | string;
+        };
+        ServiceLivenessDto: {
+            serviceName: string;
+            version: string;
+            edition: string;
+            environment: string;
+            /** Format: int32 */
+            processId: number;
+            /** Format: date-time */
+            startedAtUtc: string;
+            /** Format: int64 */
+            uptimeSeconds: number;
+            liveStatus: string;
+            dataSource: string;
+            inAppLimitationNote: string;
         };
         SettingDiffEntry: {
             key: string;
@@ -4862,6 +5904,20 @@ export interface components {
             count: number;
             /** Format: int32 */
             pendingAcknowledgement: number;
+        };
+        UpdateAlertRuleRequest: {
+            /** Format: double */
+            threshold: null | number;
+            /** Format: int32 */
+            consecutiveBreachesRequired: null | number;
+            /** Format: int32 */
+            observationWindowSeconds: null | number;
+            /** Format: int32 */
+            minSampleCount: null | number;
+            severity: null | string;
+            isEnabled: null | boolean;
+            isThresholdConfirmed: null | boolean;
+            rowVersion: string;
         };
         UpdateAvatarRequest: {
             /** Format: uuid */

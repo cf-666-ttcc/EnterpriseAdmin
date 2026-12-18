@@ -142,7 +142,7 @@ node scripts/scaffold-module.mjs generate --spec docs/examples/scaffold-sample.s
 
 1. 脚手架预览与生成阶段**绝不连接数据库，也绝不执行 `dotnet ef` 迁移**。
 2. 审核实体映射、索引与外键后，按模块所属构建组合生成迁移：
-   - **仅 Full / 可选模块**：
+   - **仅 Full / 可选模块**（注意：因项目内同时存在 `Data/FrameworkMigrations/AppDbContextModelSnapshot.cs`，按字母序会先被 `ef migrations add` 写入；生成迁移后若命中 `FrameworkMigrations` 快照，需将更新同步至 `Data/Migrations/AppDbContextModelSnapshot.cs` 并还原 `FrameworkMigrations` 快照，再复核 `has-pending-model-changes`）：
      ```powershell
      dotnet ef migrations add Add<ModuleNamespace> --project src/server/EnterpriseAdmin.Api --context AppDbContext --output-dir Data/Migrations
      ```

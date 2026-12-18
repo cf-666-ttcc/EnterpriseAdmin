@@ -4,6 +4,7 @@ using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -30,8 +31,11 @@ public sealed class MonitoringQueryAndAlertService(
     TimeProvider clock,
     IFileStorage? fileStorage = null)
 {
-    private const string AuditIntegrationHint =
-        "F11 审计详情入口将在 F11 合并后按其交付的查询与路由资源标识接入；当前仅保留类型化关联标识。";
+    private const string AuditLinkedHint =
+        "已关联 F11 审计与追踪记录；具 audit.read 权限的账号可直接打开同对象审计详情。";
+
+    private const string AuditUnrecordedHint =
+        "当前告警尚未关联到可追踪的 F11 审计事件（可能为历史遗留记录），仅保留类型化关联标识。";
 
     private const string InAppLimitationNote =
         "本页运行于 API 进程内部；若整套 API 停机或不可达，站内页面本身无法自观测，需结合独立外部探针覆盖。";
@@ -278,7 +282,7 @@ public sealed class MonitoringQueryAndAlertService(
             .FirstOrDefaultAsync(i => i.Id == id, ct)
             ?? throw ApiException.NotFound("ALERT_INCIDENT_NOT_FOUND", "告警事件不存在");
 
-        return MapIncidentDetail(incident);
+        return await MapIncidentDetailAsync(incident, ct);
     }
 
     public async Task<AlertIncidentDetailDto> AcknowledgeAlertAsync(
@@ -344,7 +348,7 @@ public sealed class MonitoringQueryAndAlertService(
             });
 
         await db.SaveChangesAsync(ct);
-        return MapIncidentDetail(incident);
+        return await MapIncidentDetailAsync(incident, ct);
     }
 
     public async Task<IReadOnlyList<AlertRuleDto>> ListRulesAsync(CancellationToken ct)
@@ -542,7 +546,7 @@ public sealed class MonitoringQueryAndAlertService(
         RuleCurrentlyEnabled: i.Rule?.IsEnabled ?? false,
         RowVersion: i.RowVersion.ToString("D"));
 
-    private static AlertIncidentDetailDto MapIncidentDetail(AlertIncident i)
+    private async Task<AlertIncidentDetailDto> MapIncidentDetailAsync(AlertIncident i, CancellationToken ct)
     {
         var ruleEnabled = i.Rule?.IsEnabled ?? false;
         string? pausedReason = null;
@@ -551,12 +555,7 @@ public sealed class MonitoringQueryAndAlertService(
             pausedReason = "关联规则当前已停用；评估已暂停，但在重新启用并采到证明恢复的有效样本前，该告警不会自动标记为已恢复。";
         }
 
-        var correlation = new AuditCorrelationRefDto(
-            ResourceType: i.RelatedResourceType ?? "AlertIncident",
-            ResourceId: i.RelatedResourceId ?? i.Id.ToString("D"),
-            TraceId: i.CorrelationTraceId,
-            AuditDetailLinkEnabled: false,
-            IntegrationHint: AuditIntegrationHint);
+        var correlation = await ResolveAuditCorrelationAsync(i, ct);
 
         return new AlertIncidentDetailDto(
             Id: i.Id,
@@ -589,6 +588,84 @@ public sealed class MonitoringQueryAndAlertService(
             RelatedJobType: i.RelatedJobType,
             AuditCorrelation: correlation,
             RowVersion: i.RowVersion.ToString("D"));
+    }
+
+    private async Task<AuditCorrelationRefDto> ResolveAuditCorrelationAsync(AlertIncident i, CancellationToken ct)
+    {
+        var resourceType = i.RelatedResourceType ?? "AlertIncident";
+        var resourceId = i.RelatedResourceId ?? i.Id.ToString("D");
+        var incidentIdText = i.Id.ToString("D");
+        var ruleIdText = i.RuleId.ToString("D");
+
+        var incidentEventId = await db.AuditEvents.AsNoTracking()
+            .Where(a => a.ResourceType == "AlertIncident" && a.ResourceId == incidentIdText)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .ThenByDescending(a => a.Id)
+            .Select(a => (Guid?)a.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (incidentEventId.HasValue)
+        {
+            return new AuditCorrelationRefDto(
+                ResourceType: resourceType,
+                ResourceId: resourceId,
+                TraceId: i.CorrelationTraceId,
+                AuditDetailLinkEnabled: true,
+                IntegrationHint: AuditLinkedHint,
+                AuditRefType: AuditReferenceTypes.AuditEvent,
+                AuditRefId: incidentEventId.Value.ToString("D"),
+                AuditEventId: incidentEventId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(i.CorrelationTraceId))
+        {
+            var traceEventId = await db.AuditEvents.AsNoTracking()
+                .Where(a => a.TraceId == i.CorrelationTraceId)
+                .OrderByDescending(a => a.CreatedAtUtc)
+                .ThenByDescending(a => a.Id)
+                .Select(a => (Guid?)a.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (traceEventId.HasValue)
+            {
+                return new AuditCorrelationRefDto(
+                    ResourceType: resourceType,
+                    ResourceId: resourceId,
+                    TraceId: i.CorrelationTraceId,
+                    AuditDetailLinkEnabled: true,
+                    IntegrationHint: AuditLinkedHint,
+                    AuditRefType: AuditReferenceTypes.TraceId,
+                    AuditRefId: i.CorrelationTraceId,
+                    AuditEventId: traceEventId.Value);
+            }
+        }
+
+        var ruleEventId = await db.AuditEvents.AsNoTracking()
+            .Where(a => a.ResourceType == "AlertRule" && a.ResourceId == ruleIdText)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .ThenByDescending(a => a.Id)
+            .Select(a => (Guid?)a.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (ruleEventId.HasValue)
+        {
+            return new AuditCorrelationRefDto(
+                ResourceType: resourceType,
+                ResourceId: resourceId,
+                TraceId: i.CorrelationTraceId,
+                AuditDetailLinkEnabled: true,
+                IntegrationHint: AuditLinkedHint,
+                AuditRefType: AuditReferenceTypes.AuditEvent,
+                AuditRefId: ruleEventId.Value.ToString("D"),
+                AuditEventId: ruleEventId.Value);
+        }
+
+        return new AuditCorrelationRefDto(
+            ResourceType: resourceType,
+            ResourceId: resourceId,
+            TraceId: i.CorrelationTraceId,
+            AuditDetailLinkEnabled: false,
+            IntegrationHint: AuditUnrecordedHint);
     }
 
     private static AlertRuleDto MapRule(AlertRule r) => new(

@@ -463,12 +463,12 @@ function renderServiceFile(spec) {
     if (f.required) {
       return `        if (await _dbContext.${entity.pluralName}.AnyAsync(e => e.${f.pascalName} == ${valRef}, ct))
         {
-            throw ApiException.Conflict("${errCode}", $"${escapeCsString(f.label)} '{{{valRef}}}' 已存在。");
+            throw ApiException.Conflict("${errCode}", $"${escapeCsString(f.label)} '{${valRef}}' 已存在。");
         }`;
     }
     return `        if (${valRef} is not null && await _dbContext.${entity.pluralName}.AnyAsync(e => e.${f.pascalName} == ${valRef}, ct))
         {
-            throw ApiException.Conflict("${errCode}", $"${escapeCsString(f.label)} '{{{valRef}}}' 已存在。");
+            throw ApiException.Conflict("${errCode}", $"${escapeCsString(f.label)} '{${valRef}}' 已存在。");
         }`;
   });
 
@@ -487,7 +487,7 @@ function renderServiceFile(spec) {
           : `${localVar} is not null && !string.Equals(entity.${f.pascalName}, ${localVar}, StringComparison.Ordinal)`;
         updateUniqueBlocks.push(`        if (${cond} && await _dbContext.${entity.pluralName}.AnyAsync(e => e.Id != entity.Id && e.${f.pascalName} == ${localVar}, ct))
         {
-            throw ApiException.Conflict("${errCode}", $"${escapeCsString(f.label)} '{{{localVar}}}' 已存在。");
+            throw ApiException.Conflict("${errCode}", $"${escapeCsString(f.label)} '{${localVar}}' 已存在。");
         }`);
       }
       updateAssignLines.push(`        entity.${f.pascalName} = ${localVar};`);
@@ -513,7 +513,7 @@ function renderServiceFile(spec) {
           : `${valExpr} is not null && entity.${f.pascalName} != ${valExpr}`;
         updateUniqueBlocks.push(`        if (${cond} && await _dbContext.${entity.pluralName}.AnyAsync(e => e.Id != entity.Id && e.${f.pascalName} == ${valExpr}, ct))
         {
-            throw ApiException.Conflict("${errCode}", $"${escapeCsString(f.label)} '{{{valExpr}}}' 已存在。");
+            throw ApiException.Conflict("${errCode}", $"${escapeCsString(f.label)} '{${valExpr}}' 已存在。");
         }`);
       }
       updateAssignLines.push(`        entity.${f.pascalName} = request.${f.pascalName};`);

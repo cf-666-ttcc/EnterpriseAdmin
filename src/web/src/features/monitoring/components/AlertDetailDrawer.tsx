@@ -13,9 +13,11 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { CheckOutlined, ReloadOutlined } from '@ant-design/icons';
+import { CheckOutlined, LinkOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
+import { isAuditReferenceType } from '@/features/audit/types';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
@@ -37,6 +39,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
 }) => {
   const { message } = AntdApp.useApp();
   const { t } = useI18n();
+  const navigate = useNavigate();
   const { hasPermission } = useAuth();
   const { formatDateTime } = useDisplayFormat();
   const qc = useQueryClient();
@@ -44,6 +47,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
   const [conflictError, setConflictError] = useState<string | null>(null);
 
   const canHandle = hasPermission('alerts.handle');
+  const canReadAudit = hasPermission('audit.read');
 
   const detailQuery = useQuery({
     queryKey: monitoringKeys.alertDetail(incidentId ?? ''),
@@ -253,7 +257,39 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
 
           <Divider style={{ margin: '8px 0' }} />
           <Space direction="vertical" size="small" style={{ width: '100%' }}>
-            <Typography.Text strong>{t('monitoring.detailAuditSection')}</Typography.Text>
+            <Space style={{ width: '100%', justifyContent: 'space-between' }}>
+              <Typography.Text strong>{t('monitoring.detailAuditSection')}</Typography.Text>
+              {(() => {
+                const corr = detail.auditCorrelation;
+                const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                let targetUrl: string | null = null;
+                if (canReadAudit && corr.auditDetailLinkEnabled) {
+                  if (corr.auditEventId && guidPattern.test(corr.auditEventId)) {
+                    targetUrl = `/audit?eventId=${encodeURIComponent(corr.auditEventId)}`;
+                  } else if (
+                    corr.auditRefType &&
+                    corr.auditRefId &&
+                    isAuditReferenceType(corr.auditRefType)
+                  ) {
+                    targetUrl = `/audit?refType=${encodeURIComponent(corr.auditRefType)}&refId=${encodeURIComponent(corr.auditRefId)}`;
+                  }
+                }
+                return targetUrl ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<LinkOutlined />}
+                    data-testid="alert-audit-detail-link"
+                    onClick={() => {
+                      handleClose();
+                      navigate(targetUrl);
+                    }}
+                  >
+                    {t('monitoring.actionOpenAuditDetail')}
+                  </Button>
+                ) : null;
+              })()}
+            </Space>
             <Descriptions column={1} bordered size="small">
               <Descriptions.Item label={t('monitoring.detailResourceType')}>
                 <Typography.Text code>{detail.auditCorrelation.resourceType}</Typography.Text>
@@ -273,7 +309,17 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
                 )}
               </Descriptions.Item>
             </Descriptions>
-            <Alert type="info" showIcon message={detail.auditCorrelation.integrationHint} />
+            <Alert
+              type="info"
+              showIcon
+              message={
+                !canReadAudit
+                  ? t('monitoring.detailAuditNoPermHint')
+                  : detail.auditCorrelation.auditDetailLinkEnabled
+                    ? detail.auditCorrelation.integrationHint
+                    : t('monitoring.detailAuditUnavailableHint')
+              }
+            />
           </Space>
         </Space>
       ) : null}

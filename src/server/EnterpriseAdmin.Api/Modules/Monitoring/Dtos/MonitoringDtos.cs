@@ -166,7 +166,10 @@ public sealed record AuditCorrelationRefDto(
     string ResourceId,
     string? TraceId,
     bool AuditDetailLinkEnabled,
-    string IntegrationHint);
+    string IntegrationHint,
+    string? AuditRefType = null,
+    string? AuditRefId = null,
+    Guid? AuditEventId = null);
 
 public sealed record AlertIncidentDto(
     Guid Id,

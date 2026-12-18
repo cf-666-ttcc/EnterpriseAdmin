@@ -1,12 +1,13 @@
 import React from 'react';
-import { Button, Empty, Modal, Space, Tag } from 'antd';
+import { Alert, Button, Empty, Modal, Space, Tag } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { downloadProtectedFile } from '@/api/client';
+import { ApiError, downloadProtectedFile } from '@/api/client';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 import { notificationsApi } from '../api';
 import { announcementsKeys, notificationsKeys } from '../api/queryKeys';
+import type { PersonalAnnouncement } from '../types';
 
 export interface AnnouncementDetailModalProps {
   id: string;
@@ -30,11 +31,16 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
 
   const ack = useMutation({
     mutationFn: (version: string) => notificationsApi.acknowledge(id, version),
-    onSuccess: () =>
-      Promise.all([
+    onSuccess: async (acknowledgedAtUtc) => {
+      qc.setQueryData<PersonalAnnouncement | undefined>(
+        notificationsKeys.personal(id),
+        (prev) => (prev ? { ...prev, acknowledgedAtUtc: acknowledgedAtUtc || prev.acknowledgedAtUtc } : prev),
+      );
+      await Promise.all([
         qc.invalidateQueries({ queryKey: notificationsKeys.all }),
         qc.invalidateQueries({ queryKey: announcementsKeys.all }),
-      ]),
+      ]);
+    },
   });
 
   return (
@@ -48,7 +54,11 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
       {detail.isError ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
-          description={t('notifications.loadError')}
+          description={
+            detail.error instanceof ApiError
+              ? detail.error.localizedMessage
+              : t('notifications.loadError')
+          }
         />
       ) : (
         detail.data && (
@@ -86,6 +96,9 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
                   </Button>
                 ))}
             </Space>
+            {ack.isError && ack.error instanceof ApiError && (
+              <Alert type="error" showIcon message={ack.error.localizedMessage} style={{ marginTop: 12 }} />
+            )}
           </>
         )
       )}

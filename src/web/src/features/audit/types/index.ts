@@ -180,7 +180,7 @@ export interface AuditEventDetailDto {
   event: AuditEventDto;
   correlation: AuditCorrelationSummaryDto;
   relatedEvents: AuditEventDto[];
-  positionImport: PositionImportTraceDto | null;
-  announcement: AnnouncementTraceDto | null;
-  backgroundJob: JobTraceDto | null;
+  positionImport?: PositionImportTraceDto | null;
+  announcement?: AnnouncementTraceDto | null;
+  backgroundJob?: JobTraceDto | null;
 }

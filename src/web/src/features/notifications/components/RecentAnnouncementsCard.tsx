@@ -1,6 +1,6 @@
 import React from 'react';
 import { ProCard } from '@ant-design/pro-components/card';
-import { Button, Empty, Skeleton, Space, Tag, Typography } from 'antd';
+import { Alert, Button, Empty, Skeleton, Space, Tag, Typography } from 'antd';
 import { NotificationOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -50,6 +50,22 @@ export const RecentAnnouncementsCard: React.FC = () => {
     >
       {query.isLoading ? (
         <Skeleton active paragraph={{ rows: 3 }} />
+      ) : query.isError ? (
+        <Alert
+          type="error"
+          showIcon
+          data-testid="dashboard-card-recent-announcements-error"
+          message={t('notifications.cardRecentError')}
+          action={
+            <Button
+              size="small"
+              data-testid="dashboard-card-recent-announcements-retry"
+              onClick={() => void query.refetch()}
+            >
+              {t('common.retry')}
+            </Button>
+          }
+        />
       ) : !query.data || query.data.length === 0 ? (
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}

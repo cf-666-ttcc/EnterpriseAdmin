@@ -175,6 +175,9 @@ export interface AuditCorrelationRefDto {
   traceId: string | null;
   auditDetailLinkEnabled: boolean;
   integrationHint: string;
+  auditRefType?: string | null;
+  auditRefId?: string | null;
+  auditEventId?: string | null;
 }
 
 export interface AlertIncidentDto {

@@ -3,6 +3,7 @@ using System.Globalization;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -54,7 +55,8 @@ public sealed partial class MonitoringSamplerService(
     TimeProvider clock,
     ILogger<MonitoringSamplerService> logger,
     IFileStorage? fileStorage = null,
-    JobStorage? jobStorage = null)
+    JobStorage? jobStorage = null,
+    IAuditWriter? auditWriter = null)
 {
     public const string DataSourceDatabase = "health-check:postgres";
     public const string DataSourceFileStorage = "health-check:file_storage+db:files(aggregate)";
@@ -380,7 +382,7 @@ public sealed partial class MonitoringSamplerService(
                 try
                 {
                     var since24h = sampledAtUtc.AddHours(-24);
-                    var rawByType = await db.Jobs
+                    var groupedByType = await db.Jobs
                         .AsNoTracking()
                         .Where(j => j.Status == BackgroundJobStatus.Pending
                             || j.Status == BackgroundJobStatus.Running
@@ -392,9 +394,12 @@ public sealed partial class MonitoringSamplerService(
                             g.Count(j => j.Status == BackgroundJobStatus.Running),
                             g.Count(j => j.Status == BackgroundJobStatus.Succeeded && j.UpdatedAtUtc >= since24h),
                             g.Count(j => j.Status == BackgroundJobStatus.Failed && j.UpdatedAtUtc >= since24h)))
-                        .OrderByDescending(x => x.PendingCount + x.RunningCount + x.FailedLast24hCount)
-                        .ThenBy(x => x.JobType)
                         .ToListAsync(ct);
+
+                    var rawByType = groupedByType
+                        .OrderByDescending(x => x.PendingCount + x.RunningCount + x.FailedLast24hCount)
+                        .ThenBy(x => x.JobType, StringComparer.Ordinal)
+                        .ToList();
 
                     appPending = rawByType.Sum(x => x.PendingCount);
                     appRunning = rawByType.Sum(x => x.RunningCount);
@@ -575,6 +580,10 @@ public sealed partial class MonitoringSamplerService(
                             };
                             db.AlertIncidents.Add(incident);
                             openByRuleAndScope[openKey] = incident;
+                            StageAlertAudit(
+                                action: "alerts.triggered",
+                                incident: incident,
+                                traceId: traceId);
                         }
                     }
                 }
@@ -593,6 +602,10 @@ public sealed partial class MonitoringSamplerService(
                         existingOpen.SampleCount = evalInput.SampleCount;
                         existingOpen.UpdatedAtUtc = sampledAtUtc;
                         openByRuleAndScope.Remove(openKey);
+                        StageAlertAudit(
+                            action: "alerts.resolved",
+                            incident: existingOpen,
+                            traceId: traceId);
                     }
                 }
             }
@@ -632,6 +645,10 @@ public sealed partial class MonitoringSamplerService(
             existingOpen.LastObservedValue = 1m;
             existingOpen.UpdatedAtUtc = recoveredAtUtc;
             openByRuleAndScope.Remove(key);
+            StageAlertAudit(
+                action: "alerts.resolved",
+                incident: existingOpen,
+                traceId: outage.TraceId);
             return;
         }
 
@@ -666,7 +683,33 @@ public sealed partial class MonitoringSamplerService(
             UpdatedAtUtc = recoveredAtUtc
         };
         db.AlertIncidents.Add(resolvedIncident);
+        StageAlertAudit(
+            action: "alerts.resolved",
+            incident: resolvedIncident,
+            traceId: outage.TraceId);
         await Task.CompletedTask;
+    }
+
+    private void StageAlertAudit(string action, AlertIncident incident, string? traceId)
+    {
+        var effectiveTraceId = !string.IsNullOrWhiteSpace(traceId)
+            ? traceId
+            : incident.CorrelationTraceId ?? $"monitoring:{incident.Id:N}";
+        auditWriter?.Stage(
+            actorId: null,
+            actorName: "system",
+            action: action,
+            resourceType: "AlertIncident",
+            resourceId: incident.Id.ToString("D"),
+            outcome: "Success",
+            traceId: effectiveTraceId,
+            metadata: new Dictionary<string, object?>
+            {
+                ["alertIncidentId"] = incident.Id,
+                ["alertRuleKey"] = incident.RuleKey,
+                ["alertScope"] = incident.Scope,
+                ["alertStatus"] = incident.Status.ToString()
+            });
     }
 
     public async Task EnsureDefaultRulesExistAsync(DateTime utcNow, CancellationToken ct)
