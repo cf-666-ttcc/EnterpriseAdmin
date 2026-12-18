@@ -1,9 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
+import i18next, { type i18n as I18nInstance } from 'i18next';
+import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { resolveBuiltInMenuTitle, resolveBuiltInTitleFallback } from './menuDefaults';
 import type { AppLocale, LocaleMessages, MessageParams } from './types';
 
 export type { AppLocale, LocaleMessages, MessageParams } from './types';
 export { BUILT_IN_MENU_LABELS, registerBuiltInMenuLabels } from './menuDefaults';
+
+const DEFAULT_NS = 'translation';
 
 const zhModules = import.meta.glob<{ default: LocaleMessages }>('./locales/zh-CN/*.ts', {
   eager: true,
@@ -22,33 +26,62 @@ function mergeBundles(modules: Record<string, { default: LocaleMessages }>): Loc
   return merged;
 }
 
-const CATALOG: Record<AppLocale, LocaleMessages> = {
-  'zh-CN': mergeBundles(zhModules),
-  'en-US': mergeBundles(enModules),
-};
+const zhInitial = mergeBundles(zhModules);
+const enInitial = mergeBundles(enModules);
+
+export const i18nInstance: I18nInstance = i18next.createInstance();
+
+void i18nInstance.use(initReactI18next).init({
+  lng: 'zh-CN',
+  fallbackLng: 'zh-CN',
+  defaultNS: DEFAULT_NS,
+  ns: [DEFAULT_NS],
+  resources: {
+    'zh-CN': { [DEFAULT_NS]: zhInitial },
+    'en-US': { [DEFAULT_NS]: enInitial },
+  },
+  keySeparator: false,
+  nsSeparator: false,
+  initImmediate: false,
+  interpolation: {
+    prefix: '{',
+    suffix: '}',
+    escapeValue: false,
+    skipOnVariables: false,
+  },
+  returnNull: false,
+  returnEmptyString: false,
+});
+
+const fieldMessages = new Map<string, string>();
+
+function indexFieldMessages(zhBundle: LocaleMessages): void {
+  for (const [key, message] of Object.entries(zhBundle)) {
+    if (key.startsWith('errors.field.')) {
+      fieldMessages.set(message, key);
+    }
+  }
+}
+
+indexFieldMessages(zhInitial);
+
+let activeLocale: AppLocale = 'zh-CN';
+const warnedMissingKeys = new Set<string>();
 
 export function registerFeatureMessages(zh: LocaleMessages, en: LocaleMessages): void {
-  Object.assign(CATALOG['zh-CN'], zh);
-  Object.assign(CATALOG['en-US'], en);
+  i18nInstance.addResourceBundle('zh-CN', DEFAULT_NS, zh, true, true);
+  i18nInstance.addResourceBundle('en-US', DEFAULT_NS, en, true, true);
+  indexFieldMessages(zh);
 }
 
 export function hasTranslation(key: string): boolean {
-  return Object.hasOwn(CATALOG[activeLocale], key);
+  return i18nInstance.getResource(activeLocale, DEFAULT_NS, key) !== undefined;
 }
-
-const fieldMessages = new Map(
-  Object.entries(CATALOG['zh-CN'])
-    .filter(([key]) => key.startsWith('errors.field.'))
-    .map(([key, message]) => [message, key]),
-);
 
 export function translateFieldMessage(message: string): string {
   const key = fieldMessages.get(message);
   return key ? translate(key) : message;
 }
-
-let activeLocale: AppLocale = 'zh-CN';
-const warnedMissingKeys = new Set<string>();
 
 export function normalizeLocale(raw: string | null | undefined): AppLocale {
   return raw === 'en-US' ? 'en-US' : 'zh-CN';
@@ -60,6 +93,9 @@ export function getActiveLocale(): AppLocale {
 
 export function setActiveLocale(locale: AppLocale): void {
   activeLocale = locale;
+  if (i18nInstance.language !== locale) {
+    void i18nInstance.changeLanguage(locale);
+  }
   if (typeof document !== 'undefined') {
     document.documentElement.lang = locale;
   }
@@ -68,17 +104,17 @@ export function setActiveLocale(locale: AppLocale): void {
   }
 }
 
-function interpolate(template: string, params?: MessageParams): string {
-  if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (match, token: string) => {
-    if (!(token in params)) return match;
-    const value = params[token];
-    return value === null || value === undefined ? '' : String(value);
-  });
+function normalizeParams(params?: MessageParams): Record<string, string | number> | undefined {
+  if (!params) return undefined;
+  const out: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(params)) {
+    out[k] = v === null || v === undefined ? '' : v;
+  }
+  return out;
 }
 
 /**
- * Translates a message key using the active (or specified) locale.
+ * Translates a message key using the active (or specified) locale via i18next.
  * Logs a warning once per missing (locale, key) pair and falls back to zh-CN.
  */
 export function translate(
@@ -87,17 +123,17 @@ export function translate(
   localeOverride?: AppLocale,
 ): string {
   const locale = localeOverride ?? activeLocale;
-  const direct = CATALOG[locale][key];
-  if (direct !== undefined) {
-    return interpolate(direct, params);
+  if (i18nInstance.getResource(locale, DEFAULT_NS, key) === undefined) {
+    const warnId = `${locale}:${key}`;
+    if (!warnedMissingKeys.has(warnId)) {
+      warnedMissingKeys.add(warnId);
+      console.warn(`[i18n] Missing translation for locale="${locale}" key="${key}"`);
+    }
   }
-  const warnId = `${locale}:${key}`;
-  if (!warnedMissingKeys.has(warnId)) {
-    warnedMissingKeys.add(warnId);
-    console.warn(`[i18n] Missing translation for locale="${locale}" key="${key}"`);
-  }
-  const fallback = CATALOG['zh-CN'][key] ?? key;
-  return interpolate(fallback, params);
+  const normalized = normalizeParams(params);
+  return normalized
+    ? i18nInstance.t(key, { lng: locale, replace: normalized })
+    : i18nInstance.t(key, { lng: locale });
 }
 
 export function translateMenuTitle(
@@ -153,7 +189,11 @@ export const I18nProvider: React.FC<{
     [locale, t, translateMenu],
   );
 
-  return React.createElement(I18nContext.Provider, { value }, children);
+  return React.createElement(
+    I18nextProvider,
+    { i18n: i18nInstance },
+    React.createElement(I18nContext.Provider, { value }, children),
+  );
 };
 
 export function useI18n(): I18nContextValue {

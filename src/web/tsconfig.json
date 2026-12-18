@@ -18,10 +18,10 @@
     "noUncheckedIndexedAccess": true,
     "baseUrl": ".",
     "paths": {
-      "@feature-registry": ["src/app/features.full.ts"],
+      "@feature-registry": ["src/app/router/features.full.ts"],
       "@openapi-schema": ["src/api/openapi.generated.ts"],
       "@/*": ["src/*"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "test"]
 }

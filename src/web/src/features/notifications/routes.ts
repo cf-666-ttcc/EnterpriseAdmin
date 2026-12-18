@@ -1,4 +1,4 @@
-import { page } from '@/app/featureRoute';
+import { page } from '@/app/router/featureRoute';
 
 export const notificationsFeature = {
   jobLabels: {
@@ -6,12 +6,12 @@ export const notificationsFeature = {
     'announcements.scheduled_publish': '公告预约发布',
   },
   routes: [
-    page('/system/announcements', 'AnnouncementsPage', null, () => import('./AnnouncementsPage'), {
+    page('/system/announcements', 'AnnouncementsPage', null, () => import('./pages/AnnouncementsPage'), {
       title: '公告管理',
       titleKey: 'notifications.announcementsTitle',
       moduleKey: 'announcements',
     }),
-    page('/notifications', 'NotificationsPage', null, () => import('./NotificationsPage'), {
+    page('/notifications', 'NotificationsPage', null, () => import('./pages/NotificationsPage'), {
       title: '站内通知',
       titleKey: 'notifications.pageTitle',
     }),
@@ -23,7 +23,7 @@ export const notificationsFeature = {
       moduleKey: 'announcements',
       targetPath: '/notifications',
       defaultOrder: 20,
-      load: async () => ({ default: (await import('./RecentAnnouncementsCard')).RecentAnnouncementsCard }),
+      load: async () => ({ default: (await import('./components/RecentAnnouncementsCard')).RecentAnnouncementsCard }),
     },
     {
       key: 'pending-ack',
@@ -31,7 +31,7 @@ export const notificationsFeature = {
       moduleKey: 'announcements',
       targetPath: '/notifications',
       defaultOrder: 30,
-      load: async () => ({ default: (await import('./PendingAckCard')).PendingAckCard }),
+      load: async () => ({ default: (await import('./components/PendingAckCard')).PendingAckCard }),
     },
   ],
 };

@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Select, TreeSelect } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { apiRequest } from '@/api/client';
+import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
 import type { PagedResult } from '@/api/types';
-import { useAuth } from '@/app/AuthContext';
+import { useAuth } from '@/app/providers/AuthContext';
 import { useI18n } from '@/shared/i18n';
 
 interface DepartmentOptionNode {
@@ -82,7 +82,11 @@ export const DepartmentTreeSelect: React.FC<DepartmentTreeSelectProps> = ({
   const disabledSuffix = t('common.disabledSuffix');
   const query = useQuery({
     queryKey: ['departments', 'tree'] as const,
-    queryFn: ({ signal }) => apiRequest<DepartmentOptionNode[]>('/api/v1/departments/tree', { signal }),
+    queryFn: ({ signal }) =>
+      unwrapOpenApi<DepartmentOptionNode[]>(
+        openapiClient.GET('/api/v1/departments/tree', { signal }),
+        'GET',
+      ),
     enabled: canRead,
     staleTime: 60_000,
   });
@@ -151,7 +155,10 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
   const query = useQuery({
     queryKey: ['positions', 'list', params] as const,
     queryFn: ({ signal }) =>
-      apiRequest<PagedResult<PositionOptionItem>>('/api/v1/positions', { query: params, signal }),
+      unwrapOpenApi<PagedResult<PositionOptionItem>>(
+        openapiClient.GET('/api/v1/positions', { params: { query: params }, signal }),
+        'GET',
+      ),
     enabled: canRead && (!activeOnly || Boolean(departmentId)),
     staleTime: 30_000,
   });
@@ -234,7 +241,10 @@ export const UserSelect: React.FC<UserSelectProps> = ({
   const query = useQuery({
     queryKey: ['users', 'list', params] as const,
     queryFn: ({ signal }) =>
-      apiRequest<PagedResult<UserOptionItem>>('/api/v1/users', { query: params, signal }),
+      unwrapOpenApi<PagedResult<UserOptionItem>>(
+        openapiClient.GET('/api/v1/users', { params: { query: params }, signal }),
+        'GET',
+      ),
     enabled: canRead,
     staleTime: 30_000,
   });
@@ -287,7 +297,11 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
 
   const query = useQuery({
     queryKey: ['roles'] as const,
-    queryFn: ({ signal }) => apiRequest<RoleOptionItem[]>('/api/v1/roles', { signal }),
+    queryFn: ({ signal }) =>
+      unwrapOpenApi<RoleOptionItem[]>(
+        openapiClient.GET('/api/v1/roles', { signal }),
+        'GET',
+      ),
     enabled: canRead,
     staleTime: 60_000,
   });

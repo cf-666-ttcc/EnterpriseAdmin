@@ -1,11 +1,11 @@
-import { page } from '@/app/featureRoute';
+import { page } from '@/app/router/featureRoute';
 
 export const jobsFeature = {
   jobLabels: {
     'jobs.file_cleanup': '过期文件清理',
   },
   routes: [
-    page('/jobs', 'JobsPage', null, () => import('./JobsPage'), {
+    page('/jobs', 'JobsPage', null, () => import('./pages/JobsPage'), {
       title: '任务中心',
       titleKey: 'jobs.title',
     }),
@@ -17,7 +17,7 @@ export const jobsFeature = {
       moduleKey: 'jobs',
       targetPath: '/jobs',
       defaultOrder: 40,
-      load: async () => ({ default: (await import('./RecentJobsCard')).RecentJobsCard }),
+      load: async () => ({ default: (await import('./components/RecentJobsCard')).RecentJobsCard }),
     },
   ],
 };

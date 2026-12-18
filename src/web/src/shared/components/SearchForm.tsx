@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { Button, Card, Form, Space, type FormInstance } from 'antd';
-import { DownOutlined, ReloadOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons';
+import React, { useMemo, useState } from 'react';
+import type { FormInstance } from 'antd';
+import { DownOutlined, UpOutlined } from '@ant-design/icons';
+import { ProCard } from '@ant-design/pro-components/card';
+import { QueryFilter } from '@ant-design/pro-components/form';
 import { useI18n } from '@/shared/i18n';
 
 export interface SearchFormProps<T extends object> {
@@ -13,7 +15,21 @@ export interface SearchFormProps<T extends object> {
   loading?: boolean;
 }
 
-export function SearchForm<T extends object>({
+function flattenFragmentChildren(node: React.ReactNode): React.ReactNode[] {
+  const result: React.ReactNode[] = [];
+  React.Children.forEach(node, (child) => {
+    if (React.isValidElement<{ children?: React.ReactNode }>(child) && child.type === React.Fragment) {
+      result.push(...flattenFragmentChildren(child.props.children));
+    } else if (child !== null && child !== undefined && child !== false) {
+      result.push(child);
+    }
+  });
+  return result;
+}
+
+const SEARCH_CARD_STYLES = { body: { padding: '16px 20px 4px' } } as const;
+
+function SearchFormInner<T extends object>({
   form,
   onSearch,
   onReset,
@@ -23,57 +39,61 @@ export function SearchForm<T extends object>({
   loading = false,
 }: SearchFormProps<T>) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [collapsed, setCollapsed] = useState(!defaultExpanded);
   const [prevDefaultExpanded, setPrevDefaultExpanded] = useState(defaultExpanded);
 
   if (defaultExpanded !== prevDefaultExpanded) {
     setPrevDefaultExpanded(defaultExpanded);
     if (defaultExpanded) {
-      setExpanded(true);
+      setCollapsed(false);
     }
   }
 
+  const primaryList = flattenFragmentChildren(primaryFields);
+  const advancedList = advancedFields ? flattenFragmentChildren(advancedFields) : [];
+  const hasAdvanced = advancedList.length > 0;
+
+  const submitter = useMemo(
+    () => ({
+      submitButtonProps: { loading },
+    }),
+    [loading],
+  );
+
   return (
-    <Card styles={{ body: { padding: '16px 20px 4px' } }}>
-      <Form<T>
+    <ProCard className="admin-search-form" styles={SEARCH_CARD_STYLES}>
+      <QueryFilter<T>
         form={form}
-        layout="inline"
-        onFinish={onSearch}
-        style={{ rowGap: 12, alignItems: 'flex-start' }}
+        labelWidth="auto"
+        collapsed={hasAdvanced ? collapsed : false}
+        onCollapse={hasAdvanced ? setCollapsed : undefined}
+        defaultFormItemsNumber={hasAdvanced ? primaryList.length : primaryList.length + 1}
+        searchText={t('common.search')}
+        resetText={t('common.reset')}
+        collapseRender={
+          hasAdvanced
+            ? (isCollapsed) => (
+                <span>
+                  {isCollapsed ? <DownOutlined /> : <UpOutlined />}{' '}
+                  {isCollapsed ? t('common.expandFilters') : t('common.collapseFilters')}
+                </span>
+              )
+            : false
+        }
+        submitter={submitter}
+        onFinish={async (values) => {
+          onSearch(values);
+        }}
+        onReset={() => {
+          form.resetFields();
+          onReset();
+        }}
       >
-        {primaryFields}
-        {advancedFields && (
-          <div style={{ display: expanded ? 'contents' : 'none' }} aria-hidden={!expanded}>
-            {advancedFields}
-          </div>
-        )}
-        <Form.Item style={{ marginBottom: 12 }}>
-          <Space size={8}>
-            <Button type="primary" htmlType="submit" icon={<SearchOutlined />} loading={loading}>
-              {t('common.search')}
-            </Button>
-            <Button
-              icon={<ReloadOutlined />}
-              onClick={() => {
-                form.resetFields();
-                onReset();
-              }}
-            >
-              {t('common.reset')}
-            </Button>
-            {advancedFields && (
-              <Button
-                type="link"
-                style={{ paddingInline: 4 }}
-                onClick={() => setExpanded((prev) => !prev)}
-                icon={expanded ? <UpOutlined /> : <DownOutlined />}
-              >
-                {expanded ? t('common.collapseFilters') : t('common.expandFilters')}
-              </Button>
-            )}
-          </Space>
-        </Form.Item>
-      </Form>
-    </Card>
+        {primaryList}
+        {advancedList}
+      </QueryFilter>
+    </ProCard>
   );
 }
+
+export const SearchForm = React.memo(SearchFormInner) as typeof SearchFormInner;

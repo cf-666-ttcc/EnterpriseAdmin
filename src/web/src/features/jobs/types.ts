@@ -1,28 +1,12 @@
 import type { components } from '@openapi-schema';
 
-export type EnqueuedJobResponse = components['schemas']['EnqueuedJobResponse'];
+type Schemas = components['schemas'];
 
-export type JobStatus = 'Pending' | 'Running' | 'Succeeded' | 'Failed';
+export type EnqueuedJobResponse = Schemas['EnqueuedJobResponse'];
+export type JobEnqueuedResponse = EnqueuedJobResponse;
 
-export interface BackgroundJobDto {
-  id: string;
-  jobType: string;
-  status: JobStatus;
-  progress: number;
-  attempts: number;
-  maxAttempts: number;
-  resultFileId?: string | null;
-  errorMessage?: string | null;
-  createdAtUtc: string;
-  updatedAtUtc: string;
-  canRetry: boolean;
-  canDownloadResult: boolean;
-}
-
-export interface JobEnqueuedResponse {
-  jobId: string;
-  statusUrl: string;
-}
+export type BackgroundJobDto = Schemas['BackgroundJobDto'];
+export type JobStatus = BackgroundJobDto['status'];
 
 export interface JobsListQuery {
   page?: number;

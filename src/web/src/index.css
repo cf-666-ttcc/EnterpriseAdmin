@@ -13,6 +13,71 @@ body,
   box-sizing: border-box;
 }
 
+:root {
+  --app-primary: #1677ff;
+  --scrollbar-size: 9px;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(0, 0, 0, 0.16);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.30);
+  --scrollbar-thumb-active: rgba(0, 0, 0, 0.44);
+}
+
+:root[data-nav-theme='realDark'],
+.ant-layout-sider-dark {
+  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.38);
+  --scrollbar-thumb-active: rgba(255, 255, 255, 0.52);
+}
+
+:root[data-nav-theme='realDark'] {
+  color-scheme: dark;
+}
+
+/* Global vertical & horizontal scrollbars */
+*::-webkit-scrollbar {
+  width: var(--scrollbar-size);
+  height: var(--scrollbar-size);
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+  border-width: 1px;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
+  border-width: 1px;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+}
+
 .login-page {
   min-height: 100vh;
   padding: clamp(32px, 9vh, 104px) 16px;
@@ -49,6 +114,15 @@ body,
   padding: 16px 24px;
   border-radius: 8px;
   background: white;
+}
+
+.admin-search-form .ant-form-item-control-input-content > .ant-input-affix-wrapper,
+.admin-search-form .ant-form-item-control-input-content > .ant-input,
+.admin-search-form .ant-form-item-control-input-content > .ant-input-number,
+.admin-search-form .ant-form-item-control-input-content > .ant-select,
+.admin-search-form .ant-form-item-control-input-content > .ant-picker {
+  width: 100% !important;
+  max-width: 100%;
 }
 
 .page-stack {
@@ -302,49 +376,104 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  min-height: 44px;
   padding: 6px 16px;
   background: #ffffff;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid rgba(5, 5, 5, 0.06);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
 .workbench-tabbar-scroll {
+  --scrollbar-size: 5px;
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 1px 0;
   overflow-x: auto;
   min-width: 0;
   flex: 1;
 }
 
 .workbench-tab {
+  position: relative;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border: 1px solid #e5e7eb;
-  border-radius: 4px;
-  background: #fafafa;
+  height: 30px;
+  padding: 0 7px 0 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: rgba(0, 0, 0, 0.028);
+  color: rgba(0, 0, 0, 0.65);
   font-size: 13px;
+  line-height: 1;
   white-space: nowrap;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
-.workbench-tab-active {
-  border-color: #1677ff;
-  background: #e6f4ff;
-  color: #1677ff;
+.workbench-tab:not(:has(.workbench-tab-close)) {
+  padding-inline-end: 11px;
+}
+
+.workbench-tab:hover {
+  background: rgba(0, 0, 0, 0.055);
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.workbench-tab-active,
+.workbench-tab-active:hover {
+  background: color-mix(in srgb, var(--app-primary) 10%, #ffffff);
+  border-color: color-mix(in srgb, var(--app-primary) 28%, transparent);
+  color: var(--app-primary);
+  font-weight: 500;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--app-primary) 12%, transparent);
+}
+
+.workbench-tab-active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -1px;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--app-primary);
 }
 
 .workbench-tab-trigger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 0;
+  height: 100%;
+  padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+.workbench-tab-trigger:focus-visible,
+.workbench-tab-close:focus-visible {
+  outline: 2px solid var(--app-primary);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+.workbench-tab-pin-icon {
+  font-size: 12px;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.workbench-tab-label {
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .workbench-tab-close {
@@ -355,24 +484,40 @@ body,
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: 50%;
   background: transparent;
   color: inherit;
   cursor: pointer;
-  opacity: 0.7;
+  opacity: 0.48;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.workbench-tab:hover .workbench-tab-close,
+.workbench-tab-active .workbench-tab-close {
+  opacity: 0.8;
 }
 
 .workbench-tab-close:hover {
   opacity: 1;
-  background: rgba(0, 0, 0, 0.08);
+  background: rgba(0, 0, 0, 0.09);
+  color: rgba(0, 0, 0, 0.88);
 }
 
 .workbench-tab-dirty-dot {
   display: inline-block;
+  flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: #fa8c16;
+  box-shadow: 0 0 0 2px rgba(250, 140, 22, 0.2);
+}
+
+.workbench-tabbar-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(5, 5, 5, 0.08);
+  flex-shrink: 0;
 }
 
 .workbench-tabbar-actions {
@@ -381,19 +526,35 @@ body,
 
 :root[data-nav-theme='realDark'] .workbench-tabbar {
   background: #141414;
-  border-bottom-color: #303030;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
 :root[data-nav-theme='realDark'] .workbench-tab {
-  background: #1f1f1f;
-  border-color: #303030;
-  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: transparent;
+  color: rgba(255, 255, 255, 0.68);
 }
 
-:root[data-nav-theme='realDark'] .workbench-tab-active {
-  background: rgba(22, 119, 255, 0.2);
-  border-color: #1677ff;
-  color: #69b1ff;
+:root[data-nav-theme='realDark'] .workbench-tab:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+:root[data-nav-theme='realDark'] .workbench-tab-active,
+:root[data-nav-theme='realDark'] .workbench-tab-active:hover {
+  background: color-mix(in srgb, var(--app-primary) 18%, #1f1f1f);
+  border-color: color-mix(in srgb, var(--app-primary) 45%, transparent);
+  color: color-mix(in srgb, var(--app-primary) 72%, #ffffff);
+}
+
+:root[data-nav-theme='realDark'] .workbench-tab-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+:root[data-nav-theme='realDark'] .workbench-tabbar-divider {
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .ant-pro-setting-drawer-block-checkbox-item-side::before {
@@ -462,6 +623,62 @@ body,
   justify-content: space-between;
   padding: 8px 0;
   font-size: 14px;
+}
+
+/* Resizable table column headers */
+body.table-col-resizing,
+body.table-col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.ant-table-thead > tr > th.table-col-resizable {
+  padding-inline-end: 14px;
+}
+
+.table-col-resize-handle {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-end: 0;
+  z-index: 2;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.table-col-resize-handle::after {
+  content: '';
+  width: 2px;
+  height: 16px;
+  border-radius: 999px;
+  background-color: transparent;
+  transition: background-color 0.15s ease, height 0.15s ease;
+}
+
+.ant-table-thead > tr > th.table-col-resizable:hover .table-col-resize-handle::after {
+  background-color: rgba(0, 0, 0, 0.16);
+}
+
+.table-col-resize-handle:hover::after,
+.table-col-resize-handle:focus-visible::after,
+.ant-table-thead > tr > th.table-col-resizable-active .table-col-resize-handle::after {
+  height: 100%;
+  background-color: var(--app-primary);
+}
+
+.table-col-resize-handle:focus-visible {
+  outline: none;
+}
+
+:root[data-nav-theme='realDark']
+  .ant-table-thead
+  > tr
+  > th.table-col-resizable:hover
+  .table-col-resize-handle::after {
+  background-color: rgba(255, 255, 255, 0.24);
 }
 
 @media (max-width: 767px) {

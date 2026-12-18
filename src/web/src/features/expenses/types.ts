@@ -1,51 +1,12 @@
-import type { CurrencyCode } from '@/api/types';
+import type { components } from '@openapi-schema';
 
-export type ExpenseStatus =
-  | 'Draft'
-  | 'PendingApproval'
-  | 'Approved'
-  | 'Rejected'
-  | 'Withdrawn';
+type Schemas = components['schemas'];
 
-export interface ExpenseRequestDto {
-  id: string;
-  applicantId: string;
-  applicantName: string;
-  departmentIdSnapshot: string;
-  departmentNameSnapshot: string;
-  /** Decimal amount serialized as string to avoid floating-point precision loss. */
-  amount: string;
-  currency: CurrencyCode;
-  reason: string;
-  status: ExpenseStatus;
-  rowVersion: string;
-  createdAtUtc: string;
-  updatedAtUtc: string;
-  submittedAtUtc?: string | null;
-}
-
-export interface ExpenseActionDto {
-  id: string;
-  expenseRequestId: string;
-  action: string;
-  actorId: string;
-  actorName: string;
-  reason?: string | null;
-  createdAtUtc: string;
-}
-
-export interface CreateExpenseInput {
-  amount: string;
-  currency: CurrencyCode;
-  reason: string;
-}
-
-export interface UpdateExpenseInput {
-  amount: string;
-  currency: CurrencyCode;
-  reason: string;
-  rowVersion: string;
-}
+export type ExpenseRequestDto = Schemas['ExpenseRequestDto'];
+export type ExpenseStatus = ExpenseRequestDto['status'];
+export type ExpenseActionDto = Schemas['ExpenseActionDto'];
+export type CreateExpenseInput = Schemas['CreateExpenseRequest'];
+export type UpdateExpenseInput = Schemas['UpdateExpenseRequest'];
 
 export interface ExpenseActionInput {
   rowVersion: string;
@@ -69,12 +30,7 @@ export interface ExpenseExportInput {
   keyword?: string;
 }
 
-export interface ExpenseImportRowInput {
-  rowNumber: number;
-  amount: string;
-  currency: CurrencyCode;
-  reason: string;
-}
+export type ExpenseImportRowInput = Schemas['ExpenseImportRowPayload'];
 
 export interface ExpenseImportInput {
   batchKey?: string;

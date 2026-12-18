@@ -2,7 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "paths": {
-      "@feature-registry": ["src/app/features.core.ts"],
+      "@feature-registry": ["src/app/router/features.core.ts"],
       "@openapi-schema": ["src/api/openapi.framework.generated.ts"],
       "@/*": ["src/*"]
     }
@@ -11,7 +11,7 @@
   "exclude": [
     "src/features/expenses",
     "src/features/assets",
-    "src/app/features.full.ts",
+    "src/app/router/features.full.ts",
     "src/api/contractCheck.examples.ts",
     "src/api/openapi.generated.ts"
   ]

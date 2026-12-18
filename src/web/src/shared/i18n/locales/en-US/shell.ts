@@ -42,6 +42,7 @@ const messages: LocaleMessages = {
   'shell.tabClose': 'Close Tab',
   'shell.tabCloseOthers': 'Close Other Tabs',
   'shell.tabCloseRight': 'Close Tabs to the Right',
+  'shell.tabCloseAll': 'Close All Tabs',
   'shell.tabRefresh': 'Refresh Current Tab',
   'shell.tabFullscreenEnter': 'Fullscreen Content',
   'shell.tabFullscreenExit': 'Exit Fullscreen',

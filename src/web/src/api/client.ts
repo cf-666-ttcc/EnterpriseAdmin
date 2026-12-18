@@ -107,7 +107,15 @@ export function clearCsrfToken(): void {
   csrfPromise = null;
 }
 
+export function getCsrfHeaderName(): string {
+  return csrfHeaderName;
+}
+
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+export function isMutatingMethod(method: string): boolean {
+  return MUTATING_METHODS.has(method.toUpperCase());
+}
 
 function parseRetryAfter(headerValue: string | null): number | undefined {
   if (!headerValue) return undefined;
@@ -151,32 +159,31 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
   });
 }
 
-async function parseProblemDetails(response: Response): Promise<ProblemDetails> {
+function toProblemDetails(response: Response, data?: Partial<ProblemDetails> | null): ProblemDetails {
   const headerTraceId =
     response.headers.get('x-correlation-id') ?? response.headers.get('x-trace-id') ?? undefined;
+  return {
+    type: data?.type ?? 'about:blank',
+    title: data?.title ?? response.statusText ?? translate('errors.requestFailed'),
+    status: data?.status ?? response.status,
+    detail: data?.detail,
+    code: data?.code,
+    traceId: data?.traceId ?? headerTraceId,
+    errors: data?.errors,
+  };
+}
+
+async function parseProblemDetails(response: Response): Promise<ProblemDetails> {
   const contentType = response.headers.get('content-type') ?? '';
   if (contentType.includes('application/problem+json') || contentType.includes('application/json')) {
     try {
       const data = (await response.json()) as Partial<ProblemDetails>;
-      return {
-        type: data.type ?? 'about:blank',
-        title: data.title ?? response.statusText ?? translate('errors.requestFailed'),
-        status: data.status ?? response.status,
-        detail: data.detail,
-        code: data.code,
-        traceId: data.traceId ?? headerTraceId,
-        errors: data.errors,
-      };
+      return toProblemDetails(response, data);
     } catch {
       // Fall through to generic ProblemDetails
     }
   }
-  return {
-    type: 'about:blank',
-    title: response.statusText || translate('errors.requestFailed'),
-    status: response.status,
-    traceId: headerTraceId,
-  };
+  return toProblemDetails(response);
 }
 
 /**
@@ -244,12 +251,7 @@ export async function ensureCsrfToken(forceRefresh = false, signal?: AbortSignal
   return raceWithAbort(csrfPromise, signal);
 }
 
-export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  body?: unknown;
-  query?: Record<string, string | number | boolean | undefined | null>;
-  signal?: AbortSignal;
-  headers?: Record<string, string>;
+export interface ApiErrorHandlingOptions {
   /** Skip all global error toast/handler when caller renders every error inline (e.g. login form). */
   suppressGlobalError?: boolean;
   /** Skip global toast for 400/422 validation errors when the calling form renders field/inline errors. */
@@ -258,19 +260,7 @@ export interface RequestOptions {
   suppressUnauthorizedHandler?: boolean;
 }
 
-function buildUrl(path: string, query?: RequestOptions['query']): string {
-  if (!query) return path;
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) {
-    if (value !== undefined && value !== null && value !== '') {
-      params.set(key, String(value));
-    }
-  }
-  const qs = params.toString();
-  return qs ? `${path}?${qs}` : path;
-}
-
-function dispatchGlobalHttpError(error: ApiError, method: string): boolean {
+function dispatchGlobalHttpError(error: ApiError): boolean {
   if (error.category === 'validation' && callbacks.onBadRequest) {
     callbacks.onBadRequest(error);
     return true;
@@ -279,7 +269,7 @@ function dispatchGlobalHttpError(error: ApiError, method: string): boolean {
     callbacks.onForbidden(error);
     return true;
   }
-  if (error.category === 'not_found' && MUTATING_METHODS.has(method) && callbacks.onNotFound) {
+  if (error.category === 'not_found' && callbacks.onNotFound) {
     callbacks.onNotFound(error);
     return true;
   }
@@ -298,114 +288,73 @@ function dispatchGlobalHttpError(error: ApiError, method: string): boolean {
   return false;
 }
 
-/**
- * Core same-origin API client with Cookie auth, CSRF protection, and ProblemDetails parsing.
- * Never auto-retries non-idempotent writes or login requests.
- */
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const method = options.method ?? 'GET';
-  const url = buildUrl(path, options.query);
-  const headers: Record<string, string> = {
-    Accept: 'application/json',
-    ...options.headers,
-  };
-
-  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
-  if (options.body !== undefined && !isFormData) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  if (MUTATING_METHODS.has(method)) {
-    try {
-      const token = await ensureCsrfToken(false, options.signal);
-      headers[csrfHeaderName] = token;
-    } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.category === 'network' && !options.suppressGlobalError && callbacks.onNetworkError) {
-          callbacks.onNetworkError(err);
-          err.globalHandled = true;
-        } else if (err.kind === 'http' && !options.suppressGlobalError) {
-          err.globalHandled = dispatchGlobalHttpError(err, 'GET');
-        }
+export function handleApiNetworkError(err: unknown, options: ApiErrorHandlingOptions = {}): never {
+  if (err instanceof ApiError) {
+    if (!err.globalHandled && !options.suppressGlobalError) {
+      if (err.category === 'network' && callbacks.onNetworkError) {
+        callbacks.onNetworkError(err);
+        err.globalHandled = true;
+      } else if (err.kind === 'http') {
+        err.globalHandled = dispatchGlobalHttpError(err);
       }
-      throw err;
     }
+    throw err;
   }
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      credentials: 'include',
-      headers,
-      body:
-        options.body === undefined
-          ? undefined
-          : isFormData
-            ? (options.body as FormData)
-            : JSON.stringify(options.body),
-      signal: options.signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw createAbortError();
-    }
-    const netError = new ApiError({
-      message: translate('errors.networkError'),
-      kind: 'network',
-      status: 0,
-    });
-    if (!options.suppressGlobalError && callbacks.onNetworkError) {
-      callbacks.onNetworkError(netError);
-      netError.globalHandled = true;
-    }
-    throw netError;
+  if (err instanceof DOMException && err.name === 'AbortError') {
+    throw createAbortError();
   }
+  const netError = new ApiError({
+    message: translate('errors.networkError'),
+    kind: 'network',
+    status: 0,
+  });
+  if (!options.suppressGlobalError && callbacks.onNetworkError) {
+    callbacks.onNetworkError(netError);
+    netError.globalHandled = true;
+  }
+  throw netError;
+}
 
-  if (!response.ok) {
-    const problem = await parseProblemDetails(response);
-    const retryAfterSeconds = parseRetryAfter(response.headers.get('retry-after'));
-    const error = new ApiError({
-      message:
-        problem.detail ||
-        problem.title ||
-        translate('errors.requestFailedStatus', { status: response.status }),
-      kind: 'http',
-      status: response.status,
-      problem,
-      retryAfterSeconds,
-    });
+export async function handleApiErrorResponse(
+  response: Response,
+  _method: string,
+  options: ApiErrorHandlingOptions = {},
+  parsedBody?: unknown,
+): Promise<never> {
+  const problem =
+    parsedBody && typeof parsedBody === 'object'
+      ? toProblemDetails(response, parsedBody as Partial<ProblemDetails>)
+      : await parseProblemDetails(response);
+  const retryAfterSeconds = parseRetryAfter(response.headers.get('retry-after'));
+  const error = new ApiError({
+    message:
+      problem.detail ||
+      problem.title ||
+      translate('errors.requestFailedStatus', { status: response.status }),
+    kind: 'http',
+    status: response.status,
+    problem,
+    retryAfterSeconds,
+  });
 
-    if (response.status === 401 && !options.suppressUnauthorizedHandler) {
+  if (response.status === 401 && !options.suppressUnauthorizedHandler) {
+    clearCsrfToken();
+    if (callbacks.onUnauthorized) {
+      callbacks.onUnauthorized();
+      error.globalHandled = true;
+    }
+  } else {
+    if (response.status === 400 && problem.code === 'CSRF_VALIDATION_FAILED') {
       clearCsrfToken();
-      if (callbacks.onUnauthorized) {
-        callbacks.onUnauthorized();
-        error.globalHandled = true;
-      }
-    } else {
-      if (response.status === 400 && problem.code === 'CSRF_VALIDATION_FAILED') {
-        clearCsrfToken();
-      }
-      const skipForValidation =
-        Boolean(options.suppressValidationError) && error.category === 'validation';
-      if (!options.suppressGlobalError && !skipForValidation) {
-        error.globalHandled = dispatchGlobalHttpError(error, method);
-      }
     }
-
-    throw error;
+    const skipForValidation =
+      Boolean(options.suppressValidationError) && error.category === 'validation';
+    if (!options.suppressGlobalError && !skipForValidation) {
+      error.globalHandled = dispatchGlobalHttpError(error);
+    }
   }
 
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.includes('application/json')) {
-    return undefined as T;
-  }
-
-  return (await response.json()) as T;
+  throw error;
 }
 
 /**
@@ -453,7 +402,7 @@ export async function downloadProtectedFile(url: string, fallbackFileName: strin
       callbacks.onNotFound(error);
       error.globalHandled = true;
     } else {
-      error.globalHandled = dispatchGlobalHttpError(error, 'GET');
+      error.globalHandled = dispatchGlobalHttpError(error);
     }
     throw error;
   }

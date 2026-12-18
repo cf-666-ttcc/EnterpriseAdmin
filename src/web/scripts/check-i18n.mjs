@@ -206,7 +206,7 @@ function checkSource(file, relative, mod, checker) {
       } else if (node.parent.parent.name?.text === 'jobLabels' && relative.endsWith('/routes.ts')) {
         checkKey(`jobs.label.${name}`, node);
       } else if (node.parent.parent.name?.text?.endsWith('_STATUS_KEYS') ||
-                 (name === 'label' && relative === 'features/permissions/menuTreeUtils.ts')) {
+                 (name === 'label' && relative === 'features/permissions/utils/menuTreeUtils.ts')) {
         staticStrings(value);
       }
     }
@@ -255,7 +255,7 @@ function isUiLiteral(node, text, relative) {
     }
   }
   if (ts.isJsxElement(parent) || ts.isJsxFragment(parent)) {
-    return !(text === 'DST' && relative === 'features/schedules/ScheduleEditorDrawer.tsx');
+    return !(text === 'DST' && relative === 'features/schedules/components/ScheduleEditorDrawer.tsx');
   }
   if (ts.isCallExpression(parent)) {
     const call = parent.expression.getText();
@@ -271,13 +271,13 @@ function isUiLiteral(node, text, relative) {
   if (field === 'placeholder' && /^#[\da-f]{6}$/i.test(text)) return false;
   if (ts.isPropertyAssignment(parent)) {
     if (keyFields.has(`${field}Key`) && parent.parent.properties.some(p => p.name?.text === `${field}Key`)) return false;
-    if (field === 'message' && relative === 'app/featureRoute.ts' &&
+    if (field === 'message' && relative === 'app/router/featureRoute.ts' &&
         parent.parent.parent.expression?.getText() === 'issues.push') return false;
-    if (field === 'title' && menuTitles.has(text) && (relative === 'shared/navigation.ts' ||
+    if (field === 'title' && menuTitles.has(text) && (relative === 'shared/utils/navigation.ts' ||
         (relative.endsWith('/routes.ts') && parent.parent.parent.expression?.text === 'page'))) return false;
-    if (field === 'label' && relative === 'shared/format.ts' && parent.parent.parent.parent.name?.text === 'DATE_FORMAT_OPTIONS') return false;
-    if (field === 'label' && relative === 'features/permissions/menuTreeUtils.ts' && text.startsWith('permissions.')) return false;
-    if (field === 'title' && text === 'TraceId' && relative === 'features/audit/AuditLogPage.tsx') return false;
+    if (field === 'label' && relative === 'shared/utils/format.ts' && parent.parent.parent.parent.name?.text === 'DATE_FORMAT_OPTIONS') return false;
+    if (field === 'label' && relative === 'features/permissions/utils/menuTreeUtils.ts' && text.startsWith('permissions.')) return false;
+    if (field === 'title' && text === 'TraceId' && relative === 'features/audit/pages/AuditLogPage.tsx') return false;
   }
   return true;
 }

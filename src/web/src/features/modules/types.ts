@@ -1,60 +1,11 @@
-export type ModuleRuntimeStatus =
-  | 'Enabled'
-  | 'Draining'
-  | 'Disabled'
-  | 'PendingRestart'
-  | 'ConfigError';
+import type { components } from '@openapi-schema';
 
-export type ModuleDesiredStatus = 'Enabled' | 'Disabled';
+type Schemas = components['schemas'];
 
-export interface ModuleStatusDto {
-  key: string;
-  name: string;
-  version: string;
-  description?: string | null;
-  isRequired: boolean;
-  requiresRestart: boolean;
-  status: ModuleRuntimeStatus;
-  desiredStatus: ModuleDesiredStatus;
-  dependencies: string[];
-  dependents: string[];
-  inFlightJobCount: number;
-  activeScheduleCount: number;
-  configHealthy: boolean;
-  diagnostics: string[];
-  affectedMenus: string[];
-  affectedJobTypes: string[];
-  affectedCards: string[];
-  reason?: string | null;
-  updatedByName?: string | null;
-  updatedAtUtc?: string | null;
-  rowVersion: string | null;
-}
+export type ModuleStatusDto = Schemas['ModuleStatusDto'];
+export type ModuleRuntimeStatus = ModuleStatusDto['status'];
+export type ModuleDesiredStatus = ModuleStatusDto['desiredStatus'];
 
-export interface PreviewModuleStateInput {
-  targetState: ModuleDesiredStatus;
-}
-
-export interface ModuleStateChangePreviewDto {
-  moduleKey: string;
-  currentState: ModuleRuntimeStatus;
-  targetState: ModuleDesiredStatus;
-  canExecute: boolean;
-  blockers: string[];
-  warnings: string[];
-  inFlightJobCount: number;
-  activeScheduleCount: number;
-  willDrain: boolean;
-  willRequireRestart: boolean;
-  affectedMenus: string[];
-  affectedPermissions: string[];
-  affectedJobTypes: string[];
-  affectedCards: string[];
-  rowVersion: string | null;
-}
-
-export interface UpdateModuleStateInput {
-  targetState: ModuleDesiredStatus;
-  rowVersion: string | null;
-  reason: string;
-}
+export type PreviewModuleStateInput = Schemas['PreviewModuleStateRequest'];
+export type ModuleStateChangePreviewDto = Schemas['ModuleStateChangePreviewDto'];
+export type UpdateModuleStateInput = Schemas['UpdateModuleStateRequest'];

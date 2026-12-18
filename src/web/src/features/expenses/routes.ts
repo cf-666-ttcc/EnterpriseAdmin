@@ -1,4 +1,4 @@
-import { page } from '@/app/featureRoute';
+import { page } from '@/app/router/featureRoute';
 import { registerBuiltInMenuLabels, registerFeatureMessages } from '@/shared/i18n';
 import zh from './locales/zh-CN';
 import en from './locales/en-US';
@@ -28,15 +28,15 @@ registerBuiltInMenuLabels({
 
 export const expensesFeature = {
   routes: [
-    page('/expenses', 'ExpenseListPage', 'expenses.read', () => import('./ExpenseListPage'), {
+    page('/expenses', 'ExpenseListPage', 'expenses.read', () => import('./pages/ExpenseListPage'), {
       title: '费用申请',
       titleKey: 'expenses.requests',
     }),
-    page('/expenses/pending', 'PendingApprovalPage', 'expenses.approve', () => import('./PendingApprovalPage'), {
+    page('/expenses/pending', 'PendingApprovalPage', 'expenses.approve', () => import('./pages/PendingApprovalPage'), {
       title: '待我审批',
       titleKey: 'expenses.pending.title',
     }),
-    page('/expenses/:id', 'ExpenseDetailPage', 'expenses.read', () => import('./ExpenseDetailPage'), {
+    page('/expenses/:id', 'ExpenseDetailPage', 'expenses.read', () => import('./pages/ExpenseDetailPage'), {
       title: '申请详情',
       titleKey: 'expenses.detail.route',
       activeMenuPath: '/expenses',
@@ -48,7 +48,7 @@ export const expensesFeature = {
     ExpenseImport: zh['jobs.label.ExpenseImport'],
   },
   dashboardWidget: () =>
-    import('./ExpenseDashboardWidget').then((m) => ({ default: m.ExpenseDashboardWidget })),
+    import('./components/ExpenseDashboardWidget').then((m) => ({ default: m.ExpenseDashboardWidget })),
   dashboardShortcuts: [
     { path: '/expenses/pending', name: '待我审批', nameKey: 'expenses.pending.title', iconKey: 'AuditOutlined', permissionCode: 'expenses.approve' },
     { path: '/expenses', name: '费用申请', nameKey: 'expenses.requests', iconKey: 'FileTextOutlined', permissionCode: 'expenses.read' },

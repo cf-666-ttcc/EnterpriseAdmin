@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { normalizePath } from '@/shared/navigation';
+import { normalizePath } from '@/shared/utils/navigation';
 
 interface DirtyGuardContextValue {
   dirtyTabKeys: ReadonlySet<string>;

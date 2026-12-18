@@ -1,6 +1,5 @@
 import React from 'react';
-import { Alert, App as AntdApp, Button, Drawer, Skeleton, Space } from 'antd';
-import { formatApiErrorDescription } from '@/shared/formErrors';
+import { Alert, App as AntdApp, Button, Drawer, Empty, Skeleton, Space } from 'antd';
 import { useDirtyGuard } from '@/shared/hooks/useDirtyGuard';
 import { useI18n } from '@/shared/i18n';
 
@@ -31,7 +30,6 @@ export const EditDrawer: React.FC<EditDrawerProps> = ({
   onRetryLoad,
   submitting = false,
   isDirty = false,
-  errorMessage,
   conflictMessage,
   onReloadConflict,
   onClose,
@@ -101,23 +99,17 @@ export const EditDrawer: React.FC<EditDrawerProps> = ({
           }
         />
       )}
-      {errorMessage && !conflictMessage && !loadError && (
-        <Alert type="error" showIcon style={{ marginBottom: 16 }} title={errorMessage} />
-      )}
       {loadError ? (
-        <Alert
-          type="error"
-          showIcon
-          title={t('common.drawerDetailLoadError')}
-          description={formatApiErrorDescription(loadError, t('common.drawerDetailLoadErrorDesc'))}
-          action={
-            onRetryLoad && (
-              <Button size="small" onClick={onRetryLoad}>
-                {t('common.retry')}
-              </Button>
-            )
-          }
-        />
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={t('common.drawerDetailLoadError')}
+        >
+          {onRetryLoad && (
+            <Button size="small" onClick={onRetryLoad}>
+              {t('common.retry')}
+            </Button>
+          )}
+        </Empty>
       ) : loading ? (
         <Skeleton active paragraph={{ rows: 5 }} />
       ) : (
@@ -161,19 +153,16 @@ export const DetailDrawer: React.FC<DetailDrawerProps> = ({
       extra={extra}
     >
       {error ? (
-        <Alert
-          type="error"
-          showIcon
-          title={t('common.drawerDetailLoadError')}
-          description={formatApiErrorDescription(error)}
-          action={
-            onRetry && (
-              <Button size="small" onClick={onRetry}>
-                {t('common.retry')}
-              </Button>
-            )
-          }
-        />
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description={t('common.drawerDetailLoadError')}
+        >
+          {onRetry && (
+            <Button size="small" onClick={onRetry}>
+              {t('common.retry')}
+            </Button>
+          )}
+        </Empty>
       ) : loading ? (
         <Skeleton active paragraph={{ rows: 6 }} />
       ) : (

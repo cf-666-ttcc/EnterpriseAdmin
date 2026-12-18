@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const edition = process.env.VITE_EDITION === 'framework' ? 'framework' : 'full';
 const featureRegistryFile =
-  edition === 'framework' ? 'src/app/features.core.ts' : 'src/app/features.full.ts';
+  edition === 'framework' ? 'src/app/router/features.core.ts' : 'src/app/router/features.full.ts';
 const openApiSchemaFile =
   edition === 'framework'
     ? 'src/api/openapi.framework.generated.ts'
@@ -37,6 +37,42 @@ export default defineConfig({
   build: {
     outDir: edition === 'framework' ? 'dist-framework' : 'dist',
     sourcemap: false,
-    chunkSizeWarningLimit: 1200,
+    chunkSizeWarningLimit: 500,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/](react|react-dom|react-router|@tanstack[\\/]react-query|i18next|react-i18next|dayjs)/,
+              priority: 30,
+            },
+            {
+              name: 'vendor-pro',
+              test: /node_modules[\\/]@ant-design[\\/]pro-/,
+              priority: 25,
+              maxSize: 800_000,
+            },
+            {
+              name: 'vendor-antd',
+              test: /node_modules[\\/](antd|@ant-design|rc-|@rc-component)/,
+              priority: 20,
+              maxSize: 800_000,
+            },
+            {
+              name: 'vendor-dnd',
+              test: /node_modules[\\/]@dnd-kit/,
+              priority: 20,
+            },
+            {
+              name: 'vendor',
+              test: /node_modules/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
   },
 });

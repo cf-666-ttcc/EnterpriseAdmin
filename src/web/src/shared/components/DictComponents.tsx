@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Select, Tag } from 'antd';
 import { useQuery } from '@tanstack/react-query';
-import { apiRequest } from '@/api/client';
+import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
 import { useI18n } from '@/shared/i18n';
 
 interface DictionaryItemOption {
@@ -15,19 +15,53 @@ interface DictionaryTypeGroup {
   items: DictionaryItemOption[];
 }
 
-function useDictionaryItems(typeCode: string) {
+interface IndexedDictionaryGroup {
+  items: DictionaryItemOption[];
+  byValue: Map<string, DictionaryItemOption>;
+}
+
+const EMPTY_GROUP: IndexedDictionaryGroup = {
+  items: [],
+  byValue: new Map(),
+};
+
+const dictionaryIndexCache = new WeakMap<
+  DictionaryTypeGroup[],
+  Map<string, IndexedDictionaryGroup>
+>();
+
+function getIndexedDictionaries(
+  groups: DictionaryTypeGroup[] | undefined,
+): Map<string, IndexedDictionaryGroup> | undefined {
+  if (!groups) return undefined;
+  const cached = dictionaryIndexCache.get(groups);
+  if (cached) return cached;
+  const map = new Map<string, IndexedDictionaryGroup>();
+  for (const group of groups) {
+    const byValue = new Map<string, DictionaryItemOption>();
+    for (const item of group.items) {
+      byValue.set(item.value, item);
+    }
+    map.set(group.code, { items: group.items, byValue });
+  }
+  dictionaryIndexCache.set(groups, map);
+  return map;
+}
+
+function useDictionaryGroup(typeCode: string) {
   const query = useQuery({
     queryKey: ['dictionaries'] as const,
-    queryFn: ({ signal }) => apiRequest<DictionaryTypeGroup[]>('/api/v1/dictionaries', { signal }),
+    queryFn: ({ signal }) =>
+      unwrapOpenApi<DictionaryTypeGroup[]>(
+        openapiClient.GET('/api/v1/dictionaries', { signal }),
+        'GET',
+      ),
     staleTime: 60_000,
+    select: (data) => getIndexedDictionaries(data)?.get(typeCode) ?? EMPTY_GROUP,
   });
 
-  const items = useMemo(() => {
-    const found = (query.data ?? []).find((t) => t.code === typeCode);
-    return found?.items ?? [];
-  }, [query.data, typeCode]);
-
-  return { items, isLoading: query.isLoading };
+  const group = query.data ?? EMPTY_GROUP;
+  return { items: group.items, byValue: group.byValue, isLoading: query.isLoading };
 }
 
 export interface DictSelectProps {
@@ -40,7 +74,7 @@ export interface DictSelectProps {
   style?: React.CSSProperties;
 }
 
-export const DictSelect: React.FC<DictSelectProps> = ({
+export const DictSelect: React.FC<DictSelectProps> = React.memo(({
   typeCode,
   value,
   onChange,
@@ -50,7 +84,7 @@ export const DictSelect: React.FC<DictSelectProps> = ({
   style,
 }) => {
   const { t } = useI18n();
-  const { items, isLoading } = useDictionaryItems(typeCode);
+  const { items, isLoading } = useDictionaryGroup(typeCode);
   const disabledSuffix = t('common.disabledSuffix');
 
   const options = useMemo(
@@ -77,7 +111,7 @@ export const DictSelect: React.FC<DictSelectProps> = ({
       style={style}
     />
   );
-};
+});
 
 export interface DictTagProps {
   typeCode: string;
@@ -85,15 +119,15 @@ export interface DictTagProps {
   fallbackLabel?: string | null;
 }
 
-export const DictTag: React.FC<DictTagProps> = ({ typeCode, value, fallbackLabel }) => {
+export const DictTag: React.FC<DictTagProps> = React.memo(({ typeCode, value, fallbackLabel }) => {
   const { t } = useI18n();
-  const { items } = useDictionaryItems(typeCode);
+  const { byValue } = useDictionaryGroup(typeCode);
   if (!value) return <span>-</span>;
-  const matched = items.find((i) => i.value === value);
+  const matched = byValue.get(value);
   if (!matched) return <Tag>{fallbackLabel || value}</Tag>;
   return (
     <Tag color={matched.isActive ? 'blue' : 'default'}>
       {matched.isActive ? matched.label : `${matched.label} ${t('common.disabledParen')}`}
     </Tag>
   );
-};
+});

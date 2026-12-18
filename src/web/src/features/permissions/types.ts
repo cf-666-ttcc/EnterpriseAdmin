@@ -1,31 +1,12 @@
+import type { components } from '@openapi-schema';
 import type { MenuNodeType } from '@/api/types';
 
-export type DataScopeType = 'Self' | 'Department' | 'SpecificDepartments' | 'Company';
+type Schemas = components['schemas'];
 
-export interface PermissionCatalogItem {
-  code: string;
-  resource: string;
-  operation: string;
-  displayName: string;
-  supportsDataScope: boolean;
-}
-
-export interface RolePermissionGrantDto {
-  permissionCode: string;
-  scopeType: DataScopeType;
-  includeSubDepartments: boolean;
-  specificDepartmentIds: string[];
-}
-
-export interface RoleDto {
-  id: string;
-  name: string;
-  description?: string | null;
-  isSystemProtected: boolean;
-  rowVersion: string;
-  grants: RolePermissionGrantDto[];
-  menuIds: string[];
-}
+export type PermissionCatalogItem = Schemas['PermissionDefinition'];
+export type RolePermissionGrantDto = Schemas['RoleGrantDto'];
+export type DataScopeType = RolePermissionGrantDto['scopeType'];
+export type RoleDto = Schemas['RoleSummaryDto'];
 
 export interface CreateRoleInput {
   name: string;
@@ -43,25 +24,7 @@ export interface UpdateRoleGrantsInput {
   menuIds?: string[];
 }
 
-export interface MenuTreeNodeDto {
-  id: string;
-  parentId?: string | null;
-  type: MenuNodeType;
-  code: string;
-  title: string;
-  path?: string | null;
-  componentKey?: string | null;
-  icon?: string | null;
-  permissionCode?: string | null;
-  supportsDataScope: boolean;
-  sortOrder: number;
-  isVisible: boolean;
-  isActive: boolean;
-  isPublic: boolean;
-  isSystemProtected: boolean;
-  rowVersion: string;
-  children: MenuTreeNodeDto[];
-}
+export type MenuTreeNodeDto = Schemas['MenuTreeNodeDto'];
 
 export interface CreateMenuInput {
   parentId?: string | null;

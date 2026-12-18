@@ -34,15 +34,15 @@ const server = await createServer({
 });
 try {
   const { featureRoutes, registeredComponentKeys, findFeatureRoute, jobLabels, buildEdition } =
-    await server.ssrLoadModule('/src/app/features.ts');
-  const { validateFeatureRoutes } = await server.ssrLoadModule('/src/app/featureRoute.ts');
+    await server.ssrLoadModule('/src/app/router/features.ts');
+  const { validateFeatureRoutes } = await server.ssrLoadModule('/src/app/router/featureRoute.ts');
   const {
     findAccessibleRoute,
     hasAccessibleRoutePattern,
     resolveMenuSelection,
     buildBreadcrumbTrail,
     isSafeReturnPath,
-  } = await server.ssrLoadModule('/src/shared/navigation.ts');
+  } = await server.ssrLoadModule('/src/shared/utils/navigation.ts');
 
   // 1. Backend-frontend module contract parity
   assert.equal(buildEdition, edition, `Expected frontend buildEdition '${edition}', got '${buildEdition}'`);
@@ -70,12 +70,12 @@ try {
     assert.deepEqual(Object.keys(responses).filter(code => code.startsWith('2')), [status], path);
     assert.equal(responses[status].headers.Location.required, true, path);
   }
-  for (const page of ['notifications/AnnouncementsPage', 'notifications/NotificationsPage',
-    'organization/PositionTransfers', 'organization/UserBatchModal']) {
+  for (const page of ['notifications/pages/AnnouncementsPage', 'notifications/pages/NotificationsPage',
+    'organization/components/PositionTransfers', 'organization/components/UserBatchModal']) {
     const source = await readFile(`src/features/${page}.tsx`, 'utf8');
     assert.doesNotMatch(source, /\bapiRequest\b|\/api\/v1\/|queryKey:\s*\[|btn\.(announcements|positions)\./, page);
   }
-  const filesPage = await readFile('src/features/files/FilesPage.tsx', 'utf8');
+  const filesPage = await readFile('src/features/files/pages/FilesPage.tsx', 'utf8');
   assert.doesNotMatch(filesPage, /['"](?:announcement|positions-csv)['"]/);
 
   if (edition === 'framework') {

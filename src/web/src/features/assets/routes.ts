@@ -1,4 +1,4 @@
-import { page } from '@/app/featureRoute';
+import { page } from '@/app/router/featureRoute';
 import { registerBuiltInMenuLabels, registerFeatureMessages } from '@/shared/i18n';
 
 import zh from './locales/zh-CN';
@@ -19,7 +19,7 @@ registerBuiltInMenuLabels({
 
 export const assetsFeature = {
   routes: [
-    page('/assets', 'AssetListPage', 'assets.read', () => import('./AssetListPage'), {
+    page('/assets', 'AssetListPage', 'assets.read', () => import('./pages/AssetListPage'), {
       title: '资产台账',
       titleKey: 'assets.title',
     }),

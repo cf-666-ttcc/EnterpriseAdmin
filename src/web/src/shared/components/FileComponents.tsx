@@ -1,9 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { Alert, Button, Image, Modal, Progress, Space, Tag, Typography } from 'antd';
 import { DownloadOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons';
-import { apiRequest, downloadProtectedFile } from '@/api/client';
-import { formatFileSize } from '@/shared/format';
-import { formatApiErrorDescription } from '@/shared/formErrors';
+import { downloadProtectedFile } from '@/api/client';
+import {
+  createFileUploadBodySerializer,
+  openapiClient,
+  unwrapOpenApi,
+} from '@/api/openapiClient';
+import { formatFileSize } from '@/shared/utils/format';
+import { formatApiErrorDescription } from '@/shared/utils/formErrors';
 import { useI18n } from '@/shared/i18n';
 
 export interface UploadedFileResult {
@@ -87,14 +92,14 @@ export const FileUpload: React.FC<FileUploadProps> = ({
     }
 
     try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const uploaded = await apiRequest<UploadedFileResult>('/api/v1/files', {
-        method: 'POST',
-        query: { purpose: spec.purpose },
-        body: formData,
-        suppressGlobalError: true,
-      });
+      const uploaded = await unwrapOpenApi<UploadedFileResult>(
+        openapiClient.POST('/api/v1/files', {
+          params: { query: { purpose: spec.purpose } },
+          body: { file: file as unknown as string },
+          bodySerializer: createFileUploadBodySerializer(file),
+        }),
+        'POST',
+      );
       setQueue((prev) =>
         prev.map((item) =>
           item.uid === uid ? { ...item, status: 'done', uploaded, error: undefined } : item,
