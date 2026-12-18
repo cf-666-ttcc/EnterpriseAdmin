@@ -22,15 +22,6 @@ public sealed record PositionExport(
     DateTime? CreatedToUtc = null,
     string? Timezone = null,
     string? Locale = null);
-public sealed record ScheduledPositionsExportPayload(
-    Guid? DepartmentId = null,
-    bool? IsActive = null,
-    string? Keyword = null,
-    string? Category = null,
-    string? SortBy = null,
-    string? SortDir = null,
-    string? Timezone = null,
-    string? Locale = null);
 internal sealed record ExportPayload(PositionExport Filter, ExportScopeSnapshot Scope);
 internal sealed record SourceRow(long Line, CreatePositionRequest Request);
 internal sealed record WrittenRow(long Line, Guid PositionId);

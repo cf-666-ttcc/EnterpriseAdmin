@@ -64,77 +64,7 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
     }
 
     [PostgresFact]
-    public async Task ExpiredFinalAttempt_RejectsStaleSaveAndAllowsManualRetry()
-    {
-        using var client = await app.LoginAsync("emp.a");
-        await using var db = app.CreateDb();
-        await using var other = app.CreateDb();
-        var metrics = app.Services.GetRequiredService<AppMetrics>();
-        var failures = new ConcurrentDictionary<string, long>();
-        using var listener = new MeterListener();
-        listener.InstrumentPublished = (instrument, receiver) =>
-        {
-            if (instrument.Meter.Name == AppMetrics.MeterName && instrument.Name == "jobs.failed")
-            {
-                receiver.EnableMeasurementEvents(instrument);
-            }
-        };
-        listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
-        {
-            var type = (string)tags[0].Value!;
-            failures.AddOrUpdate(type, value, (_, count) => count + value);
-        });
-        listener.Start();
-        var now = DateTime.UtcNow;
-        Assert.Null(await JobProcessor.TryClaimNextJobAsync(db, now, metrics, default));
-        Assert.Empty(failures);
-        var owner = await db.Users.SingleAsync(u => u.UserName == "emp.a");
-        BackgroundJob Running(DateTime lease) => new()
-        {
-            OwnerId = owner.Id, JobType = "ExpenseImport", Status = BackgroundJobStatus.Running,
-            Attempts = 3, LeaseUntilUtc = lease, CreatedAtUtc = now, UpdatedAtUtc = now,
-            PayloadJson = JsonSerializer.Serialize(new[] { new ExpenseImportRowPayload(1, "15", "CNY", "Retry") })
-        };
-        var stale = Running(now.AddSeconds(-1));
-        var active = Running(now.AddHours(1));
-        var export = Running(now);
-        export.JobType = "ExpenseExport";
-        db.Jobs.AddRange(stale, active, export);
-        await db.SaveChangesAsync();
-        var claims = await Task.WhenAll(JobProcessor.TryClaimNextJobAsync(db, now, metrics, default),
-            JobProcessor.TryClaimNextJobAsync(other, now, metrics, default));
-        Assert.All(claims, Assert.Null);
-        Assert.Null(await JobProcessor.TryClaimNextJobAsync(other, now, metrics, default));
-        Assert.Equal(1, failures["ExpenseImport"]);
-        Assert.Equal(1, failures["ExpenseExport"]);
-        var failed = await other.Jobs.AsNoTracking().SingleAsync(j => j.Id == stale.Id);
-        Assert.Equal(BackgroundJobStatus.Failed, failed.Status);
-        Assert.Null(failed.LeaseUntilUtc);
-        Assert.Contains("超时", failed.ErrorMessage);
-        Assert.NotEqual(stale.RowVersion, failed.RowVersion);
-        Assert.Equal(active.RowVersion, (await other.Jobs.SingleAsync(j => j.Id == active.Id)).RowVersion);
-        stale.Status = BackgroundJobStatus.Succeeded;
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => db.SaveChangesAsync());
-        var retry = await client.PostAsync($"/api/v1/jobs/{failed.Id}/retry", null);
-        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
-        var retried = await other.Jobs.SingleAsync(j => j.Id == failed.Id);
-        Assert.Equal(BackgroundJobStatus.Succeeded, retried.Status);
-        Assert.Equal(1, retried.Attempts);
-        var invalid = Running(now.AddSeconds(-1));
-        invalid.Attempts = 2;
-        invalid.PayloadJson = "[]";
-        other.Jobs.Add(invalid);
-        await other.SaveChangesAsync();
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
-        await other.Entry(invalid).ReloadAsync();
-        Assert.Equal(BackgroundJobStatus.Failed, invalid.Status);
-        Assert.Equal(2, failures["ExpenseImport"]);
-        Assert.Equal(1, failures["ExpenseExport"]);
-    }
-
-    [PostgresFact]
-    public async Task Import_RetryPreservesEditsAndRejectsDuplicateNumbers()
+    public async Task Import_ReExecutionPreservesEditsAndRejectsDuplicateNumbers()
     {
         using var client = await app.LoginAsync("emp.a");
         await using var db = app.CreateDb();
@@ -146,8 +76,10 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
         var response = await client.PostAsJsonAsync(url, new { rows = new[] { row, row with { RowNumber = 2 } } });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var jobId = (await response.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!.JobId;
-        var worker = app.Services.GetRequiredService<JobProcessor>();
-        Assert.True(await worker.ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ExpenseImportJob>().RunAsync(jobId, default);
+        }
         var imported = db.ExpenseRequests.Where(e => e.ImportJobId == jobId).OrderBy(e => e.ImportRowNumber);
         var drafts = await imported.ToListAsync();
         Assert.Equal(new int?[] { 1, 2 }, drafts.Select(e => e.ImportRowNumber));
@@ -155,9 +87,11 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
         drafts[0].Reason = "Edited";
         var job = await db.Jobs.SingleAsync(j => j.Id == jobId);
         Assert.Equal(BackgroundJobStatus.Succeeded, job.Status);
-        job.Status = BackgroundJobStatus.Pending;
         await db.SaveChangesAsync();
-        Assert.True(await worker.ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ExpenseImportJob>().RunAsync(jobId, default);
+        }
         await db.Entry(job).ReloadAsync();
         Assert.Equal(BackgroundJobStatus.Succeeded, job.Status);
         Assert.Equal(new[] { "Edited", row.Reason }, await imported.Select(e => e.Reason).ToArrayAsync());
@@ -257,9 +191,11 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
             var response = await client.PostAsJsonAsync("/api/v1/expenses/exports", new { keyword });
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             var id = (await response.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!.JobId;
-            Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+            using (var scope = app.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<ExpenseExportJob>().RunAsync(id, default);
+            }
             var job = await db.Jobs.SingleAsync(j => j.Id == id);
-            Assert.Equal(1, job.Attempts);
             var audits = await db.AuditEvents.CountAsync(a => a.ResourceId == id.ToString() && a.Action == "expenses.export");
             if (count > 100)
             {
@@ -267,7 +203,6 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
                 Assert.Contains("100", job.ErrorMessage);
                 Assert.Contains("缩小筛选范围", job.ErrorMessage);
                 Assert.Null(job.ResultFileId);
-                Assert.Null(job.LeaseUntilUtc);
                 Assert.False(await db.Files.AnyAsync(f => f.RelatedResourceId == id.ToString()));
                 Assert.Equal(0, audits);
             }

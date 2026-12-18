@@ -9,10 +9,14 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.IntegrationEvents;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Validation;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
+using Hangfire;
+using Hangfire.PostgreSql;
 using FluentValidation;
 using System.Text.Json.Nodes;
 using EnterpriseAdmin.Api.Modules;
@@ -122,6 +126,8 @@ public static class ServiceCollectionExtensions
         AddRateLimitingPolicies(services, configuration);
         AddForwardedHeadersConfig(services, configuration);
         AddRequestTimeoutsPolicy(services, configuration);
+        services.AddEnterpriseAdminEventBus(configuration, connectionString);
+        AddEnterpriseAdminHangfire(services, configuration, connectionString);
         services.AddEnterpriseAdminObservability(configuration);
 
         services.AddProblemDetails();
@@ -221,6 +227,55 @@ public static class ServiceCollectionExtensions
         }
 
         return services;
+    }
+
+    private static void AddEnterpriseAdminHangfire(
+        IServiceCollection services,
+        IConfiguration configuration,
+        string? connectionString)
+    {
+        services.AddOptions<HangfireOptions>()
+            .BindConfiguration(HangfireOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        var options = configuration.GetSection(HangfireOptions.SectionName).Get<HangfireOptions>() ?? new HangfireOptions();
+        var useInMemory = string.Equals(options.Storage, "InMemory", StringComparison.OrdinalIgnoreCase);
+
+        services.AddHangfire(config =>
+        {
+            config.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+                .UseSimpleAssemblyNameTypeSerializer()
+                .UseRecommendedSerializerSettings();
+
+            if (useInMemory)
+            {
+                config.UseInMemoryStorage();
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(connectionString))
+                {
+                    throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required when Hangfire:Storage is 'PostgreSql'.");
+                }
+
+                config.UsePostgreSqlStorage(
+                    pg => pg.UseNpgsqlConnection(connectionString),
+                    new PostgreSqlStorageOptions
+                    {
+                        SchemaName = options.SchemaName
+                    });
+            }
+        });
+
+        if (options.EnableServer)
+        {
+            services.AddHangfireServer(server =>
+            {
+                server.WorkerCount = options.WorkerCount;
+                server.Queues = options.Queues is { Length: > 0 } ? options.Queues : ["default", "heavy"];
+            });
+        }
     }
 
     private static void AddIdentityAndAuth(

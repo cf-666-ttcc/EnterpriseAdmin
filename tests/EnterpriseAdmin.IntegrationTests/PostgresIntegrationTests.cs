@@ -2,14 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Models;
-using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Assets.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
-using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.System.Controllers;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -102,67 +100,6 @@ public sealed class PostgresIntegrationTests
             .UseNpgsql(PostgresApp.TestConnection).Options);
         Assert.True(await db.Database.CanConnectAsync());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
-    }
-
-    [PostgresFact]
-    public async Task BackgroundJob_LeaseExpiryRecovery_AtomicallyReclaimsStuckRunningJob()
-    {
-        await using var app = new PostgresApp();
-        await using var db = app.CreateDb();
-        using var metrics = new AppMetrics();
-        var utcNow = DateTime.UtcNow;
-        var initialVersion = Guid.NewGuid();
-
-        var stuckJob = new BackgroundJob
-        {
-            Id = Guid.NewGuid(),
-            JobType = "ExpenseExport",
-            OwnerId = Guid.NewGuid(),
-            Status = BackgroundJobStatus.Running,
-            Attempts = 1,
-            MaxAttempts = 3,
-            LeaseUntilUtc = utcNow.AddMinutes(-10),
-            RowVersion = initialVersion,
-            CreatedAtUtc = utcNow.AddMinutes(-15),
-            UpdatedAtUtc = utcNow.AddMinutes(-15)
-        };
-
-        db.Jobs.Add(stuckJob);
-        await db.SaveChangesAsync();
-
-        var claimed = await JobProcessor.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
-        Assert.NotNull(claimed);
-        Assert.Equal(stuckJob.Id, claimed.Id);
-        Assert.Equal(BackgroundJobStatus.Running, claimed.Status);
-        Assert.Equal(2, claimed.Attempts);
-        Assert.NotEqual(initialVersion, claimed.RowVersion);
-        Assert.True(claimed.LeaseUntilUtc > utcNow);
-    }
-
-    [PostgresFact]
-    public async Task PollAndDispose_LeaveOtherSchemaUntouched()
-    {
-        await using var app = new PostgresApp();
-        await using var sentinelDb = app.CreateDb();
-        var now = DateTime.UtcNow;
-        var sentinel = new BackgroundJob
-        {
-            JobType = "ExpenseImport", OwnerId = Guid.NewGuid(), Status = BackgroundJobStatus.Running,
-            Attempts = 3, LeaseUntilUtc = now.AddMinutes(-1), CreatedAtUtc = now, UpdatedAtUtc = now
-        };
-        sentinelDb.Jobs.Add(sentinel);
-        await sentinelDb.SaveChangesAsync();
-        var version = sentinel.RowVersion;
-        await using (var isolated = new PostgresApp())
-        {
-            await using var db = isolated.CreateDb();
-            using var metrics = new AppMetrics();
-            Assert.Null(await JobProcessor.TryClaimNextJobAsync(db, now, metrics, default));
-            Assert.Empty(await db.Jobs.ToListAsync());
-        }
-        await sentinelDb.Entry(sentinel).ReloadAsync();
-        Assert.Equal(BackgroundJobStatus.Running, sentinel.Status);
-        Assert.Equal(version, sentinel.RowVersion);
     }
 
     [PostgresFact]

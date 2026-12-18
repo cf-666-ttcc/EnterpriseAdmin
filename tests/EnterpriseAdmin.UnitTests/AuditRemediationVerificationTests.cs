@@ -307,7 +307,7 @@ public sealed class AuditRemediationVerificationTests
 
         var auth = new AuthorizationScopeService(db);
         var queries = new ExpenseQueries(db, auth);
-        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
 
         // CreateAsync must NOT fail with 403 when user lacks expenses.read
         var created = await service.CreateAsync(creator.Id, new CreateExpenseRequest("123.45", "CNY", "测试创建"), "trace-1", CancellationToken.None);
@@ -362,7 +362,7 @@ public sealed class AuditRemediationVerificationTests
         db.Files.AddRange(lockedFile, unlockedFile);
         await db.SaveChangesAsync();
 
-        var cleaned = await JobWorkerService.CleanupExpiredFilesAsync(db, new LockingStubFileStorage("locked.csv"), utcNow, CancellationToken.None);
+        var cleaned = await MaintenanceJobs.CleanupExpiredFilesAsync(db, new LockingStubFileStorage("locked.csv"), utcNow, CancellationToken.None);
         Assert.Equal(1, cleaned);
         Assert.Equal("Active", (await db.Files.FindAsync(lockedFile.Id))!.Status);
         Assert.Equal("Expired", (await db.Files.FindAsync(unlockedFile.Id))!.Status);

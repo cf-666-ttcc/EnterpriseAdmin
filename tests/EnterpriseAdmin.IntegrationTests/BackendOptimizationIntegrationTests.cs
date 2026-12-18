@@ -69,15 +69,15 @@ public sealed class BackendOptimizationIntegrationTests
         await using var app = new PostgresApp();
         using var admin = await app.LoginAsync("sysadmin");
 
-        var badPreview = await admin.PostAsJsonAsync("/api/v1/schedules/preview", new
+        var badDict = await admin.PostAsJsonAsync("/api/v1/dictionaries", new
         {
-            scheduleKind = "OneShot",
-            timezone = "UTC"
+            code = "",
+            name = "Valid"
         });
-        Assert.Equal(HttpStatusCode.BadRequest, badPreview.StatusCode);
-        var problem = await badPreview.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(HttpStatusCode.BadRequest, badDict.StatusCode);
+        var problem = await badDict.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("VALIDATION_ERROR", problem.GetProperty("code").GetString());
-        Assert.True(problem.GetProperty("errors").TryGetProperty("oneShotAtUtc", out _));
+        Assert.True(problem.GetProperty("errors").TryGetProperty("code", out _));
 
         var openApiDoc = await admin.GetFromJsonAsync<JsonElement>("/openapi/v1.json");
         var jobStatusEnum = openApiDoc

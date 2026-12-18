@@ -5,12 +5,12 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Services;
 #if INCLUDE_EXAMPLE_MODULES
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 #endif
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Schedules.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -159,6 +159,10 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         builder.UseSetting("Exports:MaxRows", "100");
         builder.UseSetting("Exports:RetentionDays", "14");
         builder.UseSetting("Storage:LocalPath", Path.Combine(Path.GetTempPath(), _schema));
+        builder.UseSetting("Hangfire:SchemaName", $"{_schema}_hf");
+        builder.UseSetting("Hangfire:EnableServer", "false");
+        builder.UseSetting("EventBus:Schema", $"{_schema}_cap");
+        builder.UseSetting("EventBus:DefaultGroupName", _schema);
         if (!string.IsNullOrWhiteSpace(RequireRestartKeys))
         {
             builder.UseSetting("Modules:RequireRestartKeys", RequireRestartKeys);
@@ -185,14 +189,8 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             }
             if (DisableFileStorage)
                 services.Remove(services.Single(s => s.ServiceType == typeof(IFileStorage)));
-            services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
-                && s.ImplementationType == typeof(JobWorkerService)));
-            services.Remove(services.Single(s => s.ServiceType == typeof(IHostedService)
-                && s.ImplementationType == typeof(OutboxDispatcherService)));
-            var scheduleWorker = services.FirstOrDefault(s => s.ServiceType == typeof(IHostedService)
-                && s.ImplementationType == typeof(ScheduleWorkerService));
-            if (scheduleWorker is not null) services.Remove(scheduleWorker);
-            services.AddSingleton<OutboxDispatcherService>();
+            // Hosted background services (Hangfire server / CAP consumer) are disabled in test host configuration;
+            // tests invoke jobs or subscribers explicitly as needed.
             var dbDescriptors = services
                 .Where(s => s.ServiceType == typeof(AppDbContext)
                     || s.ServiceType == typeof(DbContextOptions<AppDbContext>)
@@ -206,7 +204,11 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             }
             services.AddDbContext<AppDbContext>((sp, options) => options.UseNpgsql(ConnectionString)
                 .LogTo((eventId, _) => eventId == RelationalEventId.CommandExecuted, _ => Interlocked.Increment(ref _commandCount))
-                .AddInterceptors(sp.GetRequiredService<AuthCommitInterceptor>(), sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(), _saveBarrier));
+                .AddInterceptors(
+                    sp.GetRequiredService<AuthCommitInterceptor>(),
+                    sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(),
+                    sp.GetRequiredService<NotificationCommitInterceptor>(),
+                    _saveBarrier));
         });
     }
 
@@ -250,8 +252,12 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             // Only this fixture's randomly named schema belongs to the test run.
             await using var connection = new NpgsqlConnection(ConnectionString);
             await connection.OpenAsync();
-            await using var command = new NpgsqlCommand($"DROP SCHEMA IF EXISTS {new NpgsqlCommandBuilder().QuoteIdentifier(_schema)} CASCADE", connection);
-            await command.ExecuteNonQueryAsync();
+            var cb = new NpgsqlCommandBuilder();
+            foreach (var s in new[] { _schema, $"{_schema}_hf", $"{_schema}_cap" })
+            {
+                await using var command = new NpgsqlCommand($"DROP SCHEMA IF EXISTS {cb.QuoteIdentifier(s)} CASCADE", connection);
+                await command.ExecuteNonQueryAsync();
+            }
             await connection.CloseAsync();
             NpgsqlConnection.ClearPool(connection);
             _schemaCreated = false;

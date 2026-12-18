@@ -20,7 +20,7 @@ using static EnterpriseAdmin.Api.Modules.Transfers.TransfersModule;
 namespace EnterpriseAdmin.Api.Modules.Transfers.Services;
 
 public sealed class PositionTransfers(AppDbContext db, IPositionOperations positions, IAuthorizationScopeService auth,
-    JobQueue queue, IAuditWriter audit, TimeProvider clock, IOptions<ExportsOptions> limits, IFileReferences files,
+    UserJobDispatcher queue, IAuditWriter audit, TimeProvider clock, IOptions<ExportsOptions> limits, IFileReferences files,
     SystemSettingValidator? settings = null)
 {
     internal static FileResource Source(Guid id) => new(Purpose, ResourceType, id);
@@ -111,33 +111,43 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
         var preview = await GetAsync(owner, id, ct);
         if (preview.Invalid == 0 || preview.ExpiresAtUtc <= Now)
             throw ApiException.Conflict("REPORT_UNAVAILABLE", "没有错误或预览已过期");
-        return await queue.EnqueueAsync(owner, Report, id, id.ToString(), ct);
+        return await queue.EnqueueAsync<Jobs.PositionsTransferJobs>(
+            owner, Report, id, id.ToString(), (j, jid, token) => j.RunErrorReportAsync(jid, token), ct);
     }
 
     public async Task<Guid> ConfirmAsync(Guid owner, Guid id, ConfirmImport input, string trace, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var batch = await db.Set<TransferBatch>()
-            .FromSqlInterpolated($"SELECT * FROM transfer_batches WHERE \"Id\" = {id} AND \"OwnerId\" = {owner} FOR UPDATE")
-            .SingleOrDefaultAsync(ct) ?? throw ApiException.NotFound("PREVIEW_NOT_FOUND", "预览不存在或无权访问");
-        var (actor, scope) = await AccessAsync(owner, false, ct);
-        if (batch.FileId != input.FileId || batch.Version != input.Version || batch.Digest != input.Digest)
-            throw ApiException.Conflict("CONFIRM_CONFLICT", "同一预览号的文件或版本不一致，请重新预览");
-        if (batch.JobId is Guid existing) return existing;
-        if (batch.ExpiresAtUtc <= Now || View(batch).Invalid > 0)
-            throw ApiException.Conflict("PREVIEW_INVALID", "预览已过期或有错误，请重新预览");
-        RequireCoverage(scope, JsonSerializer.Deserialize<ExportScopeSnapshot>(batch.ScopeJson)!, actor.DepartmentId);
-        var (file, digest, _, errors) = await ReadAsync(owner, batch.FileId, batch.Version, scope, ct);
-        if (batch.Digest != digest || errors.Length > 0)
-            throw ApiException.Conflict("PREVIEW_CHANGED", errors.Length == 0 ? "文件已变更，请重新预览"
-                : $"第 {errors[0].Line} 行 {errors[0].Suggestion}，请重新预览");
-        await files.ClaimSourceAsync(owner, file.Id, Source(id), ct);
-        var jobId = await queue.EnqueueAsync(owner, PositionsImport, id, id.ToString(), ct, trace);
-        batch.JobId = jobId;
-        audit.Stage(owner, actor.DisplayName, "positions.confirm", "TransferBatch", id.ToString(), "Success", trace,
-            new Dictionary<string, object?> { ["jobId"] = jobId, ["fileId"] = batch.FileId });
+        Guid jobId;
+        EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob? stagedJob = null;
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            var batch = await db.Set<TransferBatch>()
+                .FromSqlInterpolated($"SELECT * FROM transfer_batches WHERE \"Id\" = {id} AND \"OwnerId\" = {owner} FOR UPDATE")
+                .SingleOrDefaultAsync(ct) ?? throw ApiException.NotFound("PREVIEW_NOT_FOUND", "预览不存在或无权访问");
+            var (actor, scope) = await AccessAsync(owner, false, ct);
+            if (batch.FileId != input.FileId || batch.Version != input.Version || batch.Digest != input.Digest)
+                throw ApiException.Conflict("CONFIRM_CONFLICT", "同一预览号的文件或版本不一致，请重新预览");
+            if (batch.JobId is Guid existing) return existing;
+            if (batch.ExpiresAtUtc <= Now || View(batch).Invalid > 0)
+                throw ApiException.Conflict("PREVIEW_INVALID", "预览已过期或有错误，请重新预览");
+            RequireCoverage(scope, JsonSerializer.Deserialize<ExportScopeSnapshot>(batch.ScopeJson)!, actor.DepartmentId);
+            var (file, digest, _, errors) = await ReadAsync(owner, batch.FileId, batch.Version, scope, ct);
+            if (batch.Digest != digest || errors.Length > 0)
+                throw ApiException.Conflict("PREVIEW_CHANGED", errors.Length == 0 ? "文件已变更，请重新预览"
+                    : $"第 {errors[0].Line} 行 {errors[0].Suggestion}，请重新预览");
+            await files.ClaimSourceAsync(owner, file.Id, Source(id), ct);
+            stagedJob = queue.Stage(owner, PositionsImport, id, id.ToString(), trace);
+            jobId = stagedJob.Id;
+            batch.JobId = jobId;
+            audit.Stage(owner, actor.DisplayName, "positions.confirm", "TransferBatch", id.ToString(), "Success", trace,
+                new Dictionary<string, object?> { ["jobId"] = jobId, ["fileId"] = batch.FileId });
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        stagedJob.HangfireJobId = queue.DispatchToHangfire<Jobs.PositionsTransferJobs>(
+            jobId, (j, jid, token) => j.RunImportAsync(jid, token), queue: "heavy");
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
         return jobId;
     }
 
@@ -193,7 +203,14 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
             Locale = frozenLocale
         };
 
-        return await queue.EnqueueAsync(owner, PositionsExport, new ExportPayload(frozenFilter, scope.ToSnapshot()), null, ct);
+        return await queue.EnqueueAsync<Jobs.PositionsTransferJobs>(
+            owner,
+            PositionsExport,
+            new ExportPayload(frozenFilter, scope.ToSnapshot()),
+            null,
+            (j, jid, token) => j.RunExportAsync(jid, token),
+            ct,
+            queue: "heavy");
     }
 
     private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch

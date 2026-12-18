@@ -78,7 +78,7 @@ public sealed class ExpenseServiceInMemoryTests
 
         var auth = new AuthorizationScopeService(db);
         var queries = new ExpenseQueries(db, auth);
-        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
 
         // 1. Dept A manager sees A1 only (total = 1), gets 404 for B1 read & approve
         var listA = await queries.ListAsync(mgrA1.Id, new ExpenseListQuery(), CancellationToken.None);
@@ -146,7 +146,7 @@ public sealed class ExpenseServiceInMemoryTests
         var auth = new AuthorizationScopeService(db);
         var queries = new ExpenseQueries(db, auth);
         var dashboard = new DashboardQuery(db, auth);
-        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
 
         var draft = await service.CreateAsync(empA1.Id, new CreateExpenseRequest("120.00", "CNY", "待删草稿"), "t-create", CancellationToken.None);
         var pending = await service.CreateAsync(empA1.Id, new CreateExpenseRequest("200.00", "CNY", "已提交单据"), "t-create2", CancellationToken.None);

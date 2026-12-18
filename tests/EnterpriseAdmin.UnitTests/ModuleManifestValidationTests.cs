@@ -37,8 +37,11 @@ public sealed class ModuleManifestValidationTests
         var routes = ModuleCatalog.AllMenus.Where(menu => menu.Type == MenuType.Menu)
             .Select(menu => new { menu.Path, menu.ComponentKey, menu.PermissionCode }).ToArray();
         Assert.NotEmpty(routes);
-        var jobTypes = services.Where(d => d.ServiceType == typeof(IJobHandler))
-            .Select(d => Assert.IsType<string>(d.ServiceKey)).ToArray();
+        var jobTypes = ModuleCatalog.All
+            .Where(m => m.JobTypes is { Count: > 0 })
+            .SelectMany(m => m.JobTypes!)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
         var contract = JsonSerializer.Serialize(
             new { edition = ModuleCatalog.Edition, modules, routes, jobTypes },
             JsonSerializerOptions.Web);
@@ -53,12 +56,9 @@ public sealed class ModuleManifestValidationTests
         Assert.Equal(
             [
                 "announcements.deliver",
-                "announcements.scheduled_publish",
-                "jobs.file_cleanup",
                 "positions.errors",
                 "positions.export",
-                "positions.import",
-                "transfers.scheduled_positions_export"
+                "positions.import"
             ],
             jobTypes.Order(StringComparer.Ordinal));
 #else
@@ -80,7 +80,7 @@ public sealed class ModuleManifestValidationTests
     }
 
     [Fact]
-    public void AllDeclaredManifestsAndJobHandlersAreRegistered()
+    public void AllDeclaredManifestsAndJobResultPoliciesAreRegistered()
     {
         var types = typeof(ModuleCatalog).Assembly.GetTypes();
         var declared = types.Select(t => t.GetField("Manifest"))
@@ -88,13 +88,9 @@ public sealed class ModuleManifestValidationTests
             .Select(field => Assert.IsType<ModuleManifest>(field!.GetValue(null)));
         Assert.Equal(declared.OrderBy(m => m.Key), ModuleCatalog.All.Where(m => m.Key != "core").OrderBy(m => m.Key));
         var services = new ServiceCollection().AddEnterpriseAdminModules();
-        var handlers = services.Where(d => d.ServiceType == typeof(IJobHandler)).ToArray();
-        Assert.All(handlers, d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
-        Assert.Equal(types.Where(t => !t.IsAbstract && typeof(IJobHandler).IsAssignableFrom(t)).OrderBy(t => t.Name),
-            handlers.Select(d => d.KeyedImplementationType!).Distinct().OrderBy(t => t.Name));
-        Assert.Equal(handlers.Length, handlers.Select(h => h.ServiceKey).Distinct().Count());
-        var duplicate = Assert.Throws<InvalidOperationException>(() => services.AddEnterpriseAdminModules());
-        Assert.Contains("后台任务类型重复注册", duplicate.Message);
+        var policies = services.Where(d => d.ServiceType == typeof(IJobResultAccess)).ToArray();
+        Assert.All(policies, d => Assert.Equal(ServiceLifetime.Scoped, d.Lifetime));
+        Assert.Equal(policies.Length, policies.Select(p => p.ServiceKey).Distinct().Count());
     }
 
     [Theory]

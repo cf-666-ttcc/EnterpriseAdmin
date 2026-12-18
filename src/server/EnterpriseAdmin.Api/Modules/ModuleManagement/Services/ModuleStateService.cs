@@ -4,7 +4,6 @@ using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Configuration;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Dtos;
@@ -32,7 +31,6 @@ public sealed class ModuleStateService
     private readonly ModulesOptions _modulesOptions;
     private readonly IReadOnlyList<IModulePreconditionCheck> _preconditionChecks;
     private readonly TimeProvider _timeProvider;
-    private readonly IScheduleRunLifecycle? _scheduleLifecycle;
     private readonly IAuthCacheInvalidator? _authCacheInvalidator;
 
     public ModuleStateService(
@@ -42,7 +40,6 @@ public sealed class ModuleStateService
         IOptions<ModulesOptions> modulesOptions,
         IEnumerable<IModulePreconditionCheck>? preconditionChecks = null,
         TimeProvider? timeProvider = null,
-        IScheduleRunLifecycle? scheduleLifecycle = null,
         IAuthCacheInvalidator? authCacheInvalidator = null)
     {
         _dbContext = dbContext;
@@ -51,7 +48,6 @@ public sealed class ModuleStateService
         _modulesOptions = modulesOptions.Value;
         _preconditionChecks = (preconditionChecks ?? []).ToList();
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _scheduleLifecycle = scheduleLifecycle;
         _authCacheInvalidator = authCacheInvalidator;
     }
 
@@ -75,7 +71,6 @@ public sealed class ModuleStateService
         {
             statesByKey.TryGetValue(manifest.Key, out var state);
             var inFlightCount = CountInFlightJobs(manifest, inFlightByJobType);
-            var activeSchedules = await CountActiveSchedulesAsync(manifest.Key, ct);
             var specificChecks = manifest.IsRequired
                 ? []
                 : await EvaluatePreconditionsForKeyAsync(manifest.Key, ct);
@@ -83,7 +78,7 @@ public sealed class ModuleStateService
                 ? []
                 : globalPreconditions.Concat(specificChecks).ToList();
 
-            result.Add(BuildStatusDto(manifest, state, inFlightCount, activeSchedules, allChecks));
+            result.Add(BuildStatusDto(manifest, state, inFlightCount, 0, allChecks));
         }
 
         return result;
@@ -104,14 +99,12 @@ public sealed class ModuleStateService
             .AsNoTracking()
             .ToDictionaryAsync(m => m.ModuleKey, StringComparer.Ordinal, ct);
 
-        var inFlightByJobType = await LoadInFlightJobCountsByTypeAsync(ct);
+        var inFlightByJobType = await LoadInFlightJobCountsByTypeAsync(token: ct);
         var inFlightCount = CountInFlightJobs(manifest, inFlightByJobType);
-        var activeSchedules = await CountActiveSchedulesAsync(manifest.Key, ct);
         var evaluation = await EvaluateTransitionAsync(
             manifest,
             targetStatus,
             statesByKey,
-            inFlightCount,
             ct);
 
         statesByKey.TryGetValue(manifest.Key, out var currentRow);
@@ -125,8 +118,8 @@ public sealed class ModuleStateService
             Blockers: evaluation.Blockers,
             Warnings: evaluation.Warnings,
             InFlightJobCount: inFlightCount,
-            ActiveScheduleCount: activeSchedules,
-            WillDrain: evaluation.WillDrain,
+            ActiveScheduleCount: 0,
+            WillDrain: false,
             WillRequireRestart: evaluation.WillRequireRestart,
             AffectedMenus: GetAffectedMenuCodes(manifest),
             AffectedPermissions: manifest.Permissions.Select(p => p.Code).ToArray(),
@@ -193,14 +186,12 @@ public sealed class ModuleStateService
                 var previousStatus = ResolveEffectiveStatus(manifest, state);
                 var inFlightByJobType = await LoadInFlightJobCountsByTypeAsync(token);
                 var inFlightCount = CountInFlightJobs(manifest, inFlightByJobType);
-                var activeSchedules = await CountActiveSchedulesAsync(manifest.Key, token);
 
-                // Re-execute ALL dependency, precondition, and in-flight checks inside the Serializable transaction.
+                // Re-execute ALL dependency and precondition checks inside the Serializable transaction.
                 var evaluation = await EvaluateTransitionAsync(
                     manifest,
                     targetStatus,
                     statesByKey,
-                    inFlightCount,
                     token);
 
                 if (evaluation.PrimaryError is not null)
@@ -211,24 +202,9 @@ public sealed class ModuleStateService
                 ModuleRuntimeStatus nextStatus;
                 if (targetStatus == ModuleRuntimeStatus.Disabled)
                 {
-                    if (_scheduleLifecycle is not null && activeSchedules > 0)
-                    {
-                        await _scheduleLifecycle.PauseSchedulesForModuleAsync(
-                            _dbContext,
-                            manifest.Key,
-                            "MODULE_DISABLED",
-                            utcNow,
-                            token);
-                    }
-
                     if (previousStatus == ModuleRuntimeStatus.PendingRestart && state?.DesiredStatus == ModuleRuntimeStatus.Enabled)
                     {
-                        // Cancelling a pending enable that never took effect immediately restores Disabled.
                         nextStatus = ModuleRuntimeStatus.Disabled;
-                    }
-                    else if (inFlightCount > 0)
-                    {
-                        nextStatus = ModuleRuntimeStatus.Draining;
                     }
                     else if (_modulesOptions.RequiresRestart(manifest))
                     {
@@ -241,8 +217,7 @@ public sealed class ModuleStateService
                 }
                 else
                 {
-                    // Re-enabling NEVER auto-resumes paused schedules and NEVER auto-grants permissions to roles.
-                    nextStatus = _modulesOptions.RequiresRestart(manifest) && previousStatus != ModuleRuntimeStatus.Draining
+                    nextStatus = _modulesOptions.RequiresRestart(manifest)
                         ? ModuleRuntimeStatus.PendingRestart
                         : ModuleRuntimeStatus.Enabled;
                 }
@@ -297,8 +272,7 @@ public sealed class ModuleStateService
 
                 await _dbContext.SaveChangesAsync(token);
 
-                var postActiveSchedules = targetStatus == ModuleRuntimeStatus.Disabled ? 0 : activeSchedules;
-                return BuildStatusDto(manifest, state, inFlightCount, postActiveSchedules, evaluation.PreconditionResults);
+                return BuildStatusDto(manifest, state, inFlightCount, 0, evaluation.PreconditionResults);
             }, ct);
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
@@ -328,7 +302,6 @@ public sealed class ModuleStateService
         ModuleManifest manifest,
         ModuleRuntimeStatus targetStatus,
         Dictionary<string, ModuleState> statesByKey,
-        int inFlightCount,
         CancellationToken ct)
     {
         var blockers = new List<string>();
@@ -394,7 +367,6 @@ public sealed class ModuleStateService
                 && currentRow?.DesiredStatus == ModuleRuntimeStatus.Enabled;
             if (!cancellingPendingEnable)
             {
-                willDrain = inFlightCount > 0;
                 willRequireRestart = requiresRestart;
             }
         }
@@ -458,7 +430,7 @@ public sealed class ModuleStateService
                     $"模块 {manifest.DisplayName} 前置检查未通过：{string.Join("；", failedChecks.Select(c => c.Message))}");
             }
 
-            willRequireRestart = requiresRestart && currentStatus != ModuleRuntimeStatus.Draining;
+            willRequireRestart = requiresRestart;
         }
 
         return new TransitionEvaluation(blockers, warnings, diagnostics, preconditionResults, willDrain, willRequireRestart, primaryError);
@@ -478,13 +450,13 @@ public sealed class ModuleStateService
         return results;
     }
 
-    private async Task<Dictionary<string, int>> LoadInFlightJobCountsByTypeAsync(CancellationToken ct) =>
-        await _dbContext.Jobs
+    private Task<Dictionary<string, int>> LoadInFlightJobCountsByTypeAsync(CancellationToken token) =>
+        _dbContext.Jobs
             .AsNoTracking()
             .Where(j => j.Status == BackgroundJobStatus.Pending || j.Status == BackgroundJobStatus.Running)
             .GroupBy(j => j.JobType)
             .Select(g => new { JobType = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.JobType, x => x.Count, StringComparer.Ordinal, ct);
+            .ToDictionaryAsync(x => x.JobType, x => x.Count, StringComparer.Ordinal, token);
 
     private static int CountInFlightJobs(ModuleManifest manifest, Dictionary<string, int> countsByType)
     {
@@ -502,11 +474,6 @@ public sealed class ModuleStateService
         }
         return total;
     }
-
-    private Task<int> CountActiveSchedulesAsync(string moduleKey, CancellationToken ct) =>
-        _scheduleLifecycle is null
-            ? Task.FromResult(0)
-            : _scheduleLifecycle.CountActiveSchedulesForModuleAsync(_dbContext, moduleKey, ct);
 
     private ModuleStatusDto BuildStatusDto(
         ModuleManifest manifest,

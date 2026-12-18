@@ -77,7 +77,7 @@ public sealed class AcceptanceMatrixTests
 
         var auth = new AuthorizationScopeService(db);
         var queries = new ExpenseQueries(db, auth);
-        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
 
         // Assertion 1: Dept A Manager reads A1 (ok), reads B1 (404), list total & dashboard exclude B1
         var readA1 = await queries.GetByIdAsync(mgrA1.Id, a1.Id, CancellationToken.None);

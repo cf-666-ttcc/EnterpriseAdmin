@@ -17,7 +17,6 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
         a.PublishedAtUtc == null
         && a.WithdrawnAtUtc == null
         && a.ScheduledAtUtc.HasValue
-        && a.ScheduleId.HasValue
         && !a.ScheduledCancelledAtUtc.HasValue
         && !a.PublishFailedAtUtc.HasValue;
 
@@ -25,7 +24,6 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
         DateTime? publishedAtUtc,
         DateTime? withdrawnAtUtc,
         DateTime? scheduledAtUtc,
-        Guid? scheduleId,
         DateTime? scheduledCancelledAtUtc,
         DateTime? publishExpiresAtUtc,
         DateTime? publishFailedAtUtc)
@@ -40,7 +38,7 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
             }
             return "PublishFailed";
         }
-        if (scheduledAtUtc.HasValue && scheduleId.HasValue && !scheduledCancelledAtUtc.HasValue)
+        if (scheduledAtUtc.HasValue && !scheduledCancelledAtUtc.HasValue)
         {
             return "Scheduled";
         }
@@ -58,12 +56,11 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
         a.Files,
         a.PublishedAtUtc,
         a.WithdrawnAtUtc,
-        ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc, a.ScheduleId,
+        ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc,
             a.ScheduledCancelledAtUtc, a.PublishExpiresAtUtc, a.PublishFailedAtUtc),
         a.ScheduledAtUtc,
         a.ScheduleTimezone,
-        a.ScheduleId,
-        a.ScheduleRunId,
+        a.ScheduledJobId,
         a.JobId,
         a.ScheduledById,
         a.ScheduledCancelledAtUtc,
@@ -81,12 +78,11 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
         a.PublishedAtUtc,
         a.WithdrawnAtUtc,
         canEdit,
-        ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc, a.ScheduleId,
+        ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc,
             a.ScheduledCancelledAtUtc, a.PublishExpiresAtUtc, a.PublishFailedAtUtc),
         a.ScheduledAtUtc,
         a.ScheduleTimezone,
-        a.ScheduleId,
-        a.ScheduleRunId,
+        a.ScheduledJobId,
         a.JobId,
         a.ScheduledById,
         a.ScheduledCancelledAtUtc,
@@ -117,7 +113,7 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
             manage.HasPermission
             && a.AuthorId == owner
             && a.PublishedAtUtc == null
-            && !(a.ScheduledAtUtc != null && a.ScheduleId != null && a.ScheduledCancelledAtUtc == null && a.PublishFailedAtUtc == null));
+            && !(a.ScheduledAtUtc != null && a.ScheduledCancelledAtUtc == null && a.PublishFailedAtUtc == null));
 
         var rawItems = await window.Query.Select(a => new
         {
@@ -132,8 +128,7 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
             CanEdit = editable.Any(e => e.Id == a.Id),
             a.ScheduledAtUtc,
             a.ScheduleTimezone,
-            a.ScheduleId,
-            a.ScheduleRunId,
+            a.ScheduledJobId,
             a.JobId,
             a.ScheduledById,
             a.ScheduledCancelledAtUtc,
@@ -152,12 +147,11 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
             a.PublishedAtUtc,
             a.WithdrawnAtUtc,
             a.CanEdit,
-            ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc, a.ScheduleId,
+            ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc,
                 a.ScheduledCancelledAtUtc, a.PublishExpiresAtUtc, a.PublishFailedAtUtc),
             a.ScheduledAtUtc,
             a.ScheduleTimezone,
-            a.ScheduleId,
-            a.ScheduleRunId,
+            a.ScheduledJobId,
             a.JobId,
             a.ScheduledById,
             a.ScheduledCancelledAtUtc,

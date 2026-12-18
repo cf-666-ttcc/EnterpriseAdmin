@@ -18,6 +18,7 @@ using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Controllers;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -264,7 +265,7 @@ public sealed class Phase0UpgradeTests
     }
 
     [Fact]
-    public async Task JobQueue_And_JobWorker_PropagateParentTraceAndCorrelationId()
+    public async Task UserJobDispatcher_And_JobExecutionHelper_PropagateCorrelationId()
     {
         var dbName = $"OtelJob_{Guid.NewGuid()}";
         var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 8, 30, 0, TimeSpan.Zero));
@@ -275,42 +276,55 @@ public sealed class Phase0UpgradeTests
             .AddInMemoryExporter(exportedActivities)
             .Build();
 
+        var hangfire = new StubBackgroundJobClient();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<TimeProvider>(fakeTime);
         services.AddSingleton<AppMetrics>();
+        services.AddSingleton<Hangfire.IBackgroundJobClient>(hangfire);
         services.AddDbContext<AppDbContext>(opt => opt.UseInMemoryDatabase(dbName));
         services.AddScoped<IAuditWriter, AuditWriter>();
-        services.AddJobHandler<TraceEchoJobHandler>("TraceEcho");
-        services.AddSingleton<JobProcessor>();
+        services.AddSingleton(new SystemSettingValidator([]));
+        services.AddScoped<UserJobDispatcher>();
+        services.AddScoped<JobExecutionHelper>();
 
         await using var provider = services.BuildServiceProvider();
 
         Guid jobId;
-        ActivityTraceId parentTraceId;
-        ActivitySpanId parentSpanId;
-
-        using (var parentActivity = AppMetrics.ActivitySource.StartActivity("http.enqueue", ActivityKind.Server))
+        using (var scope = provider.CreateScope())
         {
-            Assert.NotNull(parentActivity);
-            parentTraceId = parentActivity!.TraceId;
-            parentSpanId = parentActivity.SpanId;
-
-            using var scope = provider.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var queue = new JobQueue(db, new JobWakeupSignal([]), fakeTime);
-            jobId = await queue.EnqueueAsync(Guid.CreateVersion7(), "TraceEcho", new { ok = true }, null, CancellationToken.None, "corr-otel-1");
+            var dispatcher = scope.ServiceProvider.GetRequiredService<UserJobDispatcher>();
+            jobId = await dispatcher.EnqueueAsync<Phase0TraceEchoJob>(
+                Guid.CreateVersion7(),
+                "TraceEcho",
+                new { ok = true },
+                null,
+                (j, id, ct) => Phase0TraceEchoJob.RunAsync(id, ct),
+                CancellationToken.None,
+                "corr-otel-1");
             Assert.Equal(7, jobId.Version);
+            Assert.Single(hangfire.Created);
         }
 
-        // Execute job outside parent Activity scope to verify restoration from persisted TraceParent.
-        Assert.Null(Activity.Current);
-        var worker = provider.GetRequiredService<JobProcessor>();
-        Assert.True(await worker.ProcessNextJobAsync(CancellationToken.None));
+        using (var scope = provider.CreateScope())
+        {
+            var runner = scope.ServiceProvider.GetRequiredService<JobExecutionHelper>();
+            var auditWriter = scope.ServiceProvider.GetRequiredService<IAuditWriter>();
+            await runner.RunAsync(jobId, (job, _) =>
+            {
+                auditWriter.Stage(
+                    job.OwnerId,
+                    "worker",
+                    "jobs.trace_echo",
+                    "BackgroundJob",
+                    job.Id.ToString(),
+                    "Success",
+                    job.CorrelationId ?? job.Id.ToString());
+                return Task.FromResult<JobFile?>(null);
+            }, CancellationToken.None);
+        }
 
         var jobSpan = Assert.Single(exportedActivities, a => a.DisplayName == "job.execute TraceEcho");
-        Assert.Equal(parentTraceId, jobSpan.TraceId);
-        Assert.Equal(parentSpanId, jobSpan.ParentSpanId);
         Assert.Equal("corr-otel-1", jobSpan.GetTagItem("correlation.id"));
 
         await using var verifyDb = CreateDb(dbName);
@@ -457,22 +471,9 @@ public sealed class Phase0UpgradeTests
         Assert.Equal(1, storage.SaveCount);
     }
 
-    private sealed class TraceEchoJobHandler(IAuditWriter auditWriter) : IJobHandler
+    private sealed class Phase0TraceEchoJob
     {
-        public Task AuthorizeRetryAsync(BackgroundJob job, CancellationToken ct) => Task.CompletedTask;
-
-        public Task<JobFile?> ExecuteAsync(BackgroundJob job, CancellationToken ct)
-        {
-            auditWriter.Stage(
-                job.OwnerId,
-                "worker",
-                "jobs.trace_echo",
-                "BackgroundJob",
-                job.Id.ToString(),
-                "Success",
-                job.CorrelationId ?? job.Id.ToString());
-            return Task.FromResult<JobFile?>(null);
-        }
+        public static Task RunAsync(Guid jobId, CancellationToken ct) => Task.CompletedTask;
     }
 
     private sealed class CapturingFileStorage : IFileStorage

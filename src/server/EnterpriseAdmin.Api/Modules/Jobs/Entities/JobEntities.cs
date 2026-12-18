@@ -1,5 +1,3 @@
-using EnterpriseAdmin.Api.Common.Errors;
-
 namespace EnterpriseAdmin.Api.Modules.Jobs.Entities;
 
 public sealed class StoredFile
@@ -40,34 +38,19 @@ public enum BackgroundJobStatus
     Failed = 3
 }
 
-// A completed keyed job keeps its identity and status without retaining the submitted rows.
-internal sealed record JobReceipt(
-    Guid Id, Guid OwnerId, string JobType, string DeduplicationKey,
-    int Attempts, int MaxAttempts, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
-
-public sealed class BackgroundJob : IConcurrencyConflictEntity
+public sealed class BackgroundJob
 {
     public Guid Id { get; set; }
+    public string? HangfireJobId { get; set; }
     public string JobType { get; set; } = string.Empty;
     public Guid OwnerId { get; set; }
     public BackgroundJobStatus Status { get; set; } = BackgroundJobStatus.Pending;
     public int Progress { get; set; }
-    public int Attempts { get; set; }
-    public int MaxAttempts { get; set; } = 3;
-    public DateTime? LeaseUntilUtc { get; set; }
     public string? DeduplicationKey { get; set; }
     public string? PayloadJson { get; set; }
-    public int? PayloadVersion { get; set; }
-    public Guid? ScheduleRunId { get; set; }
-    public string? TraceParent { get; set; }
     public string? CorrelationId { get; set; }
     public Guid? ResultFileId { get; set; }
     public string? ErrorMessage { get; set; }
-    public Guid RowVersion { get; set; } = Guid.NewGuid();
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
-
-    public string ConcurrencyErrorCode => "JOB_VERSION_CONFLICT";
-    public string ConcurrencyErrorTitle => "任务状态已变更";
-    public string ConcurrencyErrorDetail => "任务已被其他工作线程或请求更新，请刷新后重试。";
 }

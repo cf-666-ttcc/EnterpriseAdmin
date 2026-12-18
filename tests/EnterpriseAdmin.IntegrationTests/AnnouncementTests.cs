@@ -8,6 +8,8 @@ using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.Announcements;
 using EnterpriseAdmin.Api.Modules.Announcements.Dtos;
 using EnterpriseAdmin.Api.Modules.Announcements.Entities;
+using EnterpriseAdmin.Api.Modules.Announcements.Jobs;
+using EnterpriseAdmin.Api.Modules.Announcements.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -65,15 +67,18 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
         };
         using (var scope = app.Services.CreateScope())
         {
-            var delivery = scope.ServiceProvider.GetRequiredKeyedService<IJobHandler>(job.JobType);
-            await Assert.ThrowsAsync<OperationCanceledException>(() => delivery.ExecuteAsync(job, default));
+            var delivery = scope.ServiceProvider.GetRequiredService<DeliveryService>();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => delivery.DeliverAsync(item.Id, job.Id, job.OwnerId, default));
         }
         app.AfterTransactionalSave = null;
         var delivered = db.Notifications.Where(n => n.EventKey == $"announcement:{item.Version}:inbox");
         var first = await delivered.Select(n => n.Id).ToArrayAsync();
         Assert.Equal(100, first.Length);
         Assert.Equal(100, await db.Set<Recipient>().CountAsync(r => r.DeliveredAtUtc != null));
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AnnouncementJobs>().RunDeliveryAsync(jobId, default);
+        }
         Assert.Equal(100, await delivered.CountAsync(n => first.Contains(n.Id)));
         Assert.Equal(preview.Count, await delivered.CountAsync());
         Assert.Equal(preview.Count, await delivered.Select(n => n.RecipientId).Distinct().CountAsync());
@@ -198,10 +203,12 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
         Assert.Equal(expected, await db.Set<Recipient>().Where(r => r.AnnouncementId == item.Id)
             .Select(r => r.UserId).Order().ToArrayAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync(personal)).StatusCode);
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
         using var scope = app.Services.CreateScope();
+        var announcementJobs = scope.ServiceProvider.GetRequiredService<AnnouncementJobs>();
+        await announcementJobs.RunDeliveryAsync(jobId, default);
+        var deliveryService = scope.ServiceProvider.GetRequiredService<DeliveryService>();
         var job = await db.Jobs.SingleAsync(j => j.Id == jobId);
-        await scope.ServiceProvider.GetRequiredKeyedService<IJobHandler>(job.JobType).ExecuteAsync(job, default);
+        await deliveryService.DeliverAsync(item.Id, job.Id, job.OwnerId, default);
         Assert.Equal(expected, await db.Notifications.Where(n => n.EventKey == $"announcement:{item.Version}:inbox")
             .Select(n => n.RecipientId).Order().ToArrayAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await outsider.GetAsync(personal)).StatusCode);

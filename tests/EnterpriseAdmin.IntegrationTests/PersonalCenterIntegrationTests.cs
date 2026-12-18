@@ -172,7 +172,7 @@ public sealed class PersonalCenterIntegrationTests
         Assert.Equal(expected, await db.FileLinks.Select(l => l.FileId).ToArrayAsync());
         Assert.Equal(expected, await db.Files.Where(f => f.ExpiresAtUtc == null).Select(f => f.Id).ToArrayAsync());
         Assert.Equal(replace ? 2 : 1, await db.AuditEvents.CountAsync(a => a.Action.StartsWith("me.avatar.")));
-        Assert.Equal(2 - expected.Length, await JobWorkerService.CleanupExpiredFilesAsync(db,
+        Assert.Equal(2 - expected.Length, await MaintenanceJobs.CleanupExpiredFilesAsync(db,
             app.Services.GetRequiredService<IFileStorage>(), DateTime.UtcNow.AddDays(2), default));
     }
 
@@ -227,7 +227,7 @@ public sealed class PersonalCenterIntegrationTests
         {
             var storage = app.Services.GetRequiredService<IFileStorage>();
             var future = DateTime.UtcNow.AddHours(25);
-            var cleaned = await JobWorkerService.CleanupExpiredFilesAsync(db, storage, future, default);
+            var cleaned = await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, future, default);
             Assert.Equal(1, cleaned);
             Assert.Equal("Active", (await db.Files.AsNoTracking().SingleAsync(f => f.Id == file1.Id)).Status);
             Assert.Equal("Expired", (await db.Files.AsNoTracking().SingleAsync(f => f.Id == file2.Id)).Status);
@@ -248,8 +248,8 @@ public sealed class PersonalCenterIntegrationTests
         {
             var storage = app.Services.GetRequiredService<IFileStorage>();
             var future = DateTime.UtcNow.AddHours(48);
-            Assert.Equal(1, await JobWorkerService.CleanupExpiredFilesAsync(db, storage, future, default));
-            Assert.Equal(0, await JobWorkerService.CleanupExpiredFilesAsync(db, storage, future, default));
+            Assert.Equal(1, await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, future, default));
+            Assert.Equal(0, await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, future, default));
             Assert.Equal("Expired", (await db.Files.AsNoTracking().SingleAsync(f => f.Id == file1.Id)).Status);
         }
     }

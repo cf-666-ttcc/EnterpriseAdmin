@@ -2,12 +2,14 @@ using EnterpriseAdmin.Api.Modules.Organization.Services;
 using System.Security.Claims;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.IntegrationEvents;
 using EnterpriseAdmin.Api.Common.Middleware;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Expenses;
+using EnterpriseAdmin.Api.Modules.Expenses.Contracts;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
@@ -147,62 +149,12 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
         var created = await service.CreateAsync(user.Id, new CreateExpenseRequest("100.00", "CNY", "初始事由"), "trace-create", CancellationToken.None);
         var updated = await service.UpdateAsync(user.Id, created.Id, new UpdateExpenseRequest("250.00", "CNY", "更新后的事由", created.RowVersion), "trace-update", CancellationToken.None);
 
         Assert.Equal("250.00", updated.Amount);
         Assert.True(await db.AuditEvents.AnyAsync(a => a.Action == "expenses.update" && a.ResourceId == created.Id.ToString() && a.TraceId == "trace-update"));
-    }
-
-    [Fact]
-    public async Task JobWorker_TryClaimNextJobAsync_RespectsRetryBackoffAndExpiredLeases()
-    {
-        using var metrics = new AppMetrics();
-        await using var db = CreateDb();
-        var utcNow = DateTime.UtcNow;
-
-        var backedOffJob = new BackgroundJob
-        {
-            Id = Guid.NewGuid(),
-            JobType = "ExpenseExport",
-            OwnerId = Guid.NewGuid(),
-            Status = BackgroundJobStatus.Pending,
-            Attempts = 1,
-            MaxAttempts = 3,
-            LeaseUntilUtc = utcNow.AddSeconds(30),
-            CreatedAtUtc = utcNow.AddMinutes(-2),
-            UpdatedAtUtc = utcNow
-        };
-        var expiredRunningJob = new BackgroundJob
-        {
-            Id = Guid.NewGuid(),
-            JobType = "ExpenseExport",
-            OwnerId = Guid.NewGuid(),
-            Status = BackgroundJobStatus.Running,
-            Attempts = 1,
-            MaxAttempts = 3,
-            LeaseUntilUtc = utcNow.AddSeconds(-10),
-            CreatedAtUtc = utcNow.AddMinutes(-1),
-            UpdatedAtUtc = utcNow.AddMinutes(-6)
-        };
-        db.Jobs.AddRange(backedOffJob, expiredRunningJob);
-        await db.SaveChangesAsync();
-
-        var claimed = await JobProcessor.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
-        Assert.NotNull(claimed);
-        Assert.Equal(expiredRunningJob.Id, claimed!.Id);
-        Assert.Equal(BackgroundJobStatus.Running, claimed.Status);
-        Assert.Equal(2, claimed.Attempts);
-
-        // Backed-off pending job is not eligible yet
-        var none = await JobProcessor.TryClaimNextJobAsync(db, utcNow, metrics, CancellationToken.None);
-        Assert.Null(none);
-
-        // After backoff expires, it becomes claimable
-        var claimedLater = await JobProcessor.TryClaimNextJobAsync(db, utcNow.AddSeconds(31), metrics, CancellationToken.None);
-        Assert.NotNull(claimedLater);
-        Assert.Equal(backedOffJob.Id, claimedLater!.Id);
     }
 
     [Fact]
@@ -245,24 +197,23 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), new OutboxWriter(db, System.Threading.Channels.Channel.CreateBounded<bool>(1)));
+        var eventBus = new StubIntegrationEventBus();
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), eventBus);
         var draft = await service.CreateAsync(empA.Id, new CreateExpenseRequest("500.00", "CNY", "差旅"), "t1", CancellationToken.None);
         await service.SubmitAsync(empA.Id, draft.Id, new ExpenseActionRequest(draft.RowVersion), "t2", CancellationToken.None);
 
         Assert.Empty(await db.Notifications.ToListAsync());
-        var message = await db.OutboxMessages.SingleAsync();
+        var submittedEvent = Assert.IsType<ExpenseSubmitted>(Assert.Single(eventBus.PublishedEvents));
         empA.DisplayName = "Renamed";
         var expense = await db.ExpenseRequests.SingleAsync();
         expense.Amount = 900m;
         await db.SaveChangesAsync();
-        var handler = new ExpenseSubmittedHandler(db, new AuthorizationScopeService(db), new NotificationWriter(db, []));
-        await handler.HandleAsync(message.PayloadJson, message.CreatedAtUtc, CancellationToken.None);
-        await db.SaveChangesAsync();
-        await handler.HandleAsync(message.PayloadJson, message.CreatedAtUtc, CancellationToken.None);
-        await db.SaveChangesAsync();
+        var context = new IntegrationEventContext(ExpenseSubmitted.EventName, "msg-1", "corr-1", null);
+        var handler = new ExpenseSubmittedHandler(db, new AuthorizationScopeService(db), new NotificationWriter(db, []), TimeProvider.System);
+        await handler.HandleAsync(submittedEvent, context, CancellationToken.None);
+        await handler.HandleAsync(submittedEvent, context, CancellationToken.None);
         var notification = await db.Notifications.SingleAsync();
         Assert.Equal(mgrA.Id, notification.RecipientId);
-        Assert.Equal(message.CreatedAtUtc, notification.CreatedAtUtc);
         Assert.Equal($"/expenses/{draft.Id}", notification.LinkUrl);
         var submitted = JsonSerializer.Deserialize<NotificationMessage>(notification.MessageJson!)!;
         Assert.Equal("expense.submitted", submitted.Key);
@@ -312,7 +263,7 @@ public sealed class RemediationTests
         await db.SaveChangesAsync();
 
         var fakeStorage = new InMemoryFileStorage();
-        var cleaned = await JobWorkerService.CleanupExpiredFilesAsync(db, fakeStorage, utcNow, CancellationToken.None);
+        var cleaned = await MaintenanceJobs.CleanupExpiredFilesAsync(db, fakeStorage, utcNow, CancellationToken.None);
 
         Assert.Equal(1, cleaned);
         Assert.Contains("20261201/expired.csv", fakeStorage.DeletedKeys);

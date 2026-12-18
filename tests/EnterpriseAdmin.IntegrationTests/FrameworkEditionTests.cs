@@ -138,67 +138,6 @@ public sealed class FrameworkEditionTests
     }
 
     [PostgresFact]
-    public async Task Retention_PreservesUnregisteredJobsWithAndWithoutBatchKeys()
-    {
-        await using var app = new PostgresApp();
-        await using var db = app.CreateDb();
-        var owner = await db.Users.Select(u => u.Id).FirstAsync();
-        var now = DateTime.UtcNow;
-        var jobs = new string?[] { null, "archived-batch" }.Select(key => new BackgroundJob
-        {
-            Id = Guid.NewGuid(), OwnerId = owner, JobType = "RemovedModuleExport",
-            Status = BackgroundJobStatus.Succeeded, Progress = 100, Attempts = 1, DeduplicationKey = key,
-            CreatedAtUtc = now.AddDays(-61), UpdatedAtUtc = now.AddDays(-60)
-        }).ToArray();
-        db.Jobs.AddRange(jobs);
-        await db.SaveChangesAsync();
-        var retention = app.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
-        await JobWorkerService.ApplyRetentionAsync(db, retention, now, default);
-        await JobWorkerService.ApplyRetentionAsync(db, retention, now, default);
-        Assert.Equal(jobs.Select(j => j.Id).Order(), await db.Jobs.Select(j => j.Id).OrderBy(id => id).ToListAsync());
-        Assert.Empty(await db.JobReceipts.ToListAsync());
-    }
-
-    [PostgresFact]
-    public async Task UnavailableResources_AreExcludedFromNavigationAndPreservedOnRoleSave()
-    {
-        await using var app = new PostgresApp();
-        await using var db = app.CreateDb();
-        var role = await db.Roles.SingleAsync(r => r.Name == "Employee");
-        var grant = new RolePermissionGrant { Id = Guid.NewGuid(), RoleId = role.Id, PermissionCode = "removed.read" };
-        var removed = new MenuItem
-        {
-            Id = Guid.NewGuid(), Code = "menu.removed", Title = "旧模块", Path = "/removed",
-            PermissionCode = grant.PermissionCode, ComponentKey = "RemovedPage"
-        };
-        var binding = new RoleMenu { Id = Guid.NewGuid(), MenuItem = removed, RoleId = role.Id };
-        db.AddRange(grant, binding,
-            new MenuItem { Code = "menu.public_removed", Title = "旧页面", Path = "/gone", ComponentKey = "GonePage", IsPublic = true },
-            new MenuItem { Code = "menu.portal", Title = "自定义门户", Path = "/portal", IsPublic = true });
-        await db.SaveChangesAsync();
-
-        using var employee = await app.LoginAsync("emp.a");
-        var me = await employee.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
-        var paths = me.GetProperty("accessibleRoutes").EnumerateArray().Select(r => r.GetProperty("path").GetString()).ToList();
-        Assert.Contains("/portal", paths);
-        Assert.DoesNotContain("/removed", paths);
-        Assert.DoesNotContain("/gone", paths);
-        Assert.DoesNotContain(me.GetProperty("permissions").EnumerateArray(), p => p.GetString() == grant.PermissionCode);
-
-        using var admin = await app.LoginAsync("sysadmin");
-        var edit = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/roles/{role.Id}");
-        var response = await admin.PutAsJsonAsync($"/api/v1/roles/{role.Id}/grants", new
-        {
-            rowVersion = edit.GetProperty("rowVersion"),
-            grants = edit.GetProperty("grants"),
-            menuIds = edit.GetProperty("menuIds").EnumerateArray().Select(x => x.GetGuid()).Where(id => id != removed.Id)
-        });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(await db.RolePermissionGrants.AnyAsync(g => g.Id == grant.Id));
-        Assert.True(await db.RoleMenus.AnyAsync(b => b.Id == binding.Id));
-    }
-
-    [PostgresFact]
     public async Task UnknownJobs_AreNotExecutedAndCustomBindingsSurviveMenuInitialization()
     {
         await using var app = new PostgresApp();
@@ -242,12 +181,13 @@ public sealed class FrameworkEditionTests
                 MenuItemId = customMenu.Id
             });
 
-            var legacyPendingJob = new BackgroundJob
+            var legacyFailedJob = new BackgroundJob
             {
                 Id = Guid.NewGuid(),
                 OwnerId = owner.Id,
                 JobType = "LegacyRemovedModuleJob",
-                Status = BackgroundJobStatus.Pending,
+                Status = BackgroundJobStatus.Failed,
+                ErrorMessage = "所属模块未装入",
                 CreatedAtUtc = utcNow.AddMinutes(-5),
                 UpdatedAtUtc = utcNow.AddMinutes(-5)
             };
@@ -258,12 +198,11 @@ public sealed class FrameworkEditionTests
                 JobType = "LegacyRemovedModuleJob",
                 Status = BackgroundJobStatus.Succeeded,
                 Progress = 100,
-                Attempts = 1,
                 ResultFileId = Guid.NewGuid(),
                 CreatedAtUtc = utcNow.AddMinutes(-10),
                 UpdatedAtUtc = utcNow.AddMinutes(-9)
             };
-            db.Jobs.AddRange(legacyPendingJob, legacySucceededJob);
+            db.Jobs.AddRange(legacyFailedJob, legacySucceededJob);
             await db.SaveChangesAsync();
 
             // Re-running menu initializer preserves custom menu & custom role binding
@@ -272,28 +211,13 @@ public sealed class FrameworkEditionTests
             Assert.True(await db.MenuItems.AnyAsync(m => m.Code == "menu.custom_legacy_portal"));
             Assert.Single(await db.RoleMenus.Where(rm => rm.RoleId == customRole.Id).ToListAsync());
 
-            // Processing pending legacy unknown-type job: NOT deleted, NOT mis-executed, clearly marked terminal
-            var processor = app.Services.GetRequiredService<JobProcessor>();
-            Assert.True(await processor.ProcessNextJobAsync(default));
-
-            var reloadedPending = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == legacyPendingJob.Id);
-            Assert.Equal(BackgroundJobStatus.Failed, reloadedPending.Status);
-            Assert.Contains("LegacyRemovedModuleJob", reloadedPending.ErrorMessage);
-            Assert.Contains("所属模块未装入", reloadedPending.ErrorMessage);
-
-            // Legacy succeeded job remains intact
-            var reloadedSucceeded = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == legacySucceededJob.Id);
-            Assert.Equal(BackgroundJobStatus.Succeeded, reloadedSucceeded.Status);
-
+            // Legacy succeeded & failed jobs remain intact without result download policy
             using var empClient = await app.LoginAsync("emp.a");
             var list = await empClient.GetFromJsonAsync<PagedResult<BackgroundJobDto>>("/api/v1/jobs?page=1&pageSize=20");
-            var failedDto = list!.Items.Single(j => j.Id == legacyPendingJob.Id);
+            var failedDto = list!.Items.Single(j => j.Id == legacyFailedJob.Id);
             var succeededDto = list.Items.Single(j => j.Id == legacySucceededJob.Id);
-            Assert.False(failedDto.CanRetry);
             Assert.False(failedDto.CanDownloadResult);
             Assert.False(succeededDto.CanDownloadResult);
-
-            Assert.Equal(HttpStatusCode.Conflict, (await empClient.PostAsync($"/api/v1/jobs/{legacyPendingJob.Id}/retry", null)).StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await empClient.GetAsync($"/api/v1/jobs/{legacySucceededJob.Id}/result")).StatusCode);
         }
     }

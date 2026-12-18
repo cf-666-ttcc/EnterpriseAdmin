@@ -1,7 +1,6 @@
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.EntityFrameworkCore;
@@ -50,13 +49,6 @@ public sealed partial class ModuleStartupReconciler(
         var statesByKey = await db.Set<ModuleState>()
             .ToDictionaryAsync(m => m.ModuleKey, StringComparer.Ordinal, ct);
 
-        var inFlightByJobType = await db.Jobs
-            .AsNoTracking()
-            .Where(j => j.Status == BackgroundJobStatus.Pending || j.Status == BackgroundJobStatus.Running)
-            .GroupBy(j => j.JobType)
-            .Select(g => new { JobType = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.JobType, x => x.Count, StringComparer.Ordinal, ct);
-
         var changed = false;
 
         // 1. Ensure every manifest in ModuleCatalog has a persisted module_states row.
@@ -91,13 +83,12 @@ public sealed partial class ModuleStartupReconciler(
         foreach (var manifest in ModuleCatalog.All.Where(m => !m.IsRequired))
         {
             var state = statesByKey[manifest.Key];
-            var inFlight = (manifest.JobTypes ?? []).Sum(jt => inFlightByJobType.GetValueOrDefault(jt));
 
             if (state.Status == ModuleRuntimeStatus.PendingRestart)
             {
                 if (state.DesiredStatus == ModuleRuntimeStatus.Disabled)
                 {
-                    state.Status = inFlight > 0 ? ModuleRuntimeStatus.Draining : ModuleRuntimeStatus.Disabled;
+                    state.Status = ModuleRuntimeStatus.Disabled;
                     state.DiagnosticsJson = null;
                     state.UpdatedAtUtc = utcNow;
                     changed = true;
@@ -121,7 +112,7 @@ public sealed partial class ModuleStartupReconciler(
                     LogReconciledTransition(logger, manifest.Key, ModuleRuntimeStatus.PendingRestart, state.Status);
                 }
             }
-            else if (state.Status == ModuleRuntimeStatus.Draining && inFlight == 0)
+            else if (state.Status == ModuleRuntimeStatus.Draining)
             {
                 state.Status = ModuleRuntimeStatus.Disabled;
                 state.DesiredStatus = ModuleRuntimeStatus.Disabled;

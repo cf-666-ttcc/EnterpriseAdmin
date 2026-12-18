@@ -34,6 +34,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Remove="appsettings.schema.json" />
+    <None Include="appsettings.schema.json" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="EnterpriseAdmin.IntegrationTests" />
     <InternalsVisibleTo Include="EnterpriseAdmin.UnitTests" />
   </ItemGroup>
@@ -41,9 +46,16 @@
   <ItemGroup>
     <PackageReference Include="Asp.Versioning.Mvc" />
     <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" />
-    <PackageReference Include="CronExpressionDescriptor" />
-    <PackageReference Include="Cronos" />
     <PackageReference Include="CsvHelper" />
+    <PackageReference Include="DotNetCore.CAP" />
+    <PackageReference Include="DotNetCore.CAP.InMemoryStorage" />
+    <PackageReference Include="DotNetCore.CAP.PostgreSql" />
+    <PackageReference Include="DotNetCore.CAP.RabbitMQ" />
+    <PackageReference Include="Hangfire.AspNetCore" />
+    <PackageReference Include="Hangfire.Core" />
+    <PackageReference Include="Hangfire.InMemory" />
+    <PackageReference Include="Hangfire.PostgreSql" />
+    <PackageReference Include="Savorboard.CAP.InMemoryMessageQueue" />
     <PackageReference Include="FileSignatures" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />

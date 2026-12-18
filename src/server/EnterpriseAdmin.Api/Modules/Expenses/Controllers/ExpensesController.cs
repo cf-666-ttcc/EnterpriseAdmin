@@ -33,13 +33,13 @@ public sealed class ExpensesController : ControllerBase
 {
     private readonly IExpenseService _expenseService;
     private readonly ExpenseQueries _queries;
-    private readonly JobQueue _jobs;
+    private readonly UserJobDispatcher _jobs;
     private readonly IAuthorizationScopeService _authScope;
 
     public ExpensesController(
         IExpenseService expenseService,
         ExpenseQueries queries,
-        JobQueue jobs,
+        UserJobDispatcher jobs,
         IAuthorizationScopeService authScope)
     {
         _expenseService = expenseService;
@@ -179,7 +179,15 @@ public sealed class ExpensesController : ControllerBase
             request?.Keyword,
             effective.ToSnapshot());
 
-        var id = await _jobs.EnqueueAsync(userId, ExpenseExportHandler.JobType, payload, null, ct, HttpContext.TraceIdentifier);
+        var id = await _jobs.EnqueueAsync<ExpenseExportJob>(
+            userId,
+            ExpenseExportJob.JobType,
+            payload,
+            null,
+            (job, jobId, token) => job.RunAsync(jobId, token),
+            ct,
+            HttpContext.TraceIdentifier,
+            queue: "heavy");
         return AcceptedJob(id);
     }
 
@@ -243,7 +251,15 @@ public sealed class ExpensesController : ControllerBase
             MoneyValidator.ValidateCurrency(row.Currency, $"row[{row.RowNumber}].currency");
         }
 
-        var id = await _jobs.EnqueueAsync(userId, ExpenseImportHandler.JobType, rows, dedupKey, ct, HttpContext.TraceIdentifier);
+        var id = await _jobs.EnqueueAsync<ExpenseImportJob>(
+            userId,
+            ExpenseImportJob.JobType,
+            rows,
+            dedupKey,
+            (job, jobId, token) => job.RunAsync(jobId, token),
+            ct,
+            HttpContext.TraceIdentifier,
+            queue: "heavy");
         return AcceptedJob(id);
     }
 

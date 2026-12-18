@@ -1,11 +1,10 @@
-using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Models;
-using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -16,6 +15,7 @@ using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Transfers;
 using EnterpriseAdmin.Api.Modules.Transfers.Dtos;
 using EnterpriseAdmin.Api.Modules.Transfers.Entities;
+using EnterpriseAdmin.Api.Modules.Transfers.Jobs;
 using EnterpriseAdmin.Api.Modules.Transfers.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,7 +51,6 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         await using var app = new PostgresApp();
         using var client = await app.LoginAsync("sysadmin");
         await using var db = app.CreateDb();
-        var processor = app.Services.GetRequiredService<JobProcessor>();
         var eight = string.Join("\r\n", Enumerable.Range(1, 8).Select(i => $"00{i},\"岗位,{i}\",DEPT-A,{i}"));
         var bad = await PreviewAsync(client, eight + "\r\n009,,DEPT-A,\r\n010,十,UNKNOWN,");
         Assert.Equal((8, 2, 0), (bad.Valid, bad.Invalid, await db.Positions.CountAsync()));
@@ -62,7 +61,10 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         var reportJob = (await report.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
         Assert.Equal(reportJob.StatusUrl, report.Headers.Location?.OriginalString);
         var reportId = reportJob.JobId;
-        Assert.True(await processor.ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunErrorReportAsync(reportId, default);
+        }
         Assert.Contains("departmentCode", await client.GetStringAsync($"/api/v1/jobs/{reportId}/result"), StringComparison.Ordinal);
         var reportFile = await db.Jobs.Where(j => j.Id == reportId).Select(j => j.ResultFileId).SingleAsync();
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/files/{reportFile}/download")).StatusCode);
@@ -82,57 +84,49 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/v1/imports/{good.Id}/confirm",
             new ConfirmImport(bad.FileId, good.Version, good.Digest))).StatusCode);
 
-        // Interrupt after SQL writes, before commit. Lose the second lease after the business commit.
-        for (var attempt = 1; attempt <= 2; attempt++)
+        // Interrupt after SQL writes, before commit, then replay cleanly.
+        app.AfterTransactionalSave = context =>
         {
-            using var scope = app.Services.CreateScope();
-            var sp = scope.ServiceProvider;
-            var job = await JobProcessor.TryClaimNextJobAsync(sp.GetRequiredService<AppDbContext>(), DateTime.UtcNow,
-                sp.GetRequiredService<AppMetrics>(), default);
-            Assert.Equal(jobId, job!.Id);
-            Assert.Equal(attempt, job.Attempts);
-            var handler = sp.GetRequiredKeyedService<IJobHandler>(job.JobType);
-            if (attempt == 1)
+            if (context.ChangeTracker.Entries<Position>().Any())
             {
-                app.AfterTransactionalSave = context =>
-                {
-                    Assert.True(context.ChangeTracker.Entries<TransferBatch>().Single().Entity.CompletedAtUtc.HasValue);
-                    Assert.Equal(10, context.ChangeTracker.Entries<Position>().Count());
-                    throw new OperationCanceledException("Interrupted before import commit");
-                };
-                await Assert.ThrowsAsync<OperationCanceledException>(() => handler.ExecuteAsync(job, default));
-                app.AfterTransactionalSave = null;
-                Assert.False(await db.Set<TransferBatch>().AnyAsync(b => b.Id == good.Id && b.CompletedAtUtc != null));
-                Assert.False(await db.AuditEvents.AnyAsync(a => a.Action == "positions.import" || a.Action == "positions.create"));
-                Assert.True(await db.FileLinks.AnyAsync(l => l.FileId == good.FileId));
-                output.WriteLine($"T06 before commit batch={good.Id} staged=10 completed=0 successAudits=0 sourceLinked=true");
+                Assert.True(context.ChangeTracker.Entries<TransferBatch>().Single().Entity.CompletedAtUtc.HasValue);
+                Assert.Equal(10, context.ChangeTracker.Entries<Position>().Count());
+                throw new OperationCanceledException("Interrupted before import commit");
             }
-            else
-            {
-                var result = await handler.ExecuteAsync(job, default);
-                await result!.Content.DisposeAsync();
-                Assert.True(await db.Set<TransferBatch>().AnyAsync(b => b.Id == good.Id && b.CompletedAtUtc != null));
-            }
-            var count = await db.Positions.CountAsync();
-            Assert.Equal(attempt == 1 ? 0 : 10, count);
-            output.WriteLine($"T06 claimed attempt={attempt} job={jobId} writes={count}");
-            await db.Jobs.Where(j => j.Id == jobId).ExecuteUpdateAsync(x => x.SetProperty(j => j.LeaseUntilUtc, DateTime.UtcNow.AddMinutes(-1)));
+        };
+        using (var scope = app.Services.CreateScope())
+        {
+            await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunImportAsync(jobId, default));
         }
-        Assert.True(await processor.ProcessNextJobAsync(default));
+        app.AfterTransactionalSave = null;
+        Assert.False(await db.Set<TransferBatch>().AnyAsync(b => b.Id == good.Id && b.CompletedAtUtc != null));
+        Assert.False(await db.AuditEvents.AnyAsync(a => a.Action == "positions.import" || a.Action == "positions.create"));
+        Assert.True(await db.FileLinks.AnyAsync(l => l.FileId == good.FileId));
+        Assert.Equal(0, await db.Positions.CountAsync());
+        output.WriteLine($"T06 before commit batch={good.Id} staged=10 completed=0 successAudits=0 sourceLinked=true");
+
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunImportAsync(jobId, default);
+        }
         var completed = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == jobId);
-        Assert.Equal((BackgroundJobStatus.Succeeded, 3, 10), (completed.Status, completed.Attempts, await db.Positions.CountAsync()));
+        Assert.Equal((BackgroundJobStatus.Succeeded, 10), (completed.Status, await db.Positions.CountAsync()));
         Assert.True(await db.Positions.AnyAsync(p => p.Code == "001" && p.Name == "岗位,1"));
         var audit = await db.AuditEvents.SingleAsync(a => a.Action == "positions.import" && a.ResourceId == good.Id.ToString());
         Assert.Equal(10, await db.AuditEvents.CountAsync(a => a.Action == "positions.create"));
         var source = await client.GetStringAsync($"/api/v1/jobs/{jobId}/result");
         Assert.Equal(11, source.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
-        output.WriteLine($"F06-B batch={good.Id} job={jobId} attempts=3 writes=10 audit={audit.Id} file={completed.ResultFileId}\n{source}");
+        output.WriteLine($"F06-B batch={good.Id} job={jobId} writes=10 audit={audit.Id} file={completed.ResultFileId}\n{source}");
 
         var late = await PreviewAsync(client, "L1,一,DEPT-A,\nL2,二,DEPT-A,");
         var lateJob = await ConfirmAsync(client, late);
         var dept = await db.Departments.SingleAsync(x => x.Code == "DEPT-A");
         (await client.PostAsJsonAsync("/api/v1/positions", new { code = "L2", name = "并发", departmentId = dept.Id })).EnsureSuccessStatusCode();
-        Assert.True(await processor.ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunImportAsync(lateJob, default);
+        }
         var failed = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == lateJob);
         Assert.Equal(BackgroundJobStatus.Failed, failed.Status);
         Assert.Contains("第 3 行", failed.ErrorMessage, StringComparison.Ordinal);
@@ -144,12 +138,15 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         var deniedJob = await ConfirmAsync(client, denied);
         db.Remove(await db.RolePermissionGrants.SingleAsync(g => g.PermissionCode == "positions.import"));
         await db.SaveChangesAsync();
-        Assert.True(await processor.ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunImportAsync(deniedJob, default);
+        }
         Assert.Equal(BackgroundJobStatus.Failed, (await db.Jobs.SingleAsync(j => j.Id == deniedJob)).Status);
         Assert.False(await db.Positions.AnyAsync(p => p.Code == "D1"));
         output.WriteLine($"revoked batch={denied.Id} job={deniedJob} writes=0");
         Assert.Equal(2, await db.FileLinks.CountAsync(l => l.ResourceType == "TransferBatch"));
-        await JobWorkerService.CleanupExpiredFilesAsync(db, app.Services.GetRequiredService<IFileStorage>(),
+        await MaintenanceJobs.CleanupExpiredFilesAsync(db, app.Services.GetRequiredService<IFileStorage>(),
             DateTime.UtcNow.AddDays(2), default, policies: app.Services.GetServices<FailedSourceRetention>());
         Assert.False(await db.FileLinks.AnyAsync(l => l.ResourceType == "TransferBatch"));
         Assert.Equal("Expired", (await db.Files.SingleAsync(f => f.Id == denied.FileId)).Status);
@@ -190,14 +187,17 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         Assert.False(await db.Set<TransferBatch>().AnyAsync(b => b.Id == expired.Id || b.Id == blank.Id));
         var jobId = await ConfirmAsync(client, next);
         await db.Files.Where(f => f.Id == next.FileId).ExecuteUpdateAsync(s => s.SetProperty(f => f.ExpiresAtUtc, DateTime.UtcNow.AddMinutes(-1)));
-        await JobWorkerService.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, default);
+        await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, default);
         Assert.True(await db.FileLinks.AnyAsync(l => l.FileId == next.FileId));
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunImportAsync(jobId, default);
+        }
         Assert.Equal(1, await db.Positions.CountAsync());
         var job = await db.Jobs.SingleAsync(j => j.Id == jobId);
         Assert.Equal(BackgroundJobStatus.Succeeded, job.Status);
         await db.Files.Where(f => f.Id == job.ResultFileId).ExecuteUpdateAsync(s => s.SetProperty(f => f.ExpiresAtUtc, DateTime.UtcNow.AddMinutes(-1)));
-        await JobWorkerService.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, default);
+        await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, default);
         var detail = await client.GetFromJsonAsync<BackgroundJobDto>($"/api/v1/jobs/{jobId}");
         Assert.Equal(("Succeeded", false), (detail!.Status, detail.CanDownloadResult));
         var download = await client.GetAsync($"/api/v1/jobs/{jobId}/result");
@@ -225,7 +225,10 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         var confirm = await client.PostAsJsonAsync($"/api/v1/imports/{pending.Id}/confirm",
             new ConfirmImport(pending.FileId, pending.Version, pending.Digest));
         Assert.Equal(HttpStatusCode.Forbidden, confirm.StatusCode);
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunImportAsync(job, default);
+        }
         var failed = await db.Jobs.SingleAsync(j => j.Id == job);
         Assert.Equal(BackgroundJobStatus.Failed, failed.Status);
         Assert.Contains("第 3 行", failed.ErrorMessage, StringComparison.Ordinal);
@@ -251,7 +254,10 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
             var queuedJob = (await response.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
             Assert.Equal(queuedJob.StatusUrl, response.Headers.Location?.OriginalString);
             var id = queuedJob.JobId;
-            Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+            using (var scope = app.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunExportAsync(id, default);
+            }
             var job = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == id);
             output.WriteLine($"F06-C filter={keyword} job={id} file={job.ResultFileId} rows={count} status={job.Status} {job.ErrorMessage}");
             if (count > 100)
@@ -280,7 +286,10 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
             var queuedJob = (await response.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
             Assert.Equal(queuedJob.StatusUrl, response.Headers.Location?.OriginalString);
             var id = queuedJob.JobId;
-            Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+            using (var scope = app.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunExportAsync(id, default);
+            }
             var csv = await client.GetStringAsync($"/api/v1/jobs/{id}/result");
             Assert.Equal(ids.Length + 1, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
             Assert.Contains("P000,match", csv, StringComparison.Ordinal);
@@ -293,7 +302,10 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         grant.ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Department;
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/v1/jobs/{fileJob}/result")).StatusCode);
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunExportAsync(beforeRevoke, default);
+        }
         var denied = await db.Jobs.SingleAsync(j => j.Id == beforeRevoke);
         Assert.Equal(BackgroundJobStatus.Failed, denied.Status);
         Assert.Null(denied.ResultFileId);
@@ -321,7 +333,10 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         {
             var response = await client.PostAsJsonAsync("/api/v1/exports", new { mode = "all" });
             var job = await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<EnqueuedJobResponse>();
-            Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+            using (var scope = app.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunExportAsync(job!.JobId, default);
+            }
             return job!.JobId;
         }
 
@@ -362,7 +377,6 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         await using var app = new PostgresApp();
         using var client = await app.LoginAsync("sysadmin");
         await using var db = app.CreateDb();
-        var processor = app.Services.GetRequiredService<JobProcessor>();
         async Task<int> MeasureAsync(int count, bool available)
         {
             var before = app.CommandCount;
@@ -378,9 +392,14 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
             var invalid = await PreviewAsync(client, $"ERR{i},,DEPT-A,");
             var report = await client.PostAsync($"/api/v1/imports/{invalid.Id}/errors", null);
             Assert.Equal(HttpStatusCode.Accepted, report.StatusCode);
-            await ConfirmAsync(client, await PreviewAsync(client, $"OK{i},岗位{i},DEPT-A,"));
-            Assert.True(await processor.ProcessNextJobAsync(default));
-            Assert.True(await processor.ProcessNextJobAsync(default));
+            var reportId = (await report.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!.JobId;
+            var impId = await ConfirmAsync(client, await PreviewAsync(client, $"OK{i},岗位{i},DEPT-A,"));
+            using (var scope = app.Services.CreateScope())
+            {
+                var jobs = scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>();
+                await jobs.RunErrorReportAsync(reportId, default);
+                await jobs.RunImportAsync(impId, default);
+            }
             if (i == 1)
             {
                 await MeasureAsync(2, true);

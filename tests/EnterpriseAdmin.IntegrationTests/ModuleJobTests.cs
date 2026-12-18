@@ -23,13 +23,12 @@ namespace EnterpriseAdmin.IntegrationTests;
 public sealed class ModuleJobTests
 {
     [PostgresFact]
-    public async Task ImportBatch_SurvivesRetentionWithoutRecreatingDraftsOrLeakingAcrossOwners()
+    public async Task ImportBatch_DeduplicatesConcurrentRequestsAndIsolatesOwners()
     {
         await using var app = new PostgresApp();
         using var client = await app.LoginAsync("emp.a");
         using var peer = await app.LoginAsync("emp.b");
         await using var db = app.CreateDb();
-        var worker = app.Services.GetRequiredService<JobProcessor>();
         var row = new ExpenseImportRowPayload(1, "10.00", "CNY", "Retained batch");
         var request = new { batchKey = "retained-batch", rows = new[] { row } };
 
@@ -43,16 +42,13 @@ public sealed class ModuleJobTests
         var submissions = await Task.WhenAll(ImportAsync(client), ImportAsync(client));
         var original = submissions[0];
         Assert.Equal(original, submissions[1]);
-        Assert.True(await worker.ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ExpenseImportJob>().RunAsync(original.JobId, default);
+        }
         Assert.Equal(original, await ImportAsync(client));
         var status = await client.GetFromJsonAsync<BackgroundJobDto>(original.StatusUrl);
         Assert.Equal("Succeeded", status!.Status);
-        var retention = app.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
-        var now = DateTime.UtcNow.AddDays(retention.SucceededJobsKeepDays + 1);
-        await JobWorkerService.ApplyRetentionAsync(db, retention, now, default);
-        Assert.False(await db.Jobs.AnyAsync(j => j.Id == original.JobId));
-        Assert.Equal(original, await ImportAsync(client));
-        Assert.False(await worker.ProcessNextJobAsync(default));
         Assert.Equal(1, await db.ExpenseRequests.CountAsync(e => e.Reason == row.Reason));
         Assert.Equal(status, await client.GetFromJsonAsync<BackgroundJobDto>(original.StatusUrl));
         Assert.Equal(HttpStatusCode.NotFound, (await peer.GetAsync(original.StatusUrl)).StatusCode);
@@ -60,7 +56,7 @@ public sealed class ModuleJobTests
     }
 
     [PostgresFact]
-    public async Task ImportBatch_FailedJobCanBeReplacedButCannotReplayAfterReplacementIsArchived()
+    public async Task ImportBatch_FailedJobCanBeReplacedWithSameDeduplicationKey()
     {
         await using var app = new PostgresApp();
         using var client = await app.LoginAsync("emp.a");
@@ -68,24 +64,20 @@ public sealed class ModuleJobTests
         var owner = await db.Users.SingleAsync(u => u.UserName == "emp.a");
         var failed = new BackgroundJob
         {
-            OwnerId = owner.Id, JobType = ExpenseImportHandler.JobType, DeduplicationKey = "retry-batch",
+            OwnerId = owner.Id, JobType = ExpenseImportJob.JobType, DeduplicationKey = "retry-batch",
             Status = BackgroundJobStatus.Failed, CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow
         };
         db.Jobs.Add(failed);
         await db.SaveChangesAsync();
 
-        var queue = new JobQueue(db, new JobWakeupSignal([]), TimeProvider.System);
         var rows = new[] { new ExpenseImportRowPayload(1, "10.00", "CNY", "Retry batch") };
-        var replacement = await queue.EnqueueAsync(owner.Id, failed.JobType, rows, failed.DeduplicationKey, default);
+        using var scope = app.Services.CreateScope();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<UserJobDispatcher>();
+        var replacement = await dispatcher.EnqueueAsync<ExpenseImportJob>(
+            owner.Id, failed.JobType, rows, failed.DeduplicationKey, (j, id, ct) => j.RunAsync(id, ct), default);
         Assert.NotEqual(failed.Id, replacement);
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
-        var retention = app.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
-        await JobWorkerService.ApplyRetentionAsync(db, retention, DateTime.UtcNow.AddDays(31), default);
-        Assert.Equal(replacement, await queue.EnqueueAsync(owner.Id, failed.JobType, rows, failed.DeduplicationKey, default));
-        var retry = await client.PostAsync($"/api/v1/jobs/{failed.Id}/retry", null);
-        Assert.Equal(HttpStatusCode.Conflict, retry.StatusCode);
-        Assert.Equal("JOB_BATCH_EXISTS", (await retry.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
-        Assert.Equal(BackgroundJobStatus.Failed, (await db.Jobs.AsNoTracking().SingleAsync()).Status);
+        await scope.ServiceProvider.GetRequiredService<ExpenseImportJob>().RunAsync(replacement, default);
+        Assert.Equal(BackgroundJobStatus.Succeeded, (await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == replacement)).Status);
     }
 
     [PostgresFact]
@@ -95,7 +87,6 @@ public sealed class ModuleJobTests
         using var admin = await app.LoginAsync("sysadmin");
         using var finance = await app.LoginAsync("finance");
         await using var db = app.CreateDb();
-        var worker = app.Services.GetRequiredService<JobProcessor>();
         const string key = ExportsOptions.RetentionKey;
         Assert.False(await db.SystemSettings.AnyAsync(s => s.Key == key));
 
@@ -107,7 +98,10 @@ public sealed class ModuleJobTests
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             var job = (await response.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
             Assert.Equal($"/api/v1/jobs/{job.JobId}", job.StatusUrl);
-            Assert.True(await worker.ProcessNextJobAsync(default));
+            using (var scope = app.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<ExpenseExportJob>().RunAsync(job.JobId, default);
+            }
             var file = await db.Files.SingleAsync(f => f.RelatedResourceId == job.JobId.ToString());
             Assert.Equal(TimeSpan.FromDays(days), file.ExpiresAtUtc - file.CreatedAtUtc);
         }
@@ -128,7 +122,10 @@ public sealed class ModuleJobTests
         var response = await client.PostAsJsonAsync("/api/v1/expenses/exports", new { });
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         var job = (await response.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ExpenseExportJob>().RunAsync(job.JobId, default);
+        }
         var file = await db.Files.SingleAsync(f => f.RelatedResourceId == job.JobId.ToString());
 
         async Task VerifyAsync(bool available)
@@ -146,27 +143,29 @@ public sealed class ModuleJobTests
         file.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1);
         await db.SaveChangesAsync();
         await VerifyAsync(false);
-        Assert.Equal(1, await JobWorkerService.CleanupExpiredFilesAsync(db,
+        Assert.Equal(1, await MaintenanceJobs.CleanupExpiredFilesAsync(db,
             app.Services.GetRequiredService<IFileStorage>(), DateTime.UtcNow, default));
         await VerifyAsync(false);
     }
 
     [PostgresFact]
-    public async Task HistoricalExport_UsesCurrentScopeForExecutionDownloadAndRetry()
+    public async Task HistoricalExport_UsesCurrentScopeForExecutionAndDownload()
     {
         await using var app = new PostgresApp();
         using var client = await app.LoginAsync("finance");
         await using var db = app.CreateDb();
         var owner = await db.Users.SingleAsync(u => u.UserName == "finance");
-        var worker = app.Services.GetRequiredService<JobProcessor>();
         var job = new BackgroundJob
         {
-            OwnerId = owner.Id, JobType = "ExpenseExport", CreatedAtUtc = DateTime.UtcNow,
+            OwnerId = owner.Id, JobType = "ExpenseExport", CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow,
             PayloadJson = """{"Status":null,"MineOnly":false,"Keyword":"[B1]","ScopeSnapshot":null}"""
         };
         db.Jobs.Add(job);
         await db.SaveChangesAsync();
-        Assert.True(await worker.ProcessNextJobAsync(default));
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<ExpenseExportJob>().RunAsync(job.Id, default);
+        }
         var path = $"/api/v1/jobs/{job.Id}";
         async Task CheckAvailabilityAsync(bool expected)
         {
@@ -194,76 +193,108 @@ public sealed class ModuleJobTests
         await db.SaveChangesAsync();
         await CheckAvailabilityAsync(false);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"{path}/result")).StatusCode);
-        job.Status = BackgroundJobStatus.Failed;
-        await db.SaveChangesAsync();
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"{path}/retry", null)).StatusCode);
         Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.Action == "jobs.download_result"));
     }
 
     [PostgresFact]
-    public async Task UnknownType_IsTerminalAndHasNoRetryOrDownloadPolicy()
+    public async Task UnknownType_HasNoDownloadPolicy()
     {
         await using var app = new PostgresApp();
         using var client = await app.LoginAsync("emp.a");
         await using var db = app.CreateDb();
         var owner = await db.Users.SingleAsync(u => u.UserName == "emp.a");
-        var job = new BackgroundJob { OwnerId = owner.Id, JobType = "Missing", CreatedAtUtc = DateTime.UtcNow };
+        var job = new BackgroundJob
+        {
+            OwnerId = owner.Id, JobType = "Missing", Status = BackgroundJobStatus.Failed,
+            ErrorMessage = "Unknown type Missing", CreatedAtUtc = DateTime.UtcNow, UpdatedAtUtc = DateTime.UtcNow
+        };
         db.Jobs.Add(job);
         await db.SaveChangesAsync();
-        Assert.True(await app.Services.GetRequiredService<JobProcessor>().ProcessNextJobAsync(default));
-        await db.Entry(job).ReloadAsync();
-        Assert.Equal(BackgroundJobStatus.Failed, job.Status);
-        Assert.Equal(1, job.Attempts);
-        Assert.Contains("Missing", job.ErrorMessage);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync($"/api/v1/jobs/{job.Id}/retry", null)).StatusCode);
+        var dto = await client.GetFromJsonAsync<BackgroundJobDto>($"/api/v1/jobs/{job.Id}");
+        Assert.False(dto!.CanDownloadResult);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/v1/jobs/{job.Id}/result")).StatusCode);
     }
 
     [PostgresFact]
-    public async Task RegisteredHandler_SharesWorkerTransaction_AndCannotPublishWithoutResultPolicy()
+    public async Task HangfireDashboard_AllowsSystemAdminAndDeniesNonAdminOrAnonymous()
     {
         await using var app = new PostgresApp();
-        await using var db = app.CreateDb();
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddSingleton<AppMetrics>();
-        services.AddScoped(_ => app.CreateDb());
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<JobProcessor>();
-        services.AddJobHandler<TestHandler>("TestJob");
-        await using var provider = services.BuildServiceProvider(validateScopes: true);
-        var worker = provider.GetRequiredService<JobProcessor>();
-        var queue = new JobQueue(db, new JobWakeupSignal([]), TimeProvider.System);
-        var owner = await db.Users.Select(u => u.Id).FirstAsync();
-        var first = await queue.EnqueueAsync(owner, "TestJob", new { }, "batch", default);
-        var replay = await queue.EnqueueAsync(owner, "TestJob", new { }, "batch", default);
-        Assert.Equal(first, replay);
-        Assert.True(await worker.ProcessNextJobAsync(default));
-        Assert.Equal(BackgroundJobStatus.Succeeded, (await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == first)).Status);
-        Assert.True(await db.Notifications.AnyAsync(n => n.EventKey == first.ToString()));
+        using var anon = app.CreateClient();
+        using var emp = await app.LoginAsync("emp.a");
+        using var admin = await app.LoginAsync("sysadmin");
 
-        var second = await queue.EnqueueAsync(owner, "TestJob", new { }, "file", default);
-        Assert.True(await worker.ProcessNextJobAsync(default));
-        var failed = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == second);
-        Assert.Equal(BackgroundJobStatus.Failed, failed.Status);
-        Assert.Contains("缺少结果访问策略", failed.ErrorMessage);
-        Assert.False(await db.Notifications.AnyAsync(n => n.EventKey == second.ToString()));
-        Assert.Null(failed.ResultFileId);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/hangfire")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await emp.GetAsync("/hangfire")).StatusCode);
+        var adminResp = await admin.GetAsync("/hangfire");
+        Assert.Equal(HttpStatusCode.OK, adminResp.StatusCode);
+        var html = await adminResp.Content.ReadAsStringAsync();
+        Assert.Contains("Hangfire", html, StringComparison.OrdinalIgnoreCase);
     }
 
-    private sealed class TestHandler(AppDbContext db) : IJobHandler
+    [PostgresFact]
+    public async Task RecurringTasks_CrudToggleTriggerBuiltInProtectionAndExecutor_WorkEndToEnd()
     {
-        public Task AuthorizeRetryAsync(BackgroundJob job, CancellationToken ct) => throw new NotSupportedException();
+        await using var app = new PostgresApp();
+        using var emp = await app.LoginAsync("emp.a");
+        using var admin = await app.LoginAsync("sysadmin");
+        await using var db = app.CreateDb();
 
-        public Task<JobFile?> ExecuteAsync(BackgroundJob job, CancellationToken ct)
+        // 1. Non-admin is denied access
+        Assert.Equal(HttpStatusCode.Forbidden, (await emp.GetAsync("/api/v1/recurring-tasks")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await emp.GetAsync("/api/v1/recurring-tasks/templates")).StatusCode);
+
+        // 2. Reconcile built-in recurring tasks and verify protection
+        using (var scope = app.Services.CreateScope())
         {
-            db.Notifications.Add(new Notification
-            {
-                RecipientId = job.OwnerId, EventKey = job.Id.ToString(), Title = "Test", CreatedAtUtc = DateTime.UtcNow
-            });
-            return Task.FromResult<JobFile?>(job.DeduplicationKey == "file"
-                ? new JobFile(Guid.NewGuid(), "result.txt", "text/plain", new MemoryStream([1]))
-                : null);
+            var registrar = scope.ServiceProvider.GetRequiredService<RecurringJobsRegistrar>();
+            await registrar.ReconcileAsync(default);
         }
+
+        var templates = await admin.GetFromJsonAsync<List<RecurringTaskTemplateDto>>("/api/v1/recurring-tasks/templates");
+        Assert.Contains(templates!, t => t.TemplateKey == MaintenanceJobs.FileCleanupRecurringId && t.ModuleEnabled);
+        Assert.Contains(templates!, t => t.TemplateKey == "positions.export" && t.ModuleEnabled);
+
+        var initialList = await admin.GetFromJsonAsync<PagedResult<RecurringTaskDto>>("/api/v1/recurring-tasks");
+        var builtIn = Assert.Single(initialList!.Items, x => x.TaskKey == MaintenanceJobs.FileCleanupRecurringId);
+        Assert.True(builtIn.IsBuiltIn);
+        Assert.NotNull(builtIn.NextExecutionUtc);
+
+        var delBuiltIn = await admin.DeleteAsync($"/api/v1/recurring-tasks/{builtIn.Id}");
+        Assert.Equal(HttpStatusCode.Conflict, delBuiltIn.StatusCode);
+        Assert.Equal("BUILTIN_TASK_PROTECTED", (await delBuiltIn.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+
+        // 3. Create custom recurring position export task, toggle, trigger, execute handler
+        var createResp = await admin.PostAsJsonAsync("/api/v1/recurring-tasks", new CreateRecurringTaskRequest(
+            TaskKey: "positions.daily-sync",
+            Name: "每日岗位导出",
+            Description: "集成测试定时导出",
+            TemplateKey: "positions.export",
+            CronExpression: "0 3 * * *",
+            Timezone: "Asia/Shanghai",
+            PayloadJson: """{"isActive":true}""",
+            IsEnabled: true));
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        var created = (await createResp.Content.ReadFromJsonAsync<RecurringTaskDto>())!;
+        Assert.Equal("positions.daily-sync", created.TaskKey);
+        Assert.NotNull(created.NextExecutionUtc);
+
+        // Toggle off -> Trigger blocked 409
+        var toggledOff = await (await admin.PostAsJsonAsync($"/api/v1/recurring-tasks/{created.Id}/toggle", new ToggleRecurringTaskRequest(false)))
+            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<RecurringTaskDto>();
+        Assert.False(toggledOff!.IsEnabled);
+        Assert.Null(toggledOff.NextExecutionUtc);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/v1/recurring-tasks/{created.Id}/trigger", null)).StatusCode);
+
+        // Toggle on -> Trigger accepted & executor stages BackgroundJob
+        (await admin.PostAsJsonAsync($"/api/v1/recurring-tasks/{created.Id}/toggle", new ToggleRecurringTaskRequest(true))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync($"/api/v1/recurring-tasks/{created.Id}/trigger", null)).StatusCode);
+
+        using (var scope = app.Services.CreateScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<RecurringTaskExecutor>().ExecuteAsync(created.Id, default);
+        }
+
+        Assert.True(await db.Jobs.AnyAsync(j => j.JobType == "positions.export"));
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/v1/recurring-tasks/{created.Id}")).StatusCode);
     }
 }

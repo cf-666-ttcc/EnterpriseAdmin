@@ -1,0 +1,495 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq.Expressions;
+using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Common.Observability;
+using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
+using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
+using EnterpriseAdmin.Api.Modules.System.Domain;
+using Hangfire;
+using Hangfire.Dashboard;
+using Hangfire.States;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using AppJob = EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob;
+
+namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
+
+public sealed record JobFile(Guid Id, string FileName, string ContentType, Stream Content);
+
+public sealed record JobResultRequest(Guid Id, string? PayloadJson);
+
+public sealed record JobResultDecision(string ActorName, ApiException? Denial = null);
+
+public interface IJobResultAccess
+{
+    Task<IReadOnlyDictionary<Guid, JobResultDecision>> EvaluateDownloadsAsync(
+        Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct);
+
+    async Task<string> AuthorizeDownloadAsync(AppJob job, CancellationToken ct)
+    {
+        var decisions = await EvaluateDownloadsAsync(job.OwnerId, job.JobType, [new(job.Id, job.PayloadJson)], ct);
+        var decision = decisions[job.Id];
+        if (decision.Denial is not null) throw decision.Denial;
+        return decision.ActorName;
+    }
+}
+
+public sealed class PermanentJobException(string message) : Exception(message);
+
+public static class JobResultRegistration
+{
+    public static void AddJobResultAccess<T>(this IServiceCollection services, string jobType)
+        where T : class, IJobResultAccess
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobType);
+        if (services.Any(d => d.ServiceType == typeof(IJobResultAccess) && Equals(d.ServiceKey, jobType)))
+        {
+            throw new InvalidOperationException($"任务结果访问策略重复注册：{jobType}");
+        }
+
+        services.AddKeyedScoped<IJobResultAccess, T>(jobType);
+    }
+}
+
+public sealed class UserJobDispatcher(
+    AppDbContext db,
+    IBackgroundJobClient hangfire,
+    TimeProvider timeProvider)
+{
+    public Task<Guid?> FindExistingAsync(Guid ownerId, string jobType, string dedupKey, CancellationToken ct) =>
+        db.Jobs.Where(j => j.OwnerId == ownerId
+                && j.JobType == jobType
+                && j.DeduplicationKey == dedupKey
+                && j.Status != BackgroundJobStatus.Failed)
+            .Select(j => (Guid?)j.Id)
+            .SingleOrDefaultAsync(ct);
+
+    public AppJob Stage<T>(
+        Guid ownerId,
+        string jobType,
+        T payload,
+        string? dedupKey = null,
+        string? correlationId = null)
+    {
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var resolvedCorrelationId = !string.IsNullOrWhiteSpace(correlationId)
+            ? correlationId
+            : Activity.Current?.TraceId.ToString();
+
+        var job = new AppJob
+        {
+            Id = Guid.CreateVersion7(),
+            JobType = jobType,
+            OwnerId = ownerId,
+            DeduplicationKey = dedupKey,
+            PayloadJson = payload is null ? null : JsonSerializer.Serialize(payload),
+            CorrelationId = resolvedCorrelationId is { Length: > 128 } ? resolvedCorrelationId[..128] : resolvedCorrelationId,
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow
+        };
+        db.Jobs.Add(job);
+        return job;
+    }
+
+    public async Task<Guid> EnqueueAsync<TJob>(
+        Guid ownerId,
+        string jobType,
+        object? payload,
+        string? dedupKey,
+        Expression<Func<TJob, Guid, CancellationToken, Task>> jobCall,
+        CancellationToken ct,
+        string? correlationId = null,
+        string queue = "default")
+    {
+        if (dedupKey is not null && await FindExistingAsync(ownerId, jobType, dedupKey, ct) is Guid priorId)
+        {
+            return priorId;
+        }
+
+        var job = Stage(ownerId, jobType, payload, dedupKey, correlationId);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (dedupKey is not null
+            && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            db.Entry(job).State = EntityState.Detached;
+            if (await FindExistingAsync(ownerId, jobType, dedupKey, ct) is Guid existingId)
+            {
+                return existingId;
+            }
+            throw;
+        }
+
+        var hangfireJobId = DispatchToHangfire(job.Id, jobCall, queue);
+        job.HangfireJobId = hangfireJobId;
+        await db.SaveChangesAsync(ct);
+        return job.Id;
+    }
+
+    public string DispatchToHangfire<TJob>(
+        Guid jobId,
+        Expression<Func<TJob, Guid, CancellationToken, Task>> jobCall,
+        string queue = "default")
+    {
+        var rewritten = RewriteWithJobId(jobCall, jobId);
+        return string.Equals(queue, "default", StringComparison.OrdinalIgnoreCase)
+            ? hangfire.Enqueue(rewritten)
+            : hangfire.Create(rewritten, new EnqueuedState(queue));
+    }
+
+    private static Expression<Func<TJob, Task>> RewriteWithJobId<TJob>(
+        Expression<Func<TJob, Guid, CancellationToken, Task>> template,
+        Guid jobId)
+    {
+        var jobParam = template.Parameters[0];
+        var body = new ParameterReplacer(
+            template.Parameters[1], Expression.Constant(jobId),
+            template.Parameters[2], Expression.Constant(CancellationToken.None)).Visit(template.Body);
+        return Expression.Lambda<Func<TJob, Task>>(body, jobParam);
+    }
+
+    private sealed class ParameterReplacer(
+        ParameterExpression p1, Expression r1,
+        ParameterExpression p2, Expression r2) : ExpressionVisitor
+    {
+        protected override Expression VisitParameter(ParameterExpression node)
+        {
+            if (node == p1) return r1;
+            if (node == p2) return r2;
+            return base.VisitParameter(node);
+        }
+    }
+}
+
+public sealed partial class JobExecutionHelper(
+    AppDbContext db,
+    AppMetrics metrics,
+    TimeProvider timeProvider,
+    SystemSettingValidator settings,
+    ILogger<JobExecutionHelper> logger,
+    IFileStorage? storage = null,
+    IModuleStateProvider? moduleStates = null)
+{
+    public async Task RunAsync(
+        Guid jobId,
+        Func<AppJob, CancellationToken, Task<JobFile?>> execute,
+        CancellationToken ct)
+    {
+        var job = await db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
+        if (job is null)
+        {
+            return;
+        }
+
+        if (moduleStates is not null && ModuleCatalog.GetOwnerModuleKeyForJobType(job.JobType) is { } ownerModule)
+        {
+            var modStatus = await moduleStates.GetStatusAsync(ownerModule, ct);
+            if (modStatus == ModuleRuntimeStatus.Disabled)
+            {
+                await MarkFailedAsync(job, $"所属模块 {ownerModule} 已停用，已中止执行任务：{job.JobType}", ct);
+                return;
+            }
+        }
+
+        using var activity = AppMetrics.ActivitySource.StartActivity($"job.execute {job.JobType}", ActivityKind.Consumer);
+        activity?.SetTag("job.type", job.JobType);
+        activity?.SetTag("job.id", job.Id);
+        if (!string.IsNullOrWhiteSpace(job.CorrelationId))
+        {
+            activity?.SetTag("correlation.id", job.CorrelationId);
+        }
+
+        using var logScope = logger.BeginScope(new Dictionary<string, object>
+        {
+            ["JobId"] = job.Id,
+            ["JobType"] = job.JobType,
+            ["TraceId"] = job.CorrelationId ?? job.Id.ToString()
+        });
+
+        job.Status = BackgroundJobStatus.Running;
+        job.UpdatedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+
+        try
+        {
+            var result = await execute(job, ct);
+            await using var content = result?.Content;
+            if (result is not null)
+            {
+                if (storage is null)
+                {
+                    throw new PermanentJobException("当前环境未启用文件服务，无法保存任务结果文件。");
+                }
+
+                var storageKey = storage.CreateKey(Path.GetExtension(result.FileName));
+                await storage.WriteAsync(storageKey, result.Content, ct);
+                var days = int.Parse(await settings.GetValueAsync(db, ExportsOptions.RetentionKey, ct), CultureInfo.InvariantCulture);
+                var now = timeProvider.GetUtcNow().UtcDateTime;
+
+                db.Files.Add(new StoredFile
+                {
+                    Id = result.Id,
+                    StorageKey = storageKey,
+                    OriginalFileName = result.FileName,
+                    ContentType = result.ContentType,
+                    SizeBytes = result.Content.Length,
+                    OwnerId = job.OwnerId,
+                    Status = "Active",
+                    RelatedResourceType = "Job",
+                    RelatedResourceId = job.Id.ToString(),
+                    CreatedAtUtc = now,
+                    ExpiresAtUtc = now.AddDays(days)
+                });
+                job.ResultFileId = result.Id;
+            }
+
+            job.ErrorMessage = null;
+            job.Status = BackgroundJobStatus.Succeeded;
+            job.Progress = 100;
+            job.UpdatedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+
+            metrics.RecordJobCompleted(job.JobType);
+            activity?.SetStatus(ActivityStatusCode.Ok);
+        }
+        catch (PermanentJobException ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            db.ChangeTracker.Clear();
+            var fresh = await db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
+            if (fresh is not null)
+            {
+                await MarkFailedAsync(fresh, ex.Message, ct);
+            }
+            LogPermanentJobFailure(logger, jobId, job.JobType, ex);
+        }
+        catch (Exception ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            db.ChangeTracker.Clear();
+            var fresh = await db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
+            if (fresh is not null)
+            {
+                await MarkFailedAsync(fresh, ex.Message, ct);
+            }
+            throw;
+        }
+    }
+
+    private async Task MarkFailedAsync(AppJob job, string message, CancellationToken ct)
+    {
+        job.Status = BackgroundJobStatus.Failed;
+        job.ErrorMessage = message.Length > 950 ? message[..950] : message;
+        job.UpdatedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+        metrics.RecordJobFailed(job.JobType);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Background job {JobId} ({JobType}) failed permanently.")]
+    private static partial void LogPermanentJobFailure(ILogger logger, Guid jobId, string jobType, Exception exception);
+}
+
+public sealed partial class HangfireDashboardAuthFilter : IDashboardAuthorizationFilter
+{
+    public bool Authorize(DashboardContext context)
+    {
+        var user = context.GetHttpContext().User;
+        return user.Identity?.IsAuthenticated == true
+            && (user.IsInRole("SystemAdmin") || user.IsInRole("SYSTEMADMIN"));
+    }
+}
+
+public sealed partial class MaintenanceJobs(
+    AppDbContext db,
+    IInbox inbox,
+    IOptions<RetentionOptions> retention,
+    TimeProvider clock,
+    IEnumerable<FailedSourceRetention> policies,
+    ILogger<MaintenanceJobs> logger,
+    IFileStorage? fileStorage = null)
+{
+    public const string FileCleanupRecurringId = "maintenance.expired-file-cleanup";
+    public const string DataRetentionRecurringId = "maintenance.data-retention";
+
+    public async Task CleanupExpiredFilesJobAsync(CancellationToken ct)
+    {
+        if (fileStorage is null)
+        {
+            return;
+        }
+
+        var cleaned = await CleanupExpiredFilesAsync(db, fileStorage, clock.GetUtcNow().UtcDateTime, ct, logger, policies);
+        if (cleaned > 0)
+        {
+            LogExpiredFilesCleaned(logger, cleaned);
+        }
+    }
+
+    public async Task ApplyRetentionJobAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var jobsBefore = now.AddDays(-retention.Value.SucceededJobsKeepDays);
+        if (db.Database.IsRelational())
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                DELETE FROM jobs j
+                WHERE j."Status" = {(int)BackgroundJobStatus.Succeeded}
+                  AND j."UpdatedAtUtc" < {jobsBefore}
+                  AND NOT EXISTS (SELECT 1 FROM files f WHERE f."Id" = j."ResultFileId" AND f."Status" = 'Active')
+                """, ct);
+        }
+        else
+        {
+            var activeIds = await db.Files.Where(f => f.Status == "Active").Select(f => f.Id).ToListAsync(ct);
+            var expired = await db.Jobs
+                .Where(j => j.Status == BackgroundJobStatus.Succeeded
+                    && j.UpdatedAtUtc < jobsBefore
+                    && (!j.ResultFileId.HasValue || !activeIds.Contains(j.ResultFileId.Value)))
+                .ToListAsync(ct);
+            db.Jobs.RemoveRange(expired);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await inbox.DeleteExpiredAsync(now.AddDays(-retention.Value.ReadNotificationsKeepDays), ct);
+    }
+
+    public static async Task<int> CleanupExpiredFilesAsync(
+        AppDbContext db,
+        IFileStorage fileStorage,
+        DateTime utcNow,
+        CancellationToken ct,
+        ILogger? logger = null,
+        IEnumerable<FailedSourceRetention>? policies = null)
+    {
+        const int batchSize = 50;
+        const int maxBatchesPerSweep = 10;
+        var totalCleaned = 0;
+        var isRelational = db.Database.IsRelational();
+        foreach (var policy in policies ?? [])
+        {
+            await db.FileLinks.Where(l => l.ResourceType == policy.ResourceType && l.Purpose == policy.Purpose &&
+                    l.File!.ExpiresAtUtc <= utcNow && db.Jobs.Any(j => j.JobType == policy.JobType &&
+                        j.DeduplicationKey == l.ResourceId && j.Status == BackgroundJobStatus.Failed))
+                .ExecuteDeleteAsync(ct);
+        }
+
+        var reclaimable = db.Files.Where(f => !db.FileLinks.Any(l => l.FileId == f.Id) &&
+            (f.Status == "Active" || f.Status == "Deleted" || f.Status == "Staging") &&
+            f.ExpiresAtUtc <= utcNow);
+
+        for (var batch = 0; batch < maxBatchesPerSweep; batch++)
+        {
+            if (isRelational)
+            {
+                var candidates = await reclaimable
+                    .AsNoTracking()
+                    .OrderBy(f => f.ExpiresAtUtc)
+                    .Take(batchSize)
+                    .Select(f => new { f.Id, f.StorageKey, f.RelatedResourceId })
+                    .ToListAsync(ct);
+
+                if (candidates.Count == 0)
+                {
+                    break;
+                }
+
+                var batchCleaned = 0;
+                foreach (var candidate in candidates)
+                {
+                    await using var tx = await db.Database.BeginTransactionAsync(ct);
+                    var claimed = await reclaimable
+                        .Where(f => f.Id == candidate.Id)
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(f => f.Status, "Expired")
+                            .SetProperty(f => f.ExpiresAtUtc, (DateTime?)null), ct);
+
+                    if (claimed == 0)
+                    {
+                        await tx.RollbackAsync(ct);
+                        continue;
+                    }
+
+                    try
+                    {
+                        await fileStorage.DeleteAsync(candidate.StorageKey, ct);
+                        await tx.CommitAsync(ct);
+                        batchCleaned++;
+                    }
+                    catch (IOException ex)
+                    {
+                        await tx.RollbackAsync(ct);
+                        if (logger is not null)
+                        {
+                            LogSkippedLockedExpiredFile(logger, candidate.Id, candidate.RelatedResourceId, ex);
+                        }
+                    }
+                }
+
+                totalCleaned += batchCleaned;
+                if (candidates.Count < batchSize || batchCleaned == 0)
+                {
+                    break;
+                }
+            }
+            else
+            {
+                var expiredFiles = await reclaimable
+                    .OrderBy(f => f.ExpiresAtUtc)
+                    .Take(batchSize)
+                    .ToListAsync(ct);
+
+                if (expiredFiles.Count == 0)
+                {
+                    break;
+                }
+
+                var batchCleaned = 0;
+                foreach (var file in expiredFiles)
+                {
+                    try
+                    {
+                        await fileStorage.DeleteAsync(file.StorageKey, ct);
+                        file.Status = "Expired";
+                        file.ExpiresAtUtc = null;
+                        batchCleaned++;
+                    }
+                    catch (IOException ex)
+                    {
+                        if (logger is not null)
+                        {
+                            LogSkippedLockedExpiredFile(logger, file.Id, file.RelatedResourceId, ex);
+                        }
+                    }
+                }
+
+                if (batchCleaned > 0)
+                {
+                    await db.SaveChangesAsync(ct);
+                    totalCleaned += batchCleaned;
+                }
+
+                if (expiredFiles.Count < batchSize || batchCleaned == 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        return totalCleaned;
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Cleaned up {Count} expired private files.")]
+    private static partial void LogExpiredFilesCleaned(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Skipped locked file {FileId} for resource {ResourceId}.")]
+    private static partial void LogSkippedLockedExpiredFile(ILogger logger, Guid fileId, string? resourceId, Exception exception);
+}

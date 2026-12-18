@@ -11,8 +11,9 @@ internal sealed class AnnouncementConfiguration : IEntityTypeConfiguration<Annou
         entity.ToTable("announcements");
         entity.Property(a => a.Version).IsConcurrencyToken();
         entity.Property(a => a.ScheduleTimezone).HasMaxLength(64);
+        entity.Property(a => a.ScheduledJobId).HasMaxLength(64);
         entity.Property(a => a.PublishFailedReason).HasMaxLength(500);
         entity.HasIndex(a => new { a.AuthorId, a.CreatedAtUtc });
-        entity.HasIndex(a => a.ScheduleId);
+        entity.HasIndex(a => a.ScheduledJobId);
     }
 }

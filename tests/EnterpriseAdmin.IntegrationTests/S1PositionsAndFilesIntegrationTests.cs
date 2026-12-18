@@ -276,7 +276,7 @@ public sealed class S1PositionsAndFilesIntegrationTests
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var storage = scope.ServiceProvider.GetRequiredService<IFileStorage>();
             await db.FileLinks.Where(l => l.Id == link1Id).ExecuteDeleteAsync();
-            var cleaned1 = await JobWorkerService.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, CancellationToken.None);
+            var cleaned1 = await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, CancellationToken.None);
             Assert.Equal(0, cleaned1);
             var stillActive = await db.Files.AsNoTracking().SingleAsync(f => f.Id == uploaded.Id);
             Assert.Equal("Active", stillActive.Status);
@@ -330,8 +330,8 @@ public sealed class S1PositionsAndFilesIntegrationTests
             entity.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-10);
             await db.SaveChangesAsync();
 
-            var firstRun = await JobWorkerService.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, CancellationToken.None);
-            var secondRun = await JobWorkerService.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, CancellationToken.None);
+            var firstRun = await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, CancellationToken.None);
+            var secondRun = await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, DateTime.UtcNow, CancellationToken.None);
             Assert.Equal(1, firstRun);
             Assert.Equal(0, secondRun);
             var expiredRow = await db.Files.AsNoTracking().SingleAsync(f => f.Id == tempFile.Id);

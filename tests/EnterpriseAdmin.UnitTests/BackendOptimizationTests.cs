@@ -7,14 +7,12 @@ using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Validators;
 #endif
+using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Validators;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
-using EnterpriseAdmin.Api.Modules.Schedules.Dtos;
-using EnterpriseAdmin.Api.Modules.Schedules.Entities;
-using EnterpriseAdmin.Api.Modules.Schedules.Validators;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
@@ -172,51 +170,8 @@ public sealed class BackendOptimizationTests
     }
 
     [Fact]
-    public async Task FluentValidationActionFilter_ReturnsCamelCaseValidationProblem_OnInvalidArgument()
-    {
-        var services = new ServiceCollection();
-        services.AddSingleton<IValidator<SchedulePreviewRequest>, SchedulePreviewRequestValidator>();
-        var sp = services.BuildServiceProvider();
-
-        var httpContext = new DefaultHttpContext
-        {
-            RequestServices = sp,
-            TraceIdentifier = "trace-fv-1"
-        };
-        var actionContext = new ActionContext(httpContext, new RouteData(), new ActionDescriptor());
-        var executingContext = new ActionExecutingContext(
-            actionContext,
-            [],
-            new Dictionary<string, object?>
-            {
-                ["request"] = new SchedulePreviewRequest("OneShot", null, null, "", 5, null)
-            },
-            controller: new object());
-
-        var nextCalled = false;
-        var filter = new FluentValidationActionFilter();
-        await filter.OnActionExecutionAsync(executingContext, () =>
-        {
-            nextCalled = true;
-            return Task.FromResult(new ActionExecutedContext(actionContext, [], new object()));
-        });
-
-        Assert.False(nextCalled);
-        var badRequest = Assert.IsType<BadRequestObjectResult>(executingContext.Result);
-        var problem = Assert.IsType<ProblemDetails>(badRequest.Value);
-        Assert.Equal("VALIDATION_ERROR", problem.Extensions["code"]);
-        var errors = Assert.IsAssignableFrom<IDictionary<string, string[]>>(problem.Extensions["errors"]);
-        Assert.True(errors.ContainsKey("oneShotAtUtc"));
-        Assert.True(errors.ContainsKey("timezone"));
-    }
-
-    [Fact]
     public void RequestValidators_EnforceCrossFieldAndTrimmedRules()
     {
-        var createSchedule = new CreateScheduleRequestValidator();
-        Assert.False(createSchedule.Validate(new CreateScheduleRequest(" ", "job", null, null, "Cron", null, null, "UTC", null, null, null)).IsValid);
-        Assert.True(createSchedule.Validate(new CreateScheduleRequest("Nightly", "job", null, null, "Cron", "0 2 * * *", null, "UTC", null, "Skip", "CoalesceOnce")).IsValid);
-
         var createDict = new CreateDictionaryRequestValidator();
         Assert.False(createDict.Validate(new CreateDictionaryRequest("  ", "Name", null)).IsValid);
 
@@ -232,8 +187,8 @@ public sealed class BackendOptimizationTests
     [Fact]
     public void OpenApiStringEnumAttribute_ExtractsEnumAndLiteralValues()
     {
-        var scheduleStatuses = new OpenApiStringEnumAttribute(typeof(ScheduleStatus));
-        Assert.Equal(["Active", "Paused", "Completed", "Expired"], scheduleStatuses.Values);
+        var jobStatuses = new OpenApiStringEnumAttribute(typeof(BackgroundJobStatus));
+        Assert.Equal(["Pending", "Running", "Succeeded", "Failed"], jobStatuses.Values);
 
 #if INCLUDE_EXAMPLE_MODULES
         var fromEnum = new OpenApiStringEnumAttribute(typeof(ExpenseStatus));

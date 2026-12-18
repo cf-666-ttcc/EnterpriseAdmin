@@ -32,5 +32,4 @@ public interface IModuleStateProvider
     Task<ModuleRuntimeStatus> GetStatusAsync(string moduleKey, CancellationToken ct);
     Task<IReadOnlyDictionary<string, ModuleRuntimeStatus>> GetAllStatusesAsync(CancellationToken ct);
     Task<bool> IsEnabledAsync(string moduleKey, CancellationToken ct);
-    Task OnModuleJobFinishedAsync(string jobType, CancellationToken ct);
 }

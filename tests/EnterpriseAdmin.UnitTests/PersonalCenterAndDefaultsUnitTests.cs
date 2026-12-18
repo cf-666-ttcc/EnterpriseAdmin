@@ -207,7 +207,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
 
         // 3. Even if file1 had an expiry date, an active file_link blocks cleanup (F03-B), while unlinked file2 is cleaned after 24h
         clock.Advance(TimeSpan.FromHours(25));
-        var cleaned1 = await JobWorkerService.CleanupExpiredFilesAsync(db, storage, clock.GetUtcNow().UtcDateTime, default);
+        var cleaned1 = await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, clock.GetUtcNow().UtcDateTime, default);
         Assert.Equal(1, cleaned1);
         Assert.Equal("Active", (await db.Files.SingleAsync(f => f.Id == file1.Id)).Status);
         Assert.Equal("Expired", (await db.Files.SingleAsync(f => f.Id == file2.Id)).Status);
@@ -220,8 +220,8 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         Assert.Empty(await db.FileLinks.ToListAsync());
 
         clock.Advance(TimeSpan.FromHours(25));
-        var cleaned2 = await JobWorkerService.CleanupExpiredFilesAsync(db, storage, clock.GetUtcNow().UtcDateTime, default);
-        var cleaned3 = await JobWorkerService.CleanupExpiredFilesAsync(db, storage, clock.GetUtcNow().UtcDateTime, default);
+        var cleaned2 = await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, clock.GetUtcNow().UtcDateTime, default);
+        var cleaned3 = await MaintenanceJobs.CleanupExpiredFilesAsync(db, storage, clock.GetUtcNow().UtcDateTime, default);
         Assert.Equal(1, cleaned2);
         Assert.Equal(0, cleaned3);
         Assert.Equal("Expired", (await db.Files.SingleAsync(f => f.Id == file1.Id)).Status);

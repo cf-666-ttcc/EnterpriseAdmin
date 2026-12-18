@@ -1,7 +1,11 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Middleware;
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
+using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using Hangfire;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using Scalar.AspNetCore;
 
 namespace EnterpriseAdmin.Api.Common.Extensions;
@@ -29,7 +33,9 @@ public static class WebApplicationExtensions
                 headers.TryAdd("X-Frame-Options", "DENY");
                 headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
                 headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-                if (!(IsOpenApiEnabled(app) && context.Request.Path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase)))
+                var hangfirePath = app.Services.GetRequiredService<IOptions<HangfireOptions>>().Value.DashboardPath;
+                if (!(IsOpenApiEnabled(app) && context.Request.Path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase))
+                    && !context.Request.Path.StartsWithSegments(hangfirePath, StringComparison.OrdinalIgnoreCase))
                 {
                     headers.TryAdd(
                         "Content-Security-Policy",
@@ -122,6 +128,13 @@ public static class WebApplicationExtensions
             }
         });
 
+        var hangfirePath = app.Services.GetRequiredService<IOptions<HangfireOptions>>().Value.DashboardPath;
+        app.MapHangfireDashboard(hangfirePath, new DashboardOptions
+        {
+            Authorization = [new HangfireDashboardAuthFilter()],
+            AppPath = "/"
+        });
+
         app.MapStaticAssets();
 
         var indexFile = Path.Combine(
@@ -137,6 +150,7 @@ public static class WebApplicationExtensions
             }
 
             if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+                || context.Request.Path.StartsWithSegments(hangfirePath, StringComparison.OrdinalIgnoreCase)
                 || context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase)
                 || context.Request.Path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase)
                 || context.Request.Path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase))

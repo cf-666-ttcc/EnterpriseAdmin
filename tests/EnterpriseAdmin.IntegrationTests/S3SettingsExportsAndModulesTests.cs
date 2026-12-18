@@ -13,12 +13,11 @@ using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Profile.Dtos;
-using EnterpriseAdmin.Api.Modules.Schedules.Dtos;
-using EnterpriseAdmin.Api.Modules.Schedules.Entities;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.Transfers;
 using EnterpriseAdmin.Api.Modules.Transfers.Dtos;
+using EnterpriseAdmin.Api.Modules.Transfers.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -48,15 +47,10 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         return doc.TryGetProperty("code", out var code) ? code.GetString() : null;
     }
 
-    private static async Task<int> DrainJobsAsync(PostgresApp app)
+    private static async Task RunPositionExportAsync(PostgresApp app, Guid jobId)
     {
-        var processor = app.Services.GetRequiredService<JobProcessor>();
-        var count = 0;
-        while (await processor.ProcessNextJobAsync(default))
-        {
-            count++;
-        }
-        return count;
+        using var scope = app.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<PositionsTransferJobs>().RunExportAsync(jobId, default);
     }
 
     [PostgresFact]
@@ -369,7 +363,7 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
             "/api/v1/exports",
             new PositionExport("all", null, null, null, "V05-", null, null, null, shFrom, shTo, "Asia/Shanghai", "zh-CN")))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
-        Assert.Equal(1, await DrainJobsAsync(app));
+        await RunPositionExportAsync(app, shExportEnq.JobId);
         var shCsv = await admin.GetStringAsync($"/api/v1/jobs/{shExportEnq.JobId}/result");
         Assert.Equal(expectedSh, ParseCsvCodes(shCsv));
 
@@ -386,7 +380,7 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
             "/api/v1/exports",
             new PositionExport("all", null, null, null, "V05-", null, null, null, laFrom, laTo, "America/Los_Angeles", "en-US")))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
-        Assert.Equal(1, await DrainJobsAsync(app));
+        await RunPositionExportAsync(app, laExportEnq.JobId);
         var laCsv = await admin.GetStringAsync($"/api/v1/jobs/{laExportEnq.JobId}/result");
         Assert.Equal(expectedLa, ParseCsvCodes(laCsv));
 
@@ -409,7 +403,7 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
     }
 
     [PostgresFact]
-    public async Task V07_ModuleLifecycle_Required_HardDependency_Draining_Enforcement_AndReenable()
+    public async Task V07_ModuleLifecycle_Required_HardDependency_Enforcement_AndReenable()
     {
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 17, 8, 0, 0, TimeSpan.Zero));
         await using var app = new PostgresApp { CustomTimeProvider = clock };
@@ -445,33 +439,23 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         Assert.Equal(HttpStatusCode.Conflict, filesExec.StatusCode);
         Assert.Equal("MODULE_DEPENDENCY_BLOCKED", await ReadProblemCodeAsync(filesExec));
 
-        // 3. In-flight job draining + schedule pause + MODULE_DRAINING write block -> auto-transition Draining -> Disabled
-        var transSched = (await (await admin.PostAsJsonAsync(
-            "/api/v1/schedules",
-            new CreateScheduleRequest(
-                "V07 Transfers 定时导出",
-                TransfersModule.ScheduledPositionsExport,
-                1, "{}", "Cron", "0 2 * * *", null, "UTC", null, "Skip", "Skip")))
-            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JobScheduleDto>())!;
-
+        // 3. Export completes cleanly, then disabling `transfers` enforces Disabled state immediately + invalidates AuthCache
         var inFlightExport = (await (await admin.PostAsJsonAsync(
             "/api/v1/exports",
             new PositionExport("all", null, null, null, null, null, null)))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
+        await RunPositionExportAsync(app, inFlightExport.JobId);
 
         var transPreview = (await (await admin.PostAsJsonAsync(
             "/api/v1/modules/transfers/preview",
             new PreviewModuleStateRequest("Disabled"))).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStateChangePreviewDto>())!;
         Assert.True(transPreview.CanExecute);
-        Assert.True(transPreview.InFlightJobCount >= 1);
-        Assert.True(transPreview.WillDrain);
-        Assert.Equal(1, transPreview.ActiveScheduleCount);
 
-        var drainingState = (await (await admin.PutAsJsonAsync(
+        var disabledTransState = (await (await admin.PutAsJsonAsync(
             "/api/v1/modules/transfers/state",
-            new UpdateModuleStateRequest("Disabled", transPreview.RowVersion, "V07 drain test")))
+            new UpdateModuleStateRequest("Disabled", transPreview.RowVersion, "V07 disable test")))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStatusDto>())!;
-        Assert.Equal("Draining", drainingState.Status);
+        Assert.Equal("Disabled", disabledTransState.Status);
 
         // Concurrent stale version update -> 409 MODULE_VERSION_CONFLICT
         var staleUpdate = await admin.PutAsJsonAsync(
@@ -480,22 +464,8 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         Assert.Equal(HttpStatusCode.Conflict, staleUpdate.StatusCode);
         Assert.Equal("MODULE_VERSION_CONFLICT", await ReadProblemCodeAsync(staleUpdate));
 
-        // Draining rejects new writes with 409 MODULE_DRAINING & paused module schedules with MODULE_DISABLED
-        var writeWhileDraining = await admin.PostAsJsonAsync(
-            "/api/v1/exports",
-            new PositionExport("all", null, null, null, null, null, null));
-        Assert.Equal(HttpStatusCode.Conflict, writeWhileDraining.StatusCode);
-        Assert.Equal("MODULE_DRAINING", await ReadProblemCodeAsync(writeWhileDraining));
-
-        var pausedSched = (await admin.GetFromJsonAsync<JobScheduleDto>($"/api/v1/schedules/{transSched.Id}"))!;
-        Assert.Equal("Paused", pausedSched.Status);
-        Assert.Equal("MODULE_DISABLED", pausedSched.PauseReason);
-
-        // Let active in-flight job finish -> automatically transitions Draining -> Disabled + invalidates AuthCache!
-        Assert.Equal(1, await DrainJobsAsync(app));
-
-        var modulesAfterDrain = (await admin.GetFromJsonAsync<List<ModuleStatusDto>>("/api/v1/modules"))!;
-        var disabledTrans = modulesAfterDrain.Single(m => m.Key == "transfers");
+        var modulesAfterDisable = (await admin.GetFromJsonAsync<List<ModuleStatusDto>>("/api/v1/modules"))!;
+        var disabledTrans = modulesAfterDisable.Single(m => m.Key == "transfers");
         Assert.Equal("Disabled", disabledTrans.Status);
 
         // 4. Full enforcement while Disabled: API 403 MODULE_DISABLED, /auth/me updated, historical jobs readable but /result 403 MODULE_DISABLED
@@ -521,7 +491,7 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         (await admin.GetAsync("/api/v1/users")).EnsureSuccessStatusCode();
         (await admin.GetAsync("/api/v1/me/preferences")).EnsureSuccessStatusCode();
 
-        // 5. Re-enable `transfers`: access restored, previously paused schedule remains Paused (NEVER auto-resumes!)
+        // 5. Re-enable `transfers`: access & result download restored
         var reenablePreview = (await (await admin.PostAsJsonAsync(
             "/api/v1/modules/transfers/preview",
             new PreviewModuleStateRequest("Enabled"))).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStateChangePreviewDto>())!;
@@ -533,52 +503,10 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStatusDto>())!;
         Assert.Equal("Enabled", reenabled.Status);
 
-        var schedAfterReenable = (await admin.GetFromJsonAsync<JobScheduleDto>($"/api/v1/schedules/{transSched.Id}"))!;
-        Assert.Equal("Paused", schedAfterReenable.Status);
-
-        // Result download works again for authorized owner after re-enable
         var csv = await admin.GetStringAsync($"/api/v1/jobs/{inFlightExport.JobId}/result");
         Assert.Contains("V07-POS", csv);
 
-        // 6. Disabling `schedules` itself counts & pauses active schedules owned by other job modules (e.g., `jobs.file_cleanup`),
-        //    and re-enabling `schedules` MUST keep them Paused with PauseReason = MODULE_DISABLED (never auto-resumes!).
-        var cleanupSched = (await (await admin.PostAsJsonAsync(
-            "/api/v1/schedules",
-            new CreateScheduleRequest(
-                "V07 过期文件清理定时计划",
-                FileCleanupJobHandler.JobType,
-                1, "{}", "Cron", "0 3 * * *", null, "UTC", null, "Skip", "Skip")))
-            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JobScheduleDto>())!;
-        Assert.Equal("Active", cleanupSched.Status);
-
-        var disableSchedulesPreview = (await (await admin.PostAsJsonAsync(
-            "/api/v1/modules/schedules/preview",
-            new PreviewModuleStateRequest("Disabled"))).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStateChangePreviewDto>())!;
-        Assert.True(disableSchedulesPreview.CanExecute);
-        Assert.True(disableSchedulesPreview.ActiveScheduleCount >= 1);
-
-        var disabledSchedules = (await (await admin.PutAsJsonAsync(
-            "/api/v1/modules/schedules/state",
-            new UpdateModuleStateRequest("Disabled", disableSchedulesPreview.RowVersion, "V07 disable schedules module")))
-            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStatusDto>())!;
-        Assert.Equal("Disabled", disabledSchedules.Status);
-
-        var reenableSchedulesPreview = (await (await admin.PostAsJsonAsync(
-            "/api/v1/modules/schedules/preview",
-            new PreviewModuleStateRequest("Enabled"))).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStateChangePreviewDto>())!;
-        Assert.True(reenableSchedulesPreview.CanExecute);
-        var reenabledSchedules = (await (await admin.PutAsJsonAsync(
-            "/api/v1/modules/schedules/state",
-            new UpdateModuleStateRequest("Enabled", reenableSchedulesPreview.RowVersion, "V07 re-enable schedules module")))
-            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStatusDto>())!;
-        Assert.Equal("Enabled", reenabledSchedules.Status);
-
-        var cleanupAfterReenable = (await admin.GetFromJsonAsync<JobScheduleDto>($"/api/v1/schedules/{cleanupSched.Id}"))!;
-        Assert.Equal("Paused", cleanupAfterReenable.Status);
-        Assert.Equal("MODULE_DISABLED", cleanupAfterReenable.PauseReason);
-        Assert.Null(cleanupAfterReenable.NextRunAtUtc);
-
-        output.WriteLine("V07 required/dependency/draining/enforcement/re-enable + schedules-disable pause passed.");
+        output.WriteLine("V07 required/dependency/disable/enforcement/re-enable passed.");
     }
 
     [PostgresFact]
@@ -587,20 +515,20 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         var blocker = new ToggleablePreconditionCheck("announcements");
         await using var app = new PostgresApp
         {
-            RequireRestartKeys = "schedules",
+            RequireRestartKeys = "transfers",
             ExtraPreconditionChecks = [blocker]
         };
         using var admin = await app.LoginAsync("sysadmin");
 
-        // 1. PendingRestart on `schedules`: disable -> PendingRestart -> simulate host restart -> Disabled
-        var schedPreview = (await (await admin.PostAsJsonAsync(
-            "/api/v1/modules/schedules/preview",
+        // 1. PendingRestart on `transfers`: disable -> PendingRestart -> simulate host restart -> Disabled
+        var transPreview = (await (await admin.PostAsJsonAsync(
+            "/api/v1/modules/transfers/preview",
             new PreviewModuleStateRequest("Disabled"))).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStateChangePreviewDto>())!;
-        Assert.True(schedPreview.WillRequireRestart);
+        Assert.True(transPreview.WillRequireRestart);
 
         var pending = (await (await admin.PutAsJsonAsync(
-            "/api/v1/modules/schedules/state",
-            new UpdateModuleStateRequest("Disabled", schedPreview.RowVersion, "V07 pending restart disable")))
+            "/api/v1/modules/transfers/state",
+            new UpdateModuleStateRequest("Disabled", transPreview.RowVersion, "V07 pending restart disable")))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<ModuleStatusDto>())!;
         Assert.Equal("PendingRestart", pending.Status);
         Assert.Equal("Disabled", pending.DesiredStatus);
@@ -610,11 +538,11 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         await reconciler.ReconcileAsync(default);
 
         var afterRestart = (await admin.GetFromJsonAsync<List<ModuleStatusDto>>("/api/v1/modules"))!
-            .Single(m => m.Key == "schedules");
+            .Single(m => m.Key == "transfers");
         Assert.Equal("Disabled", afterRestart.Status);
-        var schedApi = await admin.GetAsync("/api/v1/schedules");
-        Assert.Equal(HttpStatusCode.Forbidden, schedApi.StatusCode);
-        Assert.Equal("MODULE_DISABLED", await ReadProblemCodeAsync(schedApi));
+        var transApi = await admin.GetAsync("/api/v1/transfers/positions/template");
+        Assert.Equal(HttpStatusCode.Forbidden, transApi.StatusCode);
+        Assert.Equal("MODULE_DISABLED", await ReadProblemCodeAsync(transApi));
 
         // 2. Missing config precondition blocks enabling `announcements` (409 MODULE_PRECONDITION_FAILED)
         var annDisablePreview = (await (await admin.PostAsJsonAsync(

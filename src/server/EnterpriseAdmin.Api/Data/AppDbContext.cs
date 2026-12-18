@@ -4,7 +4,6 @@ using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
-using EnterpriseAdmin.Api.Modules.Schedules.Entities;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -27,16 +26,13 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<FileLink> FileLinks => Set<FileLink>();
-    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<BackgroundJob> Jobs => Set<BackgroundJob>();
-    internal DbSet<JobReceipt> JobReceipts => Set<JobReceipt>();
+    public DbSet<RecurringTask> RecurringTasks => Set<RecurringTask>();
     public DbSet<DictionaryType> DictionaryTypes => Set<DictionaryType>();
     public DbSet<DictionaryItem> DictionaryItems => Set<DictionaryItem>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
     public DbSet<SettingRevision> SettingRevisions => Set<SettingRevision>();
     public DbSet<Notification> Notifications => Set<Notification>();
-    public DbSet<JobSchedule> JobSchedules => Set<JobSchedule>();
-    public DbSet<ScheduleRun> ScheduleRuns => Set<ScheduleRun>();
     public DbSet<ModuleState> ModuleStates => Set<ModuleState>();
 
     protected override void OnModelCreating(ModelBuilder builder)

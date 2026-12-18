@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
+using EnterpriseAdmin.Api.Modules.Announcements.Jobs;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -10,6 +11,7 @@ using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Controllers;
+using EnterpriseAdmin.Api.Modules.Transfers.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
@@ -44,8 +46,9 @@ public sealed class ModuleCompositionTests(ITestOutputHelper output)
             Assert.Equal(loaded, grants.Contains(code));
             Assert.Equal(loaded, ModuleCatalog.AllMenus.Any(m => m.PermissionCode == code));
         }
-        foreach (var job in new[] { "positions.import", "positions.errors", "positions.export", "announcements.deliver" })
-            Assert.Equal(job == "announcements.deliver" ? announcements : transfers, services.GetKeyedService<IJobHandler>(job) != null);
+        Assert.Equal(transfers, services.GetKeyedService<IJobResultAccess>("positions.export") != null);
+        Assert.Equal(transfers, services.GetService<PositionsTransferJobs>() != null);
+        Assert.Equal(announcements, services.GetService<AnnouncementJobs>() != null);
 
         var inbox = services.GetRequiredService<IInbox>();
         var id = inbox.Stage(actor.Id, "合成通知", "/jobs", "ordinary-test", DateTime.UtcNow);

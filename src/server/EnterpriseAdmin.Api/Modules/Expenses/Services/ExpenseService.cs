@@ -1,5 +1,5 @@
+using EnterpriseAdmin.Api.Common.IntegrationEvents;
 using EnterpriseAdmin.Api.Modules.Expenses.Contracts;
-using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
@@ -29,7 +29,7 @@ public sealed class ExpenseService : IExpenseService
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
-    private readonly IOutboxWriter _outbox;
+    private readonly IIntegrationEventBus _eventBus;
     private readonly IInbox _notifications;
     private readonly TimeProvider _timeProvider;
 
@@ -38,14 +38,14 @@ public sealed class ExpenseService : IExpenseService
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
         IInbox notifications,
-        IOutboxWriter outbox,
+        IIntegrationEventBus eventBus,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
         _notifications = notifications;
-        _outbox = outbox;
+        _eventBus = eventBus;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -213,11 +213,17 @@ public sealed class ExpenseService : IExpenseService
                 ["departmentId"] = expense.DepartmentIdSnapshot
             });
 
-        _outbox.Stage(ExpenseSubmitted.EventType, new ExpenseSubmitted(expense.Id, expense.RowVersion,
-            expense.ApplicantId, expense.DepartmentIdSnapshot, userContext.DisplayName,
-            MoneyValidator.FormatAmount(expense.Amount), expense.Currency), utcNow);
-        await _dbContext.SaveChangesAsync(ct);
-        _outbox.NotifyCommitted();
+        await _eventBus.SaveAndPublishAsync(
+            _dbContext,
+            new ExpenseSubmitted(
+                expense.Id,
+                expense.RowVersion,
+                expense.ApplicantId,
+                expense.DepartmentIdSnapshot,
+                userContext.DisplayName,
+                MoneyValidator.FormatAmount(expense.Amount),
+                expense.Currency),
+            ct);
         return MapToDto(expense, userContext.DisplayName, userContext.DepartmentName ?? expense.DepartmentSnapshot?.Name ?? string.Empty);
     }
 

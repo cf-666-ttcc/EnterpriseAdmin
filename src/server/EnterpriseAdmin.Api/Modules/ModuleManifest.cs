@@ -5,7 +5,6 @@ using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Profile;
-using EnterpriseAdmin.Api.Modules.Schedules;
 using EnterpriseAdmin.Api.Modules.System;
 using Microsoft.EntityFrameworkCore;
 
@@ -137,7 +136,6 @@ public static partial class ModuleCatalog
             SystemModule.Manifest,
             JobsModule.Manifest,
             FilesModule.Manifest,
-            SchedulesModule.Manifest,
             Transfers.TransfersModule.Manifest,
             Announcements.AnnouncementsModule.Manifest,
             ProfileModule.Manifest,

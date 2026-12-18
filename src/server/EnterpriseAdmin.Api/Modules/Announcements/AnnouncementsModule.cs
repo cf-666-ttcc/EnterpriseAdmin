@@ -16,9 +16,7 @@ public static class AnnouncementsModule
     public const string Withdraw = "announcements.withdraw";
     public const string Receipts = "announcements.receipts";
     internal const string Purpose = "announcement";
-    internal const string ScheduledResourceType = "Announcement";
     public const string Delivery = "announcements.deliver";
-    public const string ScheduledPublish = "announcements.scheduled_publish";
 
     public static readonly ModuleManifest Manifest = new(
         Key: ModuleKey,
@@ -43,22 +41,9 @@ public static class AnnouncementsModule
             services.AddScoped<AnnouncementService>();
             services.AddScoped<AnnouncementQueries>();
             services.AddScoped<DeliveryService>();
+            services.AddScoped<AnnouncementJobs>();
             services.AddScoped<INotificationReceipts, AnnouncementReceipts>();
-            services.AddScoped<IScheduledResourceCallback, AnnouncementScheduleCallback>();
             services.AddSingleton(new FilePurpose(Purpose, "公告附件", null, FileCenterService.StagingRetentionHours, false));
-            services.AddJobHandler<AnnouncementDelivery>(Delivery);
-            services.AddJobHandler<ScheduledAnnouncementJobHandler>(ScheduledPublish);
-            services.AddSingleton(new SchedulableJobSpec(
-                JobType: ScheduledPublish,
-                DisplayName: "公告预约发布",
-                ModuleKey: ModuleKey,
-                CurrentPayloadVersion: 1,
-                SupportedPayloadVersions: [1],
-                ExecutionIdentity: ScheduleExecutionIdentity.Owner,
-                DefaultMisfirePolicy: ScheduleMisfirePolicy.Expire,
-                SupportsOverlap: false,
-                AllowManualCreate: false,
-                Description: "到达预约时间后动态重算并固化受众、绑定附件并触发站内公告投递"));
         },
         ConfigureModel: model =>
         {
@@ -76,12 +61,10 @@ public static class AnnouncementsModule
                 "btn.announcements.receipts"
             ]
         },
-        AuditMetadataKeys: ["recipientCount", "announcementVersion", "scheduleId", "scheduleRunId", "scheduledAtUtc", "timezone"],
+        AuditMetadataKeys: ["recipientCount", "announcementVersion", "scheduledJobId", "scheduledAtUtc", "timezone"],
         IsRequired: false,
-        // Soft-depends on schedules & files only: immediate publish works when schedules is disabled,
-        // and plain-text announcements work when files is disabled.
         Dependencies: ["system", "jobs", "audit", "permissions"],
-        JobTypes: [Delivery, ScheduledPublish],
+        JobTypes: [Delivery],
         WorkbenchCardKeys: ["recent-announcements", "pending-ack"]);
 
     internal static readonly string[] Operations = [Manage, Publish, Withdraw, Receipts];

@@ -71,12 +71,6 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                     b.Property<bool>("RequireAcknowledgement")
                         .HasColumnType("boolean");
 
-                    b.Property<Guid?>("ScheduleId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("ScheduleRunId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("ScheduleTimezone")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
@@ -89,6 +83,10 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
 
                     b.Property<DateTime?>("ScheduledCancelledAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ScheduledJobId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("Summary")
                         .HasColumnType("text");
@@ -106,7 +104,7 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ScheduleId");
+                    b.HasIndex("ScheduledJobId");
 
                     b.HasIndex("AuthorId", "CreatedAtUtc");
 
@@ -219,9 +217,6 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer");
-
                     b.Property<string>("CorrelationId")
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
@@ -237,16 +232,14 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("HangfireJobId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("JobType")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
-
-                    b.Property<DateTime?>("LeaseUntilUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("MaxAttempts")
-                        .HasColumnType("integer");
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
@@ -254,43 +247,25 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                     b.Property<string>("PayloadJson")
                         .HasColumnType("text");
 
-                    b.Property<int?>("PayloadVersion")
-                        .HasColumnType("integer");
-
                     b.Property<int>("Progress")
                         .HasColumnType("integer");
 
                     b.Property<Guid?>("ResultFileId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("ScheduleRunId")
-                        .HasColumnType("uuid");
-
                     b.Property<int>("Status")
                         .HasColumnType("integer");
-
-                    b.Property<string>("TraceParent")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ScheduleRunId");
-
                     b.HasIndex("OwnerId", "CreatedAtUtc", "Id");
 
                     b.HasIndex("OwnerId", "JobType", "DeduplicationKey")
                         .IsUnique()
                         .HasFilter("\"DeduplicationKey\" IS NOT NULL AND \"Status\" <> 3");
-
-                    b.HasIndex("Status", "LeaseUntilUtc", "CreatedAtUtc");
 
                     b.ToTable("jobs", (string)null);
                 });
@@ -335,85 +310,71 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                     b.ToTable("file_links", (string)null);
                 });
 
-            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.JobReceipt", b =>
+            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.RecurringTask", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer");
-
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("DeduplicationKey")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
+                    b.Property<Guid?>("CreatedById")
+                        .HasColumnType("uuid");
 
-                    b.Property<string>("JobType")
+                    b.Property<string>("CronExpression")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<int>("MaxAttempts")
-                        .HasColumnType("integer");
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
-                    b.Property<Guid>("OwnerId")
-                        .HasColumnType("uuid");
+                    b.Property<bool>("IsBuiltIn")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("LastTriggeredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("PayloadJson")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("TaskKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TemplateKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Timezone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OwnerId", "JobType", "DeduplicationKey")
+                    b.HasIndex("TaskKey")
                         .IsUnique();
 
-                    b.ToTable("job_receipts", (string)null);
-                });
+                    b.HasIndex("IsEnabled", "CreatedAtUtc");
 
-            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.OutboxMessage", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("AvailableAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("EventType")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<Guid>("LeaseToken")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("PayloadJson")
-                        .IsRequired()
-                        .HasColumnType("jsonb");
-
-                    b.Property<DateTime?>("ProcessedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("TraceParent")
-                        .HasColumnType("text");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AvailableAtUtc", "Id")
-                        .HasFilter("\"ProcessedAtUtc\" IS NULL");
-
-                    b.ToTable("outbox_messages", (string)null);
+                    b.ToTable("recurring_tasks", (string)null);
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Jobs.Entities.StoredFile", b =>
@@ -1037,194 +998,6 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                     b.ToTable("user_preferences", (string)null);
                 });
 
-            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Schedules.Entities.JobSchedule", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("CreatedById")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("CronExpression")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
-
-                    b.Property<int>("ExecutionIdentity")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime?>("ExpiresAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("JobType")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTime?>("LastRunAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("LastRunStatus")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
-                    b.Property<int>("MisfirePolicy")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(160)
-                        .HasColumnType("character varying(160)");
-
-                    b.Property<bool>("NeedsHandover")
-                        .HasColumnType("boolean");
-
-                    b.Property<DateTime?>("NextRunAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTime?>("OneShotAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("OverlapPolicy")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("OwnerId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("PauseReason")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<string>("PayloadJson")
-                        .HasColumnType("jsonb");
-
-                    b.Property<int>("PayloadVersion")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid>("RowVersion")
-                        .IsConcurrencyToken()
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("ScheduleKind")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("SourceModuleKey")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<string>("SourceResourceId")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<string>("SourceResourceType")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Timezone")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTime>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("SourceModuleKey", "Status");
-
-                    b.HasIndex("SourceResourceType", "SourceResourceId");
-
-                    b.HasIndex("Status", "NextRunAtUtc");
-
-                    b.HasIndex("OwnerId", "Status", "NeedsHandover");
-
-                    b.ToTable("job_schedules", (string)null);
-                });
-
-            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Schedules.Entities.ScheduleRun", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("Attempts")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("CorrelationId")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("ErrorMessage")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<DateTime?>("FinishedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid?>("JobId")
-                        .HasColumnType("uuid");
-
-                    b.Property<int>("PayloadVersion")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("RequestKey")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<Guid?>("RetryOfRunId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid>("ScheduleId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("ScheduledAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("SkipReason")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTime?>("StartedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("TriggerType")
-                        .HasColumnType("integer");
-
-                    b.Property<Guid?>("TriggeredById")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("JobId");
-
-                    b.HasIndex("ScheduleId", "RequestKey")
-                        .IsUnique()
-                        .HasFilter("\"RequestKey\" IS NOT NULL");
-
-                    b.HasIndex("ScheduleId", "ScheduledAtUtc")
-                        .IsUnique();
-
-                    b.HasIndex("ScheduleId", "CreatedAtUtc", "Id");
-
-                    b.ToTable("schedule_runs", (string)null);
-                });
-
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.System.Entities.DictionaryItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1709,17 +1482,6 @@ namespace EnterpriseAdmin.Api.Data.FrameworkMigrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("EnterpriseAdmin.Api.Modules.Schedules.Entities.ScheduleRun", b =>
-                {
-                    b.HasOne("EnterpriseAdmin.Api.Modules.Schedules.Entities.JobSchedule", "Schedule")
-                        .WithMany()
-                        .HasForeignKey("ScheduleId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Schedule");
                 });
 
             modelBuilder.Entity("EnterpriseAdmin.Api.Modules.System.Entities.DictionaryItem", b =>

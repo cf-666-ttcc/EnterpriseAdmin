@@ -1,121 +1,176 @@
+using System.ComponentModel.DataAnnotations;
 using EnterpriseAdmin.Api.Common.Errors;
-using EnterpriseAdmin.Api.Modules.Schedules.Domain;
+using EnterpriseAdmin.Api.Common.IntegrationEvents;
+using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Jobs;
+using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
+using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
+using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 
 namespace EnterpriseAdmin.UnitTests;
 
-public sealed class S3SchedulingUnitTests
+public sealed class HangfireAndCapOptionsTests
 {
-    [Fact]
-    public void CronScheduleCalculator_StandardFiveFieldCron_ComputesExpectedUtcSlots()
+    [Theory]
+    [InlineData("InMemory", "PostgreSql", true)]
+    [InlineData("RabbitMQ", "PostgreSql", true)]
+    [InlineData("Kafka", "PostgreSql", false)]
+    [InlineData("InMemory", "SqlServer", false)]
+    public void EventBusOptions_Validate_EnforcesSupportedTransportAndStorage(
+        string transport,
+        string storage,
+        bool expectedValid)
     {
-        var cron = CronScheduleCalculator.Parse("15 9 * * 1-5");
-        var tz = CronScheduleCalculator.ResolveTimeZone("Asia/Shanghai");
-        // Friday 2026-12-18 00:00:00Z = 08:00 CST
-        var anchor = new DateTime(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc);
+        var options = new EventBusOptions
+        {
+            Transport = transport,
+            Storage = storage
+        };
 
-        var occurrences = CronScheduleCalculator.GetNextOccurrences(cron, tz, anchor, maxFireCount: 3, includeSkippedDstGaps: true);
-
-        Assert.Equal(3, occurrences.Count);
-        Assert.All(occurrences, o => Assert.Equal(CronOccurrenceKind.Fire, o.Kind));
-        // Fri Dec 18 09:15 CST -> 01:15Z
-        Assert.Equal(new DateTime(2026, 12, 18, 1, 15, 0, DateTimeKind.Utc), occurrences[0].SlotUtc);
-        // Mon Dec 21 09:15 CST -> 01:15Z (skips Sat/Sun)
-        Assert.Equal(new DateTime(2026, 12, 21, 1, 15, 0, DateTimeKind.Utc), occurrences[1].SlotUtc);
-        // Tue Dec 22 09:15 CST -> 01:15Z
-        Assert.Equal(new DateTime(2026, 12, 22, 1, 15, 0, DateTimeKind.Utc), occurrences[2].SlotUtc);
-    }
-
-    [Fact]
-    public void CronScheduleCalculator_LosAngelesSpringForward_RecordsSkippedDstGapAndContinuesOnPdt()
-    {
-        // In 2026, America/Los_Angeles springs forward on Sunday 2026-03-08 at 02:00 PST -> 03:00 PDT (10:00Z).
-        var cron = CronScheduleCalculator.Parse("30 2 * * *");
-        var tz = CronScheduleCalculator.ResolveTimeZone("America/Los_Angeles");
-        var anchor = new DateTime(2026, 3, 7, 9, 0, 0, DateTimeKind.Utc); // 2026-03-07 01:00 PST
-
-        var occurrences = CronScheduleCalculator.GetNextOccurrences(cron, tz, anchor, maxFireCount: 3, includeSkippedDstGaps: true);
-
-        // Expect: Mar 7 Fire (10:30Z), Mar 8 SkippedDstGap (10:00Z), Mar 9 Fire (09:30Z), Mar 10 Fire (09:30Z)
-        Assert.Equal(4, occurrences.Count);
-
-        Assert.Equal(CronOccurrenceKind.Fire, occurrences[0].Kind);
-        Assert.Equal(new DateTime(2026, 3, 7, 10, 30, 0, DateTimeKind.Utc), occurrences[0].SlotUtc);
-
-        Assert.Equal(CronOccurrenceKind.SkippedDstGap, occurrences[1].Kind);
-        Assert.Equal(new DateTime(2026, 3, 8, 10, 0, 0, DateTimeKind.Utc), occurrences[1].SlotUtc);
-        Assert.Equal(new DateTime(2026, 3, 8, 2, 30, 0, DateTimeKind.Unspecified), occurrences[1].LocalWallTime);
-        Assert.NotNull(occurrences[1].Note);
-
-        Assert.Equal(CronOccurrenceKind.Fire, occurrences[2].Kind);
-        Assert.Equal(new DateTime(2026, 3, 9, 9, 30, 0, DateTimeKind.Utc), occurrences[2].SlotUtc);
-
-        Assert.Equal(CronOccurrenceKind.Fire, occurrences[3].Kind);
-        Assert.Equal(new DateTime(2026, 3, 10, 9, 30, 0, DateTimeKind.Utc), occurrences[3].SlotUtc);
-    }
-
-    [Fact]
-    public void CronScheduleCalculator_LosAngelesFallBack_FiresOnceAtPdtAndNeverDuplicatesAtPst()
-    {
-        // In 2026, America/Los_Angeles falls back on Sunday 2026-11-01: 01:30 occurs at 08:30Z (PDT) and 09:30Z (PST).
-        var cron = CronScheduleCalculator.Parse("30 1 * * *");
-        var tz = CronScheduleCalculator.ResolveTimeZone("America/Los_Angeles");
-        var anchor = new DateTime(2026, 11, 1, 7, 0, 0, DateTimeKind.Utc); // 00:00 PDT
-
-        var occurrences = CronScheduleCalculator.GetNextOccurrences(cron, tz, anchor, maxFireCount: 2, includeSkippedDstGaps: true);
-
-        Assert.Equal(2, occurrences.Count);
-        // First (and ONLY) fire on Nov 1 at 08:30Z (PDT, UTC-07:00)
-        Assert.Equal(CronOccurrenceKind.Fire, occurrences[0].Kind);
-        Assert.Equal(new DateTime(2026, 11, 1, 8, 30, 0, DateTimeKind.Utc), occurrences[0].SlotUtc);
-        Assert.NotNull(occurrences[0].Note);
-
-        // Next fire jumps directly to Nov 2 at 09:30Z (PST, UTC-08:00) — never 2026-11-01T09:30:00Z!
-        Assert.Equal(CronOccurrenceKind.Fire, occurrences[1].Kind);
-        Assert.Equal(new DateTime(2026, 11, 2, 9, 30, 0, DateTimeKind.Utc), occurrences[1].SlotUtc);
-
-        // Asking for next fire right after 08:30Z must NOT return 09:30Z on the same day.
-        var afterFirst = CronScheduleCalculator.GetNextFireUtc(cron, tz, new DateTime(2026, 11, 1, 8, 30, 0, DateTimeKind.Utc));
-        Assert.Equal(new DateTime(2026, 11, 2, 9, 30, 0, DateTimeKind.Utc), afterFirst);
+        var results = new List<ValidationResult>();
+        var valid = Validator.TryValidateObject(options, new ValidationContext(options), results, validateAllProperties: true);
+        Assert.Equal(expectedValid, valid);
     }
 
     [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("* * * *")]          // 4 fields
-    [InlineData("0 0 0 * * *")]      // 6 fields (seconds not allowed)
-    [InlineData("60 * * * *")]       // minute out of range
-    [InlineData("* 24 * * *")]       // hour out of range
-    [InlineData("* * 0 * *")]        // dom out of range
-    [InlineData("* * * 13 *")]       // month out of range
-    [InlineData("* * * * 8")]        // dow out of range
-    [InlineData("*/0 * * * *")]      // zero step
-    [InlineData("10-5 * * * *")]     // inverted range
-    public void CronScheduleCalculator_InvalidCron_ThrowsStructuredBadRequest(string raw)
+    [InlineData("PostgreSql", "/hangfire", true)]
+    [InlineData("InMemory", "/ops/hangfire", true)]
+    [InlineData("Redis", "/hangfire", false)]
+    [InlineData("PostgreSql", "hangfire", false)]
+    public void HangfireOptions_Validate_EnforcesStorageAndLeadingSlash(
+        string storage,
+        string dashboardPath,
+        bool expectedValid)
     {
-        var ex = Assert.Throws<ApiException>(() => CronScheduleCalculator.Parse(raw));
-        Assert.Equal(400, ex.StatusCode);
-        Assert.Equal("INVALID_CRON_EXPRESSION", ex.Code);
+        var options = new HangfireOptions
+        {
+            Storage = storage,
+            DashboardPath = dashboardPath
+        };
+
+        var results = new List<ValidationResult>();
+        var valid = Validator.TryValidateObject(options, new ValidationContext(options), results, validateAllProperties: true);
+        Assert.Equal(expectedValid, valid);
+    }
+}
+
+public sealed class RecurringTaskServiceUnitTests
+{
+    private static AppDbContext CreateDb()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"recurring-unit-{Guid.NewGuid():N}")
+            .Options;
+        return new AppDbContext(options);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("China Standard Time")]
-    [InlineData("Pacific Standard Time")]
-    [InlineData("Invalid/Timezone_Name")]
-    public void CronScheduleCalculator_InvalidOrNonIanaTimezone_ThrowsValidationError(string rawTimezone)
+    private sealed class FakeHandler(string key = "positions.export") : IRecurringTaskHandler
     {
-        var ex = Assert.Throws<ApiException>(() => CronScheduleCalculator.ResolveTimeZone(rawTimezone));
-        Assert.Equal(400, ex.StatusCode);
-        Assert.Equal("VALIDATION_ERROR", ex.Code);
+        public int Calls { get; private set; }
+        public RecurringTaskTemplateDescriptor Descriptor { get; } = new(
+            key, "测试模板", "测试描述", "0 2 * * *", """{"isActive":true}""", JobsModule.ModuleKey);
+
+        public Task ExecuteAsync(RecurringTaskExecutionContext context, CancellationToken ct)
+        {
+            Calls++;
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
-    public void CronScheduleCalculator_SundaySevenAndRangeWrap_SupportedCleanly()
+    public void CronHelper_Validates5FieldCron_AndComputesNextUtcInTimezone()
     {
-        var cron = CronScheduleCalculator.Parse("0 8 * * 5-7");
-        Assert.True(cron.DaysOfWeek[5]); // Friday
-        Assert.True(cron.DaysOfWeek[6]); // Saturday
-        Assert.True(cron.DaysOfWeek[0]); // Sunday mapped from 7
-        Assert.False(cron.DaysOfWeek[1]); // Monday
+        Assert.True(CronHelper.TryValidate("*/10 * * * *", out _));
+        Assert.True(CronHelper.TryValidate("0 2 * * 1-5", out _));
+        Assert.False(CronHelper.TryValidate("* * *", out _));
+        Assert.False(CronHelper.TryValidate("60 * * * *", out _));
+        Assert.False(CronHelper.TryValidate("0 25 * * *", out _));
+        Assert.False(CronHelper.TryValidate("* * * * 8", out _));
+
+        // 2026-12-18 01:30 Asia/Shanghai = 2026-12-17 17:30Z -> next 02:00 Asia/Shanghai is 2026-12-17 18:00Z
+        var next = CronHelper.TryGetNextOccurrenceUtc(
+            "0 2 * * *",
+            "Asia/Shanghai",
+            new DateTime(2026, 12, 17, 17, 30, 0, DateTimeKind.Utc));
+        Assert.Equal(new DateTime(2026, 12, 17, 18, 0, 0, DateTimeKind.Utc), next);
+    }
+
+    [Fact]
+    public async Task RecurringTaskService_CrudToggleTriggerAndBuiltInProtection_SyncsHangfire()
+    {
+        await using var db = CreateDb();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 6, 0, 0, TimeSpan.Zero));
+        var userId = Guid.CreateVersion7();
+        db.Users.Add(new ApplicationUser { Id = userId, UserName = "sysadmin", DisplayName = "系统管理员" });
+        await db.SaveChangesAsync();
+
+        var manager = new StubRecurringJobManager();
+        var handler = new FakeHandler();
+        var service = new RecurringTaskService(db, manager, [handler], new AuditWriter(db), clock);
+
+        // 1. Validation checks
+        await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(
+            new CreateRecurringTaskRequest("BadKey!", "Bad", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "{}"),
+            userId, "trace-1", default));
+        await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(
+            new CreateRecurringTaskRequest("valid.key", "Bad Cron", null, handler.Descriptor.TemplateKey, "99 * * *", "UTC", "{}"),
+            userId, "trace-2", default));
+        await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(
+            new CreateRecurringTaskRequest("valid.key", "Bad JSON", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "[1,2]"),
+            userId, "trace-3", default));
+
+        // 2. Create -> synced to Hangfire
+        var created = await service.CreateAsync(
+            new CreateRecurringTaskRequest("daily.export", "每日导出", "说明", handler.Descriptor.TemplateKey, "0 2 * * *", "Asia/Shanghai", """{"isActive":true}""", true),
+            userId, "trace-4", default);
+        Assert.True(manager.Registered.ContainsKey("daily.export"));
+        Assert.Equal("0 2 * * *", manager.Registered["daily.export"].Cron);
+
+        // Duplicate key -> 409
+        var dupEx = await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(
+            new CreateRecurringTaskRequest("daily.export", "重复", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "{}"),
+            userId, "trace-5", default));
+        Assert.Equal(409, dupEx.StatusCode);
+
+        // 3. Toggle off -> removes from Hangfire & blocks trigger
+        await service.ToggleAsync(created.Id, false, userId, "trace-6", default);
+        Assert.False(manager.Registered.ContainsKey("daily.export"));
+        var disabledTrigger = await Assert.ThrowsAsync<ApiException>(() => service.TriggerAsync(created.Id, userId, "trace-7", default));
+        Assert.Equal("RECURRING_TASK_DISABLED", disabledTrigger.Code);
+
+        // 4. Toggle on + trigger -> triggers Hangfire & updates timestamp
+        await service.ToggleAsync(created.Id, true, userId, "trace-8", default);
+        await service.TriggerAsync(created.Id, userId, "trace-9", default);
+        Assert.Single(manager.Triggered, "daily.export");
+
+        // 5. Built-in task cannot be deleted; custom task can be deleted cleanly
+        var builtIn = new RecurringTask
+        {
+            Id = Guid.CreateVersion7(),
+            TaskKey = "builtin.cleanup",
+            Name = "内置任务",
+            TemplateKey = handler.Descriptor.TemplateKey,
+            CronExpression = "*/10 * * * *",
+            Timezone = "UTC",
+            IsEnabled = true,
+            IsBuiltIn = true,
+            CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
+            UpdatedAtUtc = clock.GetUtcNow().UtcDateTime
+        };
+        db.RecurringTasks.Add(builtIn);
+        await db.SaveChangesAsync();
+
+        var builtInDel = await Assert.ThrowsAsync<ApiException>(() => service.DeleteAsync(builtIn.Id, userId, "trace-10", default));
+        Assert.Equal("BUILTIN_TASK_PROTECTED", builtInDel.Code);
+
+        await service.DeleteAsync(created.Id, userId, "trace-11", default);
+        Assert.False(await db.RecurringTasks.AnyAsync(x => x.Id == created.Id));
+        Assert.Contains("daily.export", manager.Removed);
     }
 }

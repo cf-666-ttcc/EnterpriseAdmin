@@ -19,11 +19,10 @@ internal sealed class Announcement
     public Guid? JobId { get; set; }
     public Guid? PublisherId { get; set; }
 
-    // F04 scheduled publication metadata
+    // Scheduled publication metadata (backed by Hangfire delayed jobs)
     public DateTime? ScheduledAtUtc { get; set; }
     public string? ScheduleTimezone { get; set; }
-    public Guid? ScheduleId { get; set; }
-    public Guid? ScheduleRunId { get; set; }
+    public string? ScheduledJobId { get; set; }
     public Guid? ScheduledById { get; set; }
     public DateTime? ScheduledCancelledAtUtc { get; set; }
     public DateTime? PublishExpiresAtUtc { get; set; }

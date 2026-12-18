@@ -1,5 +1,4 @@
-using EnterpriseAdmin.Api.Modules.Expenses.Contracts;
-using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
+using EnterpriseAdmin.Api.Common.IntegrationEvents;
 using EnterpriseAdmin.Api.Modules.Expenses.Jobs;
 using EnterpriseAdmin.Api.Modules.Expenses.Persistence;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
@@ -44,14 +43,13 @@ public static class ExpensesModule
         ],
         RegisterServices: services =>
         {
-            services.AddKeyedScoped<IOutboxHandler, ExpenseSubmittedHandler>(ExpenseSubmitted.EventType);
+            services.AddIntegrationEventHandler<ExpenseSubmittedHandler>();
             services.AddScoped<IExpenseService, ExpenseService>();
             services.AddScoped<ExpenseQueries>();
             services.AddScoped<DashboardQuery>();
-            services.AddSingleton(new HeavyJobType(ExpenseExportHandler.JobType));
-            services.AddSingleton(new HeavyJobType(ExpenseImportHandler.JobType));
-            services.AddJobHandler<ExpenseExportHandler>(ExpenseExportHandler.JobType);
-            services.AddJobHandler<ExpenseImportHandler>(ExpenseImportHandler.JobType);
+            services.AddScoped<ExpenseExportJob>();
+            services.AddScoped<ExpenseImportJob>();
+            services.AddJobResultAccess<ExpenseExportJob>(ExpenseExportJob.JobType);
         },
         ConfigureModel: model =>
         {
@@ -67,5 +65,5 @@ public static class ExpensesModule
         AuditMetadataKeys: ["amount", "currency", "fromStatus", "toStatus"],
         IsRequired: false,
         Dependencies: ["core", "organization", "permissions", "jobs", "system", "audit"],
-        JobTypes: [ExpenseExportHandler.JobType, ExpenseImportHandler.JobType]);
+        JobTypes: [ExpenseExportJob.JobType, ExpenseImportJob.JobType]);
 }

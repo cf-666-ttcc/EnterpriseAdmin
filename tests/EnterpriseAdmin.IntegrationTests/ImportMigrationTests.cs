@@ -39,58 +39,6 @@ public sealed class ImportMigrationTests
         }]
     };
 
-    private sealed record RestoredJobRow(int Status, string? DeduplicationKey, string? PayloadJson);
-
-    [PostgresFact]
-    public async Task JobReceipts_ArchivesExistingKeysOnlyAndRestoresThemOnDowngrade()
-    {
-        const string beforeReceipts = "20261215050658_AddConcurrencyAndOutbox";
-        await using var app = new PostgresApp();
-        await using var db = app.CreateDb();
-        var owner = await db.Users.AsNoTracking().SingleAsync(u => u.UserName == "emp.a");
-        db.ChangeTracker.Clear();
-        await db.Database.MigrateAsync(beforeReceipts);
-        var keyed = Import(owner, new ExpenseImportRowPayload(1, "12", "CNY", "Old batch"));
-        keyed.DeduplicationKey = "before-upgrade";
-        var unkeyed = Import(owner);
-        var fileId = Guid.NewGuid();
-        var active = new BackgroundJob
-        {
-            Id = Guid.NewGuid(), JobType = "ExpenseExport", OwnerId = owner.Id, Status = BackgroundJobStatus.Succeeded,
-            ResultFileId = fileId, CreatedAtUtc = Created, UpdatedAtUtc = Created
-        };
-        await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO files ("Id", "StorageKey", "OriginalFileName", "ContentType", "SizeBytes", "OwnerId", "Status", "CreatedAtUtc")
-            VALUES ({fileId}, 'active', '', 'application/octet-stream', 0, {owner.Id}, 'Active', {Created})
-            """);
-        foreach (var row in new[] { keyed, unkeyed, active })
-        {
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO jobs ("Id", "JobType", "OwnerId", "Status", "Progress", "Attempts", "MaxAttempts", "DeduplicationKey", "PayloadJson", "ResultFileId", "RowVersion", "CreatedAtUtc", "UpdatedAtUtc")
-                VALUES ({row.Id}, {row.JobType}, {row.OwnerId}, {(int)row.Status}, {row.Progress}, {row.Attempts}, {row.MaxAttempts}, {row.DeduplicationKey}, {row.PayloadJson}, {row.ResultFileId}, {row.RowVersion}, {row.CreatedAtUtc}, {row.UpdatedAtUtc})
-                """);
-        }
-        db.ChangeTracker.Clear();
-        await db.Database.MigrateAsync();
-
-        var now = Created.AddDays(31);
-        var retention = app.Services.GetRequiredService<IOptions<RetentionOptions>>().Value;
-        await JobWorkerService.ApplyRetentionAsync(db, retention, now, default);
-        await JobWorkerService.ApplyRetentionAsync(db, retention, now, default);
-        Assert.Equal(active.Id, await db.Jobs.Select(j => j.Id).SingleAsync());
-        var receipt = await db.JobReceipts.AsNoTracking().SingleAsync();
-        Assert.Equal(keyed.Id, receipt.Id);
-        Assert.Equal(keyed.DeduplicationKey, receipt.DeduplicationKey);
-
-        await db.Database.MigrateAsync(beforeReceipts);
-        var restored = await db.Database.SqlQuery<RestoredJobRow>($"""
-            SELECT "Status", "DeduplicationKey", "PayloadJson" FROM jobs WHERE "Id" = {keyed.Id}
-            """).SingleAsync();
-        Assert.Equal((int)BackgroundJobStatus.Succeeded, restored.Status);
-        Assert.Equal(keyed.DeduplicationKey, restored.DeduplicationKey);
-        Assert.Null(restored.PayloadJson);
-    }
-
     [PostgresFact]
     public async Task Upgrade_OnlyBackfillsVerifiedRowsAndInvalidatesOldEditors()
     {
