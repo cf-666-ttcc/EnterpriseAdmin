@@ -128,6 +128,8 @@ const messages: LocaleMessages = {
   'errors.PASSWORD_POLICY_VIOLATION': 'Password does not meet the current password policy.',
   'errors.SELF_PASSWORD_RESET_NOT_ALLOWED': 'You cannot reset your own password here. Use Change Password instead.',
   'errors.PASSWORD_CHANGE_FAILED': 'Failed to change password. Check your current password and policy requirements.',
+  'errors.CANNOT_REVOKE_CURRENT_SESSION': 'Cannot revoke the active session you are currently using. Use Sign Out instead.',
+  'errors.SESSION_NOT_FOUND': 'Session not found or inaccessible.',
 };
 
 export default messages;

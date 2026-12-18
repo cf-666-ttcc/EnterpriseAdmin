@@ -30,6 +30,7 @@ const messages: LocaleMessages = {
   'auth.forceChangePasswordNotice': '新密码不能与当前密码相同，修改成功后将立即进入工作台。',
   'auth.forceChangePasswordSuccess': '密码已更新，正在进入系统',
   'auth.logoutAction': '退出登录',
+  'auth.sessionForceRevoked': '当前会话已被强制下线，请重新登录',
 };
 
 export default messages;

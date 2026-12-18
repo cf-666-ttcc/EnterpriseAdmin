@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProCard } from '@ant-design/pro-components/card';
-import { Button, Col, Descriptions, Empty, Row, Skeleton, Space, Tag, Typography } from 'antd';
+import { Button, Col, Descriptions, Empty, Row, Skeleton, Space, Tabs, Tag, Typography } from 'antd';
 import { KeyOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/app/providers/AuthContext';
@@ -12,6 +12,7 @@ import { profileApi } from '../api';
 import { profileKeys } from '../api/queryKeys';
 import { ProfileAvatarCard } from '../components/ProfileAvatarCard';
 import { ProfilePreferencesPanel } from '../components/ProfilePreferencesPanel';
+import { ProfileSessionsPanel } from '../components/ProfileSessionsPanel';
 
 export const ProfilePage: React.FC = () => {
   const { t } = useI18n();
@@ -113,7 +114,21 @@ export const ProfilePage: React.FC = () => {
         </Col>
 
         <Col xs={24} lg={15}>
-          <ProfilePreferencesPanel />
+          <Tabs
+            defaultActiveKey="preferences"
+            items={[
+              {
+                key: 'preferences',
+                label: t('profile.preferencesTab'),
+                children: <ProfilePreferencesPanel />,
+              },
+              {
+                key: 'sessions',
+                label: t('profile.sessionsTab'),
+                children: <ProfileSessionsPanel />,
+              },
+            ]}
+          />
         </Col>
       </Row>
 

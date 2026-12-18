@@ -1,6 +1,7 @@
 using System.Globalization;
 using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.CacheManagement.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -8,6 +9,7 @@ using EnterpriseAdmin.Api.Modules.ModuleManagement.Configuration;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Filters;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Persistence;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
+using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Domain;
@@ -25,6 +27,8 @@ public static class SystemModule
     public const string ModulesManage = "modules.manage";
     public const string CacheRead = "cache.read";
     public const string CacheManage = "cache.manage";
+    public const string SessionsRead = "sessions.read";
+    public const string SessionsManage = "sessions.manage";
 
     public static readonly ModuleManifest Manifest = new(
         Key: "system",
@@ -37,6 +41,8 @@ public static class SystemModule
             new(ModulesManage, "modules", "manage", "管理运行态模块启停", false),
             new(CacheRead, "cache", "read", "查看缓存运行态与区域统计", false),
             new(CacheManage, "cache", "manage", "管理缓存清理与预热", false),
+            new(SessionsRead, "sessions", "read", "查看在线会话列表", true),
+            new(SessionsManage, "sessions", "manage", "强制踢下线在线会话", true),
         ],
         Menus:
         [
@@ -50,6 +56,8 @@ public static class SystemModule
             new("btn.modules.manage", MenuType.Button, "管理模块启停", "menu.modules", null, null, null, ModulesManage, 10),
             new("menu.cache", MenuType.Menu, "缓存管理", "dir.system", "/system/cache", "CacheManagementPage", "DatabaseOutlined", CacheRead, 30),
             new("btn.cache.manage", MenuType.Button, "清理与预热缓存", "menu.cache", null, null, null, CacheManage, 10),
+            new("menu.sessions", MenuType.Menu, "在线会话", "dir.system", "/system/sessions", "SessionsPage", "LaptopOutlined", SessionsRead, 35),
+            new("btn.sessions.revoke", MenuType.Button, "强制下线", "menu.sessions", null, null, null, SessionsManage, 10),
         ],
         RegisterServices: services =>
         {
@@ -226,6 +234,11 @@ public static class SystemModule
             services.AddSingleton<ICacheRegionRegistration, ModuleStateCacheRegion>();
             services.AddSingleton<ICacheRegionRegistration, DictionariesCacheRegion>();
             services.AddSingleton<ICacheRegionRegistration, PublicBrandCacheRegion>();
+
+            // Online Session Management & deactivation hook
+            services.AddScoped<UserSessionService>();
+            services.AddScoped<IUserDeactivationHook, UserSessionDeactivationHook>();
+            services.AddSingleton<ICacheRegionRegistration, AuthSessionsCacheRegion>();
         },
         ConfigureModel: model =>
         {
@@ -244,7 +257,8 @@ public static class SystemModule
                 "menu.dictionaries", "btn.dictionaries.manage",
                 "menu.settings", "btn.settings.save",
                 "menu.modules", "btn.modules.manage",
-                "menu.cache", "btn.cache.manage"
+                "menu.cache", "btn.cache.manage",
+                "menu.sessions", "btn.sessions.revoke"
             ]
         },
         AuditMetadataKeys:
@@ -260,7 +274,10 @@ public static class SystemModule
             "cacheRegion",
             "cacheTargetId",
             "cacheEvictScope",
-            "cacheAffectedRegions"
+            "cacheAffectedRegions",
+            "sessionId",
+            "revokedCount",
+            "revokeReason"
         ],
         IsRequired: true,
         Dependencies: ["core", "permissions", "audit"]);

@@ -53,3 +53,17 @@ export type RestoreSettingRevisionInput = Schemas['RestoreSettingRevisionRequest
 export type PublicBrandDto = Schemas['PublicBrandDto'];
 export type DictionaryReferenceSummaryDto = Schemas['DictionaryReferenceSummary'];
 export type DictionaryItemReferencesDto = Schemas['DictionaryItemReferencesDto'];
+
+export type UserSessionDto = Schemas['UserSessionDto'];
+export type SessionSummaryDto = Schemas['SessionSummaryDto'];
+export type RevokeSessionsResultDto = Schemas['RevokeSessionsResultDto'];
+
+export interface SessionListParams {
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+  departmentId?: string;
+  userId?: string;
+  clientIp?: string;
+  includeRevoked?: boolean;
+}

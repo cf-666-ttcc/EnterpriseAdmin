@@ -86,6 +86,22 @@ const messages: LocaleMessages = {
   'profile.inAppOn': 'Enabled',
   'profile.inAppOff': 'Disabled',
   'profile.saveNotifications': 'Save Notifications',
+  'profile.preferencesTab': 'Preferences',
+  'profile.sessionsTab': 'Signed-In Devices',
+  'profile.sessionsTitle': 'My Signed-In Devices',
+  'profile.sessionsSubtitle': 'Review active sessions for your account and sign out unrecognized or unused devices anytime',
+  'profile.sessionsCurrentDevice': 'Current Device',
+  'profile.sessionsRevoke': 'Sign Out Device',
+  'profile.sessionsRevokeConfirm': 'Sign out this device session?',
+  'profile.sessionsRevokeSuccess': 'Device signed out',
+  'profile.sessionsRevokeOthers': 'Sign Out Other Devices',
+  'profile.sessionsRevokeOthersConfirm': 'Sign out all other active sessions except this device?',
+  'profile.sessionsRevokeOthersSuccess': 'Signed out {count} other device(s)',
+  'profile.sessionsEmpty': 'No active device sessions',
+  'profile.sessionsDevice': 'Device / Browser',
+  'profile.sessionsLoginIp': 'Login / Last Seen IP',
+  'profile.sessionsLastActive': 'Last Active',
+  'profile.sessionsExpiresAt': 'Expires At',
 };
 
 export default messages;

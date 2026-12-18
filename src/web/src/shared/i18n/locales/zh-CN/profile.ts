@@ -86,6 +86,22 @@ const messages: LocaleMessages = {
   'profile.inAppOn': '开启',
   'profile.inAppOff': '关闭',
   'profile.saveNotifications': '保存消息偏好',
+  'profile.preferencesTab': '偏好设置',
+  'profile.sessionsTab': '登录设备',
+  'profile.sessionsTitle': '我的在线设备',
+  'profile.sessionsSubtitle': '管理当前账号已登录的全部活跃会话，可随时下线不再使用的其他设备',
+  'profile.sessionsCurrentDevice': '当前设备',
+  'profile.sessionsRevoke': '下线此设备',
+  'profile.sessionsRevokeConfirm': '确认下线该设备的登录会话？',
+  'profile.sessionsRevokeSuccess': '已下线目标设备',
+  'profile.sessionsRevokeOthers': '下线其他所有设备',
+  'profile.sessionsRevokeOthersConfirm': '确认下线除当前设备外的全部其他在线会话？',
+  'profile.sessionsRevokeOthersSuccess': '已下线 {count} 台其他设备',
+  'profile.sessionsEmpty': '暂无活跃设备会话',
+  'profile.sessionsDevice': '设备与浏览器',
+  'profile.sessionsLoginIp': '登录 / 最近 IP',
+  'profile.sessionsLastActive': '最近活跃',
+  'profile.sessionsExpiresAt': '到期时间',
 };
 
 export default messages;

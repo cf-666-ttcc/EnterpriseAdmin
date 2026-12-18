@@ -228,6 +228,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [bindUser, clearScopedSessionCache, queryClient],
   );
 
+  const handleSessionRevoked = useCallback(() => {
+    if (unauthorizedHandledRef.current) return;
+    unauthorizedHandledRef.current = true;
+    setSuppressReturnPath(true);
+    clearSessionState();
+    message.warning({
+      key: 'api-error-session-revoked',
+      content: translate('auth.sessionForceRevoked'),
+    });
+    navigate('/login', { replace: true, state: null });
+  }, [clearSessionState, message, navigate]);
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
@@ -332,6 +344,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       getModuleState,
       login,
       logout,
+      handleSessionRevoked,
       refreshUser,
       retryAuth,
     }),
@@ -357,6 +370,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       getModuleState,
       login,
       logout,
+      handleSessionRevoked,
       refreshUser,
       retryAuth,
     ],

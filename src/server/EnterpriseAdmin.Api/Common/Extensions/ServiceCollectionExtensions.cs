@@ -22,6 +22,7 @@ using Hangfire.PostgreSql;
 using FluentValidation;
 using System.Text.Json.Nodes;
 using EnterpriseAdmin.Api.Modules;
+using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Filters;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -369,6 +370,25 @@ public static class ServiceCollectionExtensions
                 {
                     ctx.RejectPrincipal();
                     await ctx.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                    return;
+                }
+
+                // Validate persistent UserSession (sid claim) with 60s throttled activity touch
+                var sessionService = ctx.HttpContext.RequestServices.GetService<UserSessionService>();
+                if (sessionService is not null)
+                {
+                    if (!ctx.Principal.TryGetSessionId(out var sessionId)
+                        || !ctx.Principal.TryGetUserId(out var userId)
+                        || !await sessionService.ValidateAndTouchAsync(
+                            sessionId,
+                            userId,
+                            ClientNetworkHelper.GetClientIp(ctx.HttpContext),
+                            TimeSpan.FromMinutes(idleTimeoutMinutes),
+                            ctx.HttpContext.RequestAborted))
+                    {
+                        ctx.RejectPrincipal();
+                        await ctx.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
+                    }
                 }
             };
 

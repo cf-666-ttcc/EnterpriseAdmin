@@ -29,6 +29,7 @@ export interface AuthContextValue {
   getModuleState: (moduleKey: string) => string | undefined;
   login: (input: LoginInput) => Promise<CurrentUser>;
   logout: () => Promise<void>;
+  handleSessionRevoked: () => void;
   refreshUser: () => Promise<CurrentUser | null>;
   retryAuth: () => Promise<CurrentUser | null>;
 }

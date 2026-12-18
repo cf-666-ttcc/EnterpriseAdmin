@@ -30,6 +30,7 @@ const messages: LocaleMessages = {
   'auth.forceChangePasswordNotice': 'Your new password must differ from the current one. You will continue directly into the workspace once updated.',
   'auth.forceChangePasswordSuccess': 'Password updated. Redirecting to workspace.',
   'auth.logoutAction': 'Sign Out',
+  'auth.sessionForceRevoked': 'Your current session has been terminated. Please sign in again.',
 };
 
 export default messages;

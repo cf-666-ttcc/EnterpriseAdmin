@@ -76,6 +76,8 @@ import type {
   PatchSettingGroupInput,
   PublicBrandDto,
   RestoreSettingRevisionInput,
+  RevokeSessionsResultDto,
+  SessionSummaryDto,
   SettingDiffEntry,
   SettingGroupDto,
   SettingRevisionDto,
@@ -84,6 +86,7 @@ import type {
   UpdateDictionaryItemInput,
   UpdateSystemSettingsInput,
   UpsertDictionaryItemInput,
+  UserSessionDto,
 } from '@/features/system/types';
 import type {
   CreateMenuInput,
@@ -356,6 +359,18 @@ export type _CheckSettingDiffEntry = Expect<
 
 export type _CheckSettingRevision = Expect<
   IsResponseContract<SettingRevisionDto, Schemas['SettingRevisionDto']>
+>;
+export type _CheckUserSession = Expect<
+  IsResponseContract<UserSessionDto, Schemas['UserSessionDto']>
+>;
+export type _CheckSessionSummary = Expect<
+  IsResponseContract<SessionSummaryDto, Schemas['SessionSummaryDto']>
+>;
+export type _CheckRevokeSessionsResult = Expect<
+  IsResponseContract<RevokeSessionsResultDto, Schemas['RevokeSessionsResultDto']>
+>;
+export type _CheckPagedUserSessions = Expect<
+  IsResponseContract<PagedResult<UserSessionDto>, Schemas['PagedResultOfUserSessionDto']>
 >;
 
 export type _CheckNotification = Expect<

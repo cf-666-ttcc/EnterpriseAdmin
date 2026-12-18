@@ -1,9 +1,11 @@
+using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -25,6 +27,7 @@ public sealed partial class UserWriteService
     private readonly TimeProvider _timeProvider;
     private readonly IReadOnlyList<IUserDeactivationHook> _deactivationHooks;
     private readonly IRealtimePublisher _realtime;
+    private readonly IAppCache? _cache;
 
     public UserWriteService(
         AppDbContext dbContext,
@@ -33,7 +36,8 @@ public sealed partial class UserWriteService
         IAuditWriter auditWriter,
         TimeProvider? timeProvider = null,
         IEnumerable<IUserDeactivationHook>? deactivationHooks = null,
-        IRealtimePublisher? realtime = null)
+        IRealtimePublisher? realtime = null,
+        IAppCache? cache = null)
     {
         _dbContext = dbContext;
         _userManager = userManager;
@@ -42,6 +46,7 @@ public sealed partial class UserWriteService
         _timeProvider = timeProvider ?? TimeProvider.System;
         _deactivationHooks = (deactivationHooks ?? []).ToList();
         _realtime = realtime ?? NullRealtimePublisher.Instance;
+        _cache = cache;
     }
 
     public async Task<UserSummaryDto> CreateAsync(Guid currentUserId, CreateUserRequest request, string traceId, CancellationToken ct)
@@ -565,6 +570,11 @@ public sealed partial class UserWriteService
             await _dbContext.SaveChangesAsync(token);
             return sessionIds;
         }, ct);
+
+        if (_cache is not null)
+        {
+            await _cache.RemoveByTagAsync(UserSessionService.CacheRegionKey, UserSessionService.UserSessionsTag(id), ct);
+        }
 
         await _realtime.PublishToUserAsync(
             id,

@@ -33,6 +33,7 @@ public sealed class CacheManagementUnitTests
         "auth.menus",
         "auth.modules",
         "auth.roles",
+        "auth.sessions",
         "auth.users",
         "system.dictionaries",
         "system.public-brand",
@@ -222,7 +223,7 @@ public sealed class CacheManagementUnitTests
         Assert.Equal("InMemory", overview.Backend.Provider);
         Assert.False(overview.Backend.IsDistributed);
         Assert.Equal(64, overview.Backend.MemorySizeLimitMb);
-        Assert.Equal(7, overview.Regions.Count);
+        Assert.Equal(8, overview.Regions.Count);
 
         var dictRegion = overview.Regions.Single(r => r.Key == "system.dictionaries");
         Assert.Equal(12, dictRegion.ExpirationMinutes);
@@ -271,6 +272,10 @@ public sealed class CacheManagementUnitTests
         var rolesErr = await Assert.ThrowsAsync<ApiException>(() =>
             service.PreviewRegionAsync(Guid.NewGuid(), "auth.roles", CancellationToken.None));
         Assert.Equal("CACHE_PREVIEW_NOT_SUPPORTED", rolesErr.Code);
+
+        var sessionsErr = await Assert.ThrowsAsync<ApiException>(() =>
+            service.PreviewRegionAsync(Guid.NewGuid(), "auth.sessions", CancellationToken.None));
+        Assert.Equal("CACHE_PREVIEW_NOT_SUPPORTED", sessionsErr.Code);
 
         var missingErr = await Assert.ThrowsAsync<ApiException>(() =>
             service.PreviewRegionAsync(Guid.NewGuid(), "nonexistent.region", CancellationToken.None));
@@ -329,7 +334,7 @@ public sealed class CacheManagementUnitTests
         var genBeforeEvictAll = authCache.Generation;
         var evictAllResult = await service.EvictAllAsync(Guid.NewGuid(), "trace-6", CancellationToken.None);
         Assert.Equal("evict_all", evictAllResult.Operation);
-        Assert.Equal(7, evictAllResult.AffectedRegions.Count);
+        Assert.Equal(8, evictAllResult.AffectedRegions.Count);
         Assert.True(authCache.Generation > genBeforeEvictAll);
 
         Assert.Contains(audit.ImmediateEvents, e => e.Action == "cache.evict_target");
@@ -347,7 +352,7 @@ public sealed class CacheManagementUnitTests
         var service = scope.ServiceProvider.GetRequiredService<CacheManagementService>();
 
         var overview = await service.GetOverviewAsync(Guid.NewGuid(), CancellationToken.None);
-        Assert.Equal(7, overview.Regions.Count);
+        Assert.Equal(8, overview.Regions.Count);
 
         var forbidden = await Assert.ThrowsAsync<ApiException>(() =>
             service.EvictAllAsync(Guid.NewGuid(), "trace-denied", CancellationToken.None));

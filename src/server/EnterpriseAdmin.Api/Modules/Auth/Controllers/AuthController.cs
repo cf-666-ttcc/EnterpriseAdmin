@@ -1,9 +1,12 @@
+using System.Security.Claims;
+using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
+using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -12,6 +15,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace EnterpriseAdmin.Api.Modules.Auth.Controllers;
 
@@ -29,6 +33,8 @@ public sealed class AuthController : ControllerBase
     private readonly IAntiforgery _antiforgery;
     private readonly IModuleStateProvider? _moduleStates;
     private readonly TimeProvider _timeProvider;
+    private readonly UserSessionService? _sessionService;
+    private readonly AuthOptions _authOptions;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
@@ -39,7 +45,9 @@ public sealed class AuthController : ControllerBase
         AppDbContext dbContext,
         IAntiforgery antiforgery,
         IModuleStateProvider? moduleStates = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        UserSessionService? sessionService = null,
+        IOptions<AuthOptions>? authOptions = null)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -50,6 +58,8 @@ public sealed class AuthController : ControllerBase
         _antiforgery = antiforgery;
         _moduleStates = moduleStates;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _sessionService = sessionService;
+        _authOptions = authOptions?.Value ?? new AuthOptions();
     }
 
     [HttpGet("csrf")]
@@ -73,7 +83,7 @@ public sealed class AuthController : ControllerBase
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
-        var result = await _signInManager.PasswordSignInAsync(user, request.Password, isPersistent: false, lockoutOnFailure: true);
+        var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
         if (result.IsLockedOut)
         {
             await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
@@ -88,7 +98,26 @@ public sealed class AuthController : ControllerBase
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
-        _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Success", HttpContext.TraceIdentifier);
+        Guid? sessionId = null;
+        if (_sessionService is not null)
+        {
+            var idleTimeout = TimeSpan.FromMinutes(Math.Clamp(_authOptions.IdleTimeoutMinutes, 5, 1440));
+            var absoluteTimeout = TimeSpan.FromHours(Math.Clamp(_authOptions.AbsoluteTimeoutHours, 1, 168));
+            var clientIp = ClientNetworkHelper.GetClientIp(HttpContext);
+            var userAgent = Request.Headers.UserAgent.ToString();
+            var session = await _sessionService.CreateSessionAsync(user.Id, clientIp, userAgent, idleTimeout, absoluteTimeout, ct);
+            sessionId = session.Id;
+            await _signInManager.SignInWithClaimsAsync(
+                user,
+                isPersistent: false,
+                [new Claim(CurrentUserExtensions.SessionIdClaimType, session.Id.ToString("N"))]);
+        }
+        else
+        {
+            await _signInManager.SignInAsync(user, isPersistent: false);
+        }
+
+        _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", (sessionId ?? user.Id).ToString(), "Success", HttpContext.TraceIdentifier);
         await _dbContext.SaveChangesAsync(ct);
 
         var ctx = await _authScope.GetCurrentUserContextAsync(user.Id, ct);
@@ -109,7 +138,8 @@ public sealed class AuthController : ControllerBase
             FormatAvatarUrl(ctx.AvatarFileId),
             enabledModules,
             moduleStateMap,
-            ctx.MustChangePassword));
+            ctx.MustChangePassword,
+            sessionId));
     }
 
     [HttpPost("logout")]
@@ -126,6 +156,11 @@ public sealed class AuthController : ControllerBase
             // Rotate security stamp to immediately revoke any stolen session cookies server-side
             if (!(await _userManager.UpdateSecurityStampAsync(user)).Succeeded)
                 throw ApiException.Conflict("SESSION_REVOKE_FAILED", "会话撤销失败，请重试");
+        }
+
+        if (_sessionService is not null)
+        {
+            await _sessionService.RevokeUserSessionsAsync(userId, userId, "Logout", excludeSessionId: null, publishRealtime: false, ct: ct);
         }
 
         await _signInManager.SignOutAsync();
@@ -174,8 +209,24 @@ public sealed class AuthController : ControllerBase
                 string.Join("；", updateResult.Errors.Select(e => e.Description)));
         }
 
-        // ChangePasswordAsync already rotates SecurityStamp; refresh current session cookie only
-        await _signInManager.RefreshSignInAsync(user);
+        // ChangePasswordAsync already rotates SecurityStamp; revoke other active sessions and keep current sid claim
+        Guid? currentSid = User.TryGetSessionId(out var parsedSid) ? parsedSid : null;
+        if (_sessionService is not null)
+        {
+            await _sessionService.RevokeUserSessionsAsync(user.Id, user.Id, "PasswordChanged", excludeSessionId: currentSid, publishRealtime: true, ct: ct);
+        }
+
+        if (currentSid.HasValue)
+        {
+            await _signInManager.SignInWithClaimsAsync(
+                user,
+                isPersistent: false,
+                [new Claim(CurrentUserExtensions.SessionIdClaimType, currentSid.Value.ToString("N"))]);
+        }
+        else
+        {
+            await _signInManager.RefreshSignInAsync(user);
+        }
 
         _auditWriter.Stage(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Success", HttpContext.TraceIdentifier);
         await _dbContext.SaveChangesAsync(ct);
@@ -187,6 +238,7 @@ public sealed class AuthController : ControllerBase
     public async Task<ActionResult<CurrentUserDto>> Me(CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
+        Guid? currentSid = User.TryGetSessionId(out var parsedSid) ? parsedSid : null;
         var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
         var nav = await _menuAuth.GetUserNavigationAsync(ctx.RoleIds ?? [], ctx.PermissionCodes, ct);
         var (enabledModules, moduleStateMap) = await ResolveModuleStatesAsync(ct);
@@ -206,7 +258,8 @@ public sealed class AuthController : ControllerBase
             FormatAvatarUrl(ctx.AvatarFileId),
             enabledModules,
             moduleStateMap,
-            ctx.MustChangePassword));
+            ctx.MustChangePassword,
+            currentSid));
     }
 
     private async Task<(IReadOnlyList<string> EnabledModules, IReadOnlyDictionary<string, string> ModuleStates)> ResolveModuleStatesAsync(CancellationToken ct)

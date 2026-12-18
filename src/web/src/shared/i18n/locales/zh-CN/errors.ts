@@ -128,6 +128,8 @@ const messages: LocaleMessages = {
   'errors.PASSWORD_POLICY_VIOLATION': '新密码不符合密码策略要求',
   'errors.SELF_PASSWORD_RESET_NOT_ALLOWED': '不能重置当前登录账号自身的密码，请使用个人修改密码功能',
   'errors.PASSWORD_CHANGE_FAILED': '修改密码失败，请核对当前密码及新密码策略',
+  'errors.CANNOT_REVOKE_CURRENT_SESSION': '不能下线当前正在使用的会话，请使用退出登录',
+  'errors.SESSION_NOT_FOUND': '会话不存在或无权访问',
 };
 
 export default messages;
