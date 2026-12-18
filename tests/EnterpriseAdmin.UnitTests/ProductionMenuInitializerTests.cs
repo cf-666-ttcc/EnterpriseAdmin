@@ -148,8 +148,15 @@ public sealed class ProductionMenuInitializerTests
         var fullAdminNav = await service.GetUserNavigationAsync([sysAdminRole.Id], adminPerms, CancellationToken.None);
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/permissions/roles");
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/permissions/menus");
-        Assert.DoesNotContain(fullAdminNav.AccessibleRoutes, r => r.Path == "/expenses");
-        Assert.DoesNotContain(fullAdminNav.AccessibleRoutes, r => r.Path == "/audit");
+        Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/audit");
+        Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/operations/monitoring");
+        Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/operations/alerts");
+        Assert.Contains("btn.alerts.handle", fullAdminNav.ButtonCodes);
+        Assert.Contains("btn.cache.manage", fullAdminNav.ButtonCodes);
+#if INCLUDE_EXAMPLE_MODULES
+        Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/expenses");
+        Assert.Contains("btn.expenses.create", fullAdminNav.ButtonCodes);
+#endif
 
         var fullEmpNav = await service.GetUserNavigationAsync([employeeRole.Id], empPerms, CancellationToken.None);
 #if INCLUDE_EXAMPLE_MODULES

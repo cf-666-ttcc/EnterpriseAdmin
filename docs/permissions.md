@@ -54,7 +54,7 @@
 | `announcements.receipts` | Announcements | 查看授权范围内的回执与统计 | 是 |
 | `roles.read` | Permissions | 查看角色列表、详情与权限目录 | 否 |
 | `roles.manage` | Permissions | 创建/编辑角色、配置权限与数据范围（受保护系统角色受限） | 否 |
-| `audit.read` | Audit | 只读查询审计事件列表与详情（默认不授予 `SystemAdmin`） | 否 |
+| `audit.read` | Audit | 只读查询审计事件列表与详情（独立审计角色 `Auditor` 持有；超级管理员 `SystemAdmin` 默认亦具备全量菜单与权限） | 否 |
 | `dictionaries.manage` | SystemConfig | 维护数据字典类型与字典项启停、排序 | 否 |
 | `settings.manage` | SystemConfig | 维护非敏感系统参数白名单 | 否 |
 | `cache.read` | SystemConfig | 查看缓存运行态指标、分域命中统计与非敏感公共域摘要 | 否 |
@@ -124,7 +124,7 @@
 
 | 方法与路径 | 所需权限 | 数据范围 | 字段脱敏 / 安全约束 | 状态与业务条件 |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET /api/v1/audit-events` | `audit.read` | 只读（默认不授予 `SystemAdmin`） | 字段允许清单过滤，绝不含密码、Cookie、令牌、MFA 密钥；严禁修改或删除 | 支持 `action`/`traceId`/时间范围过滤，**最大时间跨度 90 天**；强制分页 |
+| `GET /api/v1/audit-events` | `audit.read` | 只读（`Auditor` 与 `SystemAdmin` 可查） | 字段允许清单过滤，绝不含密码、Cookie、令牌、MFA 密钥；严禁修改或删除 | 支持 `action`/`traceId`/时间范围过滤，**最大时间跨度 90 天**；强制分页 |
 | `GET /api/v1/audit-events/{id}` | `audit.read` | 只读 | 同上 | 不存在返回 `404` |
 | `POST /api/v1/files` | 已认证（绑定业务上传场景） | `OwnerId = CurrentUserId` | 私有目录存储，禁止使用原始文件名作物理路径；校验扩展名、大小上限与文件头/内容 | 返回 `201` + `Location`（不暴露公开直链） |
 | `GET /api/v1/files/{id}/download` | 绑定文件拥有者或关联业务权限 | 拥有者本人或关联资源授权范围 | 响应保持原始 `Content-Type`（不套 JSON 信封），设置安全下载头 | 下载时实时复核授权；无权或超范围返回 `403`/`404` |
@@ -153,7 +153,7 @@
 
 ### 4.7 岗位批处理与站内公告
 
-下表路径省略 `/api/v1`。`RequirePermission` 同时声明多个码时按任一匹配。需要权限交集的操作由业务服务逐项校验并计算范围交集。初始 `SystemAdmin` 权限由引导和开发种子共用显式清单，S2 仅加入已注册模块中经 `SodPolicyValidator` 批准的权限码。菜单可见性不参与授权计算。
+下表路径省略 `/api/v1`。`RequirePermission` 同时声明多个码时按任一匹配。需要权限交集的操作由业务服务逐项校验并计算范围交集。超级管理员（`SystemAdmin`）在引导、开发种子、菜单初始化与运行时兜底策略下默认拥有全部已注册权限（`Company` 范围）及已启用模块的默认菜单/按钮；其余普通角色仍按显式授权矩阵校验。菜单可见性不参与一般角色授权计算。
 
 | 编号和操作 | 权限及数据范围 | 服务端约束 |
 | --- | --- | --- |
@@ -187,14 +187,14 @@
 
 | 验收账号（Username） | 角色（Role） | 主部门 | 费用查看（`expenses.read`） | 费用创建（`expenses.create`） | 费用审批（`expenses.approve`） | 费用导出（`expenses.export`） | 审计查看（`audit.read`） | 组织与权限管理 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `sysadmin` (`SystemAdmin`) | `SystemAdmin` | 总部 / 管理部 | **无（默认拒绝）** | **无** | **无** | **无** | **无（默认拒绝）** | `departments.*`, `users.*`, `roles.*` |
+| `sysadmin` (`SystemAdmin`) | `SystemAdmin` | 总部 / 管理部 | **全部已启用模块（`Company` 范围）** | **全部** | **全部（仍禁止自审）** | **全部** | **全部** | **全部系统管理/组织/权限/监控/缓存/审计权限与菜单** |
 | `emp_a` (`DeptAEmployee`) | `Employee` | Dept A | `Self`（仅本人） | `Self` | 否 | 否 | 否 | 否 |
 | `emp_b` (`DeptBEmployee`) | `Employee` | Dept B | `Self`（仅本人） | `Self` | 否 | 否 | 否 | 否 |
 | `mgr_a` (`DeptAManager`) | `DepartmentManager` | Dept A | `Department`（Dept A） | `Self` | `Department`（Dept A，且非本人） | 否 | 否 | `departments.read` |
 | `mgr_b` (`DeptBManager`) | `DepartmentManager` | Dept B | `Department`（Dept B） | `Self` | `Department`（Dept B，且非本人） | 否 | 否 | `departments.read` |
 | `finance` (`Finance`) | `Finance` | 财务部 | `Company`（或显式授予的 `SpecificDepartments`） | 否 | 否 | `Company`（与 `read` 取交集） | 否（按需由独立审计员角色持有） | `departments.read` |
 
-> **职责分离（SoD）说明**：`SystemAdmin` 负责系统与组织角色治理，**默认不拥有费用审批、财务导出或审计日志查看权限**；审计日志查询（`audit.read`）应由独立的 `Auditor`（审计员）角色持有，避免管理员自审自查。
+> **超级管理员与普通角色隔离说明**：`SystemAdmin` 为内置超级管理员，默认拥有全部已启用模块的菜单、按钮与 `Company` 级操作权限（仍受模块启停开关及“禁止自审”等业务约束限制）；`Auditor`（审计员）、`Employee`、`DeptManager`、`Finance` 及自定义角色仍严格按最小权限原则与各自授权矩阵隔离，互不越权。
 
 ---
 

@@ -3,6 +3,7 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit;
 using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -171,5 +172,61 @@ public sealed class MenuAuthorizationTests
         var second = await service.GetUserNavigationAsync([roleId], [], CancellationToken.None);
         Assert.Single(second.Menus);
         Assert.Empty(second.ButtonCodes);
+    }
+
+    [Fact]
+    public async Task SystemAdmin_RuntimeFallbackGrantsAllPermissionsAndActiveMenus_WhileOrdinaryRoleStaysRestricted()
+    {
+        await using var db = CreateDb();
+        var services = new ServiceCollection();
+        services.AddHybridCache();
+        using var provider = services.BuildServiceProvider();
+        var cache = new AuthCache(provider.GetRequiredService<HybridCache>());
+        var scopeService = new AuthorizationScopeService(db, cache);
+        var menuService = new MenuAuthorizationService(db, cache);
+
+        var sysAdminRoleId = Guid.NewGuid();
+        var ordinaryRoleId = Guid.NewGuid();
+        var adminUserId = Guid.NewGuid();
+        var ordinaryUserId = Guid.NewGuid();
+
+        db.Roles.AddRange(
+            new ApplicationRole { Id = sysAdminRoleId, Name = "SystemAdmin", NormalizedName = "SYSTEMADMIN", IsSystemProtected = true },
+            new ApplicationRole { Id = ordinaryRoleId, Name = "Viewer", NormalizedName = "VIEWER" });
+        db.Users.AddRange(
+            new ApplicationUser { Id = adminUserId, UserName = "sysadmin", DisplayName = "超级管理员", IsActive = true },
+            new ApplicationUser { Id = ordinaryUserId, UserName = "viewer", DisplayName = "普通用户", IsActive = true });
+        db.UserRoles.AddRange(
+            new IdentityUserRole<Guid> { UserId = adminUserId, RoleId = sysAdminRoleId },
+            new IdentityUserRole<Guid> { UserId = ordinaryUserId, RoleId = ordinaryRoleId });
+
+        var auditMenu = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Menu, Code = "menu.audit", Title = "审计日志", Path = "/audit", PermissionCode = AuditModule.Read, IsVisible = true, IsActive = true };
+        var disabledMenu = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Menu, Code = "menu.disabled", Title = "已停用菜单", Path = "/disabled", PermissionCode = AuditModule.Read, IsVisible = true, IsActive = false };
+        var customBtn = new MenuItem { Id = Guid.NewGuid(), ParentId = auditMenu.Id, Type = MenuType.Button, Code = "btn.audit.export", Title = "导出审计", PermissionCode = AuditModule.Read, IsVisible = false, IsActive = true };
+        db.MenuItems.AddRange(auditMenu, disabledMenu, customBtn);
+        // Intentionally add zero RolePermissionGrants and zero RoleMenus rows
+        await db.SaveChangesAsync();
+
+        var adminCtx = await scopeService.GetCurrentUserContextAsync(adminUserId, CancellationToken.None);
+        Assert.Equal(
+            PermissionCatalog.AllCodes.OrderBy(c => c, StringComparer.Ordinal),
+            adminCtx.PermissionCodes);
+
+        var (_, auditScope) = await scopeService.RequirePermissionWithContextAsync(adminUserId, AuditModule.Read, CancellationToken.None);
+        Assert.True(auditScope.HasPermission);
+        Assert.True(auditScope.IsCompanyWide);
+
+        var denied = await Assert.ThrowsAsync<ApiException>(() =>
+            scopeService.RequirePermissionWithContextAsync(ordinaryUserId, AuditModule.Read, CancellationToken.None));
+        Assert.Equal("PERMISSION_DENIED", denied.Code);
+
+        var adminNav = await menuService.GetUserNavigationAsync([sysAdminRoleId], [], CancellationToken.None);
+        Assert.Contains(adminNav.AccessibleRoutes, r => r.Path == "/audit");
+        Assert.DoesNotContain(adminNav.AccessibleRoutes, r => r.Path == "/disabled");
+        Assert.Contains("btn.audit.export", adminNav.ButtonCodes);
+
+        var ordinaryNav = await menuService.GetUserNavigationAsync([ordinaryRoleId], [], CancellationToken.None);
+        Assert.Empty(ordinaryNav.AccessibleRoutes);
+        Assert.Empty(ordinaryNav.ButtonCodes);
     }
 }

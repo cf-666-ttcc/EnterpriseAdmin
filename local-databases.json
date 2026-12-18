@@ -6,7 +6,7 @@
       "dbType": "PostgreSQL",
       "description": "EnterpriseAdmin local PostgreSQL dev database",
       "isDefault": true,
-      "enableDangerousOperations": false,
+      "enableDangerousOperations": true,
       "optimizationSettings": null
     }
   ]

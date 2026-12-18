@@ -47,7 +47,7 @@ public static partial class SeedData
         await db.SaveChangesAsync();
 
         // 2. Core Roles & Permission Grants
-        var sysAdminRole = await EnsureRoleAsync(roleManager, "SystemAdmin", "系统管理员（组织、权限与系统配置）", true, utcNow);
+        var sysAdminRole = await EnsureRoleAsync(roleManager, "SystemAdmin", "超级管理员（默认拥有全部菜单、按钮与操作权限）", true, utcNow);
         var employeeRole = await EnsureRoleAsync(roleManager, "Employee", "普通员工", false, utcNow);
         var auditorRole = await EnsureRoleAsync(roleManager, "Auditor", "审计专员（只读审计日志）", false, utcNow);
 

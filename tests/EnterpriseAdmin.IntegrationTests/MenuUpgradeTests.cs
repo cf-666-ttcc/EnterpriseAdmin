@@ -53,7 +53,7 @@ public sealed class MenuUpgradeTests
             await scope.ServiceProvider.GetRequiredService<IAuthCacheInvalidator>().InvalidateAsync();
         }
 
-        // Verify SystemAdmin is not locked out and still respects SoD
+        // Verify SystemAdmin receives all default menus, buttons, and API permissions across modules
         using var adminClient = await app.LoginAsync("sysadmin");
         var adminMe = await adminClient.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
         var adminRoutes = adminMe.GetProperty("accessibleRoutes").EnumerateArray()
@@ -61,11 +61,16 @@ public sealed class MenuUpgradeTests
             .ToHashSet(StringComparer.Ordinal);
         Assert.Contains("/permissions/roles", adminRoutes);
         Assert.Contains("/permissions/menus", adminRoutes);
-        Assert.DoesNotContain("/expenses", adminRoutes);
+        Assert.Contains("/audit", adminRoutes);
+        Assert.Contains("/operations/monitoring", adminRoutes);
+        Assert.Contains("/operations/alerts", adminRoutes);
         Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/v1/roles")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/v1/audit-events?page=1&pageSize=10")).StatusCode);
 #if INCLUDE_EXAMPLE_MODULES
-        Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.GetAsync("/api/v1/expenses")).StatusCode);
+        Assert.Contains("/expenses", adminRoutes);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/v1/expenses")).StatusCode);
 #else
+        Assert.DoesNotContain("/expenses", adminRoutes);
         Assert.Equal(HttpStatusCode.NotFound, (await adminClient.GetAsync("/api/v1/expenses")).StatusCode);
 #endif
 
@@ -153,7 +158,7 @@ public sealed class MenuUpgradeTests
             await scope.ServiceProvider.GetRequiredService<IAuthCacheInvalidator>().InvalidateAsync();
         }
 
-        // After initialization: sysadmin regains /permissions/roles and /permissions/menus without gaining /expenses
+        // After initialization: sysadmin regains all initialized routes including /permissions/roles, /audit, and monitoring
         using (var adminAfter = await app.LoginAsync("sysadmin"))
         {
             var meAfter = await adminAfter.GetFromJsonAsync<JsonElement>("/api/v1/auth/me");
@@ -162,7 +167,13 @@ public sealed class MenuUpgradeTests
                 .ToHashSet(StringComparer.Ordinal);
             Assert.Contains("/permissions/roles", routesAfter);
             Assert.Contains("/permissions/menus", routesAfter);
+            Assert.Contains("/audit", routesAfter);
+            Assert.Contains("/operations/monitoring", routesAfter);
+#if INCLUDE_EXAMPLE_MODULES
+            Assert.Contains("/expenses", routesAfter);
+#else
             Assert.DoesNotContain("/expenses", routesAfter);
+#endif
         }
     }
 }

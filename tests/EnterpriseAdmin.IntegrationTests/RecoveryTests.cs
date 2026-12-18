@@ -25,13 +25,14 @@ public sealed class RecoveryTests
 
         // Wait for CAP InMemoryMessageQueue + Postgres Outbox to deliver to ExpenseSubmittedHandler.
         var notifications = db.Notifications.AsNoTracking().Where(n => n.LinkUrl == $"/expenses/{draft.Id}");
+        var managerNotifications = notifications.Where(n => n.RecipientId == managerId);
         var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (DateTime.UtcNow < deadline && !await notifications.AnyAsync())
+        while (DateTime.UtcNow < deadline && !await managerNotifications.AnyAsync())
         {
             await Task.Delay(50);
         }
 
-        var notification = await notifications.SingleAsync();
+        var notification = await managerNotifications.SingleAsync();
         Assert.Equal(managerId, notification.RecipientId);
 
         // Verify CAP PostgreSQL published table recorded the integration event.
@@ -45,7 +46,7 @@ public sealed class RecoveryTests
         var publishedCount = (int)(await cmd.ExecuteScalarAsync())!;
         Assert.Equal(1, publishedCount);
 
-        // Replay the same ExpenseSubmitted event directly -> handler idempotency preserves 1 notification.
+        // Replay the same ExpenseSubmitted event directly -> handler idempotency preserves 1 notification per approver.
         var entity = await db.ExpenseRequests.AsNoTracking().Include(e => e.Applicant).SingleAsync(e => e.Id == draft.Id);
         var evt = new ExpenseSubmitted(
             entity.Id,
@@ -59,6 +60,8 @@ public sealed class RecoveryTests
         var handler = scope.ServiceProvider.GetRequiredService<ExpenseSubmittedHandler>();
         await handler.HandleAsync(evt, new IntegrationEventContext(ExpenseSubmitted.EventName, Guid.NewGuid().ToString("N"), null, null), default);
 
-        Assert.Equal(notification.Id, (await notifications.SingleAsync()).Id);
+        Assert.Equal(notification.Id, (await managerNotifications.SingleAsync()).Id);
+        var perApproverCounts = await notifications.GroupBy(n => n.RecipientId).Select(g => g.Count()).ToListAsync();
+        Assert.All(perApproverCounts, count => Assert.Equal(1, count));
     }
 }

@@ -59,12 +59,15 @@ public sealed class ProductionAdminBootstrapTests
         Assert.Single(await db.Departments.ToListAsync());
         Assert.Empty(await db.MenuItems.ToListAsync());
 
-        // Verify SoD: SystemAdmin has roles/menus/users/departments/settings, no expenses or audit
+        // Verify SystemAdmin receives all registered permissions across enabled modules
         var grants = await db.RolePermissionGrants.Select(g => g.PermissionCode).ToListAsync();
-        Assert.Contains(PermissionsModule.RolesManage, grants);
-        Assert.Contains(PermissionsModule.MenusManage, grants);
-        Assert.DoesNotContain(ExpensesModule.Read, grants);
-        Assert.DoesNotContain(AuditModule.Read, grants);
+        Assert.Equal(
+            PermissionCatalog.AllCodes.OrderBy(c => c, StringComparer.Ordinal),
+            grants.OrderBy(c => c, StringComparer.Ordinal));
+#if INCLUDE_EXAMPLE_MODULES
+        Assert.Contains(ExpensesModule.Read, grants);
+#endif
+        Assert.Contains(AuditModule.Read, grants);
 
         // Second execution must be refused (one-time only)
         var second = await ProductionAdminBootstrap.ExecuteAsync(

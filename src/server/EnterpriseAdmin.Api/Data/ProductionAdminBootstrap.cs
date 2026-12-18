@@ -1,10 +1,6 @@
-using EnterpriseAdmin.Api.Modules;
-using EnterpriseAdmin.Api.Modules.Jobs;
-using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
-using EnterpriseAdmin.Api.Modules.System;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,29 +17,7 @@ public static partial class ProductionAdminBootstrap
     public const string SystemAdminNormalizedRoleName = "SYSTEMADMIN";
 
     internal static readonly IReadOnlyList<string> SystemAdminPermissions =
-    [
-        OrganizationModule.DepartmentsRead,
-        OrganizationModule.DepartmentsManage,
-        OrganizationModule.PositionsRead,
-        OrganizationModule.PositionsManage,
-        OrganizationModule.UsersRead,
-        OrganizationModule.UsersManage,
-        PermissionsModule.RolesRead,
-        PermissionsModule.RolesManage,
-        PermissionsModule.MenusRead,
-        PermissionsModule.MenusManage,
-        SystemModule.DictionariesManage,
-        SystemModule.SettingsManage,
-        SystemModule.ModulesRead,
-        SystemModule.ModulesManage,
-        SystemModule.CacheRead,
-        SystemModule.CacheManage,
-        JobsModule.FilesManage,
-        JobsModule.RecurringManage,
-        .. ModuleCatalog.All.SelectMany(module => module.Permissions
-            .Where(permission => SodPolicyValidator.IsOptionalSystemAdminGrant(module.Key, permission.Code))
-            .Select(permission => permission.Code))
-    ];
+        PermissionCatalog.AllCodes.OrderBy(c => c, StringComparer.Ordinal).ToArray();
 
     public sealed record BootstrapOptions(
         string UserName,
@@ -176,7 +150,7 @@ public static partial class ProductionAdminBootstrap
             await db.SaveChangesAsync(ct);
         }
 
-        // 2. Ensure SystemAdmin role & standard SoD-compliant grants
+        // 2. Ensure SystemAdmin role & full permission grants
         var adminRole = await roleManager.FindByNameAsync(SystemAdminRoleName);
         if (adminRole is null)
         {
@@ -184,7 +158,7 @@ public static partial class ProductionAdminBootstrap
             {
                 Id = Guid.CreateVersion7(),
                 Name = SystemAdminRoleName,
-                Description = "系统管理员（默认无费用与审计权限）",
+                Description = "超级管理员（默认拥有全部菜单、按钮与操作权限）",
                 IsSystemProtected = true,
                 CreatedAtUtc = utcNow,
                 UpdatedAtUtc = utcNow

@@ -46,11 +46,26 @@ public static partial class ProductionMenuInitializer
 
     private static IReadOnlyList<ModuleMenuSpec> SystemMenuSpecs => ModuleCatalog.ProductionDefaultMenus;
 
-    private static readonly IReadOnlyDictionary<string, string[]> BuiltInRoleMenuCodes =
-        ModuleCatalog.All.Where(m => m.BuiltInRoleMenus is not null)
+    private static readonly IReadOnlyDictionary<string, string[]> BuiltInRoleMenuCodes = BuildBuiltInRoleMenuCodes();
+
+    private static Dictionary<string, string[]> BuildBuiltInRoleMenuCodes()
+    {
+        var map = ModuleCatalog.All.Where(m => m.BuiltInRoleMenus is not null)
             .SelectMany(m => m.BuiltInRoleMenus!)
             .GroupBy(pair => pair.Key, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.SelectMany(pair => pair.Value).ToArray(), StringComparer.Ordinal);
+            .ToDictionary(
+                g => g.Key,
+                g => g.SelectMany(pair => pair.Value).Distinct(StringComparer.Ordinal).ToArray(),
+                StringComparer.Ordinal);
+
+        // SystemAdmin automatically receives all production default menus and buttons across all registered modules.
+        map[ProductionAdminBootstrap.SystemAdminNormalizedRoleName] = SystemMenuSpecs
+            .Select(m => m.Code)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        return map;
+    }
 
     public static async Task<InitResult> RunAsync(
         IServiceProvider services,

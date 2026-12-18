@@ -27,6 +27,7 @@ namespace EnterpriseAdmin.Api.Modules.Permissions
         {
             allowed = role switch
             {
+                "SYSTEMADMIN" => true,
                 "EMPLOYEE" => module.Key == "expenses" && menu.PermissionCode is null or "expenses.read" or "expenses.create",
                 "DEPTMANAGER" => module.Key == "expenses" && menu.PermissionCode is null or "expenses.read" or "expenses.create" or "expenses.approve",
                 "FINANCE" => module.Key == "expenses" && menu.PermissionCode is null or "expenses.read" or "expenses.export",

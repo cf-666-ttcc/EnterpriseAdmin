@@ -362,10 +362,12 @@ public sealed class CacheManagementUnitTests
     }
 
     [Fact]
-    public void SystemAdminBootstrapIncludesCachePermissions_AndExcludesAudit()
+    public void SystemAdminBootstrapIncludesCacheAndAuditPermissions()
     {
         Assert.Contains(SystemModule.CacheRead, ProductionAdminBootstrap.SystemAdminPermissions);
         Assert.Contains(SystemModule.CacheManage, ProductionAdminBootstrap.SystemAdminPermissions);
+        Assert.Contains("audit.read", ProductionAdminBootstrap.SystemAdminPermissions);
+        Assert.Contains("monitoring.read", ProductionAdminBootstrap.SystemAdminPermissions);
         Assert.Contains("menu.cache", SystemModule.Manifest.BuiltInRoleMenus!["SYSTEMADMIN"]);
         Assert.Contains("btn.cache.manage", SystemModule.Manifest.BuiltInRoleMenus!["SYSTEMADMIN"]);
         Assert.False(PermissionCatalog.ByCode[SystemModule.CacheRead].SupportsDataScope);
