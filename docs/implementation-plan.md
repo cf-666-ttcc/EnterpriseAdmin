@@ -67,13 +67,13 @@ e:\Demo\
 │   │           └── SystemConfig/             # 任务 08（Batch B）：数据字典、非敏感参数、站内通知
 │   └── web/                                  # React + TypeScript + Vite 前端应用
 │       ├── src/
-│       │   ├── api/                          # fetch 客户端（Cookie/CSRF/ProblemDetails）、类型与接口封装
-│       │   ├── app/                          # 启动引导、AdminLayout、路由表、ErrorBoundary、403/404
-│       │   ├── features/
+│       │   ├── api/                          # fetch 客户端（Cookie/CSRF/ProblemDetails）、OpenAPI 契约与生成类型
+│       │   ├── app/                          # 启动引导、router/、providers/、layout/、pages/（ErrorBoundary/403/404）
+│       │   ├── features/                     # 业务模块（统一分 pages/、components/、api/、types/、constants/、utils/）
 │       │   │   ├── auth/                     # 登录页、改密弹窗
 │       │   │   ├── dashboard/                # 首页待办与范围汇总
 │       │   │   └── expenses/                 # 费用列表、表单、详情、审批待办、时间线
-│       │   └── shared/                       # 金额/时间格式化、状态标签、权限守卫、通用反馈组件
+│       │   └── shared/                       # components/、guards/、hooks/、i18n/、utils/（金额/时间/导航/图标）
 └── tests/
     ├── EnterpriseAdmin.UnitTests/            # xUnit 单元测试（状态机、权限/范围计算、金额校验、错误映射）
     ├── EnterpriseAdmin.IntegrationTests/     # 真实 PostgreSQL 集成测试（由 TEST_POSTGRES_CONNECTION 控制）

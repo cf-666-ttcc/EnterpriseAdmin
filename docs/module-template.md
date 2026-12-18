@@ -60,9 +60,9 @@
 - [ ] 导出任务在执行时与下载时双重复核权限；CSV 必须转义表格公式注入字符；附件与结果文件走私有存储接口，不暴露公开 URL。
 
 ### 2.6 前端页面与交互（Pages & UI）
-- [ ] 在 `src/web/src/features/<module>/` 补充 `types.ts`、`api.ts`、`queryKeys.ts` 与 `buttonCodes.ts`，对照 OpenAPI 检查类型与接口方法，复用统一 API 客户端（自动携带同源 Cookie、`X-CSRF-TOKEN`、解析 `ProblemDetails`）。
-- [ ] 在功能的 `routes.ts` 声明路径、组件键、所需权限和惰性导入。在 `app/features.ts` 引入该声明。侧栏读取已授权的数据库菜单。
-- [ ] 页面目录置于 `src/web/src/features/<module>/`，覆盖：
+- [ ] 在 `src/web/src/features/<module>/` 按统一子目录分类补充 `types/index.ts`、`api/index.ts`、`api/queryKeys.ts` 与 `constants/buttonCodes.ts`，对照 OpenAPI 检查类型与接口方法，复用统一 API 客户端（自动携带同源 Cookie、`X-CSRF-TOKEN`、解析 `ProblemDetails`）。
+- [ ] 在功能的 `routes.ts` 声明路径、组件键、所需权限和惰性导入。在 `app/router/features.ts`（或 `features.core.ts` / `features.full.ts`）引入该声明。侧栏读取已授权的数据库菜单。
+- [ ] 页面与局部组件分别置于 `src/web/src/features/<module>/pages/` 与 `components/`，覆盖：
   - 列表页（URL 同步筛选/分页、空态/加载态/错误态、状态标签图标+文案非纯颜色表达）；
   - 创建/编辑表单（`400 errors` 字段映射、无自动重试非幂等写操作）；
   - 详情与时间线页（操作按钮按权限与状态动态控制，危险操作二次确认，`409` 提示刷新）；
@@ -90,7 +90,7 @@
 | 组合入口 | 登记内容 | 现有示例 |
 | --- | --- | --- |
 | `src/server/EnterpriseAdmin.Api/Modules/ModuleManifest.cs` | 在 `ModuleCatalog.All` 引入静态声明 | `AssetsModule.Manifest`、`ExpensesModule.Manifest` |
-| `src/web/src/app/features.ts` | 在 `features` 引入功能声明 | `assetsFeature`、`expensesFeature` |
+| `src/web/src/app/router/features.ts` | 在 `features` 引入功能声明 | `assetsFeature`、`expensesFeature` |
 
 ### 3.1 后端模块
 
@@ -120,11 +120,11 @@
 采购场景只需在功能目录声明页面和任务显示名称。下面是示例，采购功能未随本项目交付。
 
 ```ts
-import { page } from '@/app/featureRoute';
+import { page } from '@/app/router/featureRoute';
 
 export const purchasesFeature = {
   routes: [
-    page('/purchases', 'PurchaseListPage', 'purchases.read', () => import('./PurchaseListPage')),
+    page('/purchases', 'PurchaseListPage', 'purchases.read', () => import('./pages/PurchaseListPage')),
   ],
   jobLabels: { PurchaseExport: '采购申请导出' },
 };

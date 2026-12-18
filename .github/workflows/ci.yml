@@ -99,8 +99,14 @@ jobs:
       - name: Run Lint (if configured)
         run: npm run lint --if-present
 
-      - name: Verify locale keys
-        run: npm run check:i18n
+      - name: Verify locale keys and module boundaries
+        run: |
+          npm run check:i18n
+          npm run check:modules
+          npm run check:modules:framework
+
+      - name: Run Frontend unit and component tests (Vitest)
+        run: npm run test
 
       - name: Run TypeScript strict typecheck (Full & Framework)
         run: |
@@ -207,7 +213,7 @@ jobs:
             ':(exclude)src/server/EnterpriseAdmin.Api/Data/ExampleSeedData.cs' \
             ':(exclude)src/server/EnterpriseAdmin.Api/Data/Migrations' \
             ':(exclude)src/web/src/features/expenses' ':(exclude)src/web/src/features/assets' \
-            ':(exclude)src/web/src/app/features.full.ts' ':(exclude)src/web/src/api/contractCheck.examples.ts' \
+            ':(exclude)src/web/src/app/router/features.full.ts' ':(exclude)src/web/src/api/contractCheck.examples.ts' \
             ':(exclude)src/web/openapi.json' ':(exclude)src/web/src/api/openapi.generated.ts' \
             | tar -x -C "$RUNNER_TEMP/framework"
           git archive 89c32d6bf6af2955ad289e4b1b105ddc70e3e081 | tar -x -C "$RUNNER_TEMP/previous"
@@ -260,6 +266,8 @@ jobs:
         run: |
           npm ci
           npm run lint
+          npm run typecheck:framework
+          npm run check:i18n
           npm run check:modules:framework -- Release
           npm run build:framework
           if grep -REl 'Expense(List|Detail|Export|Import)|AssetListPage|/api/v1/(expenses|assets)|费用申请|费用类别' dist-framework; then
