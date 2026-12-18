@@ -1,63 +1,37 @@
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProList } from '@ant-design/pro-components/list';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
-import { ModalForm } from '@ant-design/pro-components/form';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Alert,
-  App as AntdApp,
   Button,
   Col,
   Empty,
-  Form,
-  Input,
-  InputNumber,
   Row,
   Space,
-  Switch,
   Tag,
 } from 'antd';
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError } from '@/api/client';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/app/providers/AuthContext';
-import { applyApiFormError } from '@/shared/utils/formErrors';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
-import { useDirtyGuard } from '@/shared/hooks/useDirtyGuard';
 import { useI18n } from '@/shared/i18n';
 import { systemApi } from '../api';
+import { DictionaryItemModal } from '../components/DictionaryItemModal';
+import { DictionaryTypeModal } from '../components/DictionaryTypeModal';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { dictionariesKeys } from '../api/queryKeys';
 import type { DictionaryItemDto, DictionaryTypeDto } from '../types';
 
-interface ItemFormValues {
-  value: string;
-  label: string;
-  sortOrder: number;
-  isActive: boolean;
-}
-
 export const DictionariesPage: React.FC = () => {
-  const { message } = AntdApp.useApp();
   const { t } = useI18n();
   const { hasPermission, hasButton } = useAuth();
   const canManage =
     hasPermission('dictionaries.manage') && hasButton(BUTTON_CODES.DICTIONARIES_MANAGE);
-  const qc = useQueryClient();
 
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [typeModalOpen, setTypeModalOpen] = useState(false);
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<DictionaryItemDto | null>(null);
-  const [itemConflict, setItemConflict] = useState<string | null>(null);
-  const [isTypeDirty, setIsTypeDirty] = useState(false);
-  const [isItemDirty, setIsItemDirty] = useState(false);
-
-  const [typeForm] = Form.useForm<{ code: string; name: string; description?: string }>();
-  const [itemForm] = Form.useForm<ItemFormValues>();
-  const watchedIsActive = Form.useWatch('isActive', itemForm);
-
-  useDirtyGuard((typeModalOpen && isTypeDirty) || (itemModalOpen && isItemDirty));
 
   const query = useQuery({
     queryKey: dictionariesKeys.all,
@@ -68,97 +42,8 @@ export const DictionariesPage: React.FC = () => {
   const activeType: DictionaryTypeDto | undefined =
     types.find((type) => type.code === selectedCode) ?? types[0];
 
-  const isDeactivating = Boolean(editingItem && editingItem.isActive && watchedIsActive === false);
-
-  const referencesQuery = useQuery({
-    queryKey: dictionariesKeys.references(activeType?.code ?? null, editingItem?.id ?? null),
-    queryFn: ({ signal }) =>
-      systemApi.getDictionaryItemReferences(activeType!.code, editingItem!.id, signal),
-    enabled: itemModalOpen && Boolean(activeType?.code && editingItem?.id && editingItem.isActive),
-    staleTime: 10_000,
-    retry: false,
-  });
-
-  useEffect(() => {
-    if (!itemModalOpen) return;
-    if (editingItem) {
-      itemForm.setFieldsValue({
-        value: editingItem.value,
-        label: editingItem.label,
-        sortOrder: editingItem.sortOrder,
-        isActive: editingItem.isActive,
-      });
-    } else {
-      itemForm.setFieldsValue({
-        value: '',
-        label: '',
-        sortOrder: 0,
-        isActive: true,
-      });
-    }
-  }, [itemModalOpen, editingItem, itemForm]);
-
-  const createTypeMutation = useMutation({
-    mutationFn: (vals: { code: string; name: string; description?: string }) =>
-      systemApi.createDictionary(vals),
-    onSuccess: async (created) => {
-      message.success(t('system.dictTypeCreated'));
-      setIsTypeDirty(false);
-      setSelectedCode(created.code);
-      setTypeModalOpen(false);
-      typeForm.resetFields();
-      await qc.invalidateQueries({ queryKey: dictionariesKeys.all });
-    },
-    onError: (err) => {
-      applyApiFormError(typeForm, err, {
-        validFields: new Set(['code', 'name', 'description']),
-        fallbackMessage: t('system.dictTypeCreateFailed'),
-      });
-    },
-  });
-
-  const saveItemMutation = useMutation({
-    mutationFn: ({
-      typeCode,
-      item,
-      vals,
-    }: {
-      typeCode: string;
-      item: DictionaryItemDto | null;
-      vals: ItemFormValues;
-    }) =>
-      item
-        ? systemApi.updateDictionaryItem(typeCode, item.id, {
-            rowVersion: item.rowVersion,
-            label: vals.label,
-            sortOrder: vals.sortOrder,
-            isActive: vals.isActive,
-          })
-        : systemApi.createDictionaryItem(typeCode, vals),
-    onSuccess: async (_, variables) => {
-      message.success(variables.item ? t('system.dictItemUpdated') : t('system.dictItemCreated'));
-      setItemConflict(null);
-      setIsItemDirty(false);
-      setItemModalOpen(false);
-      setEditingItem(null);
-      itemForm.resetFields();
-      await qc.invalidateQueries({ queryKey: dictionariesKeys.all });
-    },
-    onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) {
-        setItemConflict(err.localizedMessage || t('system.dictConflictDesc'));
-        return;
-      }
-      applyApiFormError(itemForm, err, {
-        validFields: new Set(['value', 'label', 'sortOrder', 'isActive']),
-        fallbackMessage: t('system.dictItemSaveFailed'),
-      });
-    },
-  });
-
   const handleReloadItemConflict = async () => {
     const result = await query.refetch();
-    setItemConflict(null);
     if (!activeType || !editingItem) return;
     const latestType = result.data?.find((d) => d.code === activeType.code);
     const latestItem = latestType?.items.find((i) => i.id === editingItem.id) ?? null;
@@ -196,8 +81,6 @@ export const DictionariesPage: React.FC = () => {
                   icon={<EditOutlined />}
                   data-testid={`dict-edit-item-${record.value}`}
                   onClick={() => {
-                    setItemConflict(null);
-                    setIsItemDirty(false);
                     setEditingItem(record);
                     setItemModalOpen(true);
                   }}
@@ -262,10 +145,7 @@ export const DictionariesPage: React.FC = () => {
             <Button
               type="primary"
               icon={<PlusOutlined />}
-              onClick={() => {
-                setIsTypeDirty(false);
-                setTypeModalOpen(true);
-              }}
+              onClick={() => setTypeModalOpen(true)}
             >
               {t('system.dictCreateType')}
             </Button>
@@ -311,8 +191,6 @@ export const DictionariesPage: React.FC = () => {
                         size="small"
                         icon={<PlusOutlined />}
                         onClick={() => {
-                          setItemConflict(null);
-                          setIsItemDirty(false);
                           setEditingItem(null);
                           setItemModalOpen(true);
                         }}
@@ -335,138 +213,28 @@ export const DictionariesPage: React.FC = () => {
           </Col>
         </Row>
 
-        <ModalForm<{ code: string; name: string; description?: string }>
-          title={t('system.dictCreateType')}
-          open={typeModalOpen}
-          form={typeForm}
-          width={520}
-          onValuesChange={() => setIsTypeDirty(true)}
-          modalProps={{
-            okText: t('common.create'),
-            cancelText: t('common.cancel'),
-            destroyOnHidden: true,
-            onCancel: () => {
+        {typeModalOpen && (
+          <DictionaryTypeModal
+            onClose={() => setTypeModalOpen(false)}
+            onCreated={(code) => {
+              setSelectedCode(code);
               setTypeModalOpen(false);
-              setIsTypeDirty(false);
-              typeForm.resetFields();
-            },
-          }}
-          submitter={{ submitButtonProps: { loading: createTypeMutation.isPending } }}
-          onFinish={async (vals) => {
-            createTypeMutation.mutate(vals);
-          }}
-        >
-          <Form.Item
-            label={t('system.dictTypeCode')}
-            name="code"
-            rules={[{ required: true, message: t('system.dictTypeCodeRequired') }]}
-          >
-            <Input placeholder={t('system.dictTypeCodePlaceholder')} />
-          </Form.Item>
-          <Form.Item
-            label={t('system.dictTypeName')}
-            name="name"
-            rules={[{ required: true, message: t('system.dictTypeNameRequired') }]}
-          >
-            <Input placeholder={t('system.dictTypeNamePlaceholder')} />
-          </Form.Item>
-          <Form.Item label={t('common.description')} name="description">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-        </ModalForm>
+            }}
+          />
+        )}
 
-        <ModalForm<ItemFormValues>
-          title={editingItem ? t('system.dictEditItem') : t('system.dictAddItem')}
-          open={itemModalOpen}
-          form={itemForm}
-          width={520}
-          initialValues={{ sortOrder: 0, isActive: true }}
-          onValuesChange={() => setIsItemDirty(true)}
-          modalProps={{
-            okText: t('common.save'),
-            cancelText: t('common.cancel'),
-            destroyOnHidden: true,
-            onCancel: () => {
+        {itemModalOpen && activeType && (
+          <DictionaryItemModal
+            key={editingItem ? `${editingItem.id}:${editingItem.rowVersion}` : 'new'}
+            typeCode={activeType.code}
+            editingItem={editingItem}
+            onClose={() => {
               setItemModalOpen(false);
-              setIsItemDirty(false);
               setEditingItem(null);
-              setItemConflict(null);
-            },
-          }}
-          submitter={{ submitButtonProps: { loading: saveItemMutation.isPending } }}
-          onFinish={async (vals) => {
-            if (!activeType) throw new Error(t('system.dictSelectTypeRequired'));
-            setItemConflict(null);
-            saveItemMutation.mutate({
-              typeCode: activeType.code,
-              item: editingItem,
-              vals,
-            });
-          }}
-        >
-          {itemConflict && (
-            <Alert
-              type="warning"
-              showIcon
-              style={{ marginBottom: 16 }}
-              title={t('system.dictConflictTitle')}
-              description={itemConflict}
-              action={
-                <Button
-                  size="small"
-                  data-testid="dict-conflict-reload-btn"
-                  onClick={() => void handleReloadItemConflict()}
-                >
-                  {t('common.reload')}
-                </Button>
-              }
-            />
-          )}
-          {isDeactivating && (
-            <Alert
-              type="warning"
-              showIcon
-              style={{ marginBottom: 16 }}
-              data-testid="dict-deactivate-warning"
-              title={t('system.dictDeactivateTitle')}
-              description={
-                referencesQuery.data && referencesQuery.data.referenceCount > 0
-                  ? t('system.dictDeactivateWithRefs', {
-                      count: referencesQuery.data.referenceCount,
-                    })
-                  : t('system.dictDeactivateNoRefs')
-              }
-            />
-          )}
-          <Form.Item
-            label={t('system.dictItemValue')}
-            name="value"
-            extra={editingItem ? t('system.dictItemValueImmutable') : undefined}
-            rules={[{ required: true, message: t('system.dictItemValueRequired') }]}
-          >
-            <Input
-              disabled={Boolean(editingItem)}
-              placeholder={t('system.dictItemValuePlaceholder')}
-            />
-          </Form.Item>
-          <Form.Item
-            label={t('system.dictItemLabel')}
-            name="label"
-            rules={[{ required: true, message: t('system.dictItemLabelRequired') }]}
-          >
-            <Input placeholder={t('system.dictItemLabelPlaceholder')} />
-          </Form.Item>
-          <Form.Item label={t('system.dictItemSortOrder')} name="sortOrder">
-            <InputNumber style={{ width: '100%' }} min={0} max={9999} />
-          </Form.Item>
-          <Form.Item
-            label={t('system.dictItemIsActive')}
-            name="isActive"
-            valuePropName="checked"
-          >
-            <Switch data-testid="dict-item-active-switch" />
-          </Form.Item>
-        </ModalForm>
+            }}
+            onReloadItem={handleReloadItemConflict}
+          />
+        )}
       </div>
     </PageContainer>
   );

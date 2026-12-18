@@ -1,16 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import {
-  Alert,
   App as AntdApp,
   Button,
   Card,
-  Descriptions,
   Empty,
-  Form,
-  Input,
-  Modal,
-  Skeleton,
   Space,
   Table,
   Tag,
@@ -28,25 +22,26 @@ import {
   SyncOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError } from '@/api/client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/app/providers/AuthContext';
 import { brandKeys } from '@/app/providers/BrandContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { filesKeys } from '@/features/files/api/queryKeys';
 import { jobsKeys } from '@/features/jobs/api/queryKeys';
 import { announcementsKeys, notificationsKeys } from '@/features/notifications/api/queryKeys';
-import { schedulesKeys } from '@/features/schedules/api/queryKeys';
 import { settingsKeys } from '@/features/system/api/queryKeys';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
 import { hasTranslation, useI18n } from '@/shared/i18n';
 import { modulesApi } from '../api';
+import {
+  ModuleTogglePreviewModal,
+  type PendingModuleToggleTarget,
+} from '../components/ModuleTogglePreviewModal';
 import { MODULE_BUTTON_CODES } from '../constants/buttonCodes';
 import { modulesKeys } from '../api/queryKeys';
 import type {
   ModuleDesiredStatus,
   ModuleRuntimeStatus,
-  ModuleStateChangePreviewDto,
   ModuleStatusDto,
 } from '../types';
 
@@ -57,11 +52,6 @@ const STATUS_META: Record<ModuleRuntimeStatus, { color: string; icon: React.Reac
   PendingRestart: { color: 'warning', icon: <WarningOutlined /> },
   ConfigError: { color: 'error', icon: <ExclamationCircleOutlined /> },
 };
-
-interface PendingToggleTarget {
-  module: ModuleStatusDto;
-  targetState: ModuleDesiredStatus;
-}
 
 export const ModulesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
@@ -82,18 +72,13 @@ export const ModulesPage: React.FC = () => {
   const canManage =
     hasPermission('modules.manage') && hasButton(MODULE_BUTTON_CODES.MANAGE);
 
-  const [target, setTarget] = useState<PendingToggleTarget | null>(null);
-  const [preview, setPreview] = useState<ModuleStateChangePreviewDto | null>(null);
-  const [previewFailed, setPreviewFailed] = useState(false);
-  const [conflictDetected, setConflictDetected] = useState(false);
-  const [reasonForm] = Form.useForm<{ reason: string }>();
+  const [target, setTarget] = useState<PendingModuleToggleTarget | null>(null);
   const prevDrainingRef = useRef<Set<string>>(new Set());
 
   const syncAfterModuleChange = useCallback(async () => {
     await refreshUser();
     await Promise.all([
       qc.invalidateQueries({ queryKey: modulesKeys.all }),
-      qc.invalidateQueries({ queryKey: schedulesKeys.all }),
       qc.invalidateQueries({ queryKey: announcementsKeys.all }),
       qc.invalidateQueries({ queryKey: notificationsKeys.all }),
       qc.invalidateQueries({ queryKey: jobsKeys.all }),
@@ -133,69 +118,8 @@ export const ModulesPage: React.FC = () => {
     }
   }, [message, moduleName, query.data, syncAfterModuleChange, t]);
 
-  const previewMutation = useMutation({
-    mutationFn: ({ key, targetState }: { key: string; targetState: ModuleDesiredStatus }) =>
-      modulesApi.preview(key, { targetState }),
-    onSuccess: (data) => {
-      setPreview(data);
-      setPreviewFailed(false);
-      setConflictDetected(false);
-    },
-    onError: () => {
-      setPreview(null);
-      setPreviewFailed(true);
-    },
-  });
-
-  const executeMutation = useMutation({
-    mutationFn: async (reason: string) => {
-      if (!target || !preview) throw new Error('Missing preview');
-      return modulesApi.updateState(target.module.key, {
-        targetState: target.targetState,
-        rowVersion: preview.rowVersion,
-        reason: reason.trim(),
-      });
-    },
-    onSuccess: async (updated) => {
-      const label = moduleName(updated.key, updated.name || target?.module.name || updated.key);
-      if (updated.status === 'Draining') {
-        message.info(t('modules.msgDraining', { name: label }));
-      } else if (updated.status === 'PendingRestart') {
-        message.warning(t('modules.msgPendingRestart', { name: label }));
-      } else if (updated.status === 'Disabled') {
-        message.success(t('modules.msgDisabled', { name: label }));
-      } else {
-        message.success(t('modules.msgEnabled', { name: label }));
-      }
-      setTarget(null);
-      setPreview(null);
-      setConflictDetected(false);
-      reasonForm.resetFields();
-      await syncAfterModuleChange();
-    },
-    onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) {
-        setConflictDetected(true);
-      }
-    },
-  });
-
   const openTogglePreview = (mod: ModuleStatusDto, targetState: ModuleDesiredStatus) => {
     setTarget({ module: mod, targetState });
-    setPreview(null);
-    setPreviewFailed(false);
-    setConflictDetected(false);
-    reasonForm.resetFields();
-    previewMutation.mutate({ key: mod.key, targetState });
-  };
-
-  const closePreviewModal = () => {
-    if (executeMutation.isPending) return;
-    setTarget(null);
-    setPreview(null);
-    setPreviewFailed(false);
-    setConflictDetected(false);
-    reasonForm.resetFields();
   };
 
   const columns = useMemo<TableColumnsType<ModuleStatusDto>>(
@@ -378,24 +302,12 @@ export const ModulesPage: React.FC = () => {
         },
       },
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [canManage, diagnostic, formatDateTime, moduleName, t],
   );
 
   const { columns: resizableColumns, components: tableComponents } = useResizableColumns(columns, {
     tableKey: 'modules.list',
   });
-
-  const renderSurfaceTags = (items: readonly string[]) =>
-    items.length > 0 ? (
-      <Space size={[4, 4]} wrap>
-        {items.map((item) => (
-          <Tag key={item}>{item}</Tag>
-        ))}
-      </Space>
-    ) : (
-      <Typography.Text type="secondary">{t('common.none')}</Typography.Text>
-    );
 
   return (
     <PageContainer
@@ -425,192 +337,16 @@ export const ModulesPage: React.FC = () => {
           />
         </Card>
 
-        <Modal
-          open={Boolean(target)}
-          width={680}
-          destroyOnHidden
-          title={
-            target
-              ? t(
-                  target.targetState === 'Enabled'
-                    ? 'modules.previewTitleEnable'
-                    : 'modules.previewTitleDisable',
-                  { name: moduleName(target.module.key, target.module.name) },
-                )
-              : ''
-          }
-          onCancel={closePreviewModal}
-          okText={
-            target?.targetState === 'Enabled'
-              ? t('modules.confirmEnable')
-              : t('modules.confirmDisable')
-          }
-          cancelText={t('common.cancel')}
-          okButtonProps={{
-            danger: target?.targetState === 'Disabled',
-            disabled:
-              previewMutation.isPending ||
-              !preview ||
-              !preview.canExecute ||
-              conflictDetected,
-            loading: executeMutation.isPending,
-            'data-testid': 'module-preview-confirm-btn',
-          } as React.ComponentProps<typeof Button>}
-          onOk={() => reasonForm.submit()}
-        >
-          <div data-testid="module-preview-modal">
-            {previewMutation.isPending ? (
-              <Skeleton active paragraph={{ rows: 5 }} />
-            ) : previewFailed ? (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={t('modules.previewFailed')}
-              >
-                {target && (
-                  <Button
-                    size="small"
-                    onClick={() =>
-                      previewMutation.mutate({
-                        key: target.module.key,
-                        targetState: target.targetState,
-                      })
-                    }
-                  >
-                    {t('common.retry')}
-                  </Button>
-                )}
-              </Empty>
-            ) : preview ? (
-              <Space orientation="vertical" size={14} style={{ width: '100%' }}>
-                {conflictDetected && (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    title={t('modules.conflictTitle')}
-                    description={t('modules.conflictDesc')}
-                    action={
-                      target && (
-                        <Button
-                          size="small"
-                          data-testid="module-repreview-btn"
-                          onClick={() =>
-                            previewMutation.mutate({
-                              key: target.module.key,
-                              targetState: target.targetState,
-                            })
-                          }
-                        >
-                          {t('modules.repreview')}
-                        </Button>
-                      )
-                    }
-                  />
-                )}
-
-                {preview.blockers.length > 0 && (
-                  <Alert
-                    type="error"
-                    showIcon
-                    data-testid="module-preview-blockers"
-                    title={t('modules.previewBlockersTitle')}
-                    description={
-                      <ul style={{ margin: 0, paddingLeft: 18 }}>
-                        {preview.blockers.map((blocker, idx) => {
-                          const [code, dependency] = blocker.split(':');
-                          const key = `modules.blocker.${code}`;
-                          if (dependency && hasTranslation(key)) {
-                            const name = moduleName(dependency, dependency);
-                            return <li key={idx}>{t(key, { module: name === dependency ? name : `${name} (${dependency})` })}</li>;
-                          }
-                          return <li key={idx}>{hasTranslation(`errors.${blocker}`) ? t(`errors.${blocker}`) : diagnostic(blocker)}</li>;
-                        })}
-                      </ul>
-                    }
-                  />
-                )}
-
-                {(preview.warnings.length > 0 ||
-                  preview.willDrain ||
-                  preview.willRequireRestart ||
-                  (target?.targetState === 'Disabled' && preview.activeScheduleCount > 0) ||
-                  target?.targetState === 'Enabled') && (
-                  <Alert
-                    type="warning"
-                    showIcon
-                    data-testid="module-preview-warnings"
-                    title={t('modules.previewWarningsTitle')}
-                    description={
-                      <ul style={{ margin: 0, paddingLeft: 18 }}>
-                        {preview.willDrain && (
-                          <li>
-                            {t('modules.previewWillDrain', { count: preview.inFlightJobCount })}
-                          </li>
-                        )}
-                        {target?.targetState === 'Disabled' && preview.activeScheduleCount > 0 && (
-                          <li>
-                            {t('modules.previewActiveSchedules', {
-                              count: preview.activeScheduleCount,
-                            })}
-                          </li>
-                        )}
-                        {preview.willRequireRestart && (
-                          <li>{t('modules.previewWillRequireRestart')}</li>
-                        )}
-                        {target?.targetState === 'Enabled' && (
-                          <li>{t('modules.previewReenableNote')}</li>
-                        )}
-                        {preview.warnings.map((w, idx) => (
-                          <li key={`warn-${idx}`}>{w}</li>
-                        ))}
-                      </ul>
-                    }
-                  />
-                )}
-
-                <Descriptions size="small" bordered column={1}>
-                  <Descriptions.Item label={t('modules.surfaceMenus')}>
-                    {renderSurfaceTags(preview.affectedMenus)}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('modules.surfacePermissions')}>
-                    {renderSurfaceTags(preview.affectedPermissions)}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('modules.surfaceJobTypes')}>
-                    {renderSurfaceTags(preview.affectedJobTypes)}
-                  </Descriptions.Item>
-                  <Descriptions.Item label={t('modules.surfaceCards')}>
-                    {renderSurfaceTags(preview.affectedCards)}
-                  </Descriptions.Item>
-                </Descriptions>
-
-                {preview.canExecute && (
-                  <Form<{ reason: string }>
-                    form={reasonForm}
-                    layout="vertical"
-                    onFinish={({ reason }) => {
-                      setConflictDetected(false);
-                      executeMutation.mutate(reason);
-                    }}
-                  >
-                    <Form.Item
-                      name="reason"
-                      label={t('common.reason')}
-                      rules={[
-                        { required: true, whitespace: true, message: t('common.reasonRequired') },
-                      ]}
-                    >
-                      <Input.TextArea
-                        rows={3}
-                        maxLength={500}
-                        placeholder={t('common.reasonPlaceholder')}
-                        data-testid="module-reason-input"
-                      />
-                    </Form.Item>
-                  </Form>
-                )}
-              </Space>
-            ) : null}
-          </div>
-        </Modal>
+        {target && (
+          <ModuleTogglePreviewModal
+            key={`${target.module.key}:${target.targetState}`}
+            target={target}
+            moduleName={moduleName}
+            diagnostic={diagnostic}
+            onClose={() => setTarget(null)}
+            onChanged={syncAfterModuleChange}
+          />
+        )}
       </div>
     </PageContainer>
   );

@@ -9,11 +9,13 @@ import 'dayjs/locale/zh-cn';
 import 'dayjs/locale/en';
 import { queryClient } from './providers/queryClient';
 import { ErrorBoundary } from './pages/ErrorBoundary';
-import { AuthProvider } from './providers/AuthContext';
-import { BrandProvider, useSiteBrand } from './providers/BrandContext';
+import { AuthProvider } from './providers/AuthProvider';
+import { BrandProvider } from './providers/BrandProvider';
+import { useSiteBrand } from './providers/BrandContext';
 import { AppRoutes } from './router/routes';
-import { LayoutSettingsProvider, useThemeSettings } from './providers/LayoutSettingsContext';
-import { UserPreferencesProvider } from './providers/UserPreferencesContext';
+import { LayoutSettingsProvider } from './providers/LayoutSettingsProvider';
+import { useThemeSettings } from './providers/LayoutSettingsContext';
+import { UserPreferencesProvider } from './providers/UserPreferencesProvider';
 import { DirtyGuardProvider } from '@/shared/hooks/useDirtyGuard';
 import { I18nProvider, type AppLocale } from '@/shared/i18n';
 

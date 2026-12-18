@@ -1,17 +1,17 @@
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProList } from '@ant-design/pro-components/list';
 import React, { useMemo, useState } from 'react';
-import { Button, Empty, Modal, Segmented, Space, Tag, Typography } from 'antd';
-import { CheckOutlined, DownloadOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Button, Empty, Segmented, Space, Tag, Typography } from 'antd';
+import { CheckOutlined, ReloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { downloadProtectedFile } from '@/api/client';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 import { isSafeInternalPath } from '@/shared/utils/navigation';
 import { notificationsApi } from '../api';
+import { AnnouncementDetailModal } from '../components/AnnouncementDetailModal';
 import { notificationTitle } from '../utils/notificationTitle';
-import { announcementsKeys, notificationsKeys } from '../api/queryKeys';
+import { notificationsKeys } from '../api/queryKeys';
 import type { NotificationDto } from '../types';
 
 export const NotificationsPage: React.FC = () => {
@@ -26,21 +26,6 @@ export const NotificationsPage: React.FC = () => {
   const [filter, setFilter] = useState('all');
 
   const refresh = () => qc.invalidateQueries({ queryKey: notificationsKeys.all });
-  const detail = useQuery({
-    queryKey: notificationsKeys.personal(id),
-    enabled: !!id,
-    retry: false,
-    gcTime: 0,
-    queryFn: ({ signal }) => notificationsApi.personal(id!, signal),
-  });
-  const ack = useMutation({
-    mutationFn: (version: string) => notificationsApi.acknowledge(id!, version),
-    onSuccess: () =>
-      Promise.all([
-        refresh(),
-        qc.invalidateQueries({ queryKey: announcementsKeys.all }),
-      ]),
-  });
   const markAll = useMutation({
     mutationFn: () => notificationsApi.markAllRead(new Date().toISOString()),
     onSuccess: refresh,
@@ -154,62 +139,16 @@ export const NotificationsPage: React.FC = () => {
           { label: t('notifications.filterPending'), value: 'pending' },
         ]}
       />
-      <Modal
-        title={detail.data?.title ?? t('notifications.announcementDetailTitle')}
-        open={!!id}
-        destroyOnHidden
-        onCancel={() => {
-          setParams({});
-          void refresh();
-        }}
-        loading={detail.isLoading}
-        footer={null}
-      >
-        {detail.isError ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={t('notifications.loadError')}
-          />
-        ) : (
-          detail.data && (
-            <>
-              <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{detail.data.body}</p>
-              <Space orientation="vertical">
-                {detail.data.files.map((file) => (
-                  <Button
-                    key={file.id}
-                    icon={<DownloadOutlined />}
-                    onClick={() =>
-                      void downloadProtectedFile(
-                        notificationsApi.attachmentUrl(id!, file.id),
-                        file.name,
-                      )
-                    }
-                  >
-                    {file.name}
-                  </Button>
-                ))}
-                {detail.data.requireAcknowledgement &&
-                  (detail.data.acknowledgedAtUtc ? (
-                    <Tag color="success">
-                      {t('notifications.acknowledgedAt', {
-                        time: formatDateTime(detail.data.acknowledgedAtUtc),
-                      })}
-                    </Tag>
-                  ) : (
-                    <Button
-                      type="primary"
-                      loading={ack.isPending}
-                      onClick={() => ack.mutate(detail.data.version)}
-                    >
-                      {t('notifications.acknowledgeBtn')}
-                    </Button>
-                  ))}
-              </Space>
-            </>
-          )
-        )}
-      </Modal>
+      {id && (
+        <AnnouncementDetailModal
+          key={id}
+          id={id}
+          onClose={() => {
+            setParams({});
+            void refresh();
+          }}
+        />
+      )}
       <ProList<NotificationDto>
         className="notification-list"
         rowKey="id"

@@ -1,6 +1,6 @@
 import { useI18n } from '@/shared/i18n';
 import { ProDescriptions } from '@ant-design/pro-components/descriptions';
-import { ModalForm, type ProFormInstance } from '@ant-design/pro-components/form';
+import { type ProFormInstance } from '@ant-design/pro-components/form';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -10,9 +10,7 @@ import {
   Button,
   Drawer,
   Empty,
-  Form,
   Grid,
-  Input,
   Popconfirm,
   Space,
   Tag,
@@ -23,17 +21,13 @@ import {
   assetsApi,
   type AssetDetailDto,
   type AssetSummaryDto,
-  type CreateAssetRequest,
-  type UpdateAssetRequest,
 } from '../api';
+import { AssetFormModal } from '../components/AssetFormModal';
 import { assetsKeys } from '../api/queryKeys';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/providers/AuthContext';
-import { applyApiFormError } from '@/shared/utils/formErrors';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
-
-type AssetFormValues = Pick<CreateAssetRequest, 'assetCode' | 'name' | 'category' | 'notes'>;
 
 export const AssetListPage: React.FC = () => {
   const { t } = useI18n();
@@ -54,7 +48,6 @@ export const AssetListPage: React.FC = () => {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editing, setEditing] = useState<AssetDetailDto | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [assetForm] = Form.useForm<AssetFormValues>();
 
   const canManage = hasPermission('assets.manage');
   const canCreate = canManage && hasButton(BUTTON_CODES.ASSETS_CREATE);
@@ -72,41 +65,6 @@ export const AssetListPage: React.FC = () => {
     queryKey: assetsKeys.detail(detailId),
     queryFn: ({ signal }) => assetsApi.getById(detailId!, signal),
     enabled: Boolean(detailId),
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (payload: CreateAssetRequest) => assetsApi.create(payload),
-    onSuccess: () => {
-      message.success(t('assets.created'));
-      setModalOpen(false);
-      queryClient.invalidateQueries({ queryKey: assetsKeys.all });
-    },
-    onError: (err: unknown) => {
-      applyApiFormError(assetForm, err, {
-        validFields: new Set(['assetCode', 'name', 'category', 'notes']),
-        fallbackMessage: t('assets.createFail'),
-      });
-    },
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: UpdateAssetRequest }) =>
-      assetsApi.update(id, payload),
-    onSuccess: (_asset, variables) => {
-      message.success(t('assets.updated'));
-      setModalOpen(false);
-      queryClient.invalidateQueries({ queryKey: assetsKeys.all });
-      queryClient.invalidateQueries({ queryKey: assetsKeys.detail(variables.id) });
-    },
-    onError: (err: unknown) => {
-      if (err instanceof ApiError && err.code === 'ASSET_VERSION_CONFLICT') {
-        void queryClient.invalidateQueries({ queryKey: assetsKeys.all });
-      }
-      applyApiFormError(assetForm, err, {
-        validFields: new Set(['assetCode', 'name', 'category', 'notes']),
-        fallbackMessage: t('assets.updateFail'),
-      });
-    },
   });
 
   const deactivateMutation = useMutation({
@@ -251,28 +209,6 @@ export const AssetListPage: React.FC = () => {
     tableKey: 'assets.list',
   });
 
-  const handleSubmit = async (values: AssetFormValues) => {
-    if (editing) {
-      updateMutation.mutate({
-        id: editing.id,
-        payload: {
-          name: values.name,
-          category: values.category,
-          notes: values.notes ?? null,
-          rowVersion: editing.rowVersion,
-        },
-      });
-    } else {
-      createMutation.mutate({
-        assetCode: values.assetCode,
-        name: values.name,
-        category: values.category,
-        departmentId: null,
-        notes: values.notes ?? null,
-      });
-    }
-  };
-
   return (
     <PageContainer
       title={<h1>{t('assets.title')}</h1>}
@@ -356,42 +292,16 @@ export const AssetListPage: React.FC = () => {
         )}
       </Drawer>
 
-      <ModalForm<AssetFormValues>
-        title={editing ? t('assets.edit') : t('assets.create')}
-        open={modalOpen}
-        form={assetForm}
-        width={520}
-        initialValues={editing ?? undefined}
-        preserve={false}
-        modalProps={{ okText: t('assets.ok'), destroyOnHidden: true, onCancel: () => setModalOpen(false) }}
-        submitter={{ submitButtonProps: { loading: createMutation.isPending || updateMutation.isPending } }}
-        onFinish={handleSubmit}
-      >
-        <Form.Item
-          name="assetCode"
-          label={t('assets.code')}
-          rules={[{ required: true, message: t('assets.codeRequired') }]}
-        >
-          <Input disabled={Boolean(editing)} maxLength={50} />
-        </Form.Item>
-        <Form.Item
-          name="name"
-          label={t('assets.name')}
-          rules={[{ required: true, message: t('assets.nameRequired') }]}
-        >
-          <Input maxLength={120} />
-        </Form.Item>
-        <Form.Item
-          name="category"
-          label={t('assets.categoryLabel')}
-          rules={[{ required: true, message: t('assets.categoryRequired') }]}
-        >
-          <Input maxLength={60} />
-        </Form.Item>
-        <Form.Item name="notes" label={t('assets.notes')}>
-          <Input.TextArea rows={3} maxLength={500} />
-        </Form.Item>
-      </ModalForm>
+      {modalOpen && (
+        <AssetFormModal
+          key={editing ? `${editing.id}:${editing.rowVersion}` : 'new'}
+          editing={editing}
+          onClose={() => {
+            setModalOpen(false);
+            setEditing(null);
+          }}
+        />
+      )}
       </div>
     </PageContainer>
   );

@@ -11,7 +11,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Modal,
   Select,
   Skeleton,
   Space,
@@ -38,7 +37,7 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { brandKeys, useSiteBrand } from '@/app/providers/BrandContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { profileKeys } from '@/features/profile/api/queryKeys';
-import { ChangeDiff, type ChangeDiffItem } from '@/shared/components/ChangeDiff';
+import { type ChangeDiffItem } from '@/shared/components/ChangeDiff';
 import {
   DATE_FORMAT_OPTIONS,
   getLocaleOptions,
@@ -48,11 +47,15 @@ import { applyApiFormError } from '@/shared/utils/formErrors';
 import { useDirtyGuard } from '@/shared/hooks/useDirtyGuard';
 import { hasTranslation, useI18n } from '@/shared/i18n';
 import { systemApi } from '../api';
+import {
+  SettingRestoreModal,
+  SettingRevisionDiffModal,
+  SettingSaveConfirmModal,
+} from '../components/SettingsModals';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { settingsKeys } from '../api/queryKeys';
 import type {
   GroupedSettingItemDto,
-  SettingDiffEntry,
   SettingGroupDto,
   SettingRevisionDto,
 } from '../types';
@@ -96,35 +99,6 @@ function normalizeForCompare(val: string | null | undefined): string {
   return (val ?? '').trim();
 }
 
-function extractRevisionDiffItems(
-  revision: SettingRevisionDto,
-  labelByKey: ReadonlyMap<string, string>,
-): ChangeDiffItem[] {
-  const raw = revision.diff;
-  if (Array.isArray(raw)) {
-    return raw.map((entry: SettingDiffEntry) => ({
-      key: entry.key,
-      label: labelByKey.get(entry.key) ?? entry.key,
-      before: entry.oldValue ?? '',
-      after: entry.newValue ?? '',
-    }));
-  }
-  if (raw && typeof raw === 'object') {
-    return Object.entries(raw).map(([key, change]) => ({
-      key,
-      label: labelByKey.get(key) ?? key,
-      before: change?.oldValue ?? '',
-      after: change?.newValue ?? '',
-    }));
-  }
-  return Object.entries(revision.values ?? {}).map(([key, value]) => ({
-    key,
-    label: labelByKey.get(key) ?? key,
-    before: '',
-    after: value ?? '',
-  }));
-}
-
 export const SettingsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { t } = useI18n();
@@ -142,8 +116,6 @@ export const SettingsPage: React.FC = () => {
   const filesModuleEnabled = isModuleEnabled('files');
 
   const [form] = Form.useForm<Record<string, SettingFormValue>>();
-  const [reasonForm] = Form.useForm<{ reason: string }>();
-  const [restoreReasonForm] = Form.useForm<{ reason: string }>();
 
   const [activeGroupKey, setActiveGroupKey] = useState<string>('brand');
   const [isDirty, setIsDirty] = useState(false);
@@ -298,7 +270,6 @@ export const SettingsPage: React.FC = () => {
     onSuccess: async () => {
       message.success(t('system.settingsSaved'));
       setPendingSave(null);
-      reasonForm.resetFields();
       setConflictGroupKey(null);
       setConflictDetail(null);
       setIsDirty(false);
@@ -344,7 +315,6 @@ export const SettingsPage: React.FC = () => {
     onSuccess: async () => {
       message.success(t('system.settingsRestoreSuccess'));
       setRestoreTarget(null);
-      restoreReasonForm.resetFields();
       setConflictGroupKey(null);
       setConflictDetail(null);
       await invalidateAfterSettingsWrite();
@@ -378,7 +348,6 @@ export const SettingsPage: React.FC = () => {
       return;
     }
 
-    reasonForm.resetFields();
     setPendingSave({
       group: activeGroup,
       values: changedValues,
@@ -427,7 +396,6 @@ export const SettingsPage: React.FC = () => {
       message.info(t('system.settingsRestoreNoDiff'));
       return;
     }
-    restoreReasonForm.resetFields();
     setRestoreTarget({ revision, currentGroup, diffItems });
   };
 
@@ -827,67 +795,22 @@ export const SettingsPage: React.FC = () => {
         </Card>
 
         {/* Pre-save ChangeDiff preview & audit reason modal */}
-        <Modal
-          open={Boolean(pendingSave)}
-          width={700}
-          destroyOnHidden
-          title={
-            pendingSave
-              ? t('system.settingsDiffTitle', {
-                  group: getGroupLabel(pendingSave.group.group, pendingSave.group.displayName),
-                })
-              : ''
-          }
-          okText={t('common.confirm')}
-          cancelText={t('common.cancel')}
-          confirmLoading={saveGroupMutation.isPending}
-          onCancel={() => {
-            if (!saveGroupMutation.isPending) setPendingSave(null);
-          }}
-          onOk={() => reasonForm.submit()}
-          okButtonProps={{ 'data-testid': 'settings-confirm-save-btn' } as React.ComponentProps<typeof Button>}
-        >
-          <div data-testid="settings-diff-modal">
-            <Alert
-              type="info"
-              showIcon
-              title={t('system.settingsDiffNotice')}
-              style={{ marginBottom: 16 }}
-            />
-            {pendingSave && (
-              <ChangeDiff
-                items={pendingSave.diffItems.map(labelDiffItem)}
-                data-testid="settings-change-diff"
-              />
-            )}
-            <Form<{ reason: string }>
-              form={reasonForm}
-              layout="vertical"
-              style={{ marginTop: 16 }}
-              onFinish={({ reason }) => {
-                if (!pendingSave) return;
-                saveGroupMutation.mutate({
-                  group: pendingSave.group,
-                  values: pendingSave.values,
-                  reason,
-                });
-              }}
-            >
-              <Form.Item
-                name="reason"
-                label={t('common.reason')}
-                rules={[{ required: true, whitespace: true, message: t('common.reasonRequired') }]}
-              >
-                <Input.TextArea
-                  rows={3}
-                  maxLength={500}
-                  placeholder={t('common.reasonPlaceholder')}
-                  data-testid="settings-reason-input"
-                />
-              </Form.Item>
-            </Form>
-          </div>
-        </Modal>
+        {pendingSave && (
+          <SettingSaveConfirmModal
+            pendingSave={pendingSave}
+            confirmLoading={saveGroupMutation.isPending}
+            getGroupLabel={getGroupLabel}
+            labelDiffItem={labelDiffItem}
+            onCancel={() => setPendingSave(null)}
+            onConfirm={(reason) =>
+              saveGroupMutation.mutate({
+                group: pendingSave.group,
+                values: pendingSave.values,
+                reason,
+              })
+            }
+          />
+        )}
 
         {/* Revision history drawer */}
         <Drawer
@@ -948,102 +871,32 @@ export const SettingsPage: React.FC = () => {
         </Drawer>
 
         {/* View single revision diff modal */}
-        <Modal
-          open={Boolean(viewingRevision)}
-          width={680}
-          footer={null}
-          destroyOnHidden
-          title={
-            viewingRevision
-              ? t('system.settingsHistoryDiffModalTitle', {
-                  version: viewingRevision.versionNumber,
-                  group: getGroupLabel(viewingRevision.group),
-                })
-              : ''
-          }
-          onCancel={() => setViewingRevision(null)}
-        >
-          {viewingRevision && (
-            <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-              <Typography.Text type="secondary">
-                {viewingRevision.actorName} · {formatDateTime(viewingRevision.createdAtUtc)} ·{' '}
-                {viewingRevision.reason}
-              </Typography.Text>
-              <ChangeDiff items={extractRevisionDiffItems(viewingRevision, labelByKey)} />
-            </Space>
-          )}
-        </Modal>
+        {viewingRevision && (
+          <SettingRevisionDiffModal
+            revision={viewingRevision}
+            labelByKey={labelByKey}
+            getGroupLabel={getGroupLabel}
+            onCancel={() => setViewingRevision(null)}
+          />
+        )}
 
         {/* Audited restore preview modal */}
-        <Modal
-          open={Boolean(restoreTarget)}
-          width={700}
-          destroyOnHidden
-          title={
-            restoreTarget
-              ? t('system.settingsRestoreModalTitle', {
-                  version: restoreTarget.revision.versionNumber,
-                  group: getGroupLabel(restoreTarget.revision.group),
-                })
-              : ''
-          }
-          okText={t('system.settingsRestoreConfirm')}
-          cancelText={t('common.cancel')}
-          confirmLoading={restoreMutation.isPending}
-          onCancel={() => {
-            if (!restoreMutation.isPending) {
-              setRestoreTarget(null);
+        {restoreTarget && (
+          <SettingRestoreModal
+            restoreTarget={restoreTarget}
+            confirmLoading={restoreMutation.isPending}
+            getGroupLabel={getGroupLabel}
+            labelDiffItem={labelDiffItem}
+            onCancel={() => setRestoreTarget(null)}
+            onConfirm={(reason) =>
+              restoreMutation.mutate({
+                revision: restoreTarget.revision,
+                expectedVersion: restoreTarget.currentGroup.versionNumber,
+                reason,
+              })
             }
-          }}
-          onOk={() => restoreReasonForm.submit()}
-          okButtonProps={{ 'data-testid': 'settings-restore-confirm-btn' } as React.ComponentProps<typeof Button>}
-        >
-          <div data-testid="settings-restore-modal">
-            {restoreTarget && (
-              <>
-                <Alert
-                  type="info"
-                  showIcon
-                  style={{ marginBottom: 16 }}
-                  title={t('system.settingsRestoreNotice', {
-                    group: getGroupLabel(restoreTarget.revision.group),
-                  })}
-                />
-                <ChangeDiff
-                  items={restoreTarget.diffItems.map(labelDiffItem)}
-                  data-testid="settings-restore-diff"
-                />
-                <Form<{ reason: string }>
-                  form={restoreReasonForm}
-                  layout="vertical"
-                  style={{ marginTop: 16 }}
-                  onFinish={({ reason }) => {
-                    restoreMutation.mutate({
-                      revision: restoreTarget.revision,
-                      expectedVersion: restoreTarget.currentGroup.versionNumber,
-                      reason,
-                    });
-                  }}
-                >
-                  <Form.Item
-                    name="reason"
-                    label={t('common.reason')}
-                    rules={[
-                      { required: true, whitespace: true, message: t('common.reasonRequired') },
-                    ]}
-                  >
-                    <Input.TextArea
-                      rows={3}
-                      maxLength={500}
-                      placeholder={t('common.reasonPlaceholder')}
-                      data-testid="settings-restore-reason-input"
-                    />
-                  </Form.Item>
-                </Form>
-              </>
-            )}
-          </div>
-        </Modal>
+          />
+        )}
       </div>
     </PageContainer>
   );

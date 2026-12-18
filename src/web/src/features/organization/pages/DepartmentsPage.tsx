@@ -1,17 +1,12 @@
 import { useI18n } from '@/shared/i18n';
 import { PageContainer } from '@ant-design/pro-components/layout';
-import { ModalForm } from '@ant-design/pro-components/form';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   App as AntdApp,
   Button,
   Card,
   Empty,
-  Form,
-  Input,
-  InputNumber,
   Popconfirm,
-  Select,
   Space,
   Tag,
   Tree,
@@ -31,16 +26,8 @@ import { organizationApi } from '../api';
 import type { DepartmentNode } from '../types';
 import { useAuth } from '@/app/providers/AuthContext';
 import { BUTTON_CODES } from '../constants/buttonCodes';
-import { collectSubtreeIds, flattenDepartments } from '../utils/departmentUtils';
 import { departmentsKeys } from '../api/queryKeys';
-import { applyApiFormError } from '@/shared/utils/formErrors';
-
-interface DepartmentFormValues {
-  name: string;
-  code: string;
-  parentId?: string | null;
-  sortOrder: number;
-}
+import { DepartmentFormModal } from '../components/DepartmentFormModal';
 
 export const DepartmentsPage: React.FC = () => {
   const { t } = useI18n();
@@ -54,82 +41,10 @@ export const DepartmentsPage: React.FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<DepartmentNode | null>(null);
   const [initialParentId, setInitialParentId] = useState<string | null>(null);
-  const [form] = Form.useForm<DepartmentFormValues>();
 
   const { data: tree = [], isLoading, refetch } = useQuery({
     queryKey: departmentsKeys.tree,
     queryFn: ({ signal }) => organizationApi.getDepartmentTree(signal),
-  });
-
-  const flatOptions = useMemo(
-    () => flattenDepartments(tree, { includeCode: true }),
-    [tree],
-  );
-
-  // Exclude self AND all descendants when editing a department to prevent cycles in UI
-  const parentSelectOptions = useMemo(() => {
-    const blockedIds = editing ? collectSubtreeIds(tree, editing.id) : null;
-    return flatOptions
-      .filter((opt) => !blockedIds || !blockedIds.has(opt.value))
-      .map((opt) => ({ label: opt.label, value: opt.value }));
-  }, [editing, flatOptions, tree]);
-
-  // Safely initialize form values after Modal mounts Form
-  useEffect(() => {
-    if (!modalOpen) return;
-    if (editing) {
-      form.setFieldsValue({
-        name: editing.name,
-        code: editing.code,
-        parentId: editing.parentId ?? null,
-        sortOrder: editing.sortOrder,
-      });
-    } else {
-      form.setFieldsValue({
-        name: '',
-        code: '',
-        parentId: initialParentId,
-        sortOrder: 0,
-      });
-    }
-  }, [modalOpen, editing, initialParentId, form]);
-
-  const saveMutation = useMutation({
-    mutationFn: async ({
-      values,
-      department,
-    }: {
-      values: DepartmentFormValues;
-      department: DepartmentNode | null;
-    }) => {
-      if (department) {
-        return organizationApi.updateDepartment(department.id, {
-          rowVersion: department.rowVersion,
-          name: values.name.trim(),
-          parentId: values.parentId ?? null,
-          sortOrder: values.sortOrder,
-        });
-      }
-      return organizationApi.createDepartment({
-        name: values.name.trim(),
-        code: values.code.trim(),
-        parentId: values.parentId ?? null,
-        sortOrder: values.sortOrder,
-      });
-    },
-    onSuccess: async (_, variables) => {
-      message.success(variables.department ? t('organization.departmentUpdated') : t('organization.departmentCreated'));
-      setModalOpen(false);
-      setEditing(null);
-      form.resetFields();
-      await qc.invalidateQueries({ queryKey: departmentsKeys.all });
-    },
-    onError: (err) => {
-      applyApiFormError(form, err, {
-        validFields: new Set(['name', 'code', 'parentId', 'sortOrder']),
-        fallbackMessage: t('organization.departmentSaveFail'),
-      });
-    },
   });
 
   const toggleActiveMutation = useMutation({
@@ -254,46 +169,18 @@ export const DepartmentsPage: React.FC = () => {
           )}
         </Card>
 
-        <ModalForm<DepartmentFormValues>
-          title={editing ? t('organization.departmentEdit') : t('organization.departmentCreate')}
-          open={modalOpen}
-          form={form}
-          width={520}
-          initialValues={{ sortOrder: 0 }}
-          modalProps={{
-            okText: t('common.save'),
-            destroyOnHidden: true,
-            onCancel: () => {
+        {modalOpen && (
+          <DepartmentFormModal
+            key={editing?.id ?? `new:${initialParentId ?? 'root'}`}
+            editing={editing}
+            initialParentId={initialParentId}
+            tree={tree}
+            onClose={() => {
               setModalOpen(false);
               setEditing(null);
-            },
-          }}
-          submitter={{ submitButtonProps: { loading: saveMutation.isPending } }}
-          onFinish={async (values) => {
-            saveMutation.mutate({ values, department: editing });
-          }}
-        >
-          <Form.Item
-            label={t('organization.departmentName')}
-            name="name"
-            rules={[{ required: true, message: t('organization.departmentNameRequired') }]}
-          >
-            <Input placeholder={t('organization.departmentNamePlaceholder')} />
-          </Form.Item>
-          <Form.Item
-            label={t('organization.departmentCode')}
-            name="code"
-            rules={[{ required: true, message: t('organization.departmentCodeRequired') }]}
-          >
-            <Input placeholder={t('organization.departmentCodePlaceholder')} disabled={Boolean(editing)} />
-          </Form.Item>
-          <Form.Item label={t('organization.departmentParent')} name="parentId">
-            <Select allowClear placeholder={t('organization.departmentRootHint')} options={parentSelectOptions} />
-          </Form.Item>
-          <Form.Item label={t('organization.departmentOrder')} name="sortOrder">
-            <InputNumber style={{ width: '100%' }} min={0} max={9999} />
-          </Form.Item>
-        </ModalForm>
+            }}
+          />
+        )}
       </div>
     </PageContainer>
   );

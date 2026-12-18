@@ -11,7 +11,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Modal,
   Popconfirm,
   Row,
   Select,
@@ -37,11 +36,12 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { AdminTable } from '@/shared/components/AdminTable';
 import { DetailDrawer } from '@/shared/components/EditDrawer';
-import { FilePreview, FileUpload } from '@/shared/components/FileComponents';
+import { FilePreview } from '@/shared/components/FileComponents';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { formatFileSize } from '@/shared/utils/format';
 import { hasTranslation, useI18n } from '@/shared/i18n';
 import { filesApi } from '../api';
+import { FileUploadModal } from '../components/FileUploadModal';
 import { filesKeys } from '../api/queryKeys';
 import type { FileListItemDto } from '../types';
 
@@ -92,7 +92,6 @@ export const FilesPage: React.FC = () => {
 
   const [searchForm] = Form.useForm<FileSearchValues>();
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [uploadPurpose, setUploadPurpose] = useState('general');
   const [previewFile, setPreviewFile] = useState<FileListItemDto | null>(null);
   const [detailFile, setDetailFile] = useState<FileListItemDto | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -218,10 +217,6 @@ export const FilesPage: React.FC = () => {
   const purposeLabels = useMemo(() => new Map(
     purposes.map(({ purpose, label }) => [purpose, label]),
   ), [purposes]);
-
-  const activePurposeSpec = useMemo(() => {
-    return purposes.find((p) => p.purpose === uploadPurpose) ?? purposes[0];
-  }, [purposes, uploadPurpose]);
 
   const fileStorageEnabled = purposesQuery.data?.fileStorageEnabled ?? true;
 
@@ -370,7 +365,7 @@ export const FilesPage: React.FC = () => {
         <Button
           type="primary"
           icon={<UploadOutlined />}
-          disabled={!fileStorageEnabled || !activePurposeSpec}
+          disabled={!fileStorageEnabled || purposes.length === 0}
           onClick={() => setUploadOpen(true)}
         >
           {t('files.uploadButton')}
@@ -510,39 +505,17 @@ export const FilesPage: React.FC = () => {
           emptyDescription={t('files.empty')}
         />
 
-        <Modal
-          open={uploadOpen}
-          title={t('files.uploadButton')}
-          width={600}
-          onCancel={() => setUploadOpen(false)}
-          footer={<Button onClick={() => setUploadOpen(false)}>{t('common.done')}</Button>}
-          destroyOnHidden
-        >
-          <Space orientation="vertical" size={16} style={{ width: '100%' }}>
-            <div>
-              <Typography.Text style={{ marginRight: 8 }}>{t('files.uploadPurposeLabel')}</Typography.Text>
-              <Select
-                value={uploadPurpose}
-                onChange={setUploadPurpose}
-                style={{ width: 180 }}
-                options={purposes.filter((p) => p.purpose === 'general' || p.purpose === 'avatar').map((p) => ({
-                  value: p.purpose,
-                  label: p.label,
-                }))}
-              />
-            </div>
-            {activePurposeSpec && (
-              <FileUpload
-                purposeSpec={activePurposeSpec}
-                disabled={!fileStorageEnabled}
-                onUploaded={async () => {
-                  await qc.cancelQueries({ queryKey: filesKeys.list(listParams) });
-                  await qc.invalidateQueries({ queryKey: filesKeys.all });
-                }}
-              />
-            )}
-          </Space>
-        </Modal>
+        {uploadOpen && (
+          <FileUploadModal
+            purposes={purposes}
+            fileStorageEnabled={fileStorageEnabled}
+            onClose={() => setUploadOpen(false)}
+            onUploaded={async () => {
+              await qc.cancelQueries({ queryKey: filesKeys.list(listParams) });
+              await qc.invalidateQueries({ queryKey: filesKeys.all });
+            }}
+          />
+        )}
 
         <DetailDrawer
           open={Boolean(detailFile)}

@@ -37,38 +37,25 @@ export default defineConfig({
   build: {
     outDir: edition === 'framework' ? 'dist-framework' : 'dist',
     sourcemap: false,
-    chunkSizeWarningLimit: 500,
+    chunkSizeWarningLimit: 1200,
     rolldownOptions: {
       output: {
         codeSplitting: {
-          includeDependenciesRecursively: false,
           groups: [
             {
               name: 'vendor-react',
-              test: /node_modules[\\/](react|react-dom|react-router|@tanstack[\\/]react-query|i18next|react-i18next|dayjs)/,
+              test: /node_modules[\\/](react|react-dom|react-router|@tanstack[\\/]react-query|i18next|react-i18next|dayjs|scheduler|use-sync-external-store)/,
               priority: 30,
-            },
-            {
-              name: 'vendor-pro',
-              test: /node_modules[\\/]@ant-design[\\/]pro-/,
-              priority: 25,
-              maxSize: 800_000,
             },
             {
               name: 'vendor-antd',
               test: /node_modules[\\/](antd|@ant-design|rc-|@rc-component)/,
               priority: 20,
-              maxSize: 800_000,
             },
             {
               name: 'vendor-dnd',
               test: /node_modules[\\/]@dnd-kit/,
               priority: 20,
-            },
-            {
-              name: 'vendor',
-              test: /node_modules/,
-              priority: 10,
             },
           ],
         },
