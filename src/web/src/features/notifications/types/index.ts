@@ -26,8 +26,7 @@ export interface AnnouncementScheduleFields {
   status?: AnnouncementLifecycleStatus | null;
   scheduledAtUtc?: string | null;
   scheduleTimezone?: string | null;
-  scheduleId?: string | null;
-  scheduleRunId?: string | null;
+  scheduledJobId?: string | null;
   jobId?: string | null;
   scheduledById?: string | null;
   scheduledCancelledAtUtc?: string | null;

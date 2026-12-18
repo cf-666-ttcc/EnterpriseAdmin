@@ -9,10 +9,6 @@ import {
   utcIsoToZonedWallTime,
   zonedWallTimeToUtcIso,
 } from '@/shared/utils/format';
-import {
-  utcIsoToZonedWallTime as scheduleUtcToWall,
-  zonedWallTimeToUtcIso as scheduleWallToUtc,
-} from '@/features/schedules/utils/timezoneUtils';
 
 describe('shared/format (dayjs utc + timezone)', () => {
   afterEach(() => {
@@ -59,10 +55,7 @@ describe('shared/format (dayjs utc + timezone)', () => {
     expect(range.toUtc).toBe('2026-03-09T04:00:00.000Z');
   });
 
-  it('round-trips zoned wall-clock timestamps and re-exports identical helpers for schedules', () => {
-    expect(scheduleWallToUtc).toBe(zonedWallTimeToUtcIso);
-    expect(scheduleUtcToWall).toBe(utcIsoToZonedWallTime);
-
+  it('round-trips zoned wall-clock timestamps', () => {
     const utc = zonedWallTimeToUtcIso('2026-07-15 09:30:00', 'America/New_York');
     expect(utc).toBe('2026-07-15T13:30:00.000Z');
     expect(utcIsoToZonedWallTime(utc, 'America/New_York')).toBe('2026-07-15 09:30:00');

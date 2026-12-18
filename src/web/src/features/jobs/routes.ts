@@ -1,13 +1,15 @@
 import { page } from '@/app/router/featureRoute';
 
 export const jobsFeature = {
-  jobLabels: {
-    'jobs.file_cleanup': '过期文件清理',
-  },
+  jobLabels: {},
   routes: [
     page('/jobs', 'JobsPage', null, () => import('./pages/JobsPage'), {
       title: '任务中心',
       titleKey: 'jobs.title',
+    }),
+    page('/jobs/recurring', 'RecurringJobsPage', 'jobs.recurring.manage', () => import('./pages/RecurringJobsPage'), {
+      title: '定时任务',
+      titleKey: 'jobs.recurringTitle',
     }),
   ],
   dashboardCards: [

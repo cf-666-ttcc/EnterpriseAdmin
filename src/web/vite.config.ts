@@ -32,6 +32,11 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      '/hangfire': {
+        target: process.env.VITE_API_TARGET || 'http://localhost:5010',
+        changeOrigin: true,
+        secure: false,
+      },
     },
   },
   build: {

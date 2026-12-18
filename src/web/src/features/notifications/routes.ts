@@ -3,7 +3,6 @@ import { page } from '@/app/router/featureRoute';
 export const notificationsFeature = {
   jobLabels: {
     'announcements.deliver': '公告投递',
-    'announcements.scheduled_publish': '公告预约发布',
   },
   routes: [
     page('/system/announcements', 'AnnouncementsPage', null, () => import('./pages/AnnouncementsPage'), {

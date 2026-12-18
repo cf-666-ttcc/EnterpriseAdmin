@@ -2,7 +2,6 @@ import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  App as AntdApp,
   Button,
   DatePicker,
   Empty,
@@ -11,18 +10,17 @@ import {
   Select,
   Space,
   Tag,
-  Typography,
 } from 'antd';
 import {
   CheckCircleOutlined,
   ClockCircleOutlined,
   CloseCircleOutlined,
+  DashboardOutlined,
   DownloadOutlined,
-  RedoOutlined,
   ReloadOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import { downloadProtectedFile } from '@/api/client';
@@ -51,23 +49,21 @@ const JOB_STATUS_STYLE: Record<JobStatus, { color: string; icon: React.ReactNode
 
 const JOB_TYPE_MODULE_MAP: Record<string, string> = {
   'announcements.deliver': 'announcements',
-  'announcements.scheduled_publish': 'announcements',
   'positions.import': 'transfers',
   'positions.export': 'transfers',
   'positions.errors': 'transfers',
-  'transfers.scheduled_positions_export': 'transfers',
-  'jobs.file_cleanup': 'files',
+  ExpenseExport: 'expenses',
+  ExpenseImport: 'expenses',
 };
 
 export const JobsPage: React.FC = () => {
   const { t } = useI18n();
-  const { isModuleEnabled } = useAuth();
+  const { user, isModuleEnabled } = useAuth();
+  const isSystemAdmin = Boolean(user?.roles.some((r) => r.toLowerCase() === 'systemadmin'));
   const { formatDateTime, toUtcDateRange } = useDisplayFormat();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchForm] = Form.useForm<JobsSearchFormValues>();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const { message } = AntdApp.useApp();
-  const qc = useQueryClient();
 
   const page = Math.min(100000, Math.max(1, Math.trunc(Number(searchParams.get('page'))) || 1));
   const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(searchParams.get('pageSize'))) || 20));
@@ -122,17 +118,6 @@ export const JobsPage: React.FC = () => {
       return hasActive ? 5_000 : false;
     },
   });
-
-  const retryMutation = useMutation({
-    mutationFn: (id: string) => jobsApi.retry(id),
-    onSuccess: async () => {
-      message.success(t('jobs.retrySuccess'));
-      await qc.invalidateQueries({ queryKey: jobsKeys.all });
-    },
-  });
-
-  const retryJob = retryMutation.mutate;
-  const retryPendingId = retryMutation.isPending ? retryMutation.variables : undefined;
 
   const handleDownload = async (job: BackgroundJobDto) => {
     setDownloadingId(job.id);
@@ -229,12 +214,6 @@ export const JobsPage: React.FC = () => {
         ),
       },
       {
-        title: t('jobs.colAttempts'),
-        key: 'attempts',
-        width: 100,
-        render: (_, r) => `${r.attempts} / ${r.maxAttempts}`,
-      },
-      {
         title: t('jobs.colError'),
         dataIndex: 'errorMessage',
         key: 'errorMessage',
@@ -250,7 +229,7 @@ export const JobsPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 180,
+        width: 140,
         fixed: 'right',
         render: (_, record) => (
           <Space size="small">
@@ -265,26 +244,12 @@ export const JobsPage: React.FC = () => {
                 {t('jobs.downloadResult')}
               </Button>
             )}
-            {record.status === 'Failed' && record.canRetry && (
-              <Button
-                type="link"
-                size="small"
-                icon={<RedoOutlined />}
-                loading={retryPendingId === record.id}
-                onClick={() => retryJob(record.id)}
-              >
-                {t('common.retry')}
-              </Button>
-            )}
-            {record.status === 'Failed' && !record.canRetry && (
-              <Typography.Text type="secondary">{t('jobs.cannotRetry')}</Typography.Text>
-            )}
           </Space>
         ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [downloadingId, formatDateTime, isModuleEnabled, retryJob, retryPendingId, t],
+    [downloadingId, formatDateTime, isModuleEnabled, t],
   );
 
   const { columns: resizableColumns, components: tableComponents } = useResizableColumns(columns, {
@@ -296,13 +261,26 @@ export const JobsPage: React.FC = () => {
       title={<h1>{t('jobs.title')}</h1>}
       content={t('jobs.subtitle')}
       extra={
-        <Button
-          icon={<ReloadOutlined />}
-          onClick={() => void query.refetch()}
-          loading={query.isFetching}
-        >
-          {t('common.refresh')}
-        </Button>
+        <Space>
+          {isSystemAdmin && (
+            <Button
+              icon={<DashboardOutlined />}
+              href="/hangfire"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="jobs-hangfire-dashboard-btn"
+            >
+              {t('jobs.openHangfireDashboard')}
+            </Button>
+          )}
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => void query.refetch()}
+            loading={query.isFetching}
+          >
+            {t('common.refresh')}
+          </Button>
+        </Space>
       }
     >
       <div className="page-stack" data-testid="jobs-page">
