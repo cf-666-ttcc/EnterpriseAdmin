@@ -1070,6 +1070,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setup/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SetupStatusDto"];
+                        "application/json": components["schemas"]["SetupStatusDto"];
+                        "text/json": components["schemas"]["SetupStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SetupPreflightDto"];
+                        "application/json": components["schemas"]["SetupPreflightDto"];
+                        "text/json": components["schemas"]["SetupPreflightDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setup/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CompleteSetupRequest"];
+                    "text/json": components["schemas"]["CompleteSetupRequest"];
+                    "application/*+json": components["schemas"]["CompleteSetupRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CompleteSetupResultDto"];
+                        "application/json": components["schemas"]["CompleteSetupResultDto"];
+                        "text/json": components["schemas"]["CompleteSetupResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/profile": {
         parameters: {
             query?: never;
@@ -6118,6 +6235,27 @@ export interface components {
             /** @default true */
             includeMenus: boolean;
         };
+        CompleteSetupRequest: {
+            rootDepartmentCode: string;
+            rootDepartmentName: string;
+            adminUserName: string;
+            adminDisplayName: string;
+            adminEmail: string;
+            adminPassword: string;
+            siteName: string;
+            primaryColor: string;
+            defaultLocale: string;
+            defaultTimezone: string;
+            enabledOptionalModuleKeys?: null | string[];
+        };
+        CompleteSetupResultDto: {
+            /** Format: uuid */
+            adminUserId: string;
+            adminUserName: string;
+            /** Format: int32 */
+            initializedMenusCount: number;
+            enabledModules: string[];
+        };
         ConfirmImport: {
             /** Format: uuid */
             fileId: string;
@@ -7279,6 +7417,27 @@ export interface components {
             traceId: null | string;
             /** Format: date-time */
             createdAtUtc: string;
+        };
+        SetupOptionalModuleDto: {
+            key: string;
+            displayName: string;
+            dependencies: string[];
+            defaultEnabled: boolean;
+        };
+        SetupPreflightDto: {
+            databaseConnected: boolean;
+            /** Format: int32 */
+            pendingMigrationsCount: number;
+            storageWritable: boolean;
+            dataProtectionConfigured: boolean;
+            edition: string;
+            optionalModules: components["schemas"]["SetupOptionalModuleDto"][];
+        };
+        SetupStatusDto: {
+            requiresSetup: boolean;
+            setupWizardEnabled: boolean;
+            requiresSetupToken: boolean;
+            edition: string;
         };
         SiteDefaultsDto: {
             siteName: string;

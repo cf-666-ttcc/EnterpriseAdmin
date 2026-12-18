@@ -206,6 +206,8 @@ public static partial class ProductionAdminBootstrap
             DisplayName = options.DisplayName,
             DepartmentId = rootDept.Id,
             IsActive = true,
+            MustChangePassword = false,
+            PasswordChangedAtUtc = utcNow,
             CreatedAtUtc = utcNow,
             UpdatedAtUtc = utcNow
         };

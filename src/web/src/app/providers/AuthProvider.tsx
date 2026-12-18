@@ -17,6 +17,7 @@ import { findFeatureRoute } from '../router/features';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './AuthContext';
 import { useLayoutSettings } from './LayoutSettingsContext';
 import { brandKeys } from './BrandContext';
+import { setupKeys } from '@/features/setup/api';
 
 function isExactQueryKey(queryKey: readonly unknown[], target: readonly unknown[]): boolean {
   return queryKey.length === target.length && target.every((part, index) => queryKey[index] === part);
@@ -27,7 +28,11 @@ function isBrandQueryKey(queryKey: readonly unknown[]): boolean {
 }
 
 function isPersistentRootQueryKey(queryKey: readonly unknown[]): boolean {
-  return isBrandQueryKey(queryKey) || isExactQueryKey(queryKey, authKeys.me);
+  return (
+    isBrandQueryKey(queryKey) ||
+    isExactQueryKey(queryKey, setupKeys.status) ||
+    isExactQueryKey(queryKey, authKeys.me)
+  );
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {

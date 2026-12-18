@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { PublicBrandDto } from '@/api/types';
+import type { SetupStatusDto } from '@/features/setup/types';
 
 export const brandKeys = {
   public: ['public-brand'] as const,
@@ -20,9 +21,12 @@ export interface SiteBrandState {
   siteBannerEnabled: boolean;
   siteBannerMessage: string;
   siteBannerLevel: SiteBannerLevel;
+  setupStatus: SetupStatusDto | null;
+  setupStatusLoaded: boolean;
   isLoaded: boolean;
   isError: boolean;
   refreshBrand: () => Promise<void>;
+  refreshSetupStatus: () => Promise<void>;
 }
 
 export const DEFAULT_BRAND: PublicBrandDto = {
@@ -53,9 +57,12 @@ export const BrandContext = createContext<SiteBrandState>({
   siteBannerEnabled: false,
   siteBannerMessage: '',
   siteBannerLevel: 'info',
+  setupStatus: null,
+  setupStatusLoaded: false,
   isLoaded: false,
   isError: false,
   refreshBrand: async () => {},
+  refreshSetupStatus: async () => {},
 });
 
 export function useSiteBrand(): SiteBrandState {

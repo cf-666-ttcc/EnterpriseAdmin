@@ -3,6 +3,7 @@ import { App, Button, Result, Space, Spin, Typography } from 'antd';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { useAuth } from '../providers/AuthContext';
+import { useSiteBrand } from '../providers/BrandContext';
 import { featureRoutes, findFeatureRoute, isHomeRoute } from './features';
 import { useUserPreferences } from '../providers/UserPreferencesContext';
 import { MenuRouteGuard } from '@/shared/guards/MenuRouteGuard';
@@ -21,6 +22,9 @@ const ForceChangePasswordPage = lazy(() =>
 );
 const MaintenancePage = lazy(() =>
   import('../pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })),
+);
+const SetupWizardPage = lazy(() =>
+  import('@/features/setup/pages/SetupWizardPage').then((m) => ({ default: m.SetupWizardPage })),
 );
 const DynamicMenuFallback = lazy(() =>
   import('../pages/DynamicMenuFallback').then((m) => ({ default: m.DynamicMenuFallback })),
@@ -161,10 +165,33 @@ const LoginRedirect: React.FC = () => {
 
 export const AppRoutes: React.FC = () => {
   const { status, user } = useAuth();
+  const { setupStatus, setupStatusLoaded } = useSiteBrand();
+  const location = useLocation();
+
+  const shouldRedirectToSetup =
+    Boolean(setupStatus?.requiresSetup && setupStatus.setupWizardEnabled) &&
+    location.pathname !== '/setup';
+
+  if (shouldRedirectToSetup) {
+    return <Navigate to="/setup" replace />;
+  }
 
   return (
     <Suspense fallback={<PageLoadingFallback />}>
       <Routes>
+        <Route
+          path="/setup"
+          element={
+            !setupStatusLoaded ? (
+              <FullPageLoading />
+            ) : setupStatus?.requiresSetup && setupStatus.setupWizardEnabled ? (
+              <SetupWizardPage />
+            ) : (
+              <Navigate to={status === 'authenticated' ? '/' : '/login'} replace />
+            )
+          }
+        />
+
         <Route
           path="/login"
           element={

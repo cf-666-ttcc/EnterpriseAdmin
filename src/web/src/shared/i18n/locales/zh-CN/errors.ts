@@ -141,6 +141,10 @@ const messages: LocaleMessages = {
   'errors.SERVICE_IN_MAINTENANCE': '系统正在维护中，请稍后再试',
   'errors.IP_NOT_ALLOWED': '当前 IP 地址不在系统允许访问的白名单内',
   'errors.SECURITY_POLICY_SELF_LOCKOUT': '当前客户端 IP 不在新的白名单范围内，为防止误锁已拒绝保存',
+  'errors.SETUP_ALREADY_COMPLETED': '系统已完成初始化，首装向导已永久关闭',
+  'errors.SETUP_WIZARD_DISABLED': '当前环境未启用 Web 首装向导',
+  'errors.SETUP_TOKEN_INVALID': '首装部署令牌无效或缺失',
+  'errors.SETUP_FAILED': '首装初始化执行失败，请核对输入参数',
 };
 
 export default messages;

@@ -12,6 +12,7 @@ using EnterpriseAdmin.Api.Modules.ModuleManagement.Persistence;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.Setup.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Persistence;
@@ -568,6 +569,10 @@ public static class SystemModule
             services.AddScoped<UserSessionService>();
             services.AddScoped<IUserDeactivationHook, UserSessionDeactivationHook>();
             services.AddSingleton<ICacheRegionRegistration, AuthSessionsCacheRegion>();
+
+            // First-Run Setup Wizard
+            services.AddSingleton<SetupStateCache>();
+            services.AddScoped<SetupWizardService>();
         },
         ConfigureModel: model =>
         {
@@ -612,7 +617,10 @@ public static class SystemModule
             "skipped",
             "deletedTotal",
             "durationMs",
-            "retentionSummary"
+            "retentionSummary",
+            "edition",
+            "initializedMenusCount",
+            "enabledModules"
         ],
         IsRequired: true,
         Dependencies: ["core", "permissions", "audit"]);

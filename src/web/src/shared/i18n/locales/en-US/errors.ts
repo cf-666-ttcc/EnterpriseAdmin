@@ -141,6 +141,10 @@ const messages: LocaleMessages = {
   'errors.SERVICE_IN_MAINTENANCE': 'System is currently under maintenance. Please try again later.',
   'errors.IP_NOT_ALLOWED': 'Your current IP address is not in the allowed access list.',
   'errors.SECURITY_POLICY_SELF_LOCKOUT': 'Your current client IP does not match the new allowlist. Save rejected to prevent self-lockout.',
+  'errors.SETUP_ALREADY_COMPLETED': 'The system has already been initialized and the setup wizard is permanently closed.',
+  'errors.SETUP_WIZARD_DISABLED': 'Web setup wizard is disabled in this environment.',
+  'errors.SETUP_TOKEN_INVALID': 'Invalid or missing setup wizard token.',
+  'errors.SETUP_FAILED': 'Initial setup failed. Please verify the submitted values.',
 };
 
 export default messages;

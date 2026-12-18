@@ -56,8 +56,9 @@
 | --- | --- | --- |
 | 预约和取消公告 | `POST /announcements/{id}/schedule`、`POST /announcements/{id}/cancel-schedule` | 发布时确定实际受众。若已经发布，取消返回 409，需重新加载状态 |
 | 调度 | `POST /schedules/preview`、`POST /schedules/{id}/run`、`GET /schedules/{id}/runs`、`POST /schedules/{id}/runs/{runId}/retry` | 手动触发不推迟下一次计划。使用同一个 `requestKey` 重试同一次手动触发 |
-| 设置 | `GET /settings/public`、`GET /settings/groups`、`PATCH /settings/groups/{group}`、`GET /settings/history`、`POST /settings/revisions/{id}/restore` | 公开接口仅返回品牌与默认值。分组写入冲突返回 `409 SETTING_VERSION_CONFLICT`，保留草稿并重读版本 |
+| 设置 | `GET /settings/public`、`GET /settings/groups`、`PATCH /settings/groups/{group}`、`GET /settings/history`、`POST /settings/revisions/{id}/restore`、`GET /settings/client-ip` | 公开接口返回品牌、默认值、维护态与全站横幅配置。分组写入冲突返回 `409 SETTING_VERSION_CONFLICT`，保存 IP 白名单触发防自锁保护返回 `400 SECURITY_POLICY_SELF_LOCKOUT` |
 | 模块 | `GET /modules`、`POST /modules/{key}/preview`、`PUT /modules/{key}/state` | 预览后携带 `rowVersion` 提交。`409 MODULE_VERSION_CONFLICT` 需要重新预览。停用模块的受限接口返回 `403 MODULE_DISABLED` |
+| 账号/会话/审计/角色/数据保留/首装 | `POST /users/{id}/reset-password`、`POST /users/{id}/unlock`、`GET /sessions`、`POST /sessions/{id}/revoke`、`POST /audit-events/exports`、`GET /login-logs`、`DELETE /roles/{id}`、`POST /roles/{id}/clone`、`GET /permissions/effective`、`POST /system/retention/preview`、`GET /setup/status`、`GET /setup/preflight`、`POST /setup/complete` | 完整契约见双版本 OpenAPI 快照与 [docs/permissions.md](permissions.md) 第 4.8 节 |
 
 ## 2. 错误响应契约（`application/problem+json`，任务 00.2）
 
@@ -131,6 +132,13 @@
 | `EXPORT_PERMISSION_REVOKED` | 403 | 导出权限已被收回或范围缩小，拒绝下载历史结果文件 |
 | `FILE_INVALID` / `PAYLOAD_TOO_LARGE` | 400 / 413 | 文件扩展名、内容或大小不合规 |
 | `RATE_LIMIT_EXCEEDED` | 429 | 请求频率超限 |
+| `PASSWORD_CHANGE_REQUIRED` | 403 | 账号标记 `MustChangePassword=true`，需先完成强制改密 |
+| `PASSWORD_SAME_AS_CURRENT` / `SELF_PASSWORD_RESET_NOT_ALLOWED` | 400 | 新旧密码相同或尝试经管理员重置接口重置本人密码 |
+| `CANNOT_REVOKE_CURRENT_SESSION` | 400 | 禁止通过会话管理踢下线当前会话（请走退出登录） |
+| `ROLE_IN_USE` / `ROLE_CLONE_ESCALATION_FORBIDDEN` / `LAST_SYSADMIN_PROTECTED` | 409 / 403 | 角色仍绑定成员、非超管越权克隆角色或移除最后一名活跃系统管理员 |
+| `SERVICE_IN_MAINTENANCE` | 503 | 系统维护模式开启（附 `Retry-After: 300`），仅放行超管与白名单 IP |
+| `IP_NOT_ALLOWED` / `SECURITY_POLICY_SELF_LOCKOUT` | 403 / 400 | 客户端 IP 未命中动态白名单，或保存白名单时未包含当前客户端 IP |
+| `SETUP_ALREADY_COMPLETED` / `SETUP_WIZARD_DISABLED` / `SETUP_TOKEN_INVALID` | 409 / 403 | 首装向导已永久关闭、非 Dev 未启用或 `X-Setup-Token` 无效 |
 | `INTERNAL_SERVER_ERROR` | 500 | 服务端未预期错误（凭 `traceId` 排障） |
 
 ---

@@ -50,6 +50,13 @@ import type {
 } from '@/features/jobs/types';
 import type { ChangePasswordInput, LoginInput } from '@/features/auth/types';
 import type {
+  CompleteSetupInput,
+  CompleteSetupResultDto,
+  SetupOptionalModuleDto,
+  SetupPreflightDto,
+  SetupStatusDto,
+} from '@/features/setup/types';
+import type {
   CreateDepartmentInput,
   CreatePositionInput,
   CreateUserInput,
@@ -440,6 +447,21 @@ export type _CheckRetentionTablePreview = Expect<
 >;
 export type _CheckRetentionPreview = Expect<
   IsResponseContract<RetentionPreviewDto, Schemas['RetentionPreviewDto']>
+>;
+export type _CheckSetupStatus = Expect<
+  IsResponseContract<SetupStatusDto, Schemas['SetupStatusDto']>
+>;
+export type _CheckSetupOptionalModule = Expect<
+  IsResponseContract<SetupOptionalModuleDto, Schemas['SetupOptionalModuleDto']>
+>;
+export type _CheckSetupPreflight = Expect<
+  IsResponseContract<SetupPreflightDto, Schemas['SetupPreflightDto']>
+>;
+export type _CheckCompleteSetupResult = Expect<
+  IsResponseContract<CompleteSetupResultDto, Schemas['CompleteSetupResultDto']>
+>;
+export type _CheckCompleteSetupInput = Expect<
+  IsRequestContract<CompleteSetupInput, Schemas['CompleteSetupRequest']>
 >;
 
 export type _CheckNotification = Expect<

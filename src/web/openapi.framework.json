@@ -1253,6 +1253,113 @@
         }
       }
     },
+    "/api/v1/setup/status": {
+      "get": {
+        "tags": [
+          "Setup"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup/preflight": {
+      "get": {
+        "tags": [
+          "Setup"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPreflightDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPreflightDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupPreflightDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setup/complete": {
+      "post": {
+        "tags": [
+          "Setup"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSetupRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSetupRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteSetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteSetupResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteSetupResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteSetupResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/profile": {
       "get": {
         "tags": [
@@ -9057,6 +9164,90 @@
           }
         }
       },
+      "CompleteSetupRequest": {
+        "required": [
+          "rootDepartmentCode",
+          "rootDepartmentName",
+          "adminUserName",
+          "adminDisplayName",
+          "adminEmail",
+          "adminPassword",
+          "siteName",
+          "primaryColor",
+          "defaultLocale",
+          "defaultTimezone"
+        ],
+        "type": "object",
+        "properties": {
+          "rootDepartmentCode": {
+            "type": "string"
+          },
+          "rootDepartmentName": {
+            "type": "string"
+          },
+          "adminUserName": {
+            "type": "string"
+          },
+          "adminDisplayName": {
+            "type": "string"
+          },
+          "adminEmail": {
+            "type": "string"
+          },
+          "adminPassword": {
+            "type": "string"
+          },
+          "siteName": {
+            "type": "string"
+          },
+          "primaryColor": {
+            "type": "string"
+          },
+          "defaultLocale": {
+            "type": "string"
+          },
+          "defaultTimezone": {
+            "type": "string"
+          },
+          "enabledOptionalModuleKeys": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CompleteSetupResultDto": {
+        "required": [
+          "adminUserId",
+          "adminUserName",
+          "initializedMenusCount",
+          "enabledModules"
+        ],
+        "type": "object",
+        "properties": {
+          "adminUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "adminUserName": {
+            "type": "string"
+          },
+          "initializedMenusCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "enabledModules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ConfirmImport": {
         "required": [
           "fileId",
@@ -13417,6 +13608,90 @@
           }
         }
       },
+      "SetupOptionalModuleDto": {
+        "required": [
+          "key",
+          "displayName",
+          "dependencies",
+          "defaultEnabled"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "defaultEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetupPreflightDto": {
+        "required": [
+          "databaseConnected",
+          "pendingMigrationsCount",
+          "storageWritable",
+          "dataProtectionConfigured",
+          "edition",
+          "optionalModules"
+        ],
+        "type": "object",
+        "properties": {
+          "databaseConnected": {
+            "type": "boolean"
+          },
+          "pendingMigrationsCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "storageWritable": {
+            "type": "boolean"
+          },
+          "dataProtectionConfigured": {
+            "type": "boolean"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "optionalModules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupOptionalModuleDto"
+            }
+          }
+        }
+      },
+      "SetupStatusDto": {
+        "required": [
+          "requiresSetup",
+          "setupWizardEnabled",
+          "requiresSetupToken",
+          "edition"
+        ],
+        "type": "object",
+        "properties": {
+          "requiresSetup": {
+            "type": "boolean"
+          },
+          "setupWizardEnabled": {
+            "type": "boolean"
+          },
+          "requiresSetupToken": {
+            "type": "boolean"
+          },
+          "edition": {
+            "type": "string"
+          }
+        }
+      },
       "SiteDefaultsDto": {
         "required": [
           "siteName",
@@ -14609,6 +14884,9 @@
     },
     {
       "name": "Settings"
+    },
+    {
+      "name": "Setup"
     },
     {
       "name": "Me"

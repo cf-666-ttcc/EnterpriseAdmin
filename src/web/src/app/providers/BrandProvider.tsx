@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
 import type { PublicBrandDto } from '@/api/types';
+import { setupApi, setupKeys } from '@/features/setup/api';
+import type { SetupStatusDto } from '@/features/setup/types';
 import {
   BrandContext,
   DEFAULT_BRAND,
@@ -35,7 +37,14 @@ export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     retry: false,
   });
 
-  const resolved = useMemo<Omit<SiteBrandState, 'refreshBrand'>>(() => {
+  const setupQuery = useQuery<SetupStatusDto>({
+    queryKey: setupKeys.status,
+    queryFn: ({ signal }) => setupApi.getStatus(signal),
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const resolved = useMemo<Omit<SiteBrandState, 'refreshBrand' | 'refreshSetupStatus'>>(() => {
     const data = query.data;
     const siteName = data?.siteName?.trim() || DEFAULT_BRAND.siteName;
     const primaryColor =
@@ -56,10 +65,12 @@ export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       siteBannerEnabled: Boolean(data?.siteBannerEnabled),
       siteBannerMessage: data?.siteBannerMessage?.trim() || '',
       siteBannerLevel: normalizeBannerLevel(data?.siteBannerLevel),
+      setupStatus: setupQuery.data ?? null,
+      setupStatusLoaded: setupQuery.isFetched,
       isLoaded: query.isSuccess,
       isError: query.isError,
     };
-  }, [query.data, query.isError, query.isSuccess]);
+  }, [query.data, query.isError, query.isSuccess, setupQuery.data, setupQuery.isFetched]);
 
   useEffect(() => {
     const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
@@ -72,9 +83,13 @@ export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await qc.invalidateQueries({ queryKey: brandKeys.public });
   }, [qc]);
 
+  const refreshSetupStatus = useCallback(async () => {
+    await qc.invalidateQueries({ queryKey: setupKeys.status });
+  }, [qc]);
+
   const value = useMemo<SiteBrandState>(
-    () => ({ ...resolved, refreshBrand }),
-    [refreshBrand, resolved],
+    () => ({ ...resolved, refreshBrand, refreshSetupStatus }),
+    [refreshBrand, refreshSetupStatus, resolved],
   );
 
   return <BrandContext.Provider value={value}>{children}</BrandContext.Provider>;

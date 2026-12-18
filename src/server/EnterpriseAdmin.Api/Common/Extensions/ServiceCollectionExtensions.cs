@@ -629,6 +629,17 @@ public static class ServiceCollectionExtensions
                         SegmentsPerWindow = 6,
                         QueueLimit = 0
                     }));
+
+            options.AddPolicy("setup", httpContext =>
+                RateLimitPartition.GetSlidingWindowLimiter(
+                    partitionKey: $"setup:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}",
+                    factory: _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = 5,
+                        Window = TimeSpan.FromMinutes(1),
+                        SegmentsPerWindow = 6,
+                        QueueLimit = 0
+                    }));
         });
     }
 
