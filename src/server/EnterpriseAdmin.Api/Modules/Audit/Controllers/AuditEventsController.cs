@@ -3,6 +3,8 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -32,15 +34,18 @@ public sealed class AuditEventsController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly TimeProvider _timeProvider;
+    private readonly AuditTraceService _traceService;
 
     public AuditEventsController(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        AuditTraceService? traceService = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _traceService = traceService ?? new AuditTraceService(dbContext, []);
     }
 
     [HttpGet]
@@ -126,6 +131,27 @@ public sealed class AuditEventsController : ControllerBase
         return Ok(new AuditEventDto(
             a.Id, a.ActorId, a.ActorName, a.Action, a.ResourceType, a.ResourceId,
             a.Outcome, a.TraceId, a.MetadataJson, a.CreatedAtUtc));
+    }
+
+    [HttpGet("{id:guid}/detail")]
+    [RequirePermission(AuditModule.Read)]
+    public async Task<ActionResult<AuditEventDetailDto>> GetDetail(Guid id, CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, AuditModule.Read, ct);
+        return Ok(await _traceService.GetDetailAsync(id, userId, ct));
+    }
+
+    [HttpGet("lookup")]
+    [RequirePermission(AuditModule.Read)]
+    public async Task<ActionResult<AuditEventDetailDto>> Lookup(
+        [FromQuery] string refType,
+        [FromQuery] string refId,
+        CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        await _authScope.RequirePermissionAndScopeAsync(userId, AuditModule.Read, ct);
+        return Ok(await _traceService.LookupByReferenceAsync(refType, refId, userId, ct));
     }
 
     private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch

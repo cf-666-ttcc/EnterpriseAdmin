@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Files;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
@@ -41,6 +42,9 @@ public static class JobsModule
             services.AddOptions<RetentionOptions>().BindConfiguration("Retention").ValidateDataAnnotations().ValidateOnStart();
             services.AddScoped<UserJobDispatcher>();
             services.AddScoped<JobExecutionHelper>();
+            services.AddScoped<AuditJobTraceReader>();
+            services.AddScoped<IAuditJobTraceReader>(sp => sp.GetRequiredService<AuditJobTraceReader>());
+            services.AddScoped<IAuditTraceProvider>(sp => sp.GetRequiredService<AuditJobTraceReader>());
             services.AddScoped<MaintenanceJobs>();
             services.AddRecurringTaskHandler<MaintenanceCleanupRecurringHandler>();
             services.AddRecurringTaskHandler<MaintenanceRetentionRecurringHandler>();
@@ -57,13 +61,14 @@ public static class JobsModule
             model.ApplyConfiguration(new StoredFileConfiguration());
             model.ApplyConfiguration(new FileLinkConfiguration());
             model.ApplyConfiguration(new BackgroundJobConfiguration());
+            model.ApplyConfiguration(new JobExecutionConfiguration());
             model.ApplyConfiguration(new RecurringTaskConfiguration());
         },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["SYSTEMADMIN"] = ["menu.recurring_jobs"]
         },
-        AuditMetadataKeys: ["jobId", "jobType", "taskKey", "templateKey"],
+        AuditMetadataKeys: ["jobId", "jobType", "taskKey", "templateKey", "retryGeneration", "executionId", "originalTraceId"],
         IsRequired: true,
         Dependencies: ["core", "system", "audit"],
         WorkbenchCardKeys: ["recent-jobs"]);
