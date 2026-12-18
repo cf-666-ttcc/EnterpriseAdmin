@@ -1,10 +1,12 @@
 using System.ComponentModel.DataAnnotations;
+using EnterpriseAdmin.Api.Common.OpenApi;
+using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 
 public sealed record RoleGrantInput(
     [Required] string PermissionCode,
-    [Required] string ScopeType,
+    [Required] [property: OpenApiStringEnum(typeof(DataScopeType))] string ScopeType,
     bool IncludeSubDepartments = false,
     IReadOnlyCollection<Guid>? SpecificDepartmentIds = null);
 

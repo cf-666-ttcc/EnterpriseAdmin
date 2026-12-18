@@ -1,11 +1,11 @@
-using System.Diagnostics;
 using EnterpriseAdmin.Api.Common.Observability;
 
 namespace EnterpriseAdmin.Api.Common.Middleware;
 
 /// <summary>
-/// Records low-cardinality HTTP latency and error metrics using canonical route templates
+/// Records low-cardinality 4xx/5xx HTTP error counters using canonical route templates
 /// after exception handling produces the final status code.
+/// Standard HTTP request duration histograms are emitted by OpenTelemetry.Instrumentation.AspNetCore.
 /// </summary>
 public sealed class RequestMetricsMiddleware
 {
@@ -20,20 +20,20 @@ public sealed class RequestMetricsMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        var startTimestamp = Stopwatch.GetTimestamp();
         try
         {
             await _next(context);
         }
         finally
         {
-            var elapsedMs = Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds;
-            var route = ResolveRouteTemplate(context.GetEndpoint());
-            _metrics.RecordHttpRequest(
-                context.Request.Method,
-                route,
-                context.Response.StatusCode,
-                elapsedMs);
+            if (context.Response.StatusCode >= 400)
+            {
+                var route = ResolveRouteTemplate(context.GetEndpoint());
+                _metrics.RecordHttpRequest(
+                    context.Request.Method,
+                    route,
+                    context.Response.StatusCode);
+            }
         }
     }
 

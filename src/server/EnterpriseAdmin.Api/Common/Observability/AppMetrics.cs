@@ -12,7 +12,6 @@ public sealed class AppMetrics : IDisposable
     public static readonly ActivitySource ActivitySource = new(MeterName, "1.0.0");
 
     private readonly Meter _meter;
-    private readonly Histogram<double> _httpDurationMs;
     private readonly Counter<long> _httpErrors;
     private readonly Counter<long> _jobsCompleted;
     private readonly Counter<long> _jobsFailed;
@@ -22,7 +21,7 @@ public sealed class AppMetrics : IDisposable
     public AppMetrics()
     {
         _meter = new Meter(MeterName, "1.0.0");
-        _httpDurationMs = _meter.CreateHistogram<double>("http.server.request.duration.ms", "ms", "HTTP request duration in milliseconds");
+        // HTTP request duration histograms are natively emitted by OpenTelemetry.Instrumentation.AspNetCore.
         _httpErrors = _meter.CreateCounter<long>("http.server.request.errors", "{error}", "Count of 4xx/5xx HTTP responses");
         _jobsCompleted = _meter.CreateCounter<long>("jobs.completed", "{job}", "Count of completed background jobs");
         _jobsFailed = _meter.CreateCounter<long>("jobs.failed", "{job}", "Count of failed background jobs");
@@ -30,8 +29,13 @@ public sealed class AppMetrics : IDisposable
         _meter.CreateObservableGauge("jobs.queue.backlog", () => Interlocked.Read(ref _queueBacklog), "{job}", "Current pending background jobs");
     }
 
-    public void RecordHttpRequest(string method, string routeTemplate, int statusCode, double elapsedMs)
+    public void RecordHttpRequest(string method, string routeTemplate, int statusCode)
     {
+        if (statusCode < 400)
+        {
+            return;
+        }
+
         var statusClass = $"{statusCode / 100}xx";
         var tags = new TagList
         {
@@ -40,11 +44,7 @@ public sealed class AppMetrics : IDisposable
             { "http.status_class", statusClass }
         };
 
-        _httpDurationMs.Record(elapsedMs, tags);
-        if (statusCode >= 400)
-        {
-            _httpErrors.Add(1, tags);
-        }
+        _httpErrors.Add(1, tags);
     }
 
     public void RecordJobCompleted(string jobType) =>

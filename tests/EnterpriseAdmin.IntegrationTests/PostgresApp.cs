@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
@@ -19,6 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using Testcontainers.PostgreSql;
 
 namespace EnterpriseAdmin.IntegrationTests;
 
@@ -27,15 +29,21 @@ public sealed class PostgresFactAttribute : FactAttribute
     public PostgresFactAttribute()
     {
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION"))
-            && !string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase)
+            && !PostgresApp.IsDockerAvailable())
         {
-            Skip = "Set TEST_POSTGRES_CONNECTION to a dedicated PostgreSQL test database.";
+            Skip = "Set TEST_POSTGRES_CONNECTION or start Docker to run PostgreSQL integration tests via Testcontainers.";
         }
     }
 }
 
 public sealed class PostgresApp : WebApplicationFactory<Program>
 {
+    private static readonly Lock ContainerGate = new();
+    private static readonly Lazy<bool> DockerAvailable = new(ProbeDockerDaemon);
+    private static PostgreSqlContainer? _sharedContainer;
+    private static string? _containerConnectionString;
+
     private readonly bool _seedDatabase;
     private readonly string _schema = $"suite_{Guid.NewGuid():N}";
     private readonly string _password = $"Test1!{Guid.NewGuid():N}";
@@ -47,6 +55,7 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
     public void SynchronizeAvatarWrites() => _saveBarrier.SynchronizeAvatars = true;
     internal Action<AppDbContext>? AfterTransactionalSave { set => _saveBarrier.AfterTransactionalSave = value; }
     internal bool DisableFileStorage { get; init; }
+    internal bool DisableOpenApi { get; init; }
     internal TimeProvider? CustomTimeProvider { get; init; }
     internal string? RequireRestartKeys { get; init; }
     internal IReadOnlyList<IModulePreconditionCheck>? ExtraPreconditionChecks { get; init; }
@@ -60,18 +69,87 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         _seedDatabase = seedDatabase;
     }
 
-    public static PostgresApp CreateUnseeded() => new(seedDatabase: false);
+    public static PostgresApp CreateUnseeded(bool disableOpenApi = false) =>
+        new(seedDatabase: false) { DisableOpenApi = disableOpenApi };
 
     internal int CommandCount => Volatile.Read(ref _commandCount);
     internal string SchemaName => _schema;
     internal string SeedPassword => _password;
-    internal static string TestConnection => Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION")
-        ?? throw new InvalidOperationException("TEST_POSTGRES_CONNECTION is required in CI.");
+    internal static string TestConnection => ResolveTestConnection();
+
     private string ConnectionString => new NpgsqlConnectionStringBuilder(TestConnection)
     {
         SearchPath = _schema,
         MaxPoolSize = 10
     }.ConnectionString;
+
+    internal static bool IsDockerAvailable() => DockerAvailable.Value;
+
+    private static bool ProbeDockerDaemon()
+    {
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "docker",
+                Arguments = "info --format {{.ServerVersion}}",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            if (process is null)
+            {
+                return false;
+            }
+            if (!process.WaitForExit(3000))
+            {
+                process.Kill(entireProcessTree: true);
+                return false;
+            }
+            return process.ExitCode == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string ResolveTestConnection()
+    {
+        var explicitConn = Environment.GetEnvironmentVariable("TEST_POSTGRES_CONNECTION");
+        if (!string.IsNullOrWhiteSpace(explicitConn))
+        {
+            return explicitConn;
+        }
+
+        if (string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("TEST_POSTGRES_CONNECTION is required in CI.");
+        }
+
+        lock (ContainerGate)
+        {
+            if (_containerConnectionString is not null)
+            {
+                return _containerConnectionString;
+            }
+
+            var container = new PostgreSqlBuilder("postgres:16-alpine")
+                .WithDatabase("enterprise_admin_test")
+                .WithUsername("postgres")
+                .WithPassword("postgres")
+                .Build();
+            container.StartAsync().GetAwaiter().GetResult();
+            _sharedContainer = container;
+            _containerConnectionString = container.GetConnectionString();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                _sharedContainer?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            };
+            return _containerConnectionString;
+        }
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -84,6 +162,10 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         if (!string.IsNullOrWhiteSpace(RequireRestartKeys))
         {
             builder.UseSetting("Modules:RequireRestartKeys", RequireRestartKeys);
+        }
+        if (DisableOpenApi)
+        {
+            builder.UseSetting("OpenApi:Enabled", "false");
         }
         builder.ConfigureServices(services =>
         {

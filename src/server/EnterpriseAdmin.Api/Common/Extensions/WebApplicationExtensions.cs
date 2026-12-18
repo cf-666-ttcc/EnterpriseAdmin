@@ -2,11 +2,15 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Middleware;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
+using Scalar.AspNetCore;
 
 namespace EnterpriseAdmin.Api.Common.Extensions;
 
 public static class WebApplicationExtensions
 {
+    private static bool IsOpenApiEnabled(WebApplication app) =>
+        app.Configuration.GetValue<bool?>("OpenApi:Enabled") ?? app.Environment.IsDevelopment();
+
     public static WebApplication UseEnterpriseAdminPipeline(this WebApplication app)
     {
         var reverseProxyEnabled = app.Configuration.GetValue("ReverseProxy:Enabled", false);
@@ -25,9 +29,12 @@ public static class WebApplicationExtensions
                 headers.TryAdd("X-Frame-Options", "DENY");
                 headers.TryAdd("Referrer-Policy", "strict-origin-when-cross-origin");
                 headers.TryAdd("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-                headers.TryAdd(
-                    "Content-Security-Policy",
-                    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+                if (!(IsOpenApiEnabled(app) && context.Request.Path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase)))
+                {
+                    headers.TryAdd(
+                        "Content-Security-Policy",
+                        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+                }
                 return Task.CompletedTask;
             });
             await next();
@@ -68,6 +75,9 @@ public static class WebApplicationExtensions
         }
 
         app.UseRouting();
+        app.UseWhen(
+            ctx => !ctx.Request.Path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase),
+            branch => branch.UseResponseCompression());
         app.UseStaticFiles();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -80,10 +90,14 @@ public static class WebApplicationExtensions
 
     public static WebApplication MapEnterpriseAdminEndpoints(this WebApplication app)
     {
-        var openApiEnabled = app.Configuration.GetValue<bool?>("OpenApi:Enabled") ?? app.Environment.IsDevelopment();
-        if (openApiEnabled)
+        if (IsOpenApiEnabled(app))
         {
             app.MapOpenApi("/openapi/v1.json");
+            app.MapScalarApiReference("/scalar", options =>
+            {
+                options.Title = "EnterpriseAdmin API";
+                options.OpenApiRoutePattern = "/openapi/v1.json";
+            });
         }
 
         app.MapHealthChecks("/health/live", new HealthCheckOptions
@@ -124,7 +138,8 @@ public static class WebApplicationExtensions
 
             if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
                 || context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase)
-                || context.Request.Path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase))
+                || context.Request.Path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase)
+                || context.Request.Path.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase))
             {
                 context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;

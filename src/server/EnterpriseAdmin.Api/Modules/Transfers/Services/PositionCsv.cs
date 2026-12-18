@@ -1,10 +1,10 @@
 using System.Globalization;
 using System.Text;
+using CsvHelper;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Transfers.Dtos;
-using Microsoft.VisualBasic.FileIO;
 
 namespace EnterpriseAdmin.Api.Modules.Transfers.Services;
 
@@ -19,42 +19,62 @@ internal static class PositionCsv
     {
         var records = new List<(long Line, string[] Fields)>();
         var errors = new List<RowError>();
+        var expectedHeader = Header.Split(',');
+        var headerMalformed = false;
+
+        var options = new CsvReaderOptions
+        {
+            Separator = ',',
+            HasHeader = false,
+            Mode = CsvMode.Rfc4180,
+            SkipEmptyLines = true,
+            TrackLineNumbers = true,
+            TrimWhitespace = false,
+            FormatProvider = CultureInfo.InvariantCulture,
+            MalformedData = CsvMalformedDataHandling.Skip,
+            OnMalformedRecord = malformed =>
+            {
+                if (malformed.LineNumber <= 1)
+                {
+                    headerMalformed = true;
+                    return;
+                }
+                if (records.Count >= Limit)
+                {
+                    throw ApiException.BadRequest("CSV_LIMIT", $"请分批上传，每批最多 {Limit} 行");
+                }
+                long badLine = Math.Max(2, malformed.LineNumber);
+                records.Add((badLine, []));
+                errors.Add(new(badLine, "CSV", "QUOTES", "请检查双引号配对"));
+            },
+        };
+
         try
         {
-            using var reader = new StreamReader(stream, new UTF8Encoding(true, true), false, leaveOpen: true);
-            var text = await reader.ReadToEndAsync(ct);
-            using var parser = new TextFieldParser(new StringReader(text));
-            parser.SetDelimiters(",");
-            if (parser.ReadFields() is not { } header || !header.SequenceEqual(Header.Split(',')))
+            using var textReader = new StreamReader(stream, new UTF8Encoding(true, true), detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+            await using var reader = CsvReader.Create(textReader, options, leaveOpen: true);
+
+            if (!await reader.ReadAsync(ct) || headerMalformed)
                 throw ApiException.BadRequest("CSV_HEADER", "标题或版本不匹配，请使用岗位 v1 模板");
-            // TextFieldParser skips blank lines, but LineNumber points before those lines.
-            using var physical = new StringReader(text);
-            long line = 0;
-            while (!parser.EndOfData)
+
+            var header = ReadFields(reader);
+            if (!header.SequenceEqual(expectedHeader))
+                throw ApiException.BadRequest("CSV_HEADER", "标题或版本不匹配，请使用岗位 v1 模板");
+
+            while (await reader.ReadAsync(ct))
             {
+                ct.ThrowIfCancellationRequested();
                 if (records.Count >= Limit)
                     throw ApiException.BadRequest("CSV_LIMIT", $"请分批上传，每批最多 {Limit} 行");
-                var start = parser.LineNumber;
-                while (physical.ReadLine() is { } raw)
-                {
-                    line++;
-                    if (line >= start && !string.IsNullOrWhiteSpace(raw)) break;
-                }
-                try
-                {
-                    var fields = parser.ReadFields()!;
-                    records.Add((line, fields));
-                    if (fields.Length != 4)
-                        errors.Add(new(line, "CSV", "COLUMNS", "请填写四列，含逗号或换行的字段需加双引号"));
-                }
-                catch (MalformedLineException)
-                {
-                    records.Add((line, []));
-                    errors.Add(new(line, "CSV", "QUOTES", "请检查双引号配对"));
-                }
+
+                long line = Math.Max(2, reader.LineNumber);
+                var fields = ReadFields(reader);
+                records.Add((line, fields));
+                if (fields.Length != 4)
+                    errors.Add(new(line, "CSV", "COLUMNS", "请填写四列，含逗号或换行的字段需加双引号"));
             }
         }
-        catch (MalformedLineException)
+        catch (CsvFormatException)
         {
             throw ApiException.BadRequest("CSV_HEADER", "标题格式错误，请使用岗位 v1 模板");
         }
@@ -85,10 +105,20 @@ internal static class PositionCsv
             for (var i = 0; i < 4; i++)
             {
                 if (fields[i].Contains('\0') || fields[i] is ['=' or '+' or '-' or '@', ..])
-                    errors.Add(new(line, Header.Split(',')[i], "TEXT", "请移除控制字符或公式前缀"));
+                    errors.Add(new(line, expectedHeader[i], "TEXT", "请移除控制字符或公式前缀"));
             }
             rows.Add(new(line, new(code, fields[1], null, dept, sort)));
         }
         return (rows, errors.OrderBy(e => e.Line).ToArray());
+    }
+
+    private static string[] ReadFields(CsvReader reader)
+    {
+        var fields = new string[reader.FieldCount];
+        for (var i = 0; i < fields.Length; i++)
+        {
+            fields[i] = reader.GetString(i);
+        }
+        return fields;
     }
 }

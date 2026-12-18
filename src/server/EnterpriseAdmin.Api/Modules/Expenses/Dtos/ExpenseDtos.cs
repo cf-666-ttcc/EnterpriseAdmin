@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using EnterpriseAdmin.Api.Common.OpenApi;
+using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 
@@ -9,9 +11,9 @@ public sealed record ExpenseRequestDto(
     Guid DepartmentIdSnapshot,
     string DepartmentNameSnapshot,
     string Amount,
-    string Currency,
+    [property: OpenApiStringEnum("CNY", "USD", "EUR")] string Currency,
     string Reason,
-    string Status,
+    [property: OpenApiStringEnum(typeof(ExpenseStatus))] string Status,
     string RowVersion,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
@@ -28,12 +30,12 @@ public sealed record ExpenseActionDto(
 
 public sealed record CreateExpenseRequest(
     [Required(ErrorMessage = "金额不能为空")] string Amount,
-    [Required(ErrorMessage = "币种不能为空")] string Currency,
+    [Required(ErrorMessage = "币种不能为空")] [property: OpenApiStringEnum("CNY", "USD", "EUR")] string Currency,
     [Required(ErrorMessage = "事由不能为空")] [MaxLength(1000, ErrorMessage = "事由不能超过 1000 字")] string Reason);
 
 public sealed record UpdateExpenseRequest(
     [Required(ErrorMessage = "金额不能为空")] string Amount,
-    [Required(ErrorMessage = "币种不能为空")] string Currency,
+    [Required(ErrorMessage = "币种不能为空")] [property: OpenApiStringEnum("CNY", "USD", "EUR")] string Currency,
     [Required(ErrorMessage = "事由不能为空")] [MaxLength(1000, ErrorMessage = "事由不能超过 1000 字")] string Reason,
     [Required(ErrorMessage = "缺少版本号")] string RowVersion);
 

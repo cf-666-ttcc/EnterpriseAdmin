@@ -1,8 +1,11 @@
+using EnterpriseAdmin.Api.Common.OpenApi;
+using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+
 namespace EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 
 public sealed record RoleGrantDto(
     string PermissionCode,
-    string ScopeType,
+    [property: OpenApiStringEnum(typeof(DataScopeType))] string ScopeType,
     bool IncludeSubDepartments,
     IReadOnlyCollection<Guid> SpecificDepartmentIds);
 

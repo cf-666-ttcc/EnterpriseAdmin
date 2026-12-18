@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions;
 
@@ -9,7 +10,7 @@ public sealed record RowError(long Line, string Field, string Code, string Sugge
 public sealed record ImportPreview(Guid Id, Guid FileId, string FileName, string Version, string Digest,
     DateTime ExpiresAtUtc, int Valid, int Invalid, RowError[] Errors, Guid? JobId, int Written);
 public sealed record PositionExport(
-    string Mode,
+    [property: OpenApiStringEnum("page", "selected", "all")] string Mode,
     Guid[]? Ids,
     Guid? DepartmentId,
     bool? IsActive,

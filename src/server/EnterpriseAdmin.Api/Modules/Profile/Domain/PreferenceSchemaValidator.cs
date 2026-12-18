@@ -343,6 +343,7 @@ public static partial class PreferenceSchemaValidator
         string? density = null;
         List<string>? hiddenColumns = null;
         List<string>? columnOrder = null;
+        Dictionary<string, int>? columnWidths = null;
 
         foreach (var prop in raw.EnumerateObject())
         {
@@ -364,6 +365,9 @@ public static partial class PreferenceSchemaValidator
                 case "columnOrder":
                     if (!TryParseColumnKeys(prop.Value, out columnOrder, out error)) return false;
                     break;
+                case "columnWidths":
+                    if (!TryParseColumnWidths(prop.Value, out columnWidths, out error)) return false;
+                    break;
                 default:
                     error = $"表格偏好不支持字段 {prop.Name}";
                     return false;
@@ -374,6 +378,7 @@ public static partial class PreferenceSchemaValidator
         if (density is not null) output["density"] = density;
         if (hiddenColumns is not null) output["hiddenColumns"] = hiddenColumns;
         if (columnOrder is not null) output["columnOrder"] = columnOrder;
+        if (columnWidths is not null) output["columnWidths"] = columnWidths;
         normalized = JsonSerializer.SerializeToElement(output);
         return true;
     }
@@ -416,6 +421,50 @@ public static partial class PreferenceSchemaValidator
         }
 
         keys = list;
+        return true;
+    }
+
+    private static bool TryParseColumnWidths(JsonElement value, out Dictionary<string, int>? widths, out string? error)
+    {
+        widths = null;
+        error = null;
+        if (value.ValueKind == JsonValueKind.Null) return true;
+        if (value.ValueKind != JsonValueKind.Object)
+        {
+            error = "列宽配置须为对象结构";
+            return false;
+        }
+
+        var dict = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var prop in value.EnumerateObject())
+        {
+            var k = prop.Name.Trim();
+            if (string.IsNullOrWhiteSpace(k) || !TableKeyRegex().IsMatch(k))
+            {
+                error = $"无效的列键：{prop.Name}";
+                return false;
+            }
+            if (prop.Value.ValueKind == JsonValueKind.Null) continue;
+            if (prop.Value.ValueKind != JsonValueKind.Number || !prop.Value.TryGetDouble(out var numericWidth) || double.IsNaN(numericWidth) || double.IsInfinity(numericWidth))
+            {
+                error = $"列 {k} 宽度须为有效数字";
+                return false;
+            }
+            var rounded = (int)Math.Round(numericWidth, MidpointRounding.AwayFromZero);
+            if (rounded is < 48 or > 2000)
+            {
+                error = $"列 {k} 宽度须在 48 到 2000 之间";
+                return false;
+            }
+            dict[k] = rounded;
+            if (dict.Count > 50)
+            {
+                error = "单表列宽度最多保存 50 项";
+                return false;
+            }
+        }
+
+        widths = dict;
         return true;
     }
 

@@ -7,32 +7,57 @@ using Microsoft.EntityFrameworkCore;
 
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
+using Microsoft.Extensions.Caching.Hybrid;
 
 namespace EnterpriseAdmin.Api.Modules.System.Services;
 
 public sealed class DictionaryService
 {
+    private const string DictionaryCacheTag = "system:dictionaries";
+
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
     private readonly IReadOnlyList<IDictionaryReferenceChecker> _referenceCheckers;
+    private readonly HybridCache? _cache;
 
     public DictionaryService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
         TimeProvider? timeProvider = null,
-        IEnumerable<IDictionaryReferenceChecker>? referenceCheckers = null)
+        IEnumerable<IDictionaryReferenceChecker>? referenceCheckers = null,
+        HybridCache? cache = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _referenceCheckers = (referenceCheckers ?? []).ToList();
+        _cache = cache;
     }
 
     public async Task<IReadOnlyList<DictionaryTypeDto>> ListAsync(CancellationToken ct)
+    {
+        if (_cache is null)
+        {
+            return await LoadListAsync(ct);
+        }
+
+        return await _cache.GetOrCreateAsync(
+            "system:dictionaries:all",
+            async token => await LoadListAsync(token),
+            new HybridCacheEntryOptions
+            {
+                LocalCacheExpiration = TimeSpan.FromMinutes(5),
+                Flags = HybridCacheEntryFlags.DisableDistributedCache
+            },
+            [DictionaryCacheTag],
+            ct);
+    }
+
+    private async Task<List<DictionaryTypeDto>> LoadListAsync(CancellationToken ct)
     {
         var types = await _dbContext.DictionaryTypes
             .AsNoTracking()
@@ -46,7 +71,25 @@ public sealed class DictionaryService
 
     public async Task<DictionaryTypeDto> GetByCodeAsync(string code, bool includeInactive = false, CancellationToken ct = default)
     {
-        var dto = await _dbContext.DictionaryTypes
+        if (_cache is null)
+        {
+            return await LoadByCodeAsync(code, includeInactive, ct);
+        }
+
+        return await _cache.GetOrCreateAsync(
+            $"system:dictionaries:code:{code}:{includeInactive}",
+            async token => await LoadByCodeAsync(code, includeInactive, token),
+            new HybridCacheEntryOptions
+            {
+                LocalCacheExpiration = TimeSpan.FromMinutes(5),
+                Flags = HybridCacheEntryFlags.DisableDistributedCache
+            },
+            [DictionaryCacheTag],
+            ct);
+    }
+
+    private async Task<DictionaryTypeDto> LoadByCodeAsync(string code, bool includeInactive, CancellationToken ct) =>
+        await _dbContext.DictionaryTypes
             .AsNoTracking()
             .Where(t => t.Code == code && (includeInactive || t.IsActive))
             .Select(t => new DictionaryTypeDto(
@@ -64,8 +107,8 @@ public sealed class DictionaryService
             .FirstOrDefaultAsync(ct)
             ?? throw ApiException.NotFound("DICTIONARY_NOT_FOUND", "字典不存在");
 
-        return dto;
-    }
+    private ValueTask InvalidateCacheAsync(CancellationToken ct) =>
+        _cache?.RemoveByTagAsync(DictionaryCacheTag, ct) ?? ValueTask.CompletedTask;
 
     public async Task<DictionaryTypeDto> CreateAsync(Guid userId, string traceId, CreateDictionaryRequest request, CancellationToken ct)
     {
@@ -91,6 +134,7 @@ public sealed class DictionaryService
         _dbContext.DictionaryTypes.Add(entity);
         _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.create", "DictionaryType", entity.Code, "Success", traceId);
         await _dbContext.SaveChangesAsync(ct);
+        await InvalidateCacheAsync(ct);
 
         return MapType(entity);
     }
@@ -123,6 +167,7 @@ public sealed class DictionaryService
         _dbContext.DictionaryItems.Add(item);
         _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.add_item", "DictionaryItem", $"{code}:{item.Value}", "Success", traceId);
         await _dbContext.SaveChangesAsync(ct);
+        await InvalidateCacheAsync(ct);
 
         return new DictionaryItemDto(item.Id, item.Value, item.Label, item.SortOrder, item.IsActive, item.RowVersion.ToString());
     }
@@ -153,6 +198,7 @@ public sealed class DictionaryService
         item.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.update_item", "DictionaryItem", $"{code}:{item.Value}", "Success", traceId);
         await _dbContext.SaveChangesAsync(ct);
+        await InvalidateCacheAsync(ct);
 
         return new DictionaryItemDto(item.Id, item.Value, item.Label, item.SortOrder, item.IsActive, item.RowVersion.ToString());
     }

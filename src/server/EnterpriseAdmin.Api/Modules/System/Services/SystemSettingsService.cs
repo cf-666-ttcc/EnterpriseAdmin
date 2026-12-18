@@ -12,12 +12,15 @@ using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Hybrid;
 using Npgsql;
 
 namespace EnterpriseAdmin.Api.Modules.System.Services;
 
 public sealed class SystemSettingsService
 {
+    private const string PublicBrandCacheTag = "system:public-brand";
+
     private static readonly HashSet<string> ValidBrandLogoContentTypes = new(
         ["image/png", "image/jpeg"],
         StringComparer.OrdinalIgnoreCase);
@@ -34,6 +37,7 @@ public sealed class SystemSettingsService
     private readonly IFileReferences? _fileReferences;
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
+    private readonly HybridCache? _cache;
 
     public SystemSettingsService(
         AppDbContext dbContext,
@@ -42,7 +46,8 @@ public sealed class SystemSettingsService
         SystemSettingValidator settings,
         IFileReferences? fileReferences = null,
         IFileStorage? fileStorage = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        HybridCache? cache = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
@@ -51,9 +56,32 @@ public sealed class SystemSettingsService
         _fileReferences = fileReferences;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _cache = cache;
     }
 
     public async Task<PublicBrandDto> GetPublicBrandAsync(CancellationToken ct)
+    {
+        if (_cache is null)
+        {
+            return await LoadPublicBrandAsync(ct);
+        }
+
+        return await _cache.GetOrCreateAsync(
+            $"system:public-brand:{_fileStorage is not null}",
+            async token => await LoadPublicBrandAsync(token),
+            new HybridCacheEntryOptions
+            {
+                LocalCacheExpiration = TimeSpan.FromMinutes(5),
+                Flags = HybridCacheEntryFlags.DisableDistributedCache
+            },
+            [PublicBrandCacheTag],
+            ct);
+    }
+
+    public ValueTask InvalidatePublicBrandCacheAsync(CancellationToken ct = default) =>
+        _cache?.RemoveByTagAsync(PublicBrandCacheTag, ct) ?? ValueTask.CompletedTask;
+
+    private async Task<PublicBrandDto> LoadPublicBrandAsync(CancellationToken ct)
     {
         string[] keys =
         [
@@ -227,7 +255,7 @@ public sealed class SystemSettingsService
             }
         }
 
-        return await ExecuteSettingRevisionTransactionAsync(async token =>
+        var result = await ExecuteSettingRevisionTransactionAsync(async token =>
         {
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
             var currentVersion = await GetCurrentGroupVersionAsync(normalizedGroup, token);
@@ -360,6 +388,9 @@ public sealed class SystemSettingsService
             await _dbContext.SaveChangesAsync(token);
             return BuildGroupDto(normalizedGroup, nextVersion, existingRows);
         }, ct);
+
+        await InvalidatePublicBrandCacheAsync(ct);
+        return result;
     }
 
     public async Task<PagedResult<SettingRevisionDto>> GetHistoryAsync(
@@ -418,7 +449,7 @@ public sealed class SystemSettingsService
                 new Dictionary<string, string[]> { ["reason"] = ["回滚原因不能超过 500 个字符"] });
         }
 
-        return await ExecuteSettingRevisionTransactionAsync(async token =>
+        var result = await ExecuteSettingRevisionTransactionAsync(async token =>
         {
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
             var targetRevision = await _dbContext.Set<SettingRevision>()
@@ -558,6 +589,9 @@ public sealed class SystemSettingsService
             await _dbContext.SaveChangesAsync(token);
             return BuildGroupDto(targetGroup, nextVersion, existingRows);
         }, ct);
+
+        await InvalidatePublicBrandCacheAsync(ct);
+        return result;
     }
 
     private async Task<SettingGroupDto> ExecuteSettingRevisionTransactionAsync(

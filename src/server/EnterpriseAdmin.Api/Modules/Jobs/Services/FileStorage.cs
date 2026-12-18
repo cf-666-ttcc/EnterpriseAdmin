@@ -1,6 +1,9 @@
 using System.Text;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
+using FileSignatures;
+using FileSignatures.Formats;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.Options;
 
 namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -16,30 +19,37 @@ public interface IFileStorage
 
 /// <summary>
 /// Private local-directory file storage. Never uses user-supplied filenames as physical paths,
-/// validates file magic bytes against declared extensions, and enforces strict canonical root containment.
+/// validates file magic bytes against declared extensions via FileSignatures, and enforces strict canonical root containment.
 /// </summary>
 public sealed class LocalFileStorage : IFileStorage
 {
     public const long MaxUploadBytes = 10 * 1024 * 1024; // 10 MB
 
-    private static readonly byte[] PdfMagic = "%PDF-"u8.ToArray();
-    private static readonly byte[] PngMagic = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-    private static readonly byte[] JpegMagic = [0xFF, 0xD8, 0xFF];
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
-
-    public static readonly IReadOnlyDictionary<string, string> AllowedExtensionsWithContentType =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            [".csv"] = "text/csv; charset=utf-8",
-            [".pdf"] = "application/pdf",
-            [".png"] = "image/png",
-            [".jpg"] = "image/jpeg",
-            [".jpeg"] = "image/jpeg",
-            [".txt"] = "text/plain; charset=utf-8"
-        };
+    private static readonly FileExtensionContentTypeProvider ContentTypeProvider = new();
+    private static readonly FileFormatInspector BinaryFormatInspector = new([new Pdf(), new Png(), new Jpeg()]);
 
     public static readonly IReadOnlySet<string> AllowedExtensions =
-        new HashSet<string>(AllowedExtensionsWithContentType.Keys, StringComparer.OrdinalIgnoreCase);
+        new HashSet<string>([".csv", ".pdf", ".png", ".jpg", ".jpeg", ".txt"], StringComparer.OrdinalIgnoreCase);
+
+    public static readonly IReadOnlyDictionary<string, string> AllowedExtensionsWithContentType = BuildAllowedContentTypes();
+
+    private static Dictionary<string, string> BuildAllowedContentTypes()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ext in AllowedExtensions)
+        {
+            var resolved = ContentTypeProvider.TryGetContentType($"file{ext}", out var contentType)
+                ? contentType
+                : "application/octet-stream";
+            if (resolved.StartsWith("text/", StringComparison.OrdinalIgnoreCase))
+            {
+                resolved += "; charset=utf-8";
+            }
+            map[ext] = resolved;
+        }
+        return map;
+    }
 
     private readonly string _rootPath;
     private readonly string _rootPathWithSeparator;
@@ -144,9 +154,9 @@ public sealed class LocalFileStorage : IFileStorage
         var sample = buffer.AsSpan(0, bytesRead);
         var valid = normalizedExt switch
         {
-            ".pdf" => sample.Length >= PdfMagic.Length && sample[..PdfMagic.Length].SequenceEqual(PdfMagic),
-            ".png" => sample.Length >= PngMagic.Length && sample[..PngMagic.Length].SequenceEqual(PngMagic),
-            ".jpg" or ".jpeg" => sample.Length >= JpegMagic.Length && sample[..JpegMagic.Length].SequenceEqual(JpegMagic),
+            ".pdf" => DetectBinaryFormat(buffer, bytesRead) is Pdf,
+            ".png" => DetectBinaryFormat(buffer, bytesRead) is Png,
+            ".jpg" or ".jpeg" => DetectBinaryFormat(buffer, bytesRead) is Jpeg,
             ".csv" or ".txt" => IsValidUtf8TextSample(sample, isTruncated: bytesRead == buffer.Length),
             _ => false
         };
@@ -160,6 +170,12 @@ public sealed class LocalFileStorage : IFileStorage
         {
             stream.Position = 0;
         }
+    }
+
+    private static FileFormat? DetectBinaryFormat(byte[] buffer, int count)
+    {
+        using var sampleStream = new MemoryStream(buffer, 0, count, writable: false);
+        return BinaryFormatInspector.DetermineFileFormat(sampleStream);
     }
 
     private static async Task<int> ReadHeaderBytesAsync(Stream stream, byte[] buffer, CancellationToken ct)

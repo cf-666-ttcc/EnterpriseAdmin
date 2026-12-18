@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.OpenApi;
+using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 
@@ -9,7 +11,7 @@ namespace EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 public sealed record MenuTreeNodeDto(
     Guid Id,
     Guid? ParentId,
-    string Type,
+    [property: OpenApiStringEnum(typeof(MenuType))] string Type,
     string Code,
     string Title,
     string? Path,
@@ -31,7 +33,7 @@ public sealed record MenuTreeNodeDto(
 public sealed record UserMenuNodeDto(
     Guid Id,
     string Code,
-    string Type,
+    [property: OpenApiStringEnum(typeof(MenuType))] string Type,
     string Title,
     string? Path,
     string? ComponentKey,
@@ -61,7 +63,7 @@ public sealed record UserNavigationResult(
 
 public sealed record CreateMenuRequest(
     Guid? ParentId,
-    [Required(ErrorMessage = "资源类型不能为空")] string Type,
+    [Required(ErrorMessage = "资源类型不能为空")] [property: OpenApiStringEnum(typeof(MenuType))] string Type,
     [Required(ErrorMessage = "资源编码不能为空")] [MaxLength(100)] string Code,
     [Required(ErrorMessage = "显示名称不能为空")] [MaxLength(100)] string Title,
     [MaxLength(200)] string? Path = null,
@@ -75,7 +77,7 @@ public sealed record CreateMenuRequest(
 
 public sealed record UpdateMenuRequest(
     Optional<Guid?> ParentId,
-    string? Type,
+    [property: OpenApiStringEnum(typeof(MenuType))] string? Type,
     [MaxLength(100)] string? Code,
     [MaxLength(100)] string? Title,
     Optional<string?> Path,

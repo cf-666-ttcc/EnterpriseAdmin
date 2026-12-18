@@ -1,4 +1,7 @@
 using System.ComponentModel.DataAnnotations;
+using EnterpriseAdmin.Api.Common.OpenApi;
+using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
+using EnterpriseAdmin.Api.Modules.Schedules.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Schedules.Dtos;
 
@@ -8,8 +11,8 @@ public sealed record SchedulableJobCatalogItemDto(
     string ModuleKey,
     int CurrentPayloadVersion,
     IReadOnlyCollection<int> SupportedPayloadVersions,
-    string ExecutionIdentity,
-    string DefaultMisfirePolicy,
+    [property: OpenApiStringEnum(typeof(ScheduleExecutionIdentity))] string ExecutionIdentity,
+    [property: OpenApiStringEnum(typeof(ScheduleMisfirePolicy))] string DefaultMisfirePolicy,
     bool SupportsOverlap,
     bool AllowManualCreate,
     string? Description);
@@ -20,17 +23,17 @@ public sealed record JobScheduleDto(
     string JobType,
     int PayloadVersion,
     string PayloadJson,
-    string ScheduleKind,
+    [property: OpenApiStringEnum(typeof(ScheduleKind))] string ScheduleKind,
     string? CronExpression,
     DateTime? OneShotAtUtc,
     string Timezone,
     Guid OwnerId,
     string? OwnerName,
     bool OwnerActive,
-    string ExecutionIdentity,
-    string OverlapPolicy,
-    string MisfirePolicy,
-    string Status,
+    [property: OpenApiStringEnum(typeof(ScheduleExecutionIdentity))] string ExecutionIdentity,
+    [property: OpenApiStringEnum(typeof(ScheduleOverlapPolicy))] string OverlapPolicy,
+    [property: OpenApiStringEnum(typeof(ScheduleMisfirePolicy))] string MisfirePolicy,
+    [property: OpenApiStringEnum(typeof(ScheduleStatus))] string Status,
     string? PauseReason,
     bool NeedsHandover,
     DateTime? NextRunAtUtc,
@@ -51,7 +54,7 @@ public sealed record SchedulePreviewOccurrenceDto(
     string? Note);
 
 public sealed record SchedulePreviewRequest(
-    [Required] string ScheduleKind,
+    [Required] [property: OpenApiStringEnum(typeof(ScheduleKind))] string ScheduleKind,
     [MaxLength(100)] string? CronExpression,
     DateTime? OneShotAtUtc,
     [Required, MaxLength(64)] string Timezone,
@@ -71,13 +74,13 @@ public sealed record CreateScheduleRequest(
     [Required, MaxLength(64)] string JobType,
     int? PayloadVersion,
     string? PayloadJson,
-    [Required] string ScheduleKind,
+    [Required] [property: OpenApiStringEnum(typeof(ScheduleKind))] string ScheduleKind,
     [MaxLength(100)] string? CronExpression,
     DateTime? OneShotAtUtc,
     [Required, MaxLength(64)] string Timezone,
     Guid? OwnerId,
-    string? OverlapPolicy,
-    string? MisfirePolicy,
+    [property: OpenApiStringEnum(typeof(ScheduleOverlapPolicy))] string? OverlapPolicy,
+    [property: OpenApiStringEnum(typeof(ScheduleMisfirePolicy))] string? MisfirePolicy,
     DateTime? ExpiresAtUtc = null);
 
 public sealed record UpdateScheduleRequest(
@@ -85,12 +88,12 @@ public sealed record UpdateScheduleRequest(
     [MaxLength(160)] string? Name = null,
     int? PayloadVersion = null,
     string? PayloadJson = null,
-    string? ScheduleKind = null,
+    [property: OpenApiStringEnum(typeof(ScheduleKind))] string? ScheduleKind = null,
     [MaxLength(100)] string? CronExpression = null,
     DateTime? OneShotAtUtc = null,
     [MaxLength(64)] string? Timezone = null,
-    string? OverlapPolicy = null,
-    string? MisfirePolicy = null,
+    [property: OpenApiStringEnum(typeof(ScheduleOverlapPolicy))] string? OverlapPolicy = null,
+    [property: OpenApiStringEnum(typeof(ScheduleMisfirePolicy))] string? MisfirePolicy = null,
     DateTime? ExpiresAtUtc = null);
 
 public sealed record PauseScheduleRequest(
@@ -111,11 +114,11 @@ public sealed record ManualRunScheduleRequest(
 public sealed record ScheduleRunDto(
     Guid Id,
     Guid ScheduleId,
-    string TriggerType,
+    [property: OpenApiStringEnum(typeof(ScheduleRunTriggerType))] string TriggerType,
     DateTime? ScheduledAtUtc,
     string? RequestKey,
     Guid? RetryOfRunId,
-    string Status,
+    [property: OpenApiStringEnum(typeof(ScheduleRunStatus))] string Status,
     string? SkipReason,
     Guid? JobId,
     int PayloadVersion,

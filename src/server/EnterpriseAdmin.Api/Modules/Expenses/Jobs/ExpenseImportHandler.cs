@@ -1,4 +1,5 @@
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
@@ -11,7 +12,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Jobs;
 
-public sealed record ExpenseImportRowPayload(int RowNumber, string Amount, string Currency, string Reason);
+public sealed record ExpenseImportRowPayload(
+    int RowNumber,
+    string Amount,
+    [property: OpenApiStringEnum("CNY", "USD", "EUR")] string Currency,
+    string Reason);
 
 internal sealed class ExpenseImportHandler(
     AppDbContext db,

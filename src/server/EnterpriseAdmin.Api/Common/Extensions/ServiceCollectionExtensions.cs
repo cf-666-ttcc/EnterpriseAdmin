@@ -10,7 +10,11 @@ using System.Threading.RateLimiting;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Observability;
+using EnterpriseAdmin.Api.Common.OpenApi;
+using EnterpriseAdmin.Api.Common.Validation;
 using EnterpriseAdmin.Api.Data;
+using FluentValidation;
+using System.Text.Json.Nodes;
 using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Filters;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -27,6 +31,7 @@ using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
@@ -120,6 +125,17 @@ public static class ServiceCollectionExtensions
         services.AddEnterpriseAdminObservability(configuration);
 
         services.AddProblemDetails();
+        services.AddResponseCompression(options =>
+        {
+            options.EnableForHttps = false;
+            options.Providers.Add<BrotliCompressionProvider>();
+            options.Providers.Add<GzipCompressionProvider>();
+            options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat([
+                "application/json",
+                "application/problem+json",
+                "image/svg+xml"
+            ]);
+        });
         services.AddExceptionHandler<GlobalExceptionHandler>();
         // Describe JSON numbers as written, without changing MVC's input parsing.
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
@@ -132,29 +148,54 @@ public static class ServiceCollectionExtensions
             options.GroupNameFormat = "'v'VVV";
             options.SubstituteApiVersionInUrl = true;
         });
-        services.AddOpenApi("v1", options => options.AddOperationTransformer((operation, context, _) =>
+        services.AddOpenApi("v1", options =>
         {
-            if (operation.Responses != null)
+            options.AddOperationTransformer((operation, context, _) =>
             {
-                foreach (var (code, response) in operation.Responses)
+                if (operation.Responses != null)
                 {
-                    if (code is not ("201" or "202") || response is not OpenApiResponse success) continue;
-                    success.Headers ??= new Dictionary<string, IOpenApiHeader>();
-                    success.Headers["Location"] = new OpenApiHeader
+                    foreach (var (code, response) in operation.Responses)
                     {
-                        Required = true,
-                        Description = code == "201" ? "新资源地址" : "任务状态地址，与 statusUrl 一致",
-                        Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uri-reference" }
-                    };
+                        if (code is not ("201" or "202") || response is not OpenApiResponse success) continue;
+                        success.Headers ??= new Dictionary<string, IOpenApiHeader>();
+                        success.Headers["Location"] = new OpenApiHeader
+                        {
+                            Required = true,
+                            Description = code == "201" ? "新资源地址" : "任务状态地址，与 statusUrl 一致",
+                            Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uri-reference" }
+                        };
+                    }
                 }
-            }
-            var requirement = context.Description.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>().SingleOrDefault();
-            if (requirement is not null)
+                var requirement = context.Description.ActionDescriptor.EndpointMetadata.OfType<RequirePermissionAttribute>().SingleOrDefault();
+                if (requirement is not null)
+                {
+                    operation.Description = $"所需权限（任一） {string.Join(", ", requirement.Codes)}。数据范围按具体操作校验。";
+                }
+                return Task.CompletedTask;
+            });
+
+            options.AddSchemaTransformer((schema, context, _) =>
             {
-                operation.Description = $"所需权限（任一） {string.Join(", ", requirement.Codes)}。数据范围按具体操作校验。";
-            }
-            return Task.CompletedTask;
-        }));
+                var attr = context.JsonPropertyInfo?.AttributeProvider?
+                    .GetCustomAttributes(typeof(OpenApiStringEnumAttribute), inherit: false)
+                    .OfType<OpenApiStringEnumAttribute>()
+                    .FirstOrDefault();
+                if (attr is { Values.Count: > 0 })
+                {
+                    var nodes = new List<JsonNode>(attr.Values.Count + 1);
+                    foreach (var value in attr.Values)
+                    {
+                        nodes.Add(JsonValue.Create(value)!);
+                    }
+                    if (schema.Type?.HasFlag(JsonSchemaType.Null) == true)
+                    {
+                        nodes.Add(null!);
+                    }
+                    schema.Enum = nodes;
+                }
+                return Task.CompletedTask;
+            });
+        });
 
         services.AddSingleton<FileStorageHealthCheck>();
         services.AddHealthChecks()
@@ -286,10 +327,12 @@ public static class ServiceCollectionExtensions
 
     private static void AddControllersAndValidation(IServiceCollection services)
     {
+        services.AddValidatorsFromAssemblyContaining<Program>(includeInternalTypes: true);
         services
             .AddControllers(options =>
             {
                 options.Filters.AddService<ModuleStateFilter>();
+                options.Filters.Add<FluentValidationActionFilter>();
             })
             .AddJsonOptions(options =>
             {

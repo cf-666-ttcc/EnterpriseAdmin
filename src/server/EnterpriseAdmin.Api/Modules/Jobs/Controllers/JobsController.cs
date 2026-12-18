@@ -1,6 +1,7 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -15,7 +16,7 @@ namespace EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 public sealed record BackgroundJobDto(
     Guid Id,
     string JobType,
-    string Status,
+    [property: OpenApiStringEnum(typeof(BackgroundJobStatus))] string Status,
     int Progress,
     int Attempts,
     int MaxAttempts,

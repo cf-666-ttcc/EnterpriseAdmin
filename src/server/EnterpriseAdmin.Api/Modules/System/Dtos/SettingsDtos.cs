@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Common.OpenApi;
+
 namespace EnterpriseAdmin.Api.Modules.System.Dtos;
 
 public sealed record GroupedSettingItemDto(
@@ -5,7 +7,7 @@ public sealed record GroupedSettingItemDto(
     string DisplayName,
     string Value,
     string DefaultValue,
-    string Source,
+    [property: OpenApiStringEnum("Saved", "Default")] string Source,
     string ValueType,
     string? Description,
     string? AllowedRange,

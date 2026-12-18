@@ -310,6 +310,30 @@ public sealed class PersonalCenterAndDefaultsUnitTests
                 Values: new Dictionary<string, JsonElement?> { ["timezone"] = JsonSerializer.SerializeToElement("China Standard Time") }), default));
         Assert.Equal(400, tzEx.StatusCode);
 
+        // Tables group accepts valid columnWidths and rejects out-of-range widths
+        var validWidths = await profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(
+            Values: new Dictionary<string, JsonElement?>
+            {
+                ["organization.users"] = JsonSerializer.SerializeToElement(new
+                {
+                    density = "middle",
+                    columnWidths = new Dictionary<string, double> { ["name"] = 240.4 }
+                })
+            }), default);
+        Assert.Equal(240, validWidths.Effective["organization.users"].GetProperty("columnWidths").GetProperty("name").GetInt32());
+
+        var badWidthEx = await Assert.ThrowsAsync<ApiException>(() =>
+            profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(
+                RowVersion: validWidths.RowVersion,
+                Values: new Dictionary<string, JsonElement?>
+                {
+                    ["organization.users"] = JsonSerializer.SerializeToElement(new
+                    {
+                        columnWidths = new Dictionary<string, int> { ["name"] = 20 }
+                    })
+                }), default));
+        Assert.Equal(400, badWidthEx.StatusCode);
+
         // Tables group rejects > MaxTablePreferenceEntries
         var tooMany = new Dictionary<string, JsonElement?>();
         for (var i = 0; i <= ProfileService.MaxTablePreferenceEntries; i++)
@@ -317,7 +341,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             tooMany[$"table.key_{i}"] = JsonSerializer.SerializeToElement(new { density = "small" });
         }
         var capEx = await Assert.ThrowsAsync<ApiException>(() =>
-            profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(Values: tooMany), default));
+            profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(RowVersion: validWidths.RowVersion, Values: tooMany), default));
         Assert.Equal(400, capEx.StatusCode);
 
         // Restore rejects recycled file past its 24h retention window

@@ -161,6 +161,7 @@ public sealed class SettingsController : ControllerBase
         _auditWriter.Stage(userId, actor.DisplayName, "settings.update", "SystemSetting", keysSummary, "Success", HttpContext.TraceIdentifier,
             new Dictionary<string, object?> { ["settingKey"] = keysSummary });
         await _dbContext.SaveChangesAsync(ct);
+        await _settingsService.InvalidatePublicBrandCacheAsync(ct);
 
         return Ok(BuildDtos(existingByKey));
     }

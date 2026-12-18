@@ -1,3 +1,6 @@
+using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Common.OpenApi;
+
 namespace EnterpriseAdmin.Api.Modules.ModuleManagement.Dtos;
 
 public sealed record ModuleStatusDto(
@@ -7,8 +10,8 @@ public sealed record ModuleStatusDto(
     string? Description,
     bool IsRequired,
     bool RequiresRestart,
-    string Status,
-    string DesiredStatus,
+    [property: OpenApiStringEnum(typeof(ModuleRuntimeStatus))] string Status,
+    [property: OpenApiStringEnum("Enabled", "Disabled")] string DesiredStatus,
     IReadOnlyList<string> Dependencies,
     IReadOnlyList<string> Dependents,
     int InFlightJobCount,
@@ -23,12 +26,13 @@ public sealed record ModuleStatusDto(
     DateTime? UpdatedAtUtc,
     string? RowVersion);
 
-public sealed record PreviewModuleStateRequest(string TargetState);
+public sealed record PreviewModuleStateRequest(
+    [property: OpenApiStringEnum("Enabled", "Disabled")] string TargetState);
 
 public sealed record ModuleStateChangePreviewDto(
     string ModuleKey,
-    string CurrentState,
-    string TargetState,
+    [property: OpenApiStringEnum(typeof(ModuleRuntimeStatus))] string CurrentState,
+    [property: OpenApiStringEnum("Enabled", "Disabled")] string TargetState,
     bool CanExecute,
     IReadOnlyList<string> Blockers,
     IReadOnlyList<string> Warnings,
@@ -43,6 +47,6 @@ public sealed record ModuleStateChangePreviewDto(
     string? RowVersion);
 
 public sealed record UpdateModuleStateRequest(
-    string TargetState,
+    [property: OpenApiStringEnum("Enabled", "Disabled")] string TargetState,
     string? RowVersion,
     string Reason);
