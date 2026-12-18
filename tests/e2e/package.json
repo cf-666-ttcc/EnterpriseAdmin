@@ -6,6 +6,9 @@
   "scripts": {
     "test": "playwright test",
     "test:headed": "playwright test --headed",
+    "test:stability": "node scripts/run-stability.mjs",
+    "test:trace": "node scripts/verify-trace.mjs",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

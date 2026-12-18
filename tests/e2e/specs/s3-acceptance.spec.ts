@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test } from '../fixtures/contexts';
 import { readFile } from 'node:fs/promises';
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:51506';
@@ -69,7 +70,7 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
   test.skip(!SEED_PASSWORD, 'E2E_SEED_PASSWORD must be provided for real same-origin S3 acceptance.');
 
   test('V01: Real scheduled announcement -> worker execution -> read vs ack -> schedule trace -> withdraw', async ({
-    browser,
+    contexts,
   }, info) => {
     test.setTimeout(120_000);
     const suffix = Date.now().toString().slice(-6);
@@ -78,141 +79,135 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
     const attachmentName = `v01-${suffix}.txt`;
     const attachmentContent = `v01-attachment-${suffix}`;
 
-    const adminCtx = await browser.newContext();
+    const adminCtx = await contexts.newBrowserContext();
     const adminPage = await adminCtx.newPage();
-    const empCtx = await browser.newContext();
+    const empCtx = await contexts.newBrowserContext();
     const empPage = await empCtx.newPage();
 
-    try {
-      await uiLogin(adminPage, 'sysadmin');
-      await adminPage.goto('/system/announcements');
-      await expect(adminPage.getByTestId('announcements-page')).toBeVisible();
+    await uiLogin(adminPage, 'sysadmin');
+    await adminPage.goto('/system/announcements');
+    await expect(adminPage.getByTestId('announcements-page')).toBeVisible();
 
-      // 1. Create draft with attachment & requireAcknowledgement targeting all active users
-      await adminPage.getByTestId('announcement-create-btn').click();
-      const draftDialog = adminPage.getByRole('dialog');
-      await draftDialog.getByLabel('标题').fill(title);
-      await draftDialog.getByLabel('正文').fill(bodyText);
-      await draftDialog.getByText('需要确认').click();
-      await draftDialog.getByText('全体在职用户').click();
-      await draftDialog.locator('input[type=file]').setInputFiles({
-        name: attachmentName,
-        mimeType: 'text/plain',
-        buffer: Buffer.from(attachmentContent),
-      });
-      await expect(draftDialog.getByText(attachmentName)).toBeVisible();
-      await draftDialog.getByRole('button', { name: '保存草稿' }).click();
-      await expect(draftDialog).toBeHidden();
+    // 1. Create draft with attachment & requireAcknowledgement targeting all active users
+    await adminPage.getByTestId('announcement-create-btn').click();
+    const draftDialog = adminPage.getByRole('dialog');
+    await draftDialog.getByLabel('标题').fill(title);
+    await draftDialog.getByLabel('正文').fill(bodyText);
+    await draftDialog.getByText('需要确认').click();
+    await draftDialog.getByText('全体在职用户').click();
+    await draftDialog.locator('input[type=file]').setInputFiles({
+      name: attachmentName,
+      mimeType: 'text/plain',
+      buffer: Buffer.from(attachmentContent),
+    });
+    await expect(draftDialog.getByText(attachmentName)).toBeVisible();
+    await draftDialog.getByRole('button', { name: '保存草稿' }).click();
+    await expect(draftDialog).toBeHidden();
 
-      // 2. Open preview -> switch to Scheduled publish -> schedule ~14 seconds in the future (real Worker executes!)
-      const row = adminPage.getByRole('row').filter({ hasText: title });
-      await expect(row).toBeVisible();
-      await row.getByRole('button', { name: /预览受众/ }).click();
+    // 2. Open preview -> switch to Scheduled publish -> schedule ~14 seconds in the future (real Worker executes!)
+    const row = adminPage.getByRole('row').filter({ hasText: title });
+    await expect(row).toBeVisible();
+    await row.getByRole('button', { name: /预览受众/ }).click();
 
-      const publishModal = adminPage.getByTestId('announcement-publish-modal');
-      await expect(publishModal).toBeVisible();
-      await adminPage.getByTestId('announcement-publish-mode').getByText('预约发布', { exact: true }).click();
-      await expect(adminPage.getByTestId('announcement-dynamic-audience-notice')).toBeVisible();
+    const publishModal = adminPage.getByTestId('announcement-publish-modal');
+    await expect(publishModal).toBeVisible();
+    await adminPage.getByTestId('announcement-publish-mode').getByText('预约发布', { exact: true }).click();
+    await expect(adminPage.getByTestId('announcement-dynamic-audience-notice')).toBeVisible();
 
-      const dueDate = new Date(Date.now() + 14_000);
-      const dueShanghai = formatZonedYmdHms(dueDate, 'Asia/Shanghai');
-      const timeInput = adminPage
-        .locator('[data-testid="announcement-schedule-time"] input, input[data-testid="announcement-schedule-time"]')
-        .first();
-      await timeInput.click();
-      await timeInput.fill(dueShanghai);
-      await timeInput.press('Enter');
+    const dueDate = new Date(Date.now() + 14_000);
+    const dueShanghai = formatZonedYmdHms(dueDate, 'Asia/Shanghai');
+    const timeInput = adminPage
+      .locator('[data-testid="announcement-schedule-time"] input, input[data-testid="announcement-schedule-time"]')
+      .first();
+    await timeInput.click();
+    await timeInput.fill(dueShanghai);
+    await timeInput.press('Enter');
 
-      await adminPage.getByRole('dialog').getByRole('button', { name: /确认预约/ }).click();
-      await expect(row.getByTestId('announcement-status-Scheduled')).toBeVisible({ timeout: 15_000 });
-      await adminPage.screenshot({ path: info.outputPath('v01-scheduled.png') });
+    await adminPage.getByRole('dialog').getByRole('button', { name: /确认预约/ }).click();
+    await expect(row.getByTestId('announcement-status-Scheduled')).toBeVisible({ timeout: 15_000 });
+    await adminPage.screenshot({ path: info.outputPath('v01-scheduled.png') });
 
-      // 3. Wait for REAL background ScheduleWorkerService + JobWorkerService to fire & deliver
-      await expect(async () => {
-        await adminPage.getByRole('button', { name: /^reload\s*刷\s*新$|^刷\s*新$/ }).click();
-        await expect(row.getByTestId('announcement-status-Published')).toBeVisible({ timeout: 2_500 });
-      }).toPass({ timeout: 45_000 });
+    // 3. Wait for REAL background ScheduleWorkerService + JobWorkerService to fire & deliver
+    await expect(async () => {
+      await adminPage.getByRole('button', { name: /^reload\s*刷\s*新$|^刷\s*新$/ }).click();
+      await expect(row.getByTestId('announcement-status-Published')).toBeVisible({ timeout: 2_500 });
+    }).toPass({ timeout: 45_000 });
 
-      // 4. Verify real recipient inbox: read-all does NOT clear pending ack; open -> download attachment -> acknowledge
-      await uiLogin(empPage, 'emp.a');
-      await empPage.goto('/notifications');
-      await expect(async () => {
-        await empPage.getByRole('button', { name: /^reload\s*刷\s*新$|^刷\s*新$/ }).click();
-        await expect(empPage.getByText(title)).toBeVisible({ timeout: 2_500 });
-      }).toPass({ timeout: 30_000 });
+    // 4. Verify real recipient inbox: read-all does NOT clear pending ack; open -> download attachment -> acknowledge
+    await uiLogin(empPage, 'emp.a');
+    await empPage.goto('/notifications');
+    await expect(async () => {
+      await empPage.getByRole('button', { name: /^reload\s*刷\s*新$|^刷\s*新$/ }).click();
+      await expect(empPage.getByText(title)).toBeVisible({ timeout: 2_500 });
+    }).toPass({ timeout: 30_000 });
 
-      await empPage.getByRole('button', { name: '全部已读' }).click();
-      await empPage.locator('.ant-segmented').getByText('待确认').click();
-      await expect(empPage.getByText(title)).toBeVisible();
+    await empPage.getByRole('button', { name: '全部已读' }).click();
+    await empPage.locator('.ant-segmented').getByText('待确认').click();
+    await expect(empPage.getByText(title)).toBeVisible();
 
-      await empPage.getByRole('button', { name: '查看详情' }).first().click();
-      const detailDialog = empPage.getByRole('dialog');
-      await expect(detailDialog.getByText(bodyText)).toBeVisible();
+    await empPage.getByRole('button', { name: '查看详情' }).first().click();
+    const detailDialog = empPage.getByRole('dialog');
+    await expect(detailDialog.getByText(bodyText)).toBeVisible();
 
-      const attachRespPromise = empPage.waitForResponse(
-        (r) => r.url().includes('/me/announcements/') && r.url().includes('/files/'),
-      );
-      const attachDownloadPromise = empPage.waitForEvent('download');
-      await detailDialog.getByText(attachmentName).click();
-      const attachUrl = (await attachRespPromise).url();
-      const attachFile = await attachDownloadPromise;
-      const attachDest = info.outputPath('v01-attachment.txt');
-      await attachFile.saveAs(attachDest);
-      expect(await readFile(attachDest, 'utf8')).toBe(attachmentContent);
+    const attachRespPromise = empPage.waitForResponse(
+      (r) => r.url().includes('/me/announcements/') && r.url().includes('/files/'),
+    );
+    const attachDownloadPromise = empPage.waitForEvent('download');
+    await detailDialog.getByText(attachmentName).click();
+    const attachUrl = (await attachRespPromise).url();
+    const attachFile = await attachDownloadPromise;
+    const attachDest = info.outputPath('v01-attachment.txt');
+    await attachFile.saveAs(attachDest);
+    expect(await readFile(attachDest, 'utf8')).toBe(attachmentContent);
 
-      await detailDialog.getByRole('button', { name: '我已知悉' }).click();
-      await expect(detailDialog.getByText(/已确认/)).toBeVisible();
-      await detailDialog.locator('.ant-modal-close').click();
+    await detailDialog.getByRole('button', { name: '我已知悉' }).click();
+    await expect(detailDialog.getByText(/已确认/)).toBeVisible();
+    await detailDialog.locator('.ant-modal-close').click();
 
-      // 5. Admin inspects real schedule execution history via trace link
-      await row.getByRole('button', { name: /查看计划/ }).click();
-      await expect(adminPage).toHaveURL('/operations/schedules');
-      await expect(adminPage.getByTestId('schedules-page')).toBeVisible();
-      const schedRow = adminPage.getByRole('row').filter({ hasText: title }).first();
-      await expect(schedRow).toBeVisible({ timeout: 15_000 });
-      await schedRow.getByRole('button', { name: /执行记录/ }).click();
-      const runsDrawer = adminPage.getByTestId('schedule-runs-drawer');
-      await expect(runsDrawer).toBeVisible();
-      await expect(runsDrawer.getByTestId('schedule-run-status-Succeeded').first()).toBeVisible({ timeout: 15_000 });
-      await adminPage.screenshot({ path: info.outputPath('v01-schedule-runs.png') });
+    // 5. Admin inspects real schedule execution history via trace link
+    await row.getByRole('button', { name: /查看计划/ }).click();
+    await expect(adminPage).toHaveURL('/operations/schedules');
+    await expect(adminPage.getByTestId('schedules-page')).toBeVisible();
+    const schedRow = adminPage.getByRole('row').filter({ hasText: title }).first();
+    await expect(schedRow).toBeVisible({ timeout: 15_000 });
+    await schedRow.getByRole('button', { name: /执行记录/ }).click();
+    const runsDrawer = adminPage.getByTestId('schedule-runs-drawer');
+    await expect(runsDrawer).toBeVisible();
+    await expect(runsDrawer.getByTestId('schedule-run-status-Succeeded').first()).toBeVisible({ timeout: 15_000 });
+    await adminPage.screenshot({ path: info.outputPath('v01-schedule-runs.png') });
 
-      // 6. Admin returns to announcements -> inspects receipts -> withdraws -> attachment returns 404 while receipts stay
-      await adminPage.goto('/system/announcements');
-      const rowAfter = adminPage.getByRole('row').filter({ hasText: title });
-      await rowAfter.getByRole('button', { name: /查看回执/ }).click();
-      await expect(adminPage.getByRole('dialog').getByText(/已确认 1/)).toBeVisible();
-      await adminPage.getByRole('dialog').locator('.ant-modal-close').click();
+    // 6. Admin returns to announcements -> inspects receipts -> withdraws -> attachment returns 404 while receipts stay
+    await adminPage.goto('/system/announcements');
+    const rowAfter = adminPage.getByRole('row').filter({ hasText: title });
+    await rowAfter.getByRole('button', { name: /查看回执/ }).click();
+    await expect(adminPage.getByRole('dialog').getByText(/已确认 1/)).toBeVisible();
+    await adminPage.getByRole('dialog').locator('.ant-modal-close').click();
 
-      await rowAfter.getByRole('button', { name: /撤\s*回/ }).click();
-      await adminPage.locator('.ant-popconfirm').getByRole('button', { name: /确\s*定|确\s*认/ }).click();
-      await expect(rowAfter.getByTestId('announcement-status-Withdrawn')).toBeVisible();
+    await rowAfter.getByRole('button', { name: /撤\s*回/ }).click();
+    await adminPage.locator('.ant-popconfirm').getByRole('button', { name: /确\s*定|确\s*认/ }).click();
+    await expect(rowAfter.getByTestId('announcement-status-Withdrawn')).toBeVisible();
 
-      // Attachment URL revoked for recipient
-      expect((await empPage.request.get(attachUrl)).status()).toBe(404);
+    // Attachment URL revoked for recipient
+    expect((await empPage.request.get(attachUrl)).status()).toBe(404);
 
-      // Receipts remain accessible under auth after withdraw
-      await rowAfter.getByRole('button', { name: /查看回执/ }).click();
-      await expect(adminPage.getByRole('dialog').getByText(/已确认 1/)).toBeVisible();
-    } finally {
-      await empCtx.close();
-      await adminCtx.close();
-    }
+    // Receipts remain accessible under auth after withdraw
+    await rowAfter.getByRole('button', { name: /查看回执/ }).click();
+    await expect(adminPage.getByRole('dialog').getByText(/已确认 1/)).toBeVisible();
   });
 
   test('V04: Grouped settings diff/reason/409 conflict/audited restore, Brand on login+shell+title, Dictionary deactivation', async ({
-    browser,
-    playwright,
+    contexts,
   }, info) => {
     test.setTimeout(120_000);
     const suffix = Date.now().toString().slice(-5);
     const brandName = `QA-Brand-${suffix}`;
     const brandColor = '#722ed1';
 
-    const ctxA = await browser.newContext();
+    const ctxA = await contexts.newBrowserContext();
     const pageA = await ctxA.newPage();
-    const ctxB = await browser.newContext();
+    const ctxB = await contexts.newBrowserContext();
     const pageB = await ctxB.newPage();
-    const apiCtx = await playwright.request.newContext();
+    const apiCtx = await contexts.newRequestContext();
 
     let originalSiteName = '企业后台管理';
     let originalColor = '#1890ff';
@@ -267,16 +262,12 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
 
       // Verify brand propagates to shell & document.title AND unauthenticated login page!
       await expect(pageA).toHaveTitle(new RegExp(brandName));
-      const anonCtx = await browser.newContext();
+      const anonCtx = await contexts.newBrowserContext();
       const anonPage = await anonCtx.newPage();
-      try {
-        await anonPage.goto('/login');
-        await expect(anonPage.getByTestId('login-brand-title')).toHaveText(brandName);
-        await expect(anonPage).toHaveTitle(new RegExp(brandName));
-        await anonPage.screenshot({ path: info.outputPath('v04-login-brand.png') });
-      } finally {
-        await anonCtx.close();
-      }
+      await anonPage.goto('/login');
+      await expect(anonPage.getByTestId('login-brand-title')).toHaveText(brandName);
+      await expect(anonPage).toHaveTitle(new RegExp(brandName));
+      await anonPage.screenshot({ path: info.outputPath('v04-login-brand.png') });
 
       // 2. Session B submits stale version -> receives real 409 conflict & preserves edits until reload!
       await pageB.getByTestId('setting-input-SiteName').fill(`Stale-${suffix}`);
@@ -360,7 +351,10 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
       await expect(pageA.getByRole('dialog')).toBeHidden();
 
       // Verify old Position still displays label AND unrelated edit succeeds, while create form does NOT offer deactivated item
+      const positionsResponse = pageA.waitForResponse(r => r.request().method() === 'GET'
+        && r.url().includes('/api/v1/positions?'));
       await pageA.goto(`/organization/positions?keyword=${encodeURIComponent(posCode)}`);
+      expect((await positionsResponse).status()).toBe(200);
       const posRow = pageA.getByRole('row').filter({ hasText: posCode });
       await expect(posRow).toContainText(dictLabel);
       await posRow.getByRole('button', { name: /编\s*辑/ }).click();
@@ -399,21 +393,17 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
         // best-effort cleanup
       }
       void createdDictItemId;
-      await apiCtx.dispose();
-      await ctxB.close();
-      await ctxA.close();
     }
   });
 
   test('V05: Fixed-UTC browser + app timezone switch (2026-12-16T00:30:00Z), date filter + real CSV export IDs, zh-CN <-> en-US', async ({
-    browser,
-    playwright,
+    contexts,
   }, info) => {
     test.setTimeout(120_000);
     // Browser timezone fixed strictly to UTC — proves app effective timezone drives rendering & boundaries!
-    const utcCtx = await browser.newContext({ timezoneId: 'UTC', locale: 'en-US' });
+    const utcCtx = await contexts.newBrowserContext({ timezoneId: 'UTC', locale: 'en-US' });
     const page = await utcCtx.newPage();
-    const apiCtx = await playwright.request.newContext();
+    const apiCtx = await contexts.newRequestContext();
 
     try {
       const browserTz = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -518,19 +508,16 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
       } catch {
         // best-effort cleanup
       }
-      await apiCtx.dispose();
-      await utcCtx.close();
     }
   });
 
   test('V06: Framework-only low-priv workbench, zero example APIs, search/favorites/tabs/cards/error isolation, narrow+keyboard, A->B->A, real custom-home fallback', async ({
-    browser,
-    playwright,
+    contexts,
   }, info) => {
     test.setTimeout(120_000);
-    const ctx = await browser.newContext();
+    const ctx = await contexts.newBrowserContext();
     const page = await ctx.newPage();
-    const adminApi = await playwright.request.newContext();
+    const adminApi = await contexts.newRequestContext();
     const requestedUrls: string[] = [];
     page.on('request', (req) => requestedUrls.push(req.url()));
 
@@ -669,7 +656,7 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
     } finally {
       // Cleanup emp.a home prefs
       try {
-        const empApi = await playwright.request.newContext();
+        const empApi = await contexts.newRequestContext();
         const empCsrf = await apiLogin(empApi, 'emp.a');
         const prefs = (await (await empApi.get(`${BASE_URL}/api/v1/me/preferences`)).json()) as {
           home: { rowVersion: string | null };
@@ -678,23 +665,19 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
           headers: { 'X-CSRF-TOKEN': empCsrf },
           data: { rowVersion: prefs.home.rowVersion, resetToDefault: true },
         });
-        await empApi.dispose();
       } catch {
         // best-effort
       }
-      await adminApi.dispose();
-      await ctx.close();
     }
   });
 
   test('V07: Runtime module management preview (hard dep block) -> disable -> nav vanishes -> deep-link & API blocked -> re-enable (schedules stay paused)', async ({
-    browser,
-    playwright,
+    contexts,
   }, info) => {
     test.setTimeout(120_000);
-    const ctx = await browser.newContext();
+    const ctx = await contexts.newBrowserContext();
     const page = await ctx.newPage();
-    const apiCtx = await playwright.request.newContext();
+    const apiCtx = await contexts.newRequestContext();
 
     try {
       await uiLogin(page, 'sysadmin');
@@ -815,8 +798,6 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
       } catch {
         // best-effort
       }
-      await apiCtx.dispose();
-      await ctx.close();
     }
   });
 });

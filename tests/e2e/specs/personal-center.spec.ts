@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { test } from '../fixtures/contexts';
 
 const SEED_PASSWORD = process.env.E2E_SEED_PASSWORD ?? 'DevSeed!2026';
 const EDITION = process.env.E2E_EDITION ?? 'full';
@@ -13,7 +14,10 @@ async function login(page: Page, userName: string, target = '/', entry = '/login
   await page.goto(entry);
   await page.getByPlaceholder('请输入用户名').fill(userName);
   await page.getByPlaceholder('请输入密码').fill(SEED_PASSWORD);
+  const loginResponse = page.waitForResponse(res => res.request().method() === 'POST'
+    && res.url().endsWith('/api/v1/auth/login'));
   await page.getByRole('button', { name: '登 录' }).click();
+  expect((await loginResponse).ok()).toBeTruthy();
   await expect(page).toHaveURL(target);
   if (target === '/') await expect(page.getByRole('heading', { name: /欢迎回来/ })).toBeVisible();
 }
@@ -42,9 +46,9 @@ test.describe('F01 个人中心与 S0 通用工作台端到端回归', () => {
     await expect(page.getByText('sysadmin@example.local')).toBeVisible();
   });
 
-  test('F01-A & F01-B: 暗色主题跨设备持久化、同浏览器切号隔离、改时区不改主题且恢复跟随系统', async ({ browser }) => {
+  test('F01-A & F01-B: 暗色主题跨设备持久化、同浏览器切号隔离、改时区不改主题且恢复跟随系统', async ({ contexts }) => {
     test.setTimeout(120_000);
-    const ctx1 = await browser.newContext();
+    const ctx1 = await contexts.newBrowserContext();
     const page1 = await ctx1.newPage();
     let resetDone = false;
 
@@ -69,14 +73,10 @@ test.describe('F01 个人中心与 S0 通用工作台端到端回归', () => {
       await expect(page1.getByText(/America\/New_York.*2026-12-14 11:30:00/)).toBeVisible();
 
       // 3. Second browser context ("Device 2") logs in as emp.a -> dark theme & timezone restored (F01-A)
-      const ctx2 = await browser.newContext();
+      const ctx2 = await contexts.newBrowserContext();
       const page2 = await ctx2.newPage();
-      try {
-        await login(page2, 'emp.a');
-        await expect(page2.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
-      } finally {
-        await ctx2.close();
-      }
+      await login(page2, 'emp.a');
+      await expect(page2.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
 
       // 4. Same browser switches emp.a -> emp.b -> emp.a (no leakage to emp.b, emp.a restores dark theme)
       await logout(page1);
@@ -105,7 +105,6 @@ test.describe('F01 个人中心与 S0 通用工作台端到端回归', () => {
         await resetButtons.nth(0).click();
         await resetButtons.nth(1).click();
       }
-      await ctx1.close();
     }
   });
 
