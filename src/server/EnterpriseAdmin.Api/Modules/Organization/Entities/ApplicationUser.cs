@@ -12,6 +12,8 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     public Guid? AvatarFileId { get; set; }
     public Guid AvatarRowVersion { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool MustChangePassword { get; set; }
+    public DateTime? PasswordChangedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
 }

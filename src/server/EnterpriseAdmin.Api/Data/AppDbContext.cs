@@ -1,5 +1,7 @@
 using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
+using EnterpriseAdmin.Api.Modules.Auth.Entities;
+using EnterpriseAdmin.Api.Modules.Auth.Persistence;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Entities;
 using EnterpriseAdmin.Api.Modules.Monitoring.Entities;
@@ -25,6 +27,8 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
     public DbSet<RoleMenu> RoleMenus => Set<RoleMenu>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<LoginLog> LoginLogs => Set<LoginLog>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<FileLink> FileLinks => Set<FileLink>();
     public DbSet<BackgroundJob> Jobs => Set<BackgroundJob>();
@@ -48,6 +52,7 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
             entity.ToTable("users");
             entity.Property(u => u.DisplayName).HasMaxLength(100).IsRequired();
             entity.Property(u => u.AvatarRowVersion).IsConcurrencyToken();
+            entity.Property(u => u.MustChangePassword).HasDefaultValue(false);
             entity.HasOne(u => u.Department)
                 .WithMany()
                 .HasForeignKey(u => u.DepartmentId)
@@ -75,6 +80,7 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
         builder.Entity<IdentityUserLogin<Guid>>().ToTable("user_logins");
         builder.Entity<IdentityRoleClaim<Guid>>().ToTable("role_claims");
         builder.Entity<IdentityUserToken<Guid>>().ToTable("user_tokens");
+        builder.ApplyConfiguration(new UserSessionConfiguration());
 
         foreach (var module in ModuleCatalog.All)
         {

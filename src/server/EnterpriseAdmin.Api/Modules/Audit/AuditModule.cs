@@ -25,7 +25,11 @@ public static class AuditModule
             services.AddScoped<IAuditWriter, AuditWriter>();
             services.AddScoped<AuditTraceService>();
         },
-        ConfigureModel: model => model.ApplyConfiguration(new AuditEventConfiguration()),
+        ConfigureModel: model =>
+        {
+            model.ApplyConfiguration(new AuditEventConfiguration());
+            model.ApplyConfiguration(new LoginLogConfiguration());
+        },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["AUDITOR"] = ["menu.audit"]
