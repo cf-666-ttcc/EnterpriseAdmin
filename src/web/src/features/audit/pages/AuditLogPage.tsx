@@ -1,23 +1,19 @@
 import { PageContainer } from '@ant-design/pro-components/layout';
-import { ProDescriptions } from '@ant-design/pro-components/descriptions';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
 import type { ProFormInstance } from '@ant-design/pro-components/form';
 import React, { useMemo, useRef, useState } from 'react';
-import {
-  Button,
-  Drawer,
-  Empty,
-  Tag,
-} from 'antd';
+import { Button, Empty, Tag } from 'antd';
 import { EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import { auditApi } from '../api';
-import type { AuditEventDto } from '../types';
+import { auditKeys } from '../api/queryKeys';
+import { AuditDetailDrawer, type AuditDetailTarget } from '../components/AuditDetailDrawer';
+import { isAuditReferenceType, type AuditEventDto } from '../types';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
-import { auditKeys } from '../api/queryKeys';
 
 interface AuditSearchValues {
   action?: string;
@@ -31,9 +27,32 @@ function toUtcIso(value: Dayjs | string | null | undefined): string | undefined 
   return parsed.isValid() ? parsed.toISOString() : undefined;
 }
 
+const GUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function resolveUrlTarget(searchParams: URLSearchParams): AuditDetailTarget | null {
+  const eventId = searchParams.get('eventId')?.trim();
+  if (eventId) {
+    return GUID_REGEX.test(eventId)
+      ? { kind: 'event', eventId }
+      : { kind: 'invalid' };
+  }
+
+  const refType = searchParams.get('refType')?.trim();
+  const refId = searchParams.get('refId')?.trim();
+  if (refType || refId) {
+    if (!isAuditReferenceType(refType) || !refId || refId.length > 128) {
+      return { kind: 'invalid' };
+    }
+    return { kind: 'lookup', refType, refId };
+  }
+
+  return null;
+}
+
 export const AuditLogPage: React.FC = () => {
   const { t } = useI18n();
   const { formatDateTime } = useDisplayFormat();
+  const [searchParams, setSearchParams] = useSearchParams();
   const formRef = useRef<ProFormInstance<AuditSearchValues> | undefined>(undefined);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -43,7 +62,10 @@ export const AuditLogPage: React.FC = () => {
     fromUtc?: string;
     toUtc?: string;
   }>({});
-  const [selectedEvent, setSelectedEvent] = useState<AuditEventDto | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<AuditDetailTarget | null>(null);
+
+  const urlTarget = useMemo(() => resolveUrlTarget(searchParams), [searchParams]);
+  const activeDetailTarget = selectedEvent ?? urlTarget;
 
   const auditParams = useMemo(
     () => ({
@@ -62,6 +84,17 @@ export const AuditLogPage: React.FC = () => {
     queryFn: ({ signal }) => auditApi.list(auditParams, signal),
     placeholderData: keepPreviousData,
   });
+
+  const handleCloseDetail = () => {
+    setSelectedEvent(null);
+    if (searchParams.has('eventId') || searchParams.has('refType') || searchParams.has('refId')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('eventId');
+      next.delete('refType');
+      next.delete('refId');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const columns = useMemo<ProColumns<AuditEventDto>[]>(
     () => [
@@ -136,7 +169,12 @@ export const AuditLogPage: React.FC = () => {
         fixed: 'right',
         search: false,
         render: (_, record) => (
-          <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setSelectedEvent(record)}>
+          <Button
+            type="link"
+            size="small"
+            icon={<EyeOutlined />}
+            onClick={() => setSelectedEvent({ kind: 'event', eventId: record.id, seed: record })}
+          >
             {t('common.detail')}
           </Button>
         ),
@@ -210,43 +248,11 @@ export const AuditLogPage: React.FC = () => {
           }}
         />
 
-        <Drawer
-          title={t('audit.detailTitle')}
-          size={600}
-          open={Boolean(selectedEvent)}
-          onClose={() => setSelectedEvent(null)}
-        >
-          {selectedEvent && (
-            <ProDescriptions
-              dataSource={selectedEvent}
-              bordered
-              column={1}
-              size="small"
-              columns={[
-                { title: t('audit.detailId'), dataIndex: 'id' },
-                { title: t('audit.colTime'), render: () => formatDateTime(selectedEvent.createdAtUtc) },
-                { title: t('audit.detailRawUtc'), dataIndex: 'createdAtUtc' },
-                {
-                  title: t('audit.colActor'),
-                  render: () => <>{selectedEvent.actorName || t('audit.actorSystemShort')} ({selectedEvent.actorId || '-'})</>,
-                },
-                { title: t('audit.colAction'), dataIndex: 'action' },
-                { title: t('audit.detailResourceType'), dataIndex: 'resourceType' },
-                { title: t('audit.detailResourceId'), dataIndex: 'resourceId' },
-                { title: t('audit.colOutcome'), dataIndex: 'outcome' },
-                { title: 'TraceId', dataIndex: 'traceId' },
-                {
-                  title: t('audit.detailMetadata'),
-                  render: () => (
-                    <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}>
-                      {selectedEvent.metadataJson || '{}'}
-                    </pre>
-                  ),
-                },
-              ]}
-            />
-          )}
-        </Drawer>
+        <AuditDetailDrawer
+          target={activeDetailTarget}
+          onClose={handleCloseDetail}
+          onSelectEventId={(eventId) => setSelectedEvent({ kind: 'event', eventId })}
+        />
       </div>
     </PageContainer>
   );

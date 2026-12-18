@@ -217,7 +217,10 @@ public sealed class AnnouncementService(
             db.AddRange(people);
             var job = queue.Stage(owner, AnnouncementsModule.Delivery, id, item.Version.ToString(), trace);
             item.JobId = job.Id;
-            Stage(actor, item, AnnouncementsModule.Publish, trace, people.Count);
+            Stage(actor, item, AnnouncementsModule.Publish, trace, people.Count, new Dictionary<string, object?>
+            {
+                ["jobType"] = AnnouncementsModule.Delivery
+            });
             await db.SaveChangesAsync(token);
             return job;
         }, ct);
@@ -257,7 +260,7 @@ public sealed class AnnouncementService(
                 new Dictionary<string, string[]> { ["expiresAtUtc"] = ["最晚有效期必须晚于预约发布时间"] });
         }
 
-        var scheduledItem = await PostgresRetry.ExecuteSerializableAsync(db, async token =>
+        var (scheduledItem, scheduleRun) = await PostgresRetry.ExecuteSerializableAsync(db, async token =>
         {
             var (actor, scope) = await auth.RequirePermissionWithContextAsync(owner, AnnouncementsModule.Publish, token);
             var item = await queries.FindAsync(owner, scope, id, token);
@@ -288,14 +291,30 @@ public sealed class AnnouncementService(
             item.PublishFailedReason = null;
             item.PublishFailedAtUtc = null;
 
+            var run = new AnnouncementScheduleRun
+            {
+                Id = Guid.CreateVersion7(),
+                AnnouncementId = item.Id,
+                ScheduledVersion = scheduledVersion,
+                Status = "PendingDue",
+                ScheduledAtUtc = scheduledAtUtc,
+                Timezone = normalizedTz,
+                ExpiresAtUtc = expiresAtUtc,
+                ScheduledById = owner,
+                ScheduleTraceId = trace.Length > 128 ? trace[..128] : trace,
+                CreatedAtUtc = Now
+            };
+            db.Add(run);
+
             Stage(actor, item, "announcements.schedule", trace, extra: new Dictionary<string, object?>
             {
+                ["scheduleRunId"] = run.Id,
                 ["scheduledAtUtc"] = scheduledAtUtc,
                 ["timezone"] = normalizedTz
             });
 
             await db.SaveChangesAsync(token);
-            return item;
+            return (item, run);
         }, ct);
 
         var delay = scheduledAtUtc - Now;
@@ -304,6 +323,7 @@ public sealed class AnnouncementService(
             j => j.RunScheduledPublishAsync(scheduledItem.Id, scheduledItem.Version, CancellationToken.None),
             delay);
         scheduledItem.ScheduledJobId = scheduledJobId;
+        scheduleRun.HangfireJobId = scheduledJobId;
         await db.SaveChangesAsync(ct);
 
         return AnnouncementQueries.Summary(scheduledItem, canEdit: false);
@@ -353,8 +373,15 @@ public sealed class AnnouncementService(
         }
 
         var oldScheduledJobId = item.ScheduledJobId;
+        var pendingRun = await db.Set<AnnouncementScheduleRun>()
+            .Where(r => r.AnnouncementId == id && r.Status == "PendingDue")
+            .OrderByDescending(r => r.ScheduledVersion == versionId)
+            .ThenByDescending(r => r.CreatedAtUtc)
+            .FirstOrDefaultAsync(ct);
+
+        var cancelNow = Now;
         item.Version = Guid.CreateVersion7();
-        item.ScheduledCancelledAtUtc = Now;
+        item.ScheduledCancelledAtUtc = cancelNow;
         item.ScheduledJobId = null;
         item.ScheduledAtUtc = null;
         item.ScheduleTimezone = null;
@@ -362,8 +389,16 @@ public sealed class AnnouncementService(
         item.PublishFailedReason = null;
         item.PublishFailedAtUtc = null;
 
+        if (pendingRun is not null)
+        {
+            pendingRun.Status = "Cancelled";
+            pendingRun.CancelledAtUtc = cancelNow;
+            pendingRun.ExecutionTraceId = trace.Length > 128 ? trace[..128] : trace;
+        }
+
         Stage(actor, item, "announcements.cancel_schedule", trace, extra: new Dictionary<string, object?>
         {
+            ["scheduleRunId"] = pendingRun?.Id,
             ["scheduledJobId"] = oldScheduledJobId
         });
 
@@ -422,15 +457,29 @@ public sealed class AnnouncementService(
             var publisherId = item.ScheduledById ?? item.AuthorId;
             var traceId = $"sched-pub:{item.Id:N}:{item.Version:N}";
             var scheduledJobId = item.ScheduledJobId;
+            var scheduleRun = await db.Set<AnnouncementScheduleRun>()
+                .Where(r => r.AnnouncementId == item.Id && r.ScheduledVersion == scheduledVersion)
+                .OrderByDescending(r => r.CreatedAtUtc)
+                .FirstOrDefaultAsync(ct);
 
             async Task RecordTerminalFailureAsync(string reason, string reasonCode)
             {
                 var isExpired = reasonCode == "EXPIRED";
-                item.PublishFailedReason = reason.Length > 500 ? reason[..500] : reason;
+                var safeReason = SafeErrorSummary.Sanitize(reason, SafeErrorSummary.GenericScheduleExecutionFailure, 500);
+                item.PublishFailedReason = safeReason;
                 item.PublishFailedAtUtc = isExpired && item.PublishExpiresAtUtc.HasValue && now < item.PublishExpiresAtUtc.Value
                     ? item.PublishExpiresAtUtc.Value
                     : now;
                 item.Version = Guid.CreateVersion7();
+
+                if (scheduleRun is not null)
+                {
+                    scheduleRun.Status = isExpired ? "Expired" : "Failed";
+                    scheduleRun.FailureCode = reasonCode;
+                    scheduleRun.FailureSummary = safeReason;
+                    scheduleRun.ExecutionTraceId = traceId;
+                    scheduleRun.ExecutedAtUtc = item.PublishFailedAtUtc;
+                }
 
                 var message = isExpired
                     ? new NotificationMessage("announcement.expired", new() { ["title"] = item.Title })
@@ -458,8 +507,10 @@ public sealed class AnnouncementService(
                     new Dictionary<string, object?>
                     {
                         ["announcementVersion"] = item.Version,
+                        ["scheduleRunId"] = scheduleRun?.Id,
                         ["scheduledJobId"] = scheduledJobId,
-                        ["reason"] = item.PublishFailedReason
+                        ["failureCode"] = reasonCode,
+                        ["reason"] = safeReason
                     });
 
                 await db.SaveChangesAsync(ct);
@@ -536,10 +587,22 @@ public sealed class AnnouncementService(
                                 traceId);
                             item.JobId = deliveryJob.Id;
 
+                            if (scheduleRun is not null)
+                            {
+                                scheduleRun.Status = "Published";
+                                scheduleRun.PublishedVersion = item.Version;
+                                scheduleRun.DeliveryJobId = deliveryJob.Id;
+                                scheduleRun.RecipientCount = people.Count;
+                                scheduleRun.ExecutionTraceId = traceId;
+                                scheduleRun.ExecutedAtUtc = now;
+                            }
+
                             Stage(actor, item, "announcements.scheduled_publish", traceId, people.Count, new Dictionary<string, object?>
                             {
+                                ["scheduleRunId"] = scheduleRun?.Id,
                                 ["scheduledJobId"] = scheduledJobId,
-                                ["jobId"] = deliveryJob.Id
+                                ["jobId"] = deliveryJob.Id,
+                                ["jobType"] = AnnouncementsModule.Delivery
                             });
 
                             await db.SaveChangesAsync(ct);
@@ -672,6 +735,17 @@ public sealed class AnnouncementService(
             throw ApiException.Forbidden("MODULE_DISABLED", "文件中心模块已停用，暂不可下载附件");
         }
         return await references.OpenAttachmentAsync(Resource(id), fileId, Visible(user, id).Select(r => r.AnnouncementId), ct);
+    }
+
+    internal async Task<string> AuthorizeDeliveryRetryAsync(Guid actorId, Guid announcementId, CancellationToken ct)
+    {
+        var (actor, scope) = await auth.RequirePermissionWithContextAsync(actorId, AnnouncementsModule.Publish, ct);
+        var item = await queries.FindAsync(actorId, scope, announcementId, ct);
+        if (!item.PublishedAtUtc.HasValue || item.WithdrawnAtUtc.HasValue)
+        {
+            throw ApiException.Conflict("ANNOUNCEMENT_DELIVERY_NOT_RETRYABLE", "公告未发布或已撤回，无法重试投递");
+        }
+        return actor.DisplayName;
     }
 
     private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch

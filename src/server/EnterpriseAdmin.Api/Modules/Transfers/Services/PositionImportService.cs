@@ -44,7 +44,14 @@ internal sealed class PositionImportService(AppDbContext db, PositionTransfers t
         batch.ErrorsJson = "[]";
         await files.ReleaseSourceAsync(batch.FileId, PositionTransfers.Source(id), ct);
         audit.Stage(job.OwnerId, actor.DisplayName, PositionsImport, "TransferBatch", id.ToString(), "Success", trace,
-            new Dictionary<string, object?> { ["jobId"] = job.Id, ["rowCount"] = written.Length, ["fileId"] = batch.FileId });
+            new Dictionary<string, object?>
+            {
+                ["jobId"] = job.Id,
+                ["jobType"] = PositionsImport,
+                ["batchId"] = id,
+                ["rowCount"] = written.Length,
+                ["fileId"] = batch.FileId
+            });
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return written;

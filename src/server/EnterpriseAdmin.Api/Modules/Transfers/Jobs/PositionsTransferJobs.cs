@@ -115,3 +115,19 @@ internal sealed class PositionsTransferResultAccess(PositionTransfers transfers)
         Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct) =>
         transfers.EvaluateDownloadsAsync(ownerId, jobType, results, ct);
 }
+
+internal sealed class PositionsImportRetryDispatcher(
+    PositionTransfers transfers,
+    UserJobDispatcher queue) : IJobRetryDispatcher
+{
+    public async Task<JobRetryDispatch> AuthorizeRetryAsync(AppJob job, Guid actorId, CancellationToken ct)
+    {
+        var batchId = JsonSerializer.Deserialize<Guid>(job.PayloadJson!);
+        var actorName = await transfers.AuthorizeImportRetryAsync(actorId, batchId, ct);
+        return new JobRetryDispatch(actorName, jobId =>
+            queue.DispatchToHangfire<PositionsTransferJobs>(
+                jobId,
+                (j, jid, token) => j.RunImportAsync(jid, token),
+                queue: "heavy"));
+    }
+}

@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -33,6 +34,7 @@ public static class TransfersModule
             services.AddScoped<PositionTransfers>();
             services.AddScoped<PositionImportService>();
             services.AddScoped<PositionsTransferJobs>();
+            services.AddScoped<IAuditTraceProvider, PositionImportAuditTraceProvider>();
             services.AddRecurringTaskHandler<PositionsExportRecurringHandler>();
             services.AddSingleton(new FilePurpose(Purpose, "岗位导入", [".csv"], FileCenterService.StagingRetentionHours,
                 true, "CSV_REQUIRED", "岗位导入仅支持 UTF-8 CSV 文件"));
@@ -40,13 +42,14 @@ public static class TransfersModule
             services.AddJobResultAccess<PositionsTransferResultAccess>(PositionsImport);
             services.AddJobResultAccess<PositionsTransferResultAccess>(Report);
             services.AddJobResultAccess<PositionsTransferResultAccess>(PositionsExport);
+            services.AddJobRetryDispatcher<PositionsImportRetryDispatcher>(PositionsImport);
         },
         ConfigureModel: model => model.ApplyConfiguration(new TransferBatchConfiguration()),
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["SYSTEMADMIN"] = ["btn.positions.import", "btn.positions.export"]
         },
-        AuditMetadataKeys: ["rowCount"],
+        AuditMetadataKeys: ["rowCount", "batchId"],
         IsRequired: false,
         Dependencies: ["organization", "jobs", "files", "audit", "permissions"],
         JobTypes: [PositionsImport, PositionsExport, Report]);

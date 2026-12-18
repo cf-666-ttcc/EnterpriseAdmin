@@ -20,3 +20,21 @@ internal sealed class AnnouncementJobs(
     public Task RunScheduledPublishAsync(Guid announcementId, Guid scheduledVersion, CancellationToken ct) =>
         announcements.ExecuteScheduledPublishAsync(announcementId, scheduledVersion, ct);
 }
+
+internal sealed class AnnouncementDeliveryRetryDispatcher(
+    AnnouncementService announcements,
+    UserJobDispatcher queue) : IJobRetryDispatcher
+{
+    public async Task<JobRetryDispatch> AuthorizeRetryAsync(
+        EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob job,
+        Guid actorId,
+        CancellationToken ct)
+    {
+        var announcementId = JsonSerializer.Deserialize<Guid>(job.PayloadJson!);
+        var actorName = await announcements.AuthorizeDeliveryRetryAsync(actorId, announcementId, ct);
+        return new JobRetryDispatch(actorName, jobId =>
+            queue.DispatchToHangfire<AnnouncementJobs>(
+                jobId,
+                (j, jid, token) => j.RunDeliveryAsync(jid, token)));
+    }
+}
