@@ -36,6 +36,8 @@ public static partial class ProductionAdminBootstrap
         SystemModule.SettingsManage,
         SystemModule.ModulesRead,
         SystemModule.ModulesManage,
+        SystemModule.CacheRead,
+        SystemModule.CacheManage,
         JobsModule.FilesManage,
         JobsModule.RecurringManage,
         .. ModuleCatalog.All.SelectMany(module => module.Permissions

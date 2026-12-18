@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
@@ -19,7 +20,8 @@ namespace EnterpriseAdmin.Api.Modules.System.Services;
 
 public sealed class SystemSettingsService
 {
-    private const string PublicBrandCacheTag = "system:public-brand";
+    public const string PublicBrandRegionKey = "system.public-brand";
+    public const string PublicBrandCacheTag = "system:public-brand";
 
     private static readonly HashSet<string> ValidBrandLogoContentTypes = new(
         ["image/png", "image/jpeg"],
@@ -38,6 +40,7 @@ public sealed class SystemSettingsService
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
     private readonly HybridCache? _cache;
+    private readonly IAppCache? _appCache;
 
     public SystemSettingsService(
         AppDbContext dbContext,
@@ -47,7 +50,8 @@ public sealed class SystemSettingsService
         IFileReferences? fileReferences = null,
         IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null,
-        HybridCache? cache = null)
+        HybridCache? cache = null,
+        IAppCache? appCache = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
@@ -57,17 +61,29 @@ public sealed class SystemSettingsService
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _cache = cache;
+        _appCache = appCache;
     }
 
     public async Task<PublicBrandDto> GetPublicBrandAsync(CancellationToken ct)
     {
+        var cacheKey = $"system:public-brand:{_fileStorage is not null}";
+        if (_appCache is not null)
+        {
+            return await _appCache.GetOrCreateAsync(
+                PublicBrandRegionKey,
+                cacheKey,
+                async token => await LoadPublicBrandAsync(token),
+                [PublicBrandCacheTag],
+                ct: ct);
+        }
+
         if (_cache is null)
         {
             return await LoadPublicBrandAsync(ct);
         }
 
         return await _cache.GetOrCreateAsync(
-            $"system:public-brand:{_fileStorage is not null}",
+            cacheKey,
             async token => await LoadPublicBrandAsync(token),
             new HybridCacheEntryOptions
             {
@@ -79,7 +95,9 @@ public sealed class SystemSettingsService
     }
 
     public ValueTask InvalidatePublicBrandCacheAsync(CancellationToken ct = default) =>
-        _cache?.RemoveByTagAsync(PublicBrandCacheTag, ct) ?? ValueTask.CompletedTask;
+        _appCache is not null
+            ? _appCache.RemoveByTagAsync(PublicBrandRegionKey, PublicBrandCacheTag, ct)
+            : _cache?.RemoveByTagAsync(PublicBrandCacheTag, ct) ?? ValueTask.CompletedTask;
 
     private async Task<PublicBrandDto> LoadPublicBrandAsync(CancellationToken ct)
     {

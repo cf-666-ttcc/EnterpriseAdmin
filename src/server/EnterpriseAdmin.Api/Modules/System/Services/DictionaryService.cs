@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -13,7 +14,9 @@ namespace EnterpriseAdmin.Api.Modules.System.Services;
 
 public sealed class DictionaryService
 {
-    private const string DictionaryCacheTag = "system:dictionaries";
+    public const string CacheRegionKey = "system.dictionaries";
+    public const string CacheTag = "system:dictionaries";
+    private const string AllCacheKey = "system:dictionaries:all";
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
@@ -21,6 +24,7 @@ public sealed class DictionaryService
     private readonly TimeProvider _timeProvider;
     private readonly IReadOnlyList<IDictionaryReferenceChecker> _referenceCheckers;
     private readonly HybridCache? _cache;
+    private readonly IAppCache? _appCache;
 
     public DictionaryService(
         AppDbContext dbContext,
@@ -28,7 +32,8 @@ public sealed class DictionaryService
         IAuditWriter auditWriter,
         TimeProvider? timeProvider = null,
         IEnumerable<IDictionaryReferenceChecker>? referenceCheckers = null,
-        HybridCache? cache = null)
+        HybridCache? cache = null,
+        IAppCache? appCache = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
@@ -36,24 +41,35 @@ public sealed class DictionaryService
         _timeProvider = timeProvider ?? TimeProvider.System;
         _referenceCheckers = (referenceCheckers ?? []).ToList();
         _cache = cache;
+        _appCache = appCache;
     }
 
     public async Task<IReadOnlyList<DictionaryTypeDto>> ListAsync(CancellationToken ct)
     {
+        if (_appCache is not null)
+        {
+            return await _appCache.GetOrCreateAsync(
+                CacheRegionKey,
+                AllCacheKey,
+                async token => await LoadListAsync(token),
+                [CacheTag],
+                ct: ct);
+        }
+
         if (_cache is null)
         {
             return await LoadListAsync(ct);
         }
 
         return await _cache.GetOrCreateAsync(
-            "system:dictionaries:all",
+            AllCacheKey,
             async token => await LoadListAsync(token),
             new HybridCacheEntryOptions
             {
                 LocalCacheExpiration = TimeSpan.FromMinutes(5),
                 Flags = HybridCacheEntryFlags.DisableDistributedCache
             },
-            [DictionaryCacheTag],
+            [CacheTag],
             ct);
     }
 
@@ -71,22 +87,36 @@ public sealed class DictionaryService
 
     public async Task<DictionaryTypeDto> GetByCodeAsync(string code, bool includeInactive = false, CancellationToken ct = default)
     {
+        var cacheKey = CodeCacheKey(code, includeInactive);
+        if (_appCache is not null)
+        {
+            return await _appCache.GetOrCreateAsync(
+                CacheRegionKey,
+                cacheKey,
+                async token => await LoadByCodeAsync(code, includeInactive, token),
+                [CacheTag],
+                ct: ct);
+        }
+
         if (_cache is null)
         {
             return await LoadByCodeAsync(code, includeInactive, ct);
         }
 
         return await _cache.GetOrCreateAsync(
-            $"system:dictionaries:code:{code}:{includeInactive}",
+            cacheKey,
             async token => await LoadByCodeAsync(code, includeInactive, token),
             new HybridCacheEntryOptions
             {
                 LocalCacheExpiration = TimeSpan.FromMinutes(5),
                 Flags = HybridCacheEntryFlags.DisableDistributedCache
             },
-            [DictionaryCacheTag],
+            [CacheTag],
             ct);
     }
+
+    internal static string CodeCacheKey(string code, bool includeInactive) =>
+        $"system:dictionaries:code:{code}:{includeInactive}";
 
     private async Task<DictionaryTypeDto> LoadByCodeAsync(string code, bool includeInactive, CancellationToken ct) =>
         await _dbContext.DictionaryTypes
@@ -108,7 +138,21 @@ public sealed class DictionaryService
             ?? throw ApiException.NotFound("DICTIONARY_NOT_FOUND", "字典不存在");
 
     private ValueTask InvalidateCacheAsync(CancellationToken ct) =>
-        _cache?.RemoveByTagAsync(DictionaryCacheTag, ct) ?? ValueTask.CompletedTask;
+        _appCache is not null
+            ? _appCache.RemoveByTagAsync(CacheRegionKey, CacheTag, ct)
+            : _cache?.RemoveByTagAsync(CacheTag, ct) ?? ValueTask.CompletedTask;
+
+    internal async ValueTask EvictByCodeManuallyAsync(string code, CancellationToken ct)
+    {
+        if (_cache is null)
+        {
+            return;
+        }
+
+        await _cache.RemoveAsync(AllCacheKey, ct);
+        await _cache.RemoveAsync(CodeCacheKey(code, false), ct);
+        await _cache.RemoveAsync(CodeCacheKey(code, true), ct);
+    }
 
     public async Task<DictionaryTypeDto> CreateAsync(Guid userId, string traceId, CreateDictionaryRequest request, CancellationToken ct)
     {

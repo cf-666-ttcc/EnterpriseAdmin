@@ -7,6 +7,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.IntegrationEvents;
@@ -81,6 +82,10 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(TimeoutsOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<CacheOptions>()
+            .BindConfiguration(CacheOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? (environment.IsDevelopment()
@@ -107,16 +112,26 @@ public static class ServiceCollectionExtensions
                 .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysDir));
         }
 
-        var memoryMb = configuration.GetValue("Cache:MemorySizeLimitMb", 128);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(memoryMb);
-        services.AddMemoryCache(options => options.SizeLimit = memoryMb * 1024L * 1024);
+        var cacheOptions = configuration.GetSection(CacheOptions.SectionName).Get<CacheOptions>() ?? new CacheOptions();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cacheOptions.MemorySizeLimitMb);
+        var defaultExpiration = TimeSpan.FromMinutes(Math.Clamp(cacheOptions.DefaultExpirationMinutes, 1, 1440));
+        services.AddMemoryCache(options =>
+        {
+            options.SizeLimit = cacheOptions.MemorySizeLimitMb * 1024L * 1024;
+            options.TrackStatistics = true;
+        });
         services.AddHybridCache(options => options.DefaultEntryOptions = new HybridCacheEntryOptions
         {
-            LocalCacheExpiration = TimeSpan.FromMinutes(5),
+            LocalCacheExpiration = defaultExpiration,
             Flags = HybridCacheEntryFlags.DisableDistributedCache
         });
+        services.AddSingleton<ICacheTelemetryTracker, CacheTelemetryTracker>();
+        services.AddSingleton<IAppCache, HybridAppCache>();
         services.AddSingleton<AuthCache>();
         services.AddSingleton<IAuthCacheInvalidator>(sp => sp.GetRequiredService<AuthCache>());
+        services.AddSingleton<IAuthCacheDiagnostics>(sp => sp.GetRequiredService<AuthCache>());
+        services.AddSingleton<ICacheBackendDiagnostics, InMemoryCacheBackendDiagnostics>();
+        services.AddSingleton<ICacheRegionRegistry, CacheRegionRegistry>();
         services.AddSingleton<AuthCommitInterceptor>();
         services.AddSingleton<AuditingAndConcurrencyInterceptor>();
         services.AddEnterpriseAdminRealtime();

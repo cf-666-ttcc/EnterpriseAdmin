@@ -118,6 +118,11 @@ const messages: LocaleMessages = {
   'errors.SCHEDULE_RUN_NOT_FOUND': 'Schedule run not found or inaccessible.',
   'errors.SETTING_GROUP_NOT_FOUND': 'Settings group not found or inaccessible.',
   'errors.SETTING_REVISION_NOT_FOUND': 'Settings revision not found or inaccessible.',
+  'errors.CACHE_REGION_NOT_FOUND': 'Cache region not found.',
+  'errors.CACHE_PREVIEW_NOT_SUPPORTED': 'Diagnostic preview is not supported for this cache region.',
+  'errors.CACHE_TARGET_EVICTION_NOT_SUPPORTED': 'Targeted eviction is not supported for this cache region.',
+  'errors.CACHE_TARGET_INVALID': 'Invalid eviction target identifier.',
+  'errors.CACHE_WARMUP_NOT_SUPPORTED': 'Warmup is not supported for this cache region.',
 };
 
 export default messages;

@@ -2390,6 +2390,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -2427,6 +2428,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
@@ -2456,6 +2458,7 @@ export interface paths {
             };
         };
         put?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -2522,6 +2525,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         put: {
             parameters: {
                 query?: never;
@@ -2575,6 +2579,7 @@ export interface paths {
             };
         };
         post?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         delete: {
             parameters: {
                 query?: never;
@@ -2631,6 +2636,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -2698,6 +2704,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description 所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。 */
         post: {
             parameters: {
                 query?: never;
@@ -3626,6 +3633,286 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） cache.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CacheOverviewDto"];
+                        "application/json": components["schemas"]["CacheOverviewDto"];
+                        "text/json": components["schemas"]["CacheOverviewDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/regions/{regionKey}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） cache.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    regionKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CacheRegionPreviewDto"];
+                        "application/json": components["schemas"]["CacheRegionPreviewDto"];
+                        "text/json": components["schemas"]["CacheRegionPreviewDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/regions/{regionKey}/evict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） cache.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    regionKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CacheOperationResultDto"];
+                        "application/json": components["schemas"]["CacheOperationResultDto"];
+                        "text/json": components["schemas"]["CacheOperationResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/regions/{regionKey}/evict-target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） cache.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    regionKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EvictCacheTargetRequest"];
+                    "text/json": components["schemas"]["EvictCacheTargetRequest"];
+                    "application/*+json": components["schemas"]["EvictCacheTargetRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CacheOperationResultDto"];
+                        "application/json": components["schemas"]["CacheOperationResultDto"];
+                        "text/json": components["schemas"]["CacheOperationResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/regions/{regionKey}/warmup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） cache.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    regionKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CacheOperationResultDto"];
+                        "application/json": components["schemas"]["CacheOperationResultDto"];
+                        "text/json": components["schemas"]["CacheOperationResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/evict-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） cache.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CacheOperationResultDto"];
+                        "application/json": components["schemas"]["CacheOperationResultDto"];
+                        "text/json": components["schemas"]["CacheOperationResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cache/warmup-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） cache.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CacheOperationResultDto"];
+                        "application/json": components["schemas"]["CacheOperationResultDto"];
+                        "text/json": components["schemas"]["CacheOperationResultDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4845,6 +5132,88 @@ export interface components {
             /** @default false */
             canDownloadResult: boolean;
         };
+        CacheBackendStatsDto: {
+            provider: string;
+            isDistributed: boolean;
+            /** Format: int32 */
+            memorySizeLimitMb: number;
+            /** Format: int32 */
+            defaultExpirationMinutes: number;
+            /** Format: int64 */
+            currentEntryCount: null | number;
+            /** Format: int64 */
+            currentEstimatedSizeBytes: null | number;
+            /** Format: int64 */
+            totalHits: null | number;
+            /** Format: int64 */
+            totalMisses: null | number;
+            /** Format: double */
+            hitRatioPercent: null | number;
+            /** Format: int64 */
+            authGeneration: null | number;
+            /** Format: int32 */
+            authTrackedTagCount: null | number;
+        };
+        CacheOperationResultDto: {
+            operation: string;
+            affectedRegions: string[];
+            targetId: null | string;
+            /** Format: date-time */
+            executedAtUtc: string;
+            message: string;
+        };
+        CacheOverviewDto: {
+            /** Format: date-time */
+            generatedAtUtc: string;
+            backend: components["schemas"]["CacheBackendStatsDto"];
+            regions: components["schemas"]["CacheRegionDto"][];
+        };
+        CachePreviewItemDto: {
+            key: string;
+            label: string;
+            detail: null | string;
+            status: null | string;
+        };
+        CacheRegionDto: {
+            key: string;
+            displayName: string;
+            moduleKey: string;
+            tag: string;
+            description: string;
+            autoInvalidationNote: string;
+            /** Format: int32 */
+            expirationMinutes: number;
+            supportsTargetEviction: boolean;
+            targetKind: null | string;
+            targetHint: null | string;
+            supportsWarmup: boolean;
+            supportsPreview: boolean;
+            evictionWarning: null | string;
+            /** Format: int64 */
+            hits: number;
+            /** Format: int64 */
+            misses: number;
+            /** Format: double */
+            hitRatioPercent: null | number;
+            /** Format: int64 */
+            autoEvictions: number;
+            /** Format: int64 */
+            manualEvictions: number;
+            /** Format: int64 */
+            warmups: number;
+            /** Format: date-time */
+            lastManualEvictedAtUtc: null | string;
+            lastManualEvictedBy: null | string;
+        };
+        CacheRegionPreviewDto: {
+            regionKey: string;
+            /** Format: date-time */
+            generatedAtUtc: string;
+            /** Format: int32 */
+            itemCount: number;
+            summary: string;
+            items: components["schemas"]["CachePreviewItemDto"][];
+        };
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
@@ -5069,6 +5438,9 @@ export interface components {
         EnqueueExpenseImportRequest: {
             batchKey?: null | string;
             rows?: null | components["schemas"]["ExpenseImportRowPayload"][];
+        };
+        EvictCacheTargetRequest: {
+            targetId: string;
         };
         ExpenseActionDto: {
             /** Format: uuid */

@@ -3404,6 +3404,7 @@
         "tags": [
           "RecurringTasks"
         ],
+        "description": "所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。",
         "responses": {
           "200": {
             "description": "OK",
@@ -3442,6 +3443,7 @@
         "tags": [
           "RecurringTasks"
         ],
+        "description": "所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "page",
@@ -3508,6 +3510,7 @@
         "tags": [
           "RecurringTasks"
         ],
+        "description": "所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3607,6 +3610,7 @@
         "tags": [
           "RecurringTasks"
         ],
+        "description": "所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -3705,6 +3709,7 @@
         "tags": [
           "RecurringTasks"
         ],
+        "description": "所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -3768,6 +3773,7 @@
         "tags": [
           "RecurringTasks"
         ],
+        "description": "所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -3868,6 +3874,7 @@
         "tags": [
           "RecurringTasks"
         ],
+        "description": "所需权限（任一） jobs.recurring.manage。数据范围按具体操作校验。",
         "parameters": [
           {
             "name": "id",
@@ -3929,6 +3936,276 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cache/overview": {
+      "get": {
+        "tags": [
+          "Cache"
+        ],
+        "description": "所需权限（任一） cache.read。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOverviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOverviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cache/regions/{regionKey}/preview": {
+      "get": {
+        "tags": [
+          "Cache"
+        ],
+        "description": "所需权限（任一） cache.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "regionKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheRegionPreviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheRegionPreviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheRegionPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cache/regions/{regionKey}/evict": {
+      "post": {
+        "tags": [
+          "Cache"
+        ],
+        "description": "所需权限（任一） cache.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "regionKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cache/regions/{regionKey}/evict-target": {
+      "post": {
+        "tags": [
+          "Cache"
+        ],
+        "description": "所需权限（任一） cache.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "regionKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvictCacheTargetRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvictCacheTargetRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvictCacheTargetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cache/regions/{regionKey}/warmup": {
+      "post": {
+        "tags": [
+          "Cache"
+        ],
+        "description": "所需权限（任一） cache.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "regionKey",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cache/evict-all": {
+      "post": {
+        "tags": [
+          "Cache"
+        ],
+        "description": "所需权限（任一） cache.manage。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cache/warmup-all": {
+      "post": {
+        "tags": [
+          "Cache"
+        ],
+        "description": "所需权限（任一） cache.manage。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheOperationResultDto"
                 }
               }
             }
@@ -5435,6 +5712,322 @@
           }
         }
       },
+      "CacheBackendStatsDto": {
+        "required": [
+          "provider",
+          "isDistributed",
+          "memorySizeLimitMb",
+          "defaultExpirationMinutes",
+          "currentEntryCount",
+          "currentEstimatedSizeBytes",
+          "totalHits",
+          "totalMisses",
+          "hitRatioPercent",
+          "authGeneration",
+          "authTrackedTagCount"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "isDistributed": {
+            "type": "boolean"
+          },
+          "memorySizeLimitMb": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "defaultExpirationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "currentEntryCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "currentEstimatedSizeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "totalHits": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "totalMisses": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "hitRatioPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "authGeneration": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "authTrackedTagCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "CacheOperationResultDto": {
+        "required": [
+          "operation",
+          "affectedRegions",
+          "targetId",
+          "executedAtUtc",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "affectedRegions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "targetId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "executedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "CacheOverviewDto": {
+        "required": [
+          "generatedAtUtc",
+          "backend",
+          "regions"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "backend": {
+            "$ref": "#/components/schemas/CacheBackendStatsDto"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CacheRegionDto"
+            }
+          }
+        }
+      },
+      "CachePreviewItemDto": {
+        "required": [
+          "key",
+          "label",
+          "detail",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CacheRegionDto": {
+        "required": [
+          "key",
+          "displayName",
+          "moduleKey",
+          "tag",
+          "description",
+          "autoInvalidationNote",
+          "expirationMinutes",
+          "supportsTargetEviction",
+          "targetKind",
+          "targetHint",
+          "supportsWarmup",
+          "supportsPreview",
+          "evictionWarning",
+          "hits",
+          "misses",
+          "hitRatioPercent",
+          "autoEvictions",
+          "manualEvictions",
+          "warmups",
+          "lastManualEvictedAtUtc",
+          "lastManualEvictedBy"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "moduleKey": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "autoInvalidationNote": {
+            "type": "string"
+          },
+          "expirationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supportsTargetEviction": {
+            "type": "boolean"
+          },
+          "targetKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetHint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "supportsWarmup": {
+            "type": "boolean"
+          },
+          "supportsPreview": {
+            "type": "boolean"
+          },
+          "evictionWarning": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "misses": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hitRatioPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "autoEvictions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "manualEvictions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "warmups": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastManualEvictedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastManualEvictedBy": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CacheRegionPreviewDto": {
+        "required": [
+          "regionKey",
+          "generatedAtUtc",
+          "itemCount",
+          "summary",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "regionKey": {
+            "type": "string"
+          },
+          "generatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CachePreviewItemDto"
+            }
+          }
+        }
+      },
       "ChangePasswordRequest": {
         "required": [
           "currentPassword",
@@ -6120,6 +6713,17 @@
             "format": "uuid"
           },
           "statusUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "EvictCacheTargetRequest": {
+        "required": [
+          "targetId"
+        ],
+        "type": "object",
+        "properties": {
+          "targetId": {
             "type": "string"
           }
         }
@@ -9272,6 +9876,9 @@
     },
     {
       "name": "RecurringTasks"
+    },
+    {
+      "name": "Cache"
     },
     {
       "name": "Auth"

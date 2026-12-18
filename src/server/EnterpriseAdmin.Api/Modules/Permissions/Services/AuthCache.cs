@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Runtime.CompilerServices;
+using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -20,9 +21,18 @@ public interface IAuthCacheInvalidator
     ValueTask InvalidateAsync(IReadOnlySet<string> tags);
 }
 
-public sealed class AuthCache(HybridCache cache) : IAuthCacheInvalidator
+public sealed class AuthCache(
+    HybridCache cache,
+    ICacheTelemetryTracker? telemetry = null,
+    IOptions<CacheOptions>? cacheOptions = null) : IAuthCacheInvalidator, IAuthCacheDiagnostics
 {
-    private const string Tag = "authorization";
+    public const string UsersRegionKey = "auth.users";
+    public const string RolesRegionKey = "auth.roles";
+    public const string DepartmentsRegionKey = "auth.departments";
+    public const string MenusRegionKey = "auth.menus";
+    public const string ModulesRegionKey = "auth.modules";
+
+    internal const string Tag = "authorization";
     internal const string Departments = "auth:departments";
     internal const string Menus = "auth:menus";
     internal static string User(Guid id) => $"auth:user:{id:N}";
@@ -34,10 +44,24 @@ public sealed class AuthCache(HybridCache cache) : IAuthCacheInvalidator
     private long _reset;
     internal long Generation => Volatile.Read(ref _generation);
 
-    public ValueTask InvalidateAsync() => InvalidateAsync(new HashSet<string> { Tag });
-
-    public ValueTask InvalidateAsync(IReadOnlySet<string> tags)
+    public AuthCacheDiagnosticsSnapshot GetDiagnostics()
     {
+        lock (_gate)
+        {
+            return new AuthCacheDiagnosticsSnapshot(_generation, _versions.Count);
+        }
+    }
+
+    public ValueTask InvalidateAsync() => InvalidateCoreAsync(new HashSet<string> { Tag }, recordAutoTelemetry: true);
+
+    public ValueTask InvalidateAsync(IReadOnlySet<string> tags) => InvalidateCoreAsync(tags, recordAutoTelemetry: true);
+
+    internal ValueTask InvalidateManuallyAsync(IReadOnlySet<string>? tags = null) =>
+        InvalidateCoreAsync(tags ?? new HashSet<string> { Tag }, recordAutoTelemetry: false);
+
+    private ValueTask InvalidateCoreAsync(IReadOnlySet<string> tags, bool recordAutoTelemetry)
+    {
+        bool resetAll;
         lock (_gate)
         {
             var version = ++_generation;
@@ -46,11 +70,49 @@ public sealed class AuthCache(HybridCache cache) : IAuthCacheInvalidator
             {
                 _versions.Clear();
                 _reset = version;
-                return cache.RemoveByTagAsync(Tag);
+                resetAll = true;
             }
-            foreach (var tag in tags) _versions[tag] = version;
+            else
+            {
+                foreach (var tag in tags) _versions[tag] = version;
+                resetAll = false;
+            }
         }
-        return cache.RemoveByTagAsync(tags);
+
+        if (recordAutoTelemetry && telemetry is not null)
+        {
+            RecordAutoEvictionTelemetry(tags, resetAll);
+        }
+
+        return resetAll ? cache.RemoveByTagAsync(Tag) : cache.RemoveByTagAsync(tags);
+    }
+
+    private void RecordAutoEvictionTelemetry(IReadOnlySet<string> tags, bool resetAll)
+    {
+        if (resetAll)
+        {
+            telemetry!.RecordAutoEviction(UsersRegionKey);
+            telemetry.RecordAutoEviction(RolesRegionKey);
+            telemetry.RecordAutoEviction(DepartmentsRegionKey);
+            telemetry.RecordAutoEviction(MenusRegionKey);
+            telemetry.RecordAutoEviction(ModulesRegionKey);
+            return;
+        }
+
+        HashSet<string> affectedRegions = [];
+        foreach (var tag in tags)
+        {
+            if (tag.StartsWith("auth:user:", StringComparison.Ordinal)) affectedRegions.Add(UsersRegionKey);
+            else if (tag.StartsWith("auth:role:", StringComparison.Ordinal)) affectedRegions.Add(RolesRegionKey);
+            else if (tag == Departments) affectedRegions.Add(DepartmentsRegionKey);
+            else if (tag == Menus) affectedRegions.Add(MenusRegionKey);
+            else if (tag == "auth:modules") affectedRegions.Add(ModulesRegionKey);
+        }
+
+        foreach (var region in affectedRegions)
+        {
+            telemetry!.RecordAutoEviction(region);
+        }
     }
 
     internal long Version(ReadOnlySpan<string> tags)
@@ -63,19 +125,52 @@ public sealed class AuthCache(HybridCache cache) : IAuthCacheInvalidator
         }
     }
 
-    internal async Task<T> ReadAsync<T>(string key, string[] tags, Func<CancellationToken, Task<T>> load, CancellationToken ct)
+    internal async Task<T> ReadAsync<T>(
+        string key,
+        string[] tags,
+        Func<CancellationToken, Task<T>> load,
+        CancellationToken ct,
+        string? regionKey = null)
     {
+        var resolvedRegion = regionKey ?? InferRegionKey(key);
+        var ttl = cacheOptions?.Value.ResolveExpiration(resolvedRegion) ?? TimeSpan.FromMinutes(5);
+        var entryOptions = new HybridCacheEntryOptions
+        {
+            LocalCacheExpiration = ttl,
+            Flags = HybridCacheEntryFlags.DisableDistributedCache
+        };
+
         long version;
         T value;
         do
         {
             version = Version(tags);
             ct.ThrowIfCancellationRequested();
+            var missed = false;
             // An in-flight read can populate only its pre-commit key. Keep its DbContext alive until it finishes.
-            value = await cache.GetOrCreateAsync<T>($"auth:{version}:{key}",
-                token => new ValueTask<T>(load(token)), tags: [Tag, .. tags], cancellationToken: CancellationToken.None);
+            value = await cache.GetOrCreateAsync<T>(
+                $"auth:{version}:{key}",
+                async token =>
+                {
+                    missed = true;
+                    return await load(token);
+                },
+                entryOptions,
+                tags: [Tag, .. tags],
+                cancellationToken: CancellationToken.None);
+            telemetry?.RecordAccess(resolvedRegion, hit: !missed);
         } while (version != Version(tags));
         return value;
+    }
+
+    private static string InferRegionKey(string key)
+    {
+        if (key.StartsWith("auth:user:", StringComparison.Ordinal)) return UsersRegionKey;
+        if (key.StartsWith("grants:", StringComparison.Ordinal) || key.StartsWith("roles:", StringComparison.Ordinal)) return RolesRegionKey;
+        if (key == "departments") return DepartmentsRegionKey;
+        if (key == "menus") return MenusRegionKey;
+        if (key.StartsWith("module-states:", StringComparison.Ordinal)) return ModulesRegionKey;
+        return UsersRegionKey;
     }
 }
 

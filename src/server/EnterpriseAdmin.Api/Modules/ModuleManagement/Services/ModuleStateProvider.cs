@@ -47,7 +47,7 @@ public sealed partial class ModuleStateProvider(
     {
         if (authCache is not null)
         {
-            return await authCache.ReadAsync(CacheKey, [CacheTag], LoadSnapshotsAsync, ct);
+            return await authCache.ReadAsync(CacheKey, [CacheTag], LoadSnapshotsAsync, ct, AuthCache.ModulesRegionKey);
         }
 
         return await LoadSnapshotsAsync(ct);

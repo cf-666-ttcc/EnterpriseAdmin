@@ -29,6 +29,7 @@ export const BUILT_IN_MENU_LABELS: Record<string, BuiltInMenuLabel> = {
   'menu.settings': { zh: '系统参数', en: 'System Settings' },
   'menu.announcements': { zh: '公告管理', en: 'Announcements' },
   'menu.modules': { zh: '模块管理', en: 'Modules' },
+  'menu.cache': { zh: '缓存管理', en: 'Cache Management' },
   'menu.audit': { zh: '审计日志', en: 'Audit Logs' },
   'btn.departments.create': { zh: '新建部门', en: 'Create Department' },
   'btn.departments.edit': { zh: '编辑部门', en: 'Edit Department' },
@@ -51,6 +52,7 @@ export const BUILT_IN_MENU_LABELS: Record<string, BuiltInMenuLabel> = {
   'btn.dictionaries.manage': { zh: '管理数据字典', en: 'Manage Dictionaries' },
   'btn.settings.save': { zh: '保存系统参数', en: 'Save System Settings' },
   'btn.modules.manage': { zh: '管理模块启停', en: 'Enable or Disable Modules' },
+  'btn.cache.manage': { zh: '清理与预热缓存', en: 'Evict & Warmup Cache' },
   'btn.announcements.manage': { zh: '编辑公告', en: 'Edit Announcements' },
   'btn.announcements.publish': { zh: '发布公告', en: 'Publish Announcements' },
   'btn.announcements.withdraw': { zh: '撤回公告', en: 'Withdraw Announcements' },
@@ -81,6 +83,8 @@ const permissionNames = new Map(Object.entries({
   'settings.manage': 'Manage system settings',
   'modules.read': 'View module status',
   'modules.manage': 'Enable or disable modules',
+  'cache.read': 'View cache runtime status and region stats',
+  'cache.manage': 'Evict and warmup caches',
 }));
 
 const ZH_TO_EN_MAP = new Map<string, string>(

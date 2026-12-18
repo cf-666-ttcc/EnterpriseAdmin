@@ -16,6 +16,8 @@ public sealed class AppMetrics : IDisposable
     private readonly Counter<long> _jobsCompleted;
     private readonly Counter<long> _jobsFailed;
     private readonly Counter<long> _jobPollErrors;
+    private readonly Counter<long> _cacheRequests;
+    private readonly Counter<long> _cacheEvictions;
     private long _queueBacklog;
 
     public AppMetrics()
@@ -26,6 +28,8 @@ public sealed class AppMetrics : IDisposable
         _jobsCompleted = _meter.CreateCounter<long>("jobs.completed", "{job}", "Count of completed background jobs");
         _jobsFailed = _meter.CreateCounter<long>("jobs.failed", "{job}", "Count of failed background jobs");
         _jobPollErrors = _meter.CreateCounter<long>("jobs.worker.poll_errors", "{error}", "Count of background job worker polling failures");
+        _cacheRequests = _meter.CreateCounter<long>("cache.requests", "{request}", "Count of application cache lookups by region and outcome");
+        _cacheEvictions = _meter.CreateCounter<long>("cache.evictions", "{eviction}", "Count of application cache evictions by region and trigger");
         _meter.CreateObservableGauge("jobs.queue.backlog", () => Interlocked.Read(ref _queueBacklog), "{job}", "Current pending background jobs");
     }
 
@@ -58,6 +62,20 @@ public sealed class AppMetrics : IDisposable
 
     public void SetQueueBacklog(long count) =>
         Interlocked.Exchange(ref _queueBacklog, count);
+
+    public void RecordCacheRequest(string region, bool hit) =>
+        _cacheRequests.Add(1, new TagList
+        {
+            { "cache.region", region },
+            { "cache.outcome", hit ? "hit" : "miss" }
+        });
+
+    public void RecordCacheEviction(string region, string trigger) =>
+        _cacheEvictions.Add(1, new TagList
+        {
+            { "cache.region", region },
+            { "cache.trigger", trigger }
+        });
 
     public void Dispose() => _meter.Dispose();
 }

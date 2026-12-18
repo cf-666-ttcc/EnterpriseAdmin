@@ -118,6 +118,11 @@ const messages: LocaleMessages = {
   'errors.SCHEDULE_RUN_NOT_FOUND': '计划执行记录不存在或无权访问',
   'errors.SETTING_GROUP_NOT_FOUND': '配置分组不存在或无权访问',
   'errors.SETTING_REVISION_NOT_FOUND': '配置版本不存在或无权访问',
+  'errors.CACHE_REGION_NOT_FOUND': '缓存域不存在',
+  'errors.CACHE_PREVIEW_NOT_SUPPORTED': '该缓存域不支持诊断预览',
+  'errors.CACHE_TARGET_EVICTION_NOT_SUPPORTED': '该缓存域不支持按目标精准失效',
+  'errors.CACHE_TARGET_INVALID': '清理目标标识格式无效',
+  'errors.CACHE_WARMUP_NOT_SUPPORTED': '该缓存域不支持主动预热',
 };
 
 export default messages;

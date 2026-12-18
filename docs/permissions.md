@@ -57,6 +57,8 @@
 | `audit.read` | Audit | 只读查询审计事件列表与详情（默认不授予 `SystemAdmin`） | 否 |
 | `dictionaries.manage` | SystemConfig | 维护数据字典类型与字典项启停、排序 | 否 |
 | `settings.manage` | SystemConfig | 维护非敏感系统参数白名单 | 否 |
+| `cache.read` | SystemConfig | 查看缓存运行态指标、分域命中统计与非敏感公共域摘要 | 否 |
+| `cache.manage` | SystemConfig | 执行缓存预热、按目标精准失效与受控清空操作 | 否 |
 | `assets.read` | Assets | 查看资产列表与详情 | 是 |
 | `assets.manage` | Assets | 新建、编辑与停用资产 | 是 |
 
@@ -176,6 +178,8 @@
 | 手动触发、失败重试 | `schedules.run`。下载仍由任务结果策略单独授权 |
 | 读取设置分组、写入、查看历史及恢复 | `settings.manage`。`GET /api/v1/settings/public` 只对外提供品牌和默认值 |
 | 查看模块、预览及提交状态变更 | 查看需要 `modules.read`，预览和提交需要 `modules.manage`。重新启用不会为角色自动增加授权 |
+| 查看缓存总览与公共域诊断预览 | `cache.read`（敏感认证域禁止预览，返回 `400 CACHE_PREVIEW_NOT_SUPPORTED`） |
+| 缓存域清理、按目标精准失效、预热与全量清空 | `cache.manage`（全部操作写入 `audit_events` 审计日志，并经过同源 Cookie + CSRF + 限流校验） |
 
 ## 5. 跨模块验收账号矩阵（Acceptance Accounts）
 

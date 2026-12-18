@@ -33,7 +33,7 @@ public sealed class MenuAuthorizationService(
         var generation = cache.Version([AuthCache.Menus]);
         if (_menus is { } current && current.Generation == generation) return current.Items;
         var items = await cache.ReadAsync("menus", [AuthCache.Menus], token => db.MenuItems.AsNoTracking()
-            .OrderBy(m => m.SortOrder).ThenBy(m => m.Code).ToListAsync(token), ct);
+            .OrderBy(m => m.SortOrder).ThenBy(m => m.Code).ToListAsync(token), ct, AuthCache.MenusRegionKey);
         _menus = (generation, items);
         return items;
     }
@@ -52,7 +52,7 @@ public sealed class MenuAuthorizationService(
         var grantedMenuIds = await cache.ReadAsync($"roles:{string.Join(',', roleIds.Order())}",
             [AuthCache.Menus, .. roleIds.Select(AuthCache.Role)],
             token => db.RoleMenus.AsNoTracking().Where(rm => roleIds.Contains(rm.RoleId))
-                .Select(rm => rm.MenuItemId).Distinct().ToListAsync(token), ct);
+                .Select(rm => rm.MenuItemId).Distinct().ToListAsync(token), ct, AuthCache.RolesRegionKey);
 
         HashSet<string>? enabledModuleSet = null;
         if (moduleStates is ModuleStateProvider concrete)

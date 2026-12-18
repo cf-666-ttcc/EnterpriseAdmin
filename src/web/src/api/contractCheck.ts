@@ -96,6 +96,15 @@ import type {
   PreviewModuleStateInput,
   UpdateModuleStateInput,
 } from '@/features/modules/types';
+import type {
+  CacheBackendStatsDto,
+  CacheOperationResultDto,
+  CacheOverviewDto,
+  CachePreviewItemDto,
+  CacheRegionDto,
+  CacheRegionPreviewDto,
+  EvictCacheTargetRequest,
+} from '@/features/cache/types';
 
 type Schemas = components['schemas'];
 
@@ -327,6 +336,30 @@ export type _CheckModuleStateChangePreview = Expect<
     Widen<ModuleStateChangePreviewDto, 'currentState' | 'targetState'>,
     Schemas['ModuleStateChangePreviewDto']
   >
+>;
+
+/* ==================== Cache Management Response & Request Checks ==================== */
+
+export type _CheckCacheBackendStats = Expect<
+  IsResponseContract<CacheBackendStatsDto, Schemas['CacheBackendStatsDto']>
+>;
+export type _CheckCacheRegion = Expect<
+  IsResponseContract<CacheRegionDto, Schemas['CacheRegionDto']>
+>;
+export type _CheckCacheOverview = Expect<
+  IsResponseContract<CacheOverviewDto, Schemas['CacheOverviewDto']>
+>;
+export type _CheckCachePreviewItem = Expect<
+  IsResponseContract<CachePreviewItemDto, Schemas['CachePreviewItemDto']>
+>;
+export type _CheckCacheRegionPreview = Expect<
+  IsResponseContract<CacheRegionPreviewDto, Schemas['CacheRegionPreviewDto']>
+>;
+export type _CheckCacheOperationResult = Expect<
+  IsResponseContract<CacheOperationResultDto, Schemas['CacheOperationResultDto']>
+>;
+export type _CheckEvictCacheTargetRequest = Expect<
+  IsRequestContract<EvictCacheTargetRequest, Schemas['EvictCacheTargetRequest']>
 >;
 
 /* ==================== Paged Envelope Contract Checks ==================== */

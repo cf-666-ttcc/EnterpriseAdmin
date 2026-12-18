@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Persistence;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -41,6 +42,10 @@ public static class PermissionsModule
             services.AddScoped<IAuthorizationScopeService>(sp => sp.GetRequiredService<AuthorizationScopeService>());
             services.AddScoped<IMenuAuthorizationService, MenuAuthorizationService>();
             services.AddScoped<RoleGrantService>();
+            services.AddSingleton<ICacheRegionRegistration, AuthUsersCacheRegion>();
+            services.AddSingleton<ICacheRegionRegistration, AuthRolesCacheRegion>();
+            services.AddSingleton<ICacheRegionRegistration, AuthDepartmentsCacheRegion>();
+            services.AddSingleton<ICacheRegionRegistration, AuthMenusCacheRegion>();
         },
         ConfigureModel: model =>
         {

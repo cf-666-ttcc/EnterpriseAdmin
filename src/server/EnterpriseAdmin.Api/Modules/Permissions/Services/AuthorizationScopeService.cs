@@ -64,15 +64,15 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
         {
             var generation = cache?.Generation;
             var profile = cache is null ? await LoadProfileAsync(userId, ct)
-                : await cache.ReadAsync(userTag, profileTags, token => LoadProfileAsync(userId, token), ct);
+                : await cache.ReadAsync(userTag, profileTags, token => LoadProfileAsync(userId, token), ct, AuthCache.UsersRegionKey);
             if (profile is null) return null;
 
             var roleIds = profile.RoleIds!;
             var roleTags = roleIds.Select(AuthCache.Role).ToArray();
             var access = cache is null ? await LoadAccessAsync(roleIds, ct)
-                : await cache.ReadAsync($"grants:{string.Join(',', roleIds)}", roleTags, token => LoadAccessAsync(roleIds, token), ct);
+                : await cache.ReadAsync($"grants:{string.Join(',', roleIds)}", roleTags, token => LoadAccessAsync(roleIds, token), ct, AuthCache.RolesRegionKey);
             var tree = cache is null ? await LoadDepartmentTreeAsync(ct)
-                : await cache.ReadAsync("departments", [AuthCache.Departments], LoadDepartmentTreeAsync, ct);
+                : await cache.ReadAsync("departments", [AuthCache.Departments], LoadDepartmentTreeAsync, ct, AuthCache.DepartmentsRegionKey);
             var user = profile with { Roles = access.Names, Grants = access.Grants, AllDepartments = tree.Links };
             if (cache is null) return user;
 
@@ -135,6 +135,14 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
         var links = await _dbContext.Departments.AsNoTracking()
             .Select(d => new DepartmentLink(d.Id, d.ParentId)).ToListAsync(ct);
         return new DepartmentTree(links.AsReadOnly());
+    }
+
+    internal async Task<IReadOnlyList<DepartmentLink>> GetDepartmentTreeSnapshotAsync(CancellationToken ct)
+    {
+        var tree = _cache is null || _dbContext.Database.CurrentTransaction is not null
+            ? await LoadDepartmentTreeAsync(ct)
+            : await _cache.ReadAsync("departments", [AuthCache.Departments], LoadDepartmentTreeAsync, ct, AuthCache.DepartmentsRegionKey);
+        return tree.Links;
     }
 
     private sealed record RoleAccess(List<string> Names, List<GrantRule> Grants);

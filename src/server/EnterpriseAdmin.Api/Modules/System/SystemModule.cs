@@ -1,5 +1,7 @@
 using System.Globalization;
+using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Modules.CacheManagement.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Configuration;
@@ -21,6 +23,8 @@ public static class SystemModule
     public const string SettingsManage = "settings.manage";
     public const string ModulesRead = "modules.read";
     public const string ModulesManage = "modules.manage";
+    public const string CacheRead = "cache.read";
+    public const string CacheManage = "cache.manage";
 
     public static readonly ModuleManifest Manifest = new(
         Key: "system",
@@ -31,6 +35,8 @@ public static class SystemModule
             new(SettingsManage, "settings", "manage", "管理系统参数", false),
             new(ModulesRead, "modules", "read", "查看运行态模块状态", false),
             new(ModulesManage, "modules", "manage", "管理运行态模块启停", false),
+            new(CacheRead, "cache", "read", "查看缓存运行态与区域统计", false),
+            new(CacheManage, "cache", "manage", "管理缓存清理与预热", false),
         ],
         Menus:
         [
@@ -42,6 +48,8 @@ public static class SystemModule
             new("btn.settings.save", MenuType.Button, "保存系统参数", "menu.settings", null, null, null, SettingsManage, 10),
             new("menu.modules", MenuType.Menu, "模块管理", "dir.system", "/system/modules", "ModulesPage", "AppstoreOutlined", ModulesRead, 25),
             new("btn.modules.manage", MenuType.Button, "管理模块启停", "menu.modules", null, null, null, ModulesManage, 10),
+            new("menu.cache", MenuType.Menu, "缓存管理", "dir.system", "/system/cache", "CacheManagementPage", "DatabaseOutlined", CacheRead, 30),
+            new("btn.cache.manage", MenuType.Button, "清理与预热缓存", "menu.cache", null, null, null, CacheManage, 10),
         ],
         RegisterServices: services =>
         {
@@ -212,6 +220,12 @@ public static class SystemModule
             services.AddScoped<IModulePreconditionCheck, PendingMigrationsPreconditionCheck>();
             services.AddSingleton<ModuleStartupReconciler>();
             services.AddHostedService(sp => sp.GetRequiredService<ModuleStartupReconciler>());
+
+            // Cache Management services & system cache regions
+            services.AddScoped<CacheManagementService>();
+            services.AddSingleton<ICacheRegionRegistration, ModuleStateCacheRegion>();
+            services.AddSingleton<ICacheRegionRegistration, DictionariesCacheRegion>();
+            services.AddSingleton<ICacheRegionRegistration, PublicBrandCacheRegion>();
         },
         ConfigureModel: model =>
         {
@@ -229,7 +243,8 @@ public static class SystemModule
                 "dir.system",
                 "menu.dictionaries", "btn.dictionaries.manage",
                 "menu.settings", "btn.settings.save",
-                "menu.modules", "btn.modules.manage"
+                "menu.modules", "btn.modules.manage",
+                "menu.cache", "btn.cache.manage"
             ]
         },
         AuditMetadataKeys:
@@ -241,7 +256,11 @@ public static class SystemModule
             "moduleKey",
             "fromStatus",
             "toStatus",
-            "targetStatus"
+            "targetStatus",
+            "cacheRegion",
+            "cacheTargetId",
+            "cacheEvictScope",
+            "cacheAffectedRegions"
         ],
         IsRequired: true,
         Dependencies: ["core", "permissions", "audit"]);
