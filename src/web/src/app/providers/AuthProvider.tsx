@@ -195,6 +195,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       },
       onServerError: (error) => {
+        if (error.status === 503 && error.code === 'SERVICE_IN_MAINTENANCE') {
+          void queryClient.invalidateQueries({ queryKey: brandKeys.public });
+          if (window.location.pathname !== '/maintenance' && window.location.pathname !== '/login') {
+            navigate('/maintenance', {
+              replace: true,
+              state: { detail: error.problem?.detail },
+            });
+          }
+          return;
+        }
         const codeText = error.code ? `[${error.code}] ` : '';
         const traceText = error.traceId ? translate('errors.traceParen', { traceId: error.traceId }) : '';
         message.error({
@@ -209,7 +219,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       },
     });
-  }, [clearSessionState, message, navigate, refreshUser]);
+  }, [clearSessionState, message, navigate, queryClient, refreshUser]);
 
   const login = useCallback(
     async (input: LoginInput): Promise<CurrentUser> => {

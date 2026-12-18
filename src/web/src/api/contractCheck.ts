@@ -72,6 +72,7 @@ import type {
   FileStorageStatsDto,
 } from '@/features/files/types';
 import type {
+  ClientIpInfoDto,
   CreateDictionaryTypeInput,
   DictionaryItemDto,
   DictionaryItemReferencesDto,
@@ -80,6 +81,8 @@ import type {
   PatchSettingGroupInput,
   PublicBrandDto,
   RestoreSettingRevisionInput,
+  RetentionPreviewDto,
+  RetentionTablePreviewDto,
   RevokeSessionsResultDto,
   SessionSummaryDto,
   SettingDiffEntry,
@@ -428,6 +431,15 @@ export type _CheckRevokeSessionsResult = Expect<
 >;
 export type _CheckPagedUserSessions = Expect<
   IsResponseContract<PagedResult<UserSessionDto>, Schemas['PagedResultOfUserSessionDto']>
+>;
+export type _CheckClientIpInfo = Expect<
+  IsResponseContract<ClientIpInfoDto, Schemas['ClientIpInfoDto']>
+>;
+export type _CheckRetentionTablePreview = Expect<
+  IsResponseContract<RetentionTablePreviewDto, Schemas['RetentionTablePreviewDto']>
+>;
+export type _CheckRetentionPreview = Expect<
+  IsResponseContract<RetentionPreviewDto, Schemas['RetentionPreviewDto']>
 >;
 
 export type _CheckNotification = Expect<

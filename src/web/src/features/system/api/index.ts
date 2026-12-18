@@ -6,6 +6,7 @@ import {
 import type { PagedResult } from '@/api/types';
 import type { StoredFileDto } from '@/features/profile/types';
 import type {
+  ClientIpInfoDto,
   CreateDictionaryTypeInput,
   DictionaryItemDto,
   DictionaryItemReferencesDto,
@@ -13,6 +14,7 @@ import type {
   PatchSettingGroupInput,
   PublicBrandDto,
   RestoreSettingRevisionInput,
+  RetentionPreviewDto,
   RevokeSessionsResultDto,
   SessionListParams,
   SessionSummaryDto,
@@ -119,6 +121,18 @@ export const systemApi = {
     unwrapOpenApi<SettingGroupDto[]>(
       openapiClient.GET('/api/v1/settings/groups', { signal }),
       'GET',
+    ),
+
+  getClientIp: (signal?: AbortSignal) =>
+    unwrapOpenApi<ClientIpInfoDto>(
+      openapiClient.GET('/api/v1/settings/client-ip', { signal }),
+      'GET',
+    ),
+
+  previewRetention: () =>
+    unwrapOpenApi<RetentionPreviewDto>(
+      openapiClient.POST('/api/v1/system/retention/preview', {}),
+      'POST',
     ),
 
   patchSettingGroup: (group: string, input: PatchSettingGroupInput) =>

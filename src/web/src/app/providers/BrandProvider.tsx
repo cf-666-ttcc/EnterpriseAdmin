@@ -2,9 +2,20 @@ import React, { useCallback, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
 import type { PublicBrandDto } from '@/api/types';
-import { BrandContext, DEFAULT_BRAND, brandKeys, type SiteBrandState } from './BrandContext';
+import {
+  BrandContext,
+  DEFAULT_BRAND,
+  brandKeys,
+  type SiteBannerLevel,
+  type SiteBrandState,
+} from './BrandContext';
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+function normalizeBannerLevel(raw?: string | null): SiteBannerLevel {
+  if (raw === 'warning' || raw === 'error') return raw;
+  return 'info';
+}
 
 export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const qc = useQueryClient();
@@ -40,6 +51,11 @@ export const BrandProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       defaultLocale: data?.defaultLocale || DEFAULT_BRAND.defaultLocale,
       defaultTimezone: data?.defaultTimezone || DEFAULT_BRAND.defaultTimezone,
       defaultDateFormat: data?.defaultDateFormat || DEFAULT_BRAND.defaultDateFormat,
+      maintenanceModeEnabled: Boolean(data?.maintenanceModeEnabled),
+      maintenanceMessage: data?.maintenanceMessage?.trim() || DEFAULT_BRAND.maintenanceMessage || '',
+      siteBannerEnabled: Boolean(data?.siteBannerEnabled),
+      siteBannerMessage: data?.siteBannerMessage?.trim() || '',
+      siteBannerLevel: normalizeBannerLevel(data?.siteBannerLevel),
       isLoaded: query.isSuccess,
       isError: query.isError,
     };

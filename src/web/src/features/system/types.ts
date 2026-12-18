@@ -26,7 +26,16 @@ export interface UpdateSystemSettingsInput {
 
 export type SiteDefaultsDto = Schemas['SiteDefaultsDto'];
 
-export type SettingGroupKey = 'brand' | 'regional' | 'files' | 'messaging' | (string & {});
+export type SettingGroupKey =
+  | 'brand'
+  | 'regional'
+  | 'files'
+  | 'messaging'
+  | 'monitoring'
+  | 'maintenance'
+  | 'security'
+  | 'retention'
+  | (string & {});
 export type GroupedSettingItemDto = Schemas['GroupedSettingItemDto'];
 export type SettingValueSource = GroupedSettingItemDto['source'];
 
@@ -57,6 +66,9 @@ export type DictionaryItemReferencesDto = Schemas['DictionaryItemReferencesDto']
 export type UserSessionDto = Schemas['UserSessionDto'];
 export type SessionSummaryDto = Schemas['SessionSummaryDto'];
 export type RevokeSessionsResultDto = Schemas['RevokeSessionsResultDto'];
+export type ClientIpInfoDto = Schemas['ClientIpInfoDto'];
+export type RetentionTablePreviewDto = Schemas['RetentionTablePreviewDto'];
+export type RetentionPreviewDto = Schemas['RetentionPreviewDto'];
 
 export interface SessionListParams {
   page?: number;

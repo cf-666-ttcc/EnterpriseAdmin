@@ -33,7 +33,7 @@ public sealed class CacheManagementIntegrationTests
         var overview = await sysadmin.GetFromJsonAsync<CacheOverviewDto>("/api/v1/cache/overview");
         Assert.NotNull(overview);
         Assert.Equal("InMemory", overview.Backend.Provider);
-        Assert.Equal(8, overview.Regions.Count);
+        Assert.Equal(9, overview.Regions.Count);
 
         // 2. Preview: sensitive regions blocked (400), public region returns sanitized summary (200)
         var usersPreview = await sysadmin.GetAsync("/api/v1/cache/regions/auth.users/preview");

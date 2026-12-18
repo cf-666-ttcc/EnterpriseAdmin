@@ -96,6 +96,12 @@ const messages: LocaleMessages = {
   'shell.colorGeekblue': 'Geek Blue',
   'shell.colorPurple': 'Golden Purple',
   'shell.workbenchTabs': 'Workbench Tabs',
+  'shell.maintenanceTitle': 'System Under Maintenance',
+  'shell.maintenanceDefaultMessage': 'The system is undergoing scheduled maintenance. Please try again later.',
+  'shell.maintenanceRecheck': 'Check Again',
+  'shell.maintenanceAdminLogin': 'Administrator Sign In',
+  'shell.maintenanceStillActive': 'Maintenance mode is still active. Please try again shortly.',
+  'shell.maintenanceBannerAdmin': 'Maintenance mode is active: only System Administrators and allowlisted IPs can access business APIs.',
 };
 
 export default messages;

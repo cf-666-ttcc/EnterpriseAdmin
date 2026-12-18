@@ -291,6 +291,36 @@
         }
       }
     },
+    "/api/v1/system/retention/preview": {
+      "post": {
+        "tags": [
+          "DataRetention"
+        ],
+        "description": "所需权限（任一） settings.manage。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPreviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dictionaries": {
       "get": {
         "tags": [
@@ -931,6 +961,36 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SiteDefaultsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/client-ip": {
+      "get": {
+        "tags": [
+          "Settings"
+        ],
+        "description": "所需权限（任一） settings.manage。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientIpInfoDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientIpInfoDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientIpInfoDto"
                 }
               }
             }
@@ -8962,6 +9022,20 @@
           }
         }
       },
+      "ClientIpInfoDto": {
+        "required": [
+          "clientIp"
+        ],
+        "type": "object",
+        "properties": {
+          "clientIp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "CloneRoleRequest": {
         "required": [
           "name"
@@ -12446,6 +12520,26 @@
           },
           "defaultDateFormat": {
             "type": "string"
+          },
+          "maintenanceModeEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "maintenanceMessage": {
+            "type": "string",
+            "default": "系统正在例行维护，请稍后再试。"
+          },
+          "siteBannerEnabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "siteBannerMessage": {
+            "type": "string",
+            "default": ""
+          },
+          "siteBannerLevel": {
+            "type": "string",
+            "default": "info"
           }
         }
       },
@@ -12752,6 +12846,67 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "RetentionPreviewDto": {
+        "required": [
+          "cleanupEnabled",
+          "evaluatedAtUtc",
+          "tables"
+        ],
+        "type": "object",
+        "properties": {
+          "cleanupEnabled": {
+            "type": "boolean"
+          },
+          "evaluatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RetentionTablePreviewDto"
+            }
+          }
+        }
+      },
+      "RetentionTablePreviewDto": {
+        "required": [
+          "tableKey",
+          "displayName",
+          "retentionDays",
+          "cutoffUtc",
+          "eligibleCount",
+          "oldestRecordUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "tableKey": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cutoffUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eligibleCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "oldestRecordUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -14442,6 +14597,9 @@
   "tags": [
     {
       "name": "Transfers"
+    },
+    {
+      "name": "DataRetention"
     },
     {
       "name": "Dictionaries"

@@ -21,7 +21,9 @@ export function isSafeReturnPath(url: string | null | undefined): url is string 
     pathname !== '/force-change-password' &&
     !pathname.startsWith('/force-change-password/') &&
     pathname !== '/setup' &&
-    !pathname.startsWith('/setup/')
+    !pathname.startsWith('/setup/') &&
+    pathname !== '/maintenance' &&
+    !pathname.startsWith('/maintenance/')
   );
 }
 

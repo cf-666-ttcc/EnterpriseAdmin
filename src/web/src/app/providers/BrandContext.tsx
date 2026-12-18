@@ -5,6 +5,8 @@ export const brandKeys = {
   public: ['public-brand'] as const,
 };
 
+export type SiteBannerLevel = 'info' | 'warning' | 'error';
+
 export interface SiteBrandState {
   siteName: string;
   primaryColor: string;
@@ -13,6 +15,11 @@ export interface SiteBrandState {
   defaultLocale: string;
   defaultTimezone: string;
   defaultDateFormat: string;
+  maintenanceModeEnabled: boolean;
+  maintenanceMessage: string;
+  siteBannerEnabled: boolean;
+  siteBannerMessage: string;
+  siteBannerLevel: SiteBannerLevel;
   isLoaded: boolean;
   isError: boolean;
   refreshBrand: () => Promise<void>;
@@ -26,6 +33,11 @@ export const DEFAULT_BRAND: PublicBrandDto = {
   defaultLocale: 'zh-CN',
   defaultTimezone: 'Asia/Shanghai',
   defaultDateFormat: 'YYYY-MM-DD',
+  maintenanceModeEnabled: false,
+  maintenanceMessage: '系统正在例行维护，请稍后再试。',
+  siteBannerEnabled: false,
+  siteBannerMessage: '',
+  siteBannerLevel: 'info',
 };
 
 export const BrandContext = createContext<SiteBrandState>({
@@ -36,6 +48,11 @@ export const BrandContext = createContext<SiteBrandState>({
   defaultLocale: DEFAULT_BRAND.defaultLocale,
   defaultTimezone: DEFAULT_BRAND.defaultTimezone,
   defaultDateFormat: DEFAULT_BRAND.defaultDateFormat,
+  maintenanceModeEnabled: false,
+  maintenanceMessage: DEFAULT_BRAND.maintenanceMessage ?? '',
+  siteBannerEnabled: false,
+  siteBannerMessage: '',
+  siteBannerLevel: 'info',
   isLoaded: false,
   isError: false,
   refreshBrand: async () => {},

@@ -11,6 +11,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Modal,
   Select,
   Skeleton,
   Space,
@@ -24,14 +25,17 @@ import {
 import {
   DeleteOutlined,
   DiffOutlined,
+  ExperimentOutlined,
   HistoryOutlined,
   ReloadOutlined,
   RollbackOutlined,
   SaveOutlined,
+  ScheduleOutlined,
   UndoOutlined,
   UploadOutlined,
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/providers/AuthContext';
 import { brandKeys, useSiteBrand } from '@/app/providers/BrandContext';
@@ -56,6 +60,8 @@ import { BUTTON_CODES } from '../constants/buttonCodes';
 import { settingsKeys } from '../api/queryKeys';
 import type {
   GroupedSettingItemDto,
+  RetentionPreviewDto,
+  RetentionTablePreviewDto,
   SettingGroupDto,
   SettingRevisionDto,
 } from '../types';
@@ -100,12 +106,18 @@ function normalizeForCompare(val: string | null | undefined): string {
 }
 
 export const SettingsPage: React.FC = () => {
-  const { message } = AntdApp.useApp();
+  const { message, modal } = AntdApp.useApp();
   const { t } = useI18n();
+  const navigate = useNavigate();
   const settingOptions: Record<string, { value: string; label: string }[]> = {
     DefaultLocale: getLocaleOptions(t),
     DefaultTimezone: getTimezoneOptions(t),
     DefaultDateFormat: DATE_FORMAT_OPTIONS,
+    SiteBannerLevel: [
+      { value: 'info', label: t('system.bannerLevelInfo') },
+      { value: 'warning', label: t('system.bannerLevelWarning') },
+      { value: 'error', label: t('system.bannerLevelError') },
+    ],
   };
   const { hasPermission, hasButton, isModuleEnabled } = useAuth();
   const { logoUrl: activeBrandLogoUrl, hasCustomLogo, refreshBrand } = useSiteBrand();
@@ -144,6 +156,7 @@ export const SettingsPage: React.FC = () => {
     currentGroup: SettingGroupDto;
     diffItems: ChangeDiffItem[];
   } | null>(null);
+  const [retentionPreview, setRetentionPreview] = useState<RetentionPreviewDto | null>(null);
 
   useDirtyGuard(isDirty);
 
@@ -228,6 +241,19 @@ export const SettingsPage: React.FC = () => {
         signal,
       ),
     enabled: historyOpen,
+  });
+
+  const clientIpQuery = useQuery({
+    queryKey: ['settings', 'client-ip'],
+    queryFn: ({ signal }) => systemApi.getClientIp(signal),
+    enabled: activeGroup?.group === 'security',
+  });
+
+  const retentionPreviewMutation = useMutation({
+    mutationFn: () => systemApi.previewRetention(),
+    onSuccess: (data) => {
+      setRetentionPreview(data);
+    },
   });
 
   const uploadLogoMutation = useMutation({
@@ -348,11 +374,29 @@ export const SettingsPage: React.FC = () => {
       return;
     }
 
-    setPendingSave({
+    const nextPending = {
       group: activeGroup,
       values: changedValues,
       diffItems,
-    });
+    };
+
+    const enablingMaintenance =
+      activeGroup.group === 'maintenance' &&
+      changedValues.MaintenanceModeEnabled === 'true';
+
+    if (enablingMaintenance) {
+      modal.confirm({
+        title: t('system.maintenanceConfirmTitle'),
+        content: t('system.maintenanceConfirmDesc'),
+        okText: t('common.confirm'),
+        cancelText: t('common.cancel'),
+        okButtonProps: { danger: true },
+        onOk: () => setPendingSave(nextPending),
+      });
+      return;
+    }
+
+    setPendingSave(nextPending);
   };
 
   const handleReloadConflict = async () => {
@@ -697,8 +741,25 @@ export const SettingsPage: React.FC = () => {
                     />
                   )}
 
+                  {activeGroup.group === 'security' && (
+                    <Alert
+                      type="info"
+                      showIcon
+                      style={{ marginBottom: 16 }}
+                      title={t('system.securityClientIpBanner', {
+                        ip: clientIpQuery.data?.clientIp || t('system.securityClientIpUnknown'),
+                      })}
+                      description={t('system.securityClientIpHint')}
+                    />
+                  )}
+
                   {activeGroup.items.map((item) => {
-                    const isOptional = item.key === 'SiteLogoFileId' || item.valueType === 'boolean';
+                    const isOptional =
+                      item.key === 'SiteLogoFileId' ||
+                      item.key === 'MaintenanceAllowIps' ||
+                      item.key === 'SiteBannerMessage' ||
+                      item.key === 'AdminIpAllowlist' ||
+                      item.valueType === 'boolean';
                     const hasSelect = Boolean(settingOptions[item.key]);
                     const extraMeta = [
                       item.description,
@@ -777,15 +838,34 @@ export const SettingsPage: React.FC = () => {
 
                   {canSave && (
                     <Form.Item>
-                      <Button
-                        type="primary"
-                        htmlType="submit"
-                        icon={<SaveOutlined />}
-                        loading={saveGroupMutation.isPending}
-                        data-testid="settings-save-btn"
-                      >
-                        {t('system.settingsSave')}
-                      </Button>
+                      <Space wrap>
+                        <Button
+                          type="primary"
+                          htmlType="submit"
+                          icon={<SaveOutlined />}
+                          loading={saveGroupMutation.isPending}
+                          data-testid="settings-save-btn"
+                        >
+                          {t('system.settingsSave')}
+                        </Button>
+                        {activeGroup.group === 'retention' && (
+                          <>
+                            <Button
+                              icon={<ExperimentOutlined />}
+                              loading={retentionPreviewMutation.isPending}
+                              onClick={() => retentionPreviewMutation.mutate()}
+                            >
+                              {t('system.retentionPreviewBtn')}
+                            </Button>
+                            <Button
+                              icon={<ScheduleOutlined />}
+                              onClick={() => navigate('/jobs/recurring')}
+                            >
+                              {t('system.retentionGoRecurringBtn')}
+                            </Button>
+                          </>
+                        )}
+                      </Space>
                     </Form.Item>
                   )}
                 </Form>
@@ -897,6 +977,77 @@ export const SettingsPage: React.FC = () => {
             }
           />
         )}
+
+        {/* Retention Dry-Run preview modal */}
+        <Modal
+          open={Boolean(retentionPreview)}
+          title={t('system.retentionPreviewTitle')}
+          width={760}
+          footer={
+            <Button type="primary" onClick={() => setRetentionPreview(null)}>
+              {t('common.close')}
+            </Button>
+          }
+          onCancel={() => setRetentionPreview(null)}
+        >
+          {retentionPreview && (
+            <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+              <Alert
+                type={retentionPreview.cleanupEnabled ? 'info' : 'warning'}
+                showIcon
+                title={t('system.retentionPreviewSummary', {
+                  time: formatDateTime(retentionPreview.evaluatedAtUtc),
+                  status: retentionPreview.cleanupEnabled
+                    ? t('system.retentionPreviewEnabled')
+                    : t('system.retentionPreviewDisabled'),
+                })}
+              />
+              <Table<RetentionTablePreviewDto>
+                rowKey="tableKey"
+                size="small"
+                pagination={false}
+                dataSource={retentionPreview.tables}
+                columns={[
+                  {
+                    title: t('system.retentionColTable'),
+                    dataIndex: 'displayName',
+                    key: 'displayName',
+                  },
+                  {
+                    title: t('system.retentionColDays'),
+                    dataIndex: 'retentionDays',
+                    key: 'retentionDays',
+                    width: 100,
+                    render: (days: number) => t('system.retentionDaysValue', { days }),
+                  },
+                  {
+                    title: t('system.retentionColCutoff'),
+                    dataIndex: 'cutoffUtc',
+                    key: 'cutoffUtc',
+                    width: 170,
+                    render: (utc: string) => formatDateTime(utc),
+                  },
+                  {
+                    title: t('system.retentionColCount'),
+                    dataIndex: 'eligibleCount',
+                    key: 'eligibleCount',
+                    width: 120,
+                    render: (count: number) => (
+                      <Tag color={count > 0 ? 'orange' : 'default'}>{count}</Tag>
+                    ),
+                  },
+                  {
+                    title: t('system.retentionColOldest'),
+                    dataIndex: 'oldestRecordUtc',
+                    key: 'oldestRecordUtc',
+                    width: 170,
+                    render: (utc?: string | null) => (utc ? formatDateTime(utc) : t('common.none')),
+                  },
+                ]}
+              />
+            </Space>
+          )}
+        </Modal>
       </div>
     </PageContainer>
   );

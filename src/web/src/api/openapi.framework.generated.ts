@@ -258,6 +258,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/retention/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） settings.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["RetentionPreviewDto"];
+                        "application/json": components["schemas"]["RetentionPreviewDto"];
+                        "text/json": components["schemas"]["RetentionPreviewDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dictionaries": {
         parameters: {
             query?: never;
@@ -810,6 +848,44 @@ export interface paths {
                         "text/plain": components["schemas"]["SiteDefaultsDto"];
                         "application/json": components["schemas"]["SiteDefaultsDto"];
                         "text/json": components["schemas"]["SiteDefaultsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/client-ip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） settings.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ClientIpInfoDto"];
+                        "application/json": components["schemas"]["ClientIpInfoDto"];
+                        "text/json": components["schemas"]["ClientIpInfoDto"];
                     };
                 };
             };
@@ -6033,6 +6109,9 @@ export interface components {
             currentPassword: string;
             newPassword: string;
         };
+        ClientIpInfoDto: {
+            clientIp: null | string;
+        };
         CloneRoleRequest: {
             name: string;
             description?: null | string;
@@ -6943,6 +7022,16 @@ export interface components {
             defaultLocale: string;
             defaultTimezone: string;
             defaultDateFormat: string;
+            /** @default false */
+            maintenanceModeEnabled: boolean;
+            /** @default 系统正在例行维护，请稍后再试。 */
+            maintenanceMessage: string;
+            /** @default false */
+            siteBannerEnabled: boolean;
+            /** @default  */
+            siteBannerMessage: string;
+            /** @default info */
+            siteBannerLevel: string;
         };
         PublishInput: {
             /** Format: uuid */
@@ -7031,6 +7120,24 @@ export interface components {
             /** Format: int32 */
             expectedVersion: number;
             reason: string;
+        };
+        RetentionPreviewDto: {
+            cleanupEnabled: boolean;
+            /** Format: date-time */
+            evaluatedAtUtc: string;
+            tables: components["schemas"]["RetentionTablePreviewDto"][];
+        };
+        RetentionTablePreviewDto: {
+            tableKey: string;
+            displayName: string;
+            /** Format: int32 */
+            retentionDays: number;
+            /** Format: date-time */
+            cutoffUtc: string;
+            /** Format: int64 */
+            eligibleCount: number;
+            /** Format: date-time */
+            oldestRecordUtc: null | string;
         };
         RevokeSessionsResultDto: {
             /** Format: int32 */

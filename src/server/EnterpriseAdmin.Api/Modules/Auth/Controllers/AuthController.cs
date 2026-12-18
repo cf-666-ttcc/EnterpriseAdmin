@@ -10,6 +10,7 @@ using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -35,6 +36,7 @@ public sealed class AuthController : ControllerBase
     private readonly TimeProvider _timeProvider;
     private readonly UserSessionService? _sessionService;
     private readonly ILoginLogWriter? _loginLogWriter;
+    private readonly ISecurityPolicyProvider? _securityPolicy;
     private readonly AuthOptions _authOptions;
 
     public AuthController(
@@ -49,7 +51,8 @@ public sealed class AuthController : ControllerBase
         TimeProvider? timeProvider = null,
         UserSessionService? sessionService = null,
         IOptions<AuthOptions>? authOptions = null,
-        ILoginLogWriter? loginLogWriter = null)
+        ILoginLogWriter? loginLogWriter = null,
+        ISecurityPolicyProvider? securityPolicy = null)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -63,6 +66,7 @@ public sealed class AuthController : ControllerBase
         _sessionService = sessionService;
         _authOptions = authOptions?.Value ?? new AuthOptions();
         _loginLogWriter = loginLogWriter;
+        _securityPolicy = securityPolicy;
     }
 
     [HttpGet("csrf")]
@@ -94,8 +98,16 @@ public sealed class AuthController : ControllerBase
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
-        var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
-        if (result.IsLockedOut)
+        var policy = _securityPolicy is not null
+            ? await _securityPolicy.GetSnapshotAsync(ct)
+            : null;
+        var maxFailedAttempts = policy?.LockoutMaxFailedAttempts ?? Math.Clamp(_authOptions.MaxFailedAccessAttempts, 3, 20);
+        var lockoutMinutes = policy?.LockoutMinutes ?? Math.Clamp(_authOptions.LockoutMinutes, 1, 1440);
+        var idleMinutes = policy?.SessionIdleTimeoutMinutes ?? Math.Clamp(_authOptions.IdleTimeoutMinutes, 5, 1440);
+        var absoluteHours = policy?.SessionAbsoluteTimeoutHours ?? Math.Clamp(_authOptions.AbsoluteTimeoutHours, 1, 168);
+
+        var nowOffset = _timeProvider.GetUtcNow();
+        if (user.LockoutEnabled && user.LockoutEnd.HasValue && user.LockoutEnd.Value > nowOffset)
         {
             await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
                 new Dictionary<string, object?> { ["failureCode"] = "ACCOUNT_LOCKED" }, ct);
@@ -106,8 +118,33 @@ public sealed class AuthController : ControllerBase
             throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
         }
 
+        var result = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: false);
         if (!result.Succeeded)
         {
+            var lockedNow = false;
+            if (user.LockoutEnabled)
+            {
+                user.AccessFailedCount++;
+                if (user.AccessFailedCount >= maxFailedAttempts)
+                {
+                    user.LockoutEnd = nowOffset.AddMinutes(lockoutMinutes);
+                    user.AccessFailedCount = 0;
+                    lockedNow = true;
+                }
+                await _userManager.UpdateAsync(user);
+            }
+
+            if (lockedNow || result.IsLockedOut)
+            {
+                await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                    new Dictionary<string, object?> { ["failureCode"] = "ACCOUNT_LOCKED" }, ct);
+                if (_loginLogWriter is not null)
+                {
+                    await _loginLogWriter.WriteAsync(user.Id, user.UserName ?? trimmedUserName, user.DisplayName, LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", clientIp, userAgent, null, HttpContext.TraceIdentifier, ct);
+                }
+                throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
+            }
+
             await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
                 new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" }, ct);
             if (_loginLogWriter is not null)
@@ -117,11 +154,18 @@ public sealed class AuthController : ControllerBase
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
+        if (user.AccessFailedCount > 0 || user.LockoutEnd.HasValue)
+        {
+            user.AccessFailedCount = 0;
+            user.LockoutEnd = null;
+            await _userManager.UpdateAsync(user);
+        }
+
         Guid? sessionId = null;
         if (_sessionService is not null)
         {
-            var idleTimeout = TimeSpan.FromMinutes(Math.Clamp(_authOptions.IdleTimeoutMinutes, 5, 1440));
-            var absoluteTimeout = TimeSpan.FromHours(Math.Clamp(_authOptions.AbsoluteTimeoutHours, 1, 168));
+            var idleTimeout = TimeSpan.FromMinutes(idleMinutes);
+            var absoluteTimeout = TimeSpan.FromHours(absoluteHours);
             var session = await _sessionService.CreateSessionAsync(user.Id, clientIp, userAgent, idleTimeout, absoluteTimeout, ct);
             sessionId = session.Id;
             await _signInManager.SignInWithClaimsAsync(

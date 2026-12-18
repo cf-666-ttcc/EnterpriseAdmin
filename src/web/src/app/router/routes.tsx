@@ -19,6 +19,9 @@ const LoginPage = lazy(() =>
 const ForceChangePasswordPage = lazy(() =>
   import('@/features/auth/pages/ForceChangePasswordPage').then((m) => ({ default: m.ForceChangePasswordPage })),
 );
+const MaintenancePage = lazy(() =>
+  import('../pages/MaintenancePage').then((m) => ({ default: m.MaintenancePage })),
+);
 const DynamicMenuFallback = lazy(() =>
   import('../pages/DynamicMenuFallback').then((m) => ({ default: m.DynamicMenuFallback })),
 );
@@ -193,6 +196,8 @@ export const AppRoutes: React.FC = () => {
             )
           }
         />
+
+        <Route path="/maintenance" element={<MaintenancePage />} />
 
         <Route
           path="/"

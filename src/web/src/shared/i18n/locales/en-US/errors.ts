@@ -138,6 +138,9 @@ const messages: LocaleMessages = {
   'errors.ROLE_ALREADY_EXISTS': 'A role with this name already exists.',
   'errors.ROLE_CLONE_ESCALATION_FORBIDDEN': 'Cannot clone a role with permissions or scopes exceeding your own.',
   'errors.LAST_SYSADMIN_PROTECTED': 'At least one active system administrator must remain.',
+  'errors.SERVICE_IN_MAINTENANCE': 'System is currently under maintenance. Please try again later.',
+  'errors.IP_NOT_ALLOWED': 'Your current IP address is not in the allowed access list.',
+  'errors.SECURITY_POLICY_SELF_LOCKOUT': 'Your current client IP does not match the new allowlist. Save rejected to prevent self-lockout.',
 };
 
 export default messages;

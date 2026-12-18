@@ -96,6 +96,12 @@ const messages: LocaleMessages = {
   'shell.colorGeekblue': '极客蓝',
   'shell.colorPurple': '酱紫',
   'shell.workbenchTabs': '工作台标签页',
+  'shell.maintenanceTitle': '系统正在维护中',
+  'shell.maintenanceDefaultMessage': '系统正在例行维护，请稍后再试。',
+  'shell.maintenanceRecheck': '重新检查状态',
+  'shell.maintenanceAdminLogin': '管理员登录',
+  'shell.maintenanceStillActive': '系统仍处于维护状态，请稍后再试',
+  'shell.maintenanceBannerAdmin': '当前处于维护模式：仅系统管理员与维护白名单 IP 可正常访问业务接口。',
 };
 
 export default messages;

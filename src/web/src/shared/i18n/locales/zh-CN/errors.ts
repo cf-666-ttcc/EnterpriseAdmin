@@ -138,6 +138,9 @@ const messages: LocaleMessages = {
   'errors.ROLE_ALREADY_EXISTS': '角色名称已存在',
   'errors.ROLE_CLONE_ESCALATION_FORBIDDEN': '无权克隆包含超出自身权限或数据范围的角色',
   'errors.LAST_SYSADMIN_PROTECTED': '系统必须至少保留一名启用状态的系统管理员',
+  'errors.SERVICE_IN_MAINTENANCE': '系统正在维护中，请稍后再试',
+  'errors.IP_NOT_ALLOWED': '当前 IP 地址不在系统允许访问的白名单内',
+  'errors.SECURITY_POLICY_SELF_LOCKOUT': '当前客户端 IP 不在新的白名单范围内，为防止误锁已拒绝保存',
 };
 
 export default messages;
