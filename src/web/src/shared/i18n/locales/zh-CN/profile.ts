@@ -102,6 +102,13 @@ const messages: LocaleMessages = {
   'profile.sessionsLoginIp': '登录 / 最近 IP',
   'profile.sessionsLastActive': '最近活跃',
   'profile.sessionsExpiresAt': '到期时间',
+  'profile.loginHistoryTab': '近期登录记录',
+  'profile.loginHistoryTitle': '我的近期登录记录（近 90 天）',
+  'profile.loginHistoryEmpty': '暂无登录历史记录',
+  'profile.loginHistoryTime': '时间',
+  'profile.loginHistoryEvent': '事件',
+  'profile.loginHistoryIp': '客户端 IP',
+  'profile.loginHistoryDevice': '浏览器 / 系统',
 };
 
 export default messages;

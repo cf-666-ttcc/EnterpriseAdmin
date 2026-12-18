@@ -130,6 +130,9 @@ const messages: LocaleMessages = {
   'errors.PASSWORD_CHANGE_FAILED': '修改密码失败，请核对当前密码及新密码策略',
   'errors.CANNOT_REVOKE_CURRENT_SESSION': '不能下线当前正在使用的会话，请使用退出登录',
   'errors.SESSION_NOT_FOUND': '会话不存在或无权访问',
+  'errors.AUDIT_RANGE_TOO_LARGE': '审计查询时间范围不能超过 90 天',
+  'errors.AUDIT_INVALID_OUTCOME': '无效的审计结果状态',
+  'errors.LOGIN_LOG_INVALID_EVENT_TYPE': '无效的登录日志事件类型',
 };
 
 export default messages;

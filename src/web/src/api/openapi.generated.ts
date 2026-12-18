@@ -4884,6 +4884,12 @@ export interface paths {
                     fromUtc?: string;
                     toUtc?: string;
                     cursor?: string;
+                    actorId?: string;
+                    actorName?: string;
+                    resourceType?: string;
+                    resourceId?: string;
+                    outcome?: string;
+                    clientIp?: string;
                 };
                 header?: never;
                 path?: never;
@@ -4906,6 +4912,52 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/audit-events/exports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ExportAuditEventsRequest"];
+                    "text/json": components["schemas"]["ExportAuditEventsRequest"];
+                    "application/*+json": components["schemas"]["ExportAuditEventsRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EnqueuedJobResponse"];
+                        "application/json": components["schemas"]["EnqueuedJobResponse"];
+                        "text/json": components["schemas"]["EnqueuedJobResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5021,6 +5073,131 @@ export interface paths {
                         "text/plain": components["schemas"]["AuditEventDetailDto"];
                         "application/json": components["schemas"]["AuditEventDetailDto"];
                         "text/json": components["schemas"]["AuditEventDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/login-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    userName?: string;
+                    userId?: string;
+                    eventType?: string;
+                    clientIp?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfLoginLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfLoginLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfLoginLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/login-logs/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LoginLogSummaryDto"];
+                        "application/json": components["schemas"]["LoginLogSummaryDto"];
+                        "text/json": components["schemas"]["LoginLogSummaryDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/login-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfLoginLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfLoginLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfLoginLogDto"];
                     };
                 };
             };
@@ -6230,6 +6407,7 @@ export interface components {
             metadataJson: null | string;
             /** Format: date-time */
             createdAtUtc: string;
+            clientIp?: null | string;
         };
         BackgroundJobDto: {
             /** Format: uuid */
@@ -6679,6 +6857,21 @@ export interface components {
             /** Format: date-time */
             submittedAtUtc: null | string;
         };
+        ExportAuditEventsRequest: {
+            action?: null | string;
+            traceId?: null | string;
+            /** Format: uuid */
+            actorId?: null | string;
+            actorName?: null | string;
+            resourceType?: null | string;
+            resourceId?: null | string;
+            outcome?: null | string;
+            clientIp?: null | string;
+            /** Format: date-time */
+            fromUtc?: null | string;
+            /** Format: date-time */
+            toUtc?: null | string;
+        };
         ExternalSourcesSummaryDto: {
             historyQueryConfigured: boolean;
             /** @enum {string} */
@@ -6898,6 +7091,41 @@ export interface components {
             /** Format: int32 */
             failedLast24hCount: number;
         };
+        LoginLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: null | string;
+            userName: string;
+            displayName: null | string;
+            eventType: string;
+            failureCode: null | string;
+            clientIp: null | string;
+            browser: null | string;
+            operatingSystem: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            traceId: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        LoginLogSummaryDto: {
+            /** Format: int32 */
+            successCount: number;
+            /** Format: int32 */
+            failureCount: number;
+            /** Format: int32 */
+            lockedCount: number;
+            /** Format: int32 */
+            uniqueFailedIpCount: number;
+            topFailedIps: components["schemas"]["LoginLogTopItemDto"][];
+            topFailedUsers: components["schemas"]["LoginLogTopItemDto"][];
+        };
+        LoginLogTopItemDto: {
+            key: string;
+            /** Format: int32 */
+            count: number;
+        };
         LoginRequest: {
             userName: string;
             password: string;
@@ -7071,6 +7299,16 @@ export interface components {
         };
         PagedResultOfFileListItemDto: {
             items: components["schemas"]["FileListItemDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfLoginLogDto: {
+            items: components["schemas"]["LoginLogDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */

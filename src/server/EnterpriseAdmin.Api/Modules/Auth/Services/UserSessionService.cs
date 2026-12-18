@@ -44,6 +44,7 @@ public sealed class UserSessionService
     private readonly IAppCache? _cache;
     private readonly IRealtimePublisher _realtime;
     private readonly TimeProvider _timeProvider;
+    private readonly ILoginLogWriter? _loginLogWriter;
 
     public UserSessionService(
         AppDbContext dbContext,
@@ -51,7 +52,8 @@ public sealed class UserSessionService
         IAuditWriter auditWriter,
         IAppCache? cache = null,
         IRealtimePublisher? realtime = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ILoginLogWriter? loginLogWriter = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
@@ -59,6 +61,7 @@ public sealed class UserSessionService
         _cache = cache;
         _realtime = realtime ?? NullRealtimePublisher.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _loginLogWriter = loginLogWriter;
     }
 
     public static string SessionTag(Guid sessionId) => $"auth:session:{sessionId:N}";
@@ -393,6 +396,20 @@ public sealed class UserSessionService
         await _dbContext.SaveChangesAsync(ct);
 
         await InvalidateSessionsAsync(row.UserId, [row.Id], ct);
+        if (_loginLogWriter is not null)
+        {
+            await _loginLogWriter.WriteAsync(
+                row.UserId,
+                row.User.UserName ?? string.Empty,
+                row.User.DisplayName,
+                LoginEventTypes.SessionRevoked,
+                "AdminRevoked",
+                row.LastSeenIp ?? row.ClientIp,
+                row.UserAgent,
+                row.Id,
+                traceId,
+                ct);
+        }
         await _realtime.PublishToUserAsync(
             row.UserId,
             RealtimeChannels.Sessions,

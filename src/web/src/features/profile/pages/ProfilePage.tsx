@@ -13,6 +13,7 @@ import { profileKeys } from '../api/queryKeys';
 import { ProfileAvatarCard } from '../components/ProfileAvatarCard';
 import { ProfilePreferencesPanel } from '../components/ProfilePreferencesPanel';
 import { ProfileSessionsPanel } from '../components/ProfileSessionsPanel';
+import { ProfileLoginHistoryPanel } from '../components/ProfileLoginHistoryPanel';
 
 export const ProfilePage: React.FC = () => {
   const { t } = useI18n();
@@ -126,6 +127,11 @@ export const ProfilePage: React.FC = () => {
                 key: 'sessions',
                 label: t('profile.sessionsTab'),
                 children: <ProfileSessionsPanel />,
+              },
+              {
+                key: 'login-history',
+                label: t('profile.loginHistoryTab'),
+                children: <ProfileLoginHistoryPanel />,
               },
             ]}
           />

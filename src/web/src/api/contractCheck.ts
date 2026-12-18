@@ -23,9 +23,13 @@ import type {
   AuditCorrelationSummaryDto,
   AuditEventDetailDto,
   AuditEventDto,
+  ExportAuditEventsInput,
   JobExecutionAttemptDto,
   JobResultFileEntryDto,
   JobTraceDto,
+  LoginLogDto,
+  LoginLogSummaryDto,
+  LoginLogTopItemDto,
   PositionImportTraceDto,
 } from '@/features/audit/types';
 import type {
@@ -282,6 +286,21 @@ export type _CheckAnnouncementTrace = Expect<
 >;
 export type _CheckAuditEventDetail = Expect<
   IsResponseContract<AuditEventDetailDto, Schemas['AuditEventDetailDto']>
+>;
+export type _CheckExportAuditEvents = Expect<
+  IsRequestContract<ExportAuditEventsInput, Schemas['ExportAuditEventsRequest']>
+>;
+export type _CheckLoginLog = Expect<
+  IsResponseContract<LoginLogDto, Schemas['LoginLogDto']>
+>;
+export type _CheckLoginLogTopItem = Expect<
+  IsResponseContract<LoginLogTopItemDto, Schemas['LoginLogTopItemDto']>
+>;
+export type _CheckLoginLogSummary = Expect<
+  IsResponseContract<LoginLogSummaryDto, Schemas['LoginLogSummaryDto']>
+>;
+export type _CheckPagedLoginLogs = Expect<
+  IsResponseContract<PagedResult<LoginLogDto>, Schemas['PagedResultOfLoginLogDto']>
 >;
 
 export type _CheckAuditCorrelationRef = Expect<

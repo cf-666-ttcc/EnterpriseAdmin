@@ -7,6 +7,40 @@ export interface AuditEventListParams {
   pageSize?: number;
   action?: string;
   traceId?: string;
+  actorId?: string;
+  actorName?: string;
+  resourceType?: string;
+  resourceId?: string;
+  outcome?: string;
+  clientIp?: string;
+  fromUtc?: string;
+  toUtc?: string;
+}
+
+export interface ExportAuditEventsInput {
+  action?: string | null;
+  traceId?: string | null;
+  actorId?: string | null;
+  actorName?: string | null;
+  resourceType?: string | null;
+  resourceId?: string | null;
+  outcome?: string | null;
+  clientIp?: string | null;
+  fromUtc?: string | null;
+  toUtc?: string | null;
+}
+
+export type LoginLogDto = components['schemas']['LoginLogDto'];
+export type LoginLogTopItemDto = components['schemas']['LoginLogTopItemDto'];
+export type LoginLogSummaryDto = components['schemas']['LoginLogSummaryDto'];
+
+export interface LoginLogListParams {
+  page?: number;
+  pageSize?: number;
+  userName?: string;
+  userId?: string;
+  eventType?: string;
+  clientIp?: string;
   fromUtc?: string;
   toUtc?: string;
 }

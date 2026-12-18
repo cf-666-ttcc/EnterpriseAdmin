@@ -56,6 +56,7 @@ public sealed class ModuleManifestValidationTests
         Assert.Equal(
             [
                 "announcements.deliver",
+                "audit.export",
                 "positions.errors",
                 "positions.export",
                 "positions.import"

@@ -102,6 +102,13 @@ const messages: LocaleMessages = {
   'profile.sessionsLoginIp': 'Login / Last Seen IP',
   'profile.sessionsLastActive': 'Last Active',
   'profile.sessionsExpiresAt': 'Expires At',
+  'profile.loginHistoryTab': 'Recent Sign-Ins',
+  'profile.loginHistoryTitle': 'My Recent Sign-In History (Last 90 Days)',
+  'profile.loginHistoryEmpty': 'No recent sign-in records',
+  'profile.loginHistoryTime': 'Timestamp',
+  'profile.loginHistoryEvent': 'Event',
+  'profile.loginHistoryIp': 'Client IP',
+  'profile.loginHistoryDevice': 'Browser / OS',
 };
 
 export default messages;

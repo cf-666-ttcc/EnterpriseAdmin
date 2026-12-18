@@ -34,6 +34,7 @@ public sealed class AuthController : ControllerBase
     private readonly IModuleStateProvider? _moduleStates;
     private readonly TimeProvider _timeProvider;
     private readonly UserSessionService? _sessionService;
+    private readonly ILoginLogWriter? _loginLogWriter;
     private readonly AuthOptions _authOptions;
 
     public AuthController(
@@ -47,7 +48,8 @@ public sealed class AuthController : ControllerBase
         IModuleStateProvider? moduleStates = null,
         TimeProvider? timeProvider = null,
         UserSessionService? sessionService = null,
-        IOptions<AuthOptions>? authOptions = null)
+        IOptions<AuthOptions>? authOptions = null,
+        ILoginLogWriter? loginLogWriter = null)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -60,6 +62,7 @@ public sealed class AuthController : ControllerBase
         _timeProvider = timeProvider ?? TimeProvider.System;
         _sessionService = sessionService;
         _authOptions = authOptions?.Value ?? new AuthOptions();
+        _loginLogWriter = loginLogWriter;
     }
 
     [HttpGet("csrf")]
@@ -75,11 +78,19 @@ public sealed class AuthController : ControllerBase
     [EnableRateLimiting("login")]
     public async Task<ActionResult<CurrentUserDto>> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var user = await _userManager.FindByNameAsync(request.UserName.Trim());
+        var trimmedUserName = request.UserName.Trim();
+        var clientIp = ClientNetworkHelper.GetClientIp(HttpContext);
+        var userAgent = Request.Headers.UserAgent.ToString();
+        var user = await _userManager.FindByNameAsync(trimmedUserName);
         if (user is null || !user.IsActive)
         {
-            await _auditWriter.WriteImmediateAsync(null, request.UserName.Trim(), "auth.login", "Session", null, "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" }, ct);
+            var failureCode = user is null ? "INVALID_CREDENTIALS" : "ACCOUNT_INACTIVE";
+            await _auditWriter.WriteImmediateAsync(user?.Id, trimmedUserName, "auth.login", "Session", user?.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = failureCode }, ct);
+            if (_loginLogWriter is not null)
+            {
+                await _loginLogWriter.WriteAsync(user?.Id, trimmedUserName, user?.DisplayName, LoginEventTypes.LoginFailure, failureCode, clientIp, userAgent, null, HttpContext.TraceIdentifier, ct);
+            }
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
@@ -88,6 +99,10 @@ public sealed class AuthController : ControllerBase
         {
             await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
                 new Dictionary<string, object?> { ["failureCode"] = "ACCOUNT_LOCKED" }, ct);
+            if (_loginLogWriter is not null)
+            {
+                await _loginLogWriter.WriteAsync(user.Id, user.UserName ?? trimmedUserName, user.DisplayName, LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", clientIp, userAgent, null, HttpContext.TraceIdentifier, ct);
+            }
             throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
         }
 
@@ -95,6 +110,10 @@ public sealed class AuthController : ControllerBase
         {
             await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
                 new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" }, ct);
+            if (_loginLogWriter is not null)
+            {
+                await _loginLogWriter.WriteAsync(user.Id, user.UserName ?? trimmedUserName, user.DisplayName, LoginEventTypes.LoginFailure, "INVALID_CREDENTIALS", clientIp, userAgent, null, HttpContext.TraceIdentifier, ct);
+            }
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
@@ -103,8 +122,6 @@ public sealed class AuthController : ControllerBase
         {
             var idleTimeout = TimeSpan.FromMinutes(Math.Clamp(_authOptions.IdleTimeoutMinutes, 5, 1440));
             var absoluteTimeout = TimeSpan.FromHours(Math.Clamp(_authOptions.AbsoluteTimeoutHours, 1, 168));
-            var clientIp = ClientNetworkHelper.GetClientIp(HttpContext);
-            var userAgent = Request.Headers.UserAgent.ToString();
             var session = await _sessionService.CreateSessionAsync(user.Id, clientIp, userAgent, idleTimeout, absoluteTimeout, ct);
             sessionId = session.Id;
             await _signInManager.SignInWithClaimsAsync(
@@ -115,6 +132,11 @@ public sealed class AuthController : ControllerBase
         else
         {
             await _signInManager.SignInAsync(user, isPersistent: false);
+        }
+
+        if (_loginLogWriter is not null)
+        {
+            await _loginLogWriter.WriteAsync(user.Id, user.UserName ?? trimmedUserName, user.DisplayName, LoginEventTypes.LoginSuccess, null, clientIp, userAgent, sessionId, HttpContext.TraceIdentifier, ct);
         }
 
         _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", (sessionId ?? user.Id).ToString(), "Success", HttpContext.TraceIdentifier);
@@ -158,12 +180,27 @@ public sealed class AuthController : ControllerBase
                 throw ApiException.Conflict("SESSION_REVOKE_FAILED", "会话撤销失败，请重试");
         }
 
+        Guid? currentSid = User.TryGetSessionId(out var parsedSid) ? parsedSid : null;
         if (_sessionService is not null)
         {
             await _sessionService.RevokeUserSessionsAsync(userId, userId, "Logout", excludeSessionId: null, publishRealtime: false, ct: ct);
         }
 
         await _signInManager.SignOutAsync();
+        if (_loginLogWriter is not null)
+        {
+            await _loginLogWriter.WriteAsync(
+                userId,
+                user?.UserName ?? User.Identity?.Name ?? string.Empty,
+                actorName,
+                LoginEventTypes.Logout,
+                null,
+                ClientNetworkHelper.GetClientIp(HttpContext),
+                Request.Headers.UserAgent.ToString(),
+                currentSid,
+                HttpContext.TraceIdentifier,
+                ct);
+        }
         _auditWriter.Stage(userId, actorName, "auth.logout", "Session", userId.ToString(), "Success", HttpContext.TraceIdentifier);
         await _dbContext.SaveChangesAsync(ct);
         return NoContent();

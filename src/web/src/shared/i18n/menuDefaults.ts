@@ -32,6 +32,8 @@ export const BUILT_IN_MENU_LABELS: Record<string, BuiltInMenuLabel> = {
   'menu.cache': { zh: '缓存管理', en: 'Cache Management' },
   'menu.sessions': { zh: '在线会话', en: 'Online Sessions' },
   'menu.audit': { zh: '审计日志', en: 'Audit Logs' },
+  'menu.login_logs': { zh: '登录日志', en: 'Login Logs' },
+  'btn.audit.export': { zh: '导出审计日志', en: 'Export Audit Logs' },
   'dir.operations': { zh: '运行管理', en: 'Operations' },
   'menu.monitoring': { zh: '运行概况', en: 'Operational Overview' },
   'menu.alerts': { zh: '告警中心', en: 'Alerts Center' },

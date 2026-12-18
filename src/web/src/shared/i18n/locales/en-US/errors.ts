@@ -130,6 +130,9 @@ const messages: LocaleMessages = {
   'errors.PASSWORD_CHANGE_FAILED': 'Failed to change password. Check your current password and policy requirements.',
   'errors.CANNOT_REVOKE_CURRENT_SESSION': 'Cannot revoke the active session you are currently using. Use Sign Out instead.',
   'errors.SESSION_NOT_FOUND': 'Session not found or inaccessible.',
+  'errors.AUDIT_RANGE_TOO_LARGE': 'Audit query time range cannot exceed 90 days.',
+  'errors.AUDIT_INVALID_OUTCOME': 'Invalid audit outcome filter.',
+  'errors.LOGIN_LOG_INVALID_EVENT_TYPE': 'Invalid login log event type.',
 };
 
 export default messages;
