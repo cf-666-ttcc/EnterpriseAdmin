@@ -123,6 +123,11 @@ const messages: LocaleMessages = {
   'errors.CACHE_TARGET_EVICTION_NOT_SUPPORTED': '该缓存域不支持按目标精准失效',
   'errors.CACHE_TARGET_INVALID': '清理目标标识格式无效',
   'errors.CACHE_WARMUP_NOT_SUPPORTED': '该缓存域不支持主动预热',
+  'errors.PASSWORD_CHANGE_REQUIRED': '请先修改初始密码后再继续操作',
+  'errors.PASSWORD_SAME_AS_CURRENT': '新密码不能与当前密码相同',
+  'errors.PASSWORD_POLICY_VIOLATION': '新密码不符合密码策略要求',
+  'errors.SELF_PASSWORD_RESET_NOT_ALLOWED': '不能重置当前登录账号自身的密码，请使用个人修改密码功能',
+  'errors.PASSWORD_CHANGE_FAILED': '修改密码失败，请核对当前密码及新密码策略',
 };
 
 export default messages;

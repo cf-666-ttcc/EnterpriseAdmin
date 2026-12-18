@@ -1,6 +1,6 @@
 import { useI18n } from '@/shared/i18n';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, App as AntdApp, Form, Input } from 'antd';
+import { Alert, App as AntdApp, Checkbox, Form, Input } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { organizationApi } from '../api';
 import type { UserSummaryDto } from '../types';
@@ -18,6 +18,7 @@ interface UserFormValues {
   positionId?: string | null;
   transferReason?: string;
   initialPassword?: string;
+  mustChangePassword?: boolean;
 }
 
 export interface UserEditDrawerProps {
@@ -65,6 +66,7 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = React.memo(({
     if (!editingUserId) {
       if (hydratedUserKeyRef.current !== '__create__') {
         userForm.resetFields();
+        userForm.setFieldsValue({ mustChangePassword: true });
         hydratedUserKeyRef.current = '__create__';
       }
       return;
@@ -116,6 +118,7 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = React.memo(({
         departmentId: values.departmentId ?? null,
         positionId: values.positionId ?? null,
         initialPassword: values.initialPassword ?? '',
+        mustChangePassword: values.mustChangePassword ?? true,
       });
     },
     onSuccess: async (_, variables) => {
@@ -229,17 +232,26 @@ export const UserEditDrawer: React.FC<UserEditDrawerProps> = React.memo(({
           </>
         )}
         {!editingUserId && (
-          <Form.Item
-            label={t('organization.userPassword')}
-            name="initialPassword"
-            extra={t('organization.userPasswordHint')}
-            rules={[
-              { required: true, message: t('organization.userPasswordRequired') },
-              { validator: (_, value: string | undefined) => validatePasswordComplexity(value) },
-            ]}
-          >
-            <Input.Password placeholder={t('organization.userPasswordPlaceholder')} />
-          </Form.Item>
+          <>
+            <Form.Item
+              label={t('organization.userPassword')}
+              name="initialPassword"
+              extra={t('organization.userPasswordHint')}
+              rules={[
+                { required: true, message: t('organization.userPasswordRequired') },
+                { validator: (_, value: string | undefined) => validatePasswordComplexity(value) },
+              ]}
+            >
+              <Input.Password placeholder={t('organization.userPasswordPlaceholder')} />
+            </Form.Item>
+            <Form.Item
+              name="mustChangePassword"
+              valuePropName="checked"
+              extra={t('organization.userMustChangePasswordHint')}
+            >
+              <Checkbox>{t('organization.userMustChangePasswordLabel')}</Checkbox>
+            </Form.Item>
+          </>
         )}
       </Form>
     </EditDrawer>

@@ -127,6 +127,7 @@ describe('UserEditDrawer', () => {
         departmentId: 'dept-1',
         positionId: 'pos-1',
         initialPassword: 'Secret123',
+        mustChangePassword: true,
       });
     });
 
@@ -149,6 +150,8 @@ describe('UserEditDrawer', () => {
       isActive: true,
       roles: ['Admin'],
       createdAtUtc: '2026-01-01T00:00:00Z',
+      isLockedOut: false,
+      mustChangePassword: false,
     };
     mockGetUser.mockResolvedValue(existing);
     mockUpdateUser.mockResolvedValueOnce({ ...existing, departmentId: 'dept-2', positionId: null });

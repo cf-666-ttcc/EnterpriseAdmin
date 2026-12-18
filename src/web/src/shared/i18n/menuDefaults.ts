@@ -48,6 +48,8 @@ export const BUILT_IN_MENU_LABELS: Record<string, BuiltInMenuLabel> = {
   'btn.users.edit': { zh: '编辑用户', en: 'Edit User' },
   'btn.users.assign_roles': { zh: '分配角色', en: 'Assign Roles' },
   'btn.users.toggle': { zh: '启停账号', en: 'Toggle Account' },
+  'btn.users.reset_password': { zh: '重置密码', en: 'Reset Password' },
+  'btn.users.unlock': { zh: '解锁账号', en: 'Unlock Account' },
   'btn.roles.create': { zh: '新建角色', en: 'Create Role' },
   'btn.roles.edit': { zh: '编辑角色', en: 'Edit Role' },
   'btn.roles.grant': { zh: '配置权限', en: 'Configure Permissions' },

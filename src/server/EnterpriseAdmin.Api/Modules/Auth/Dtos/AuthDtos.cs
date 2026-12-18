@@ -27,4 +27,5 @@ public sealed record CurrentUserDto(
     IReadOnlyList<AccessibleRouteDto> AccessibleRoutes,
     string? AvatarUrl = null,
     IReadOnlyList<string>? EnabledModules = null,
-    IReadOnlyDictionary<string, string>? ModuleStates = null);
+    IReadOnlyDictionary<string, string>? ModuleStates = null,
+    bool MustChangePassword = false);

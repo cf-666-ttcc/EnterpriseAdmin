@@ -28,6 +28,7 @@ public sealed class AuthController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly IAntiforgery _antiforgery;
     private readonly IModuleStateProvider? _moduleStates;
+    private readonly TimeProvider _timeProvider;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
@@ -37,7 +38,8 @@ public sealed class AuthController : ControllerBase
         IAuditWriter auditWriter,
         AppDbContext dbContext,
         IAntiforgery antiforgery,
-        IModuleStateProvider? moduleStates = null)
+        IModuleStateProvider? moduleStates = null,
+        TimeProvider? timeProvider = null)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -47,6 +49,7 @@ public sealed class AuthController : ControllerBase
         _dbContext = dbContext;
         _antiforgery = antiforgery;
         _moduleStates = moduleStates;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [HttpGet("csrf")]
@@ -105,7 +108,8 @@ public sealed class AuthController : ControllerBase
             nav.AccessibleRoutes,
             FormatAvatarUrl(ctx.AvatarFileId),
             enabledModules,
-            moduleStateMap));
+            moduleStateMap,
+            ctx.MustChangePassword));
     }
 
     [HttpPost("logout")]
@@ -138,6 +142,14 @@ public sealed class AuthController : ControllerBase
         var user = await _userManager.FindByIdAsync(userId.ToString())
             ?? throw ApiException.Unauthorized();
 
+        if (string.Equals(request.CurrentPassword, request.NewPassword, StringComparison.Ordinal))
+        {
+            await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
+                new Dictionary<string, object?> { ["failureCode"] = "PASSWORD_SAME_AS_CURRENT" }, ct);
+            throw ApiException.BadRequest("PASSWORD_SAME_AS_CURRENT", "新密码不能与当前密码相同",
+                new Dictionary<string, string[]> { ["newPassword"] = ["新密码不能与当前密码相同"] });
+        }
+
         var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
@@ -149,6 +161,17 @@ public sealed class AuthController : ControllerBase
                 ["password"] = result.Errors.Select(e => e.Description).ToArray()
             };
             throw ApiException.BadRequest("PASSWORD_CHANGE_FAILED", "修改密码失败", errors);
+        }
+
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
+        user.MustChangePassword = false;
+        user.PasswordChangedAtUtc = utcNow;
+        user.UpdatedAtUtc = utcNow;
+        var updateResult = await _userManager.UpdateAsync(user);
+        if (!updateResult.Succeeded)
+        {
+            throw ApiException.Conflict("PASSWORD_CHANGE_FAILED", "更新账号密码状态失败",
+                string.Join("；", updateResult.Errors.Select(e => e.Description)));
         }
 
         // ChangePasswordAsync already rotates SecurityStamp; refresh current session cookie only
@@ -182,7 +205,8 @@ public sealed class AuthController : ControllerBase
             nav.AccessibleRoutes,
             FormatAvatarUrl(ctx.AvatarFileId),
             enabledModules,
-            moduleStateMap));
+            moduleStateMap,
+            ctx.MustChangePassword));
     }
 
     private async Task<(IReadOnlyList<string> EnabledModules, IReadOnlyDictionary<string, string> ModuleStates)> ResolveModuleStatesAsync(CancellationToken ct)

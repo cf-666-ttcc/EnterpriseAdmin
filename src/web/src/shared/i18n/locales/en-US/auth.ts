@@ -25,6 +25,11 @@ const messages: LocaleMessages = {
   'auth.confirmPasswordRequired': 'Please confirm your new password',
   'auth.confirmPasswordMismatch': 'The two passwords do not match',
   'auth.sessionExpired': 'Your session has expired or been revoked. Please sign in again.',
+  'auth.forceChangePasswordTitle': 'Password Change Required',
+  'auth.forceChangePasswordSubtitle': 'For account security, update your initial or reset password before continuing.',
+  'auth.forceChangePasswordNotice': 'Your new password must differ from the current one. You will continue directly into the workspace once updated.',
+  'auth.forceChangePasswordSuccess': 'Password updated. Redirecting to workspace.',
+  'auth.logoutAction': 'Sign Out',
 };
 
 export default messages;

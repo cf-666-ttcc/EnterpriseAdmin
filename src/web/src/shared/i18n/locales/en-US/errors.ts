@@ -123,6 +123,11 @@ const messages: LocaleMessages = {
   'errors.CACHE_TARGET_EVICTION_NOT_SUPPORTED': 'Targeted eviction is not supported for this cache region.',
   'errors.CACHE_TARGET_INVALID': 'Invalid eviction target identifier.',
   'errors.CACHE_WARMUP_NOT_SUPPORTED': 'Warmup is not supported for this cache region.',
+  'errors.PASSWORD_CHANGE_REQUIRED': 'Please change your initial password before continuing.',
+  'errors.PASSWORD_SAME_AS_CURRENT': 'New password cannot be the same as your current password.',
+  'errors.PASSWORD_POLICY_VIOLATION': 'Password does not meet the current password policy.',
+  'errors.SELF_PASSWORD_RESET_NOT_ALLOWED': 'You cannot reset your own password here. Use Change Password instead.',
+  'errors.PASSWORD_CHANGE_FAILED': 'Failed to change password. Check your current password and policy requirements.',
 };
 
 export default messages;

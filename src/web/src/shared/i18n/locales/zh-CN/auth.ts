@@ -25,6 +25,11 @@ const messages: LocaleMessages = {
   'auth.confirmPasswordRequired': '请再次输入新密码',
   'auth.confirmPasswordMismatch': '两次输入的新密码不一致',
   'auth.sessionExpired': '登录会话已过期或已失效，请重新登录',
+  'auth.forceChangePasswordTitle': '首次登录请修改密码',
+  'auth.forceChangePasswordSubtitle': '为保障账号安全，请先修改您的初始或重置密码后再继续使用系统',
+  'auth.forceChangePasswordNotice': '新密码不能与当前密码相同，修改成功后将立即进入工作台。',
+  'auth.forceChangePasswordSuccess': '密码已更新，正在进入系统',
+  'auth.logoutAction': '退出登录',
 };
 
 export default messages;

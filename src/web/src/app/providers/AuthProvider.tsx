@@ -140,6 +140,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       },
       onForbidden: (error) => {
+        if (error.code === 'PASSWORD_CHANGE_REQUIRED') {
+          message.warning({
+            key: 'api-error-password-change-required',
+            content: translate('errors.PASSWORD_CHANGE_REQUIRED'),
+          });
+          void refreshUser();
+          navigate('/force-change-password', { replace: true });
+          return;
+        }
         if (error.code === 'MODULE_DISABLED') {
           message.warning({
             key: 'api-error-module-disabled',

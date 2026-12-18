@@ -10,6 +10,7 @@ public static class RealtimeChannels
 {
     public const string Notifications = "notifications";
     public const string Announcements = "announcements";
+    public const string Sessions = "sessions";
 }
 
 public sealed record RealtimeEvent(

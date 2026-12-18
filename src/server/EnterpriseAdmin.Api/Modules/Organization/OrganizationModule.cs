@@ -44,6 +44,8 @@ public static class OrganizationModule
             new("btn.users.edit", MenuType.Button, "编辑用户", "menu.users", null, null, null, UsersManage, 20),
             new("btn.users.assign_roles", MenuType.Button, "分配角色", "menu.users", null, null, null, UsersManage, 30),
             new("btn.users.toggle", MenuType.Button, "启停账号", "menu.users", null, null, null, UsersManage, 40),
+            new("btn.users.reset_password", MenuType.Button, "重置密码", "menu.users", null, null, null, UsersManage, 50),
+            new("btn.users.unlock", MenuType.Button, "解锁账号", "menu.users", null, null, null, UsersManage, 60),
         ],
         RegisterServices: services =>
         {
@@ -62,11 +64,11 @@ public static class OrganizationModule
         },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
-            ["SYSTEMADMIN"] = ["dir.organization", "menu.departments", "btn.departments.create", "btn.departments.edit", "btn.departments.toggle", "menu.positions", "btn.positions.create", "btn.positions.edit", "btn.positions.toggle", "menu.users", "btn.users.create", "btn.users.edit", "btn.users.assign_roles", "btn.users.toggle"],
+            ["SYSTEMADMIN"] = ["dir.organization", "menu.departments", "btn.departments.create", "btn.departments.edit", "btn.departments.toggle", "menu.positions", "btn.positions.create", "btn.positions.edit", "btn.positions.toggle", "menu.users", "btn.users.create", "btn.users.edit", "btn.users.assign_roles", "btn.users.toggle", "btn.users.reset_password", "btn.users.unlock"],
             ["DEPTMANAGER"] = ["dir.organization", "menu.departments"],
             ["FINANCE"] = ["dir.organization", "menu.departments"]
         },
-        AuditMetadataKeys: ["userName", "targetUserId", "roleName", "positionId", "positionCode", "fromDepartmentId", "toDepartmentId", "fromPositionId", "toPositionId"],
+        AuditMetadataKeys: ["userName", "targetUserId", "roleName", "positionId", "positionCode", "fromDepartmentId", "toDepartmentId", "fromPositionId", "toPositionId", "requirePasswordChange", "unlocked", "previousLockoutEndUtc"],
         IsRequired: true,
         Dependencies: ["core", "audit"]);
 

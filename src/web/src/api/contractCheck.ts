@@ -52,6 +52,7 @@ import type {
   DepartmentNode,
   PositionDto,
   PositionExport,
+  ResetPasswordInput,
   UserBatchInput,
   UpdatePositionInput,
   UpdateUserInput,
@@ -522,7 +523,16 @@ export type _CheckUpdatePositionInput = Expect<
   >
 >;
 export type _CheckCreateUserInput = Expect<
-  IsRequestContract<CreateUserInput, Schemas['CreateUserRequest']>
+  IsRequestContract<
+    Omit<CreateUserInput, 'mustChangePassword'>,
+    Omit<Schemas['CreateUserRequest'], 'mustChangePassword'>
+  >
+>;
+export type _CheckResetPasswordInput = Expect<
+  IsRequestContract<
+    Omit<ResetPasswordInput, 'requirePasswordChange' | 'unlockAccount'>,
+    Omit<Schemas['ResetPasswordRequest'], 'requirePasswordChange' | 'unlockAccount'>
+  >
 >;
 export type _CheckUpdateUserInput = Expect<
   IsRequestContract<

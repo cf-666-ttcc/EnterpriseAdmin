@@ -1,6 +1,6 @@
 import { useI18n } from '@/shared/i18n';
 import React, { useCallback, useMemo, useState } from 'react';
-import { Button, Card, Descriptions, Empty, Space, Table, Tag, type TableColumnsType } from 'antd';
+import { Button, Card, Descriptions, Empty, Space, Table, Tag, Tooltip, type TableColumnsType } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { organizationApi } from '../api';
 import type { UserAssignmentHistoryDto } from '../types';
@@ -88,12 +88,31 @@ export const UserDetailDrawer: React.FC<UserDetailDrawerProps> = React.memo(({ u
             <Descriptions.Item label={t('organization.userDisplayName')}>{detailUserQuery.data.displayName}</Descriptions.Item>
             <Descriptions.Item label={t('organization.userEmail')}>{detailUserQuery.data.email || '-'}</Descriptions.Item>
             <Descriptions.Item label={t('common.status')}>
-              <Tag color={detailUserQuery.data.isActive ? 'success' : 'error'}>
-                {detailUserQuery.data.isActive ? t('common.enabled') : t('common.accountDisabled')}
-              </Tag>
+              <Space size={4} wrap>
+                <Tag color={detailUserQuery.data.isActive ? 'success' : 'error'}>
+                  {detailUserQuery.data.isActive ? t('common.enabled') : t('common.accountDisabled')}
+                </Tag>
+                {detailUserQuery.data.isLockedOut && (
+                  <Tooltip
+                    title={
+                      detailUserQuery.data.lockoutEndUtc
+                        ? t('organization.userLockedUntil', { time: formatDateTime(detailUserQuery.data.lockoutEndUtc) })
+                        : t('organization.userLocked')
+                    }
+                  >
+                    <Tag color="warning">{t('organization.userLocked')}</Tag>
+                  </Tooltip>
+                )}
+                {detailUserQuery.data.mustChangePassword && (
+                  <Tag color="processing">{t('organization.userMustChangePassword')}</Tag>
+                )}
+              </Space>
             </Descriptions.Item>
             <Descriptions.Item label={t('organization.userPrimaryDepartment')}>{detailUserQuery.data.departmentName || '-'}</Descriptions.Item>
             <Descriptions.Item label={t('organization.userPrimaryPosition')}>{detailUserQuery.data.positionName || '-'}</Descriptions.Item>
+            <Descriptions.Item label={t('organization.userPasswordChangedAt')} span={2}>
+              {detailUserQuery.data.passwordChangedAtUtc ? formatDateTime(detailUserQuery.data.passwordChangedAtUtc) : '-'}
+            </Descriptions.Item>
             <Descriptions.Item label={t('organization.userRoles')} span={2}>
               {detailUserQuery.data.roles.length > 0 ? (
                 <Space size={4} wrap>

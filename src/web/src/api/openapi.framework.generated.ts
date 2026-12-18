@@ -1918,6 +1918,7 @@ export interface paths {
                     departmentId?: string;
                     positionId?: string;
                     isActive?: boolean;
+                    isLockedOut?: boolean;
                     keyword?: string;
                 };
                 header?: never;
@@ -2200,6 +2201,84 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResetPasswordRequest"];
+                    "text/json": components["schemas"]["ResetPasswordRequest"];
+                    "application/*+json": components["schemas"]["ResetPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） users.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -5372,6 +5451,8 @@ export interface components {
             roleIds?: null | string[];
             /** Format: uuid */
             positionId?: null | string;
+            /** @default true */
+            mustChangePassword: boolean;
         };
         CsrfTokenResponse: {
             token: string;
@@ -5396,6 +5477,8 @@ export interface components {
             moduleStates?: null | {
                 [key: string]: string;
             };
+            /** @default false */
+            mustChangePassword: boolean;
         };
         DepartmentNodeDto: {
             /** Format: uuid */
@@ -6128,6 +6211,13 @@ export interface components {
             ownerModuleKey: string;
             moduleEnabled: boolean;
         };
+        ResetPasswordRequest: {
+            newPassword: string;
+            /** @default true */
+            requirePasswordChange: boolean;
+            /** @default true */
+            unlockAccount: boolean;
+        };
         RestoreSettingRevisionRequest: {
             /** Format: int32 */
             expectedVersion: number;
@@ -6481,6 +6571,14 @@ export interface components {
             /** Format: uuid */
             positionId?: null | string;
             positionName?: null | string;
+            /** @default false */
+            isLockedOut: boolean;
+            /** Format: date-time */
+            lockoutEndUtc?: null | string;
+            /** @default false */
+            mustChangePassword: boolean;
+            /** Format: date-time */
+            passwordChangedAtUtc?: null | string;
         };
     };
     responses: never;

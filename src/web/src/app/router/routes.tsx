@@ -16,6 +16,9 @@ const AdminLayout = lazy(() =>
 const LoginPage = lazy(() =>
   import('@/features/auth/pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 );
+const ForceChangePasswordPage = lazy(() =>
+  import('@/features/auth/pages/ForceChangePasswordPage').then((m) => ({ default: m.ForceChangePasswordPage })),
+);
 const DynamicMenuFallback = lazy(() =>
   import('../pages/DynamicMenuFallback').then((m) => ({ default: m.DynamicMenuFallback })),
 );
@@ -95,7 +98,7 @@ const AuthErrorPage: React.FC = () => {
 };
 
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { status, suppressReturnPath } = useAuth();
+  const { status, user, suppressReturnPath } = useAuth();
   const location = useLocation();
 
   if (status === 'loading') {
@@ -114,12 +117,15 @@ const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       />
     );
   }
+  if (user?.mustChangePassword) {
+    return <Navigate to="/force-change-password" replace />;
+  }
   return <>{children}</>;
 };
 
 const LoginRedirect: React.FC = () => {
   const { t } = useI18n();
-  const { accessibleRoutes, isModuleEnabled } = useAuth();
+  const { user, accessibleRoutes, isModuleEnabled } = useAuth();
   const { preferences, isLoading } = useUserPreferences();
   const { message } = App.useApp();
   const location = useLocation();
@@ -145,6 +151,7 @@ const LoginRedirect: React.FC = () => {
     }
   }, [message, moduleDisabled, t, unavailable]);
 
+  if (user?.mustChangePassword) return <Navigate to="/force-change-password" replace />;
   if (!target && isLoading) return <FullPageLoading />;
   return <Navigate to={target ?? (available && homePath ? homePath : '/')} replace />;
 };
@@ -166,6 +173,23 @@ export const AppRoutes: React.FC = () => {
               <LoginRedirect />
             ) : (
               <LoginPage />
+            )
+          }
+        />
+
+        <Route
+          path="/force-change-password"
+          element={
+            status === 'loading' ? (
+              <FullPageLoading />
+            ) : status === 'error' ? (
+              <AuthErrorPage />
+            ) : status === 'unauthenticated' ? (
+              <Navigate to="/login" replace />
+            ) : !user?.mustChangePassword ? (
+              <LoginRedirect />
+            ) : (
+              <ForceChangePasswordPage />
             )
           }
         />

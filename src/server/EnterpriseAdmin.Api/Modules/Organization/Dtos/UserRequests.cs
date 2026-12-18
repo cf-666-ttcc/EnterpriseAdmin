@@ -11,7 +11,8 @@ public sealed record CreateUserRequest(
     Guid? DepartmentId,
     IReadOnlyList<string>? Roles = null,
     IReadOnlyList<Guid>? RoleIds = null,
-    Guid? PositionId = null);
+    Guid? PositionId = null,
+    bool MustChangePassword = true);
 
 public sealed record UpdateUserRequest(
     [MaxLength(100)] string? DisplayName,
@@ -23,3 +24,8 @@ public sealed record UpdateUserRequest(
 public sealed record AssignUserRolesRequest(
     IReadOnlyList<string>? Roles = null,
     IReadOnlyList<Guid>? RoleIds = null);
+
+public sealed record ResetPasswordRequest(
+    [Required(ErrorMessage = "请输入新密码")] [MinLength(8, ErrorMessage = "新密码长度至少为 8 位")] [MaxLength(128, ErrorMessage = "密码长度不能超过 128 位")] string NewPassword,
+    bool RequirePasswordChange = true,
+    bool UnlockAccount = true);

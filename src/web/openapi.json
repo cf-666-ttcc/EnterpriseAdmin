@@ -1923,6 +1923,13 @@
             }
           },
           {
+            "name": "isLockedOut",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "keyword",
             "in": "query",
             "schema": {
@@ -2264,6 +2271,74 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/reset-password": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/unlock": {
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "description": "所需权限（任一） users.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -9531,6 +9606,10 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "default": true
           }
         }
       },
@@ -9647,6 +9726,10 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -12772,6 +12855,25 @@
           }
         }
       },
+      "ResetPasswordRequest": {
+        "required": [
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "newPassword": {
+            "type": "string"
+          },
+          "requirePasswordChange": {
+            "type": "boolean",
+            "default": true
+          },
+          "unlockAccount": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "RestoreSettingRevisionRequest": {
         "required": [
           "expectedVersion",
@@ -14273,6 +14375,28 @@
               "null",
               "string"
             ]
+          },
+          "isLockedOut": {
+            "type": "boolean",
+            "default": false
+          },
+          "lockoutEndUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "mustChangePassword": {
+            "type": "boolean",
+            "default": false
+          },
+          "passwordChangedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       }
