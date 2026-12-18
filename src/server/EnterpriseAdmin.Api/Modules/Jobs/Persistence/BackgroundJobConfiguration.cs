@@ -12,6 +12,7 @@ internal sealed class BackgroundJobConfiguration : IEntityTypeConfiguration<Back
         entity.HasKey(j => j.Id);
         entity.Property(j => j.HangfireJobId).HasMaxLength(64);
         entity.Property(j => j.JobType).HasMaxLength(64).IsRequired();
+        entity.Property(j => j.RetryGeneration).HasDefaultValue(1);
         entity.Property(j => j.DeduplicationKey).HasMaxLength(128);
         entity.Property(j => j.CorrelationId).HasMaxLength(128);
         entity.Property(j => j.ErrorMessage).HasMaxLength(1000);

@@ -1,6 +1,7 @@
 using EnterpriseAdmin.Api.Modules.Audit;
 using EnterpriseAdmin.Api.Modules.Files;
 using EnterpriseAdmin.Api.Modules.Jobs;
+using EnterpriseAdmin.Api.Modules.Monitoring;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -139,6 +140,7 @@ public static partial class ModuleCatalog
             Transfers.TransfersModule.Manifest,
             Announcements.AnnouncementsModule.Manifest,
             ProfileModule.Manifest,
+            MonitoringModule.Manifest,
         };
         CollectOptionalModules(modules);
         return modules;

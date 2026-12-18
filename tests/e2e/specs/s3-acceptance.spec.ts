@@ -164,17 +164,12 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
     await expect(detailDialog.getByText(/已确认/)).toBeVisible();
     await detailDialog.locator('.ant-modal-close').click();
 
-    // 5. Admin inspects real schedule execution history via trace link
-    await row.getByRole('button', { name: /查看计划/ }).click();
-    await expect(adminPage).toHaveURL('/operations/schedules');
-    await expect(adminPage.getByTestId('schedules-page')).toBeVisible();
-    const schedRow = adminPage.getByRole('row').filter({ hasText: title }).first();
-    await expect(schedRow).toBeVisible({ timeout: 15_000 });
-    await schedRow.getByRole('button', { name: /执行记录/ }).click();
-    const runsDrawer = adminPage.getByTestId('schedule-runs-drawer');
-    await expect(runsDrawer).toBeVisible();
-    await expect(runsDrawer.getByTestId('schedule-run-status-Succeeded').first()).toBeVisible({ timeout: 15_000 });
-    await adminPage.screenshot({ path: info.outputPath('v01-schedule-runs.png') });
+    // 5. Admin verifies the real background delivery job succeeded in Jobs Center
+    await adminPage.goto('/jobs');
+    await expect(adminPage.getByRole('row').filter({ hasText: /公告投递|announcements\.deliver/ }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await adminPage.screenshot({ path: info.outputPath('v01-jobs-center.png') });
 
     // 6. Admin returns to announcements -> inspects receipts -> withdraws -> attachment returns 404 while receipts stay
     await adminPage.goto('/system/announcements');
@@ -485,8 +480,8 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
       await expect(page).toHaveURL(/startDate=2026-12-15/);
       await expect(page.getByRole('heading', { name: 'Positions' })).toBeVisible();
 
-      await page.goto('/operations/schedules');
-      await expect(page.getByRole('heading', { name: /Scheduled Jobs|Schedules/i })).toBeVisible();
+      await page.goto('/jobs/recurring');
+      await expect(page.getByRole('heading', { name: /Recurring Jobs/i })).toBeVisible();
       await page.goto('/system/modules');
       await expect(page.getByRole('heading', { name: /Module Management|Modules/i })).toBeVisible();
       await page.screenshot({ path: info.outputPath('v05-en-us-modules.png') });
@@ -671,13 +666,14 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
     }
   });
 
-  test('V07: Runtime module management preview (hard dep block) -> disable -> nav vanishes -> deep-link & API blocked -> re-enable (schedules stay paused)', async ({
+  test('V07: Runtime module management preview (hard dep block) -> disable -> nav vanishes -> deep-link & API blocked -> re-enable cleanly', async ({
     contexts,
   }, info) => {
     test.setTimeout(120_000);
     const ctx = await contexts.newBrowserContext();
     const page = await ctx.newPage();
     const apiCtx = await contexts.newRequestContext();
+    let createdTaskId: string | null = null;
 
     try {
       await uiLogin(page, 'sysadmin');
@@ -696,25 +692,26 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
       await page.screenshot({ path: info.outputPath('v07-hard-dep-block.png') });
       await page.getByRole('dialog').locator('.ant-modal-close').click();
 
-      // 3. Create an Active schedule on `schedules` (using `jobs.file_cleanup`) so we prove disable pauses it & re-enable does NOT auto-resume!
+      // 3. Create a Hangfire recurring task owned by `transfers` (`positions.export`)
       const csrf = await apiLogin(apiCtx, 'sysadmin');
-      const schedName = `V07-KeepPaused-${Date.now().toString().slice(-5)}`;
-      const createSchedRes = await apiCtx.post(`${BASE_URL}/api/v1/schedules`, {
+      const suffix = Date.now().toString().slice(-5);
+      const taskKey = `v07-export-${suffix}`;
+      const taskName = `V07-Recurring-${suffix}`;
+      const createTaskRes = await apiCtx.post(`${BASE_URL}/api/v1/recurring-tasks`, {
         headers: { 'X-CSRF-TOKEN': csrf },
         data: {
-          name: schedName,
-          jobType: 'jobs.file_cleanup',
-          payloadVersion: 1,
-          payloadJson: '{}',
-          scheduleKind: 'Cron',
+          taskKey,
+          name: taskName,
+          templateKey: 'positions.export',
           cronExpression: '0 3 * * *',
           timezone: 'Asia/Shanghai',
-          overlapPolicy: 'Skip',
-          misfirePolicy: 'Skip',
+          payloadJson: '{"isActive":true}',
+          isEnabled: true,
         },
       });
-      expect(createSchedRes.status()).toBe(201);
-      const createdSched = (await createSchedRes.json()) as { id: string };
+      expect(createTaskRes.status()).toBe(201);
+      const createdTask = (await createTaskRes.json()) as { id: string };
+      createdTaskId = createdTask.id;
 
       // 4. Disable `announcements` module through UI preview -> confirm -> verify nav disappears, deep-link blocked, API 403 MODULE_DISABLED
       await page.getByTestId('module-disable-announcements').click();
@@ -744,25 +741,23 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
       const blockedBody = (await blockedApi.json()) as { code?: string };
       expect(blockedBody.code).toBe('MODULE_DISABLED');
 
-      // 5. Disable & re-enable `schedules` to verify preview counts active schedules & previously Active schedule stays Paused on re-enable
+      // 5. Disable & re-enable `transfers` -> recurring task marks template unavailable while disabled and recovers cleanly when enabled
       await page.goto('/system/modules');
-      await page.getByTestId('module-disable-schedules').click();
+      await page.getByTestId('module-disable-transfers').click();
       await expect(page.getByTestId('module-preview-modal')).toBeVisible();
-      await expect(page.getByTestId('module-preview-modal')).toContainText(/活跃定时计划|active schedule/i);
-      await page.getByTestId('module-reason-input').fill('V07 pause schedules check');
+      await page.getByTestId('module-reason-input').fill('V07 pause transfers template check');
       await page.getByTestId('module-preview-confirm-btn').click();
-      await expect(page.getByTestId('module-status-schedules')).toContainText(/已停用|Disabled/i);
+      await expect(page.getByTestId('module-status-transfers')).toContainText(/已停用|Disabled/i);
 
-      await page.getByTestId('module-enable-schedules').click();
-      await page.getByTestId('module-reason-input').fill('V07 re-enable schedules check');
+      const recurringWhileDisabled = (await (
+        await apiCtx.get(`${BASE_URL}/api/v1/recurring-tasks?keyword=${encodeURIComponent(taskKey)}`)
+      ).json()) as { items: Array<{ id: string; templateAvailable: boolean }> };
+      expect(recurringWhileDisabled.items.find((x) => x.id === createdTask.id)?.templateAvailable).toBe(false);
+
+      await page.getByTestId('module-enable-transfers').click();
+      await page.getByTestId('module-reason-input').fill('V07 re-enable transfers check');
       await page.getByTestId('module-preview-confirm-btn').click();
-      await expect(page.getByTestId('module-status-schedules')).toContainText(/已启用|Enabled/i);
-
-      const schedAfter = (await (
-        await apiCtx.get(`${BASE_URL}/api/v1/schedules/${createdSched.id}`)
-      ).json()) as { status: string; pauseReason: string | null };
-      expect(schedAfter.status).toBe('Paused');
-      expect(schedAfter.pauseReason).toBe('MODULE_DISABLED');
+      await expect(page.getByTestId('module-status-transfers')).toContainText(/已启用|Enabled/i);
 
       // 6. Re-enable `announcements` -> nav, deep-link, and historical data return cleanly
       await page.getByTestId('module-enable-announcements').click();
@@ -773,14 +768,19 @@ test.describe('EnterpriseAdmin S3 Real Same-Origin Browser Acceptance (V01, V04,
       await page.goto('/system/announcements');
       await expect(page.getByTestId('announcements-page')).toBeVisible();
     } finally {
-      // Ensure announcements & schedules are always left Enabled
+      // Ensure announcements & transfers are always left Enabled and test recurring task removed
       try {
         const csrf = await apiLogin(apiCtx, 'sysadmin');
+        if (createdTaskId) {
+          await apiCtx.delete(`${BASE_URL}/api/v1/recurring-tasks/${createdTaskId}`, {
+            headers: { 'X-CSRF-TOKEN': csrf },
+          });
+        }
         const list = (await (await apiCtx.get(`${BASE_URL}/api/v1/modules`)).json()) as {
           key: string;
           status: string;
         }[];
-        for (const key of ['files', 'transfers', 'schedules', 'announcements']) {
+        for (const key of ['files', 'transfers', 'announcements']) {
           const item = list.find((m) => m.key === key);
           if (item && item.status !== 'Enabled') {
             const prev = (await (

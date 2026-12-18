@@ -88,6 +88,21 @@ public sealed class PositionCsvUnitTests
     }
 
     [Fact]
+    public async Task ValidateAsync_SkipsWhitespaceOnlyLinesWithoutFalseColumnErrors()
+    {
+        var csv = PositionCsv.Header
+            + "\r\n\n\n001,\"甲\n乙\",DEPT-A,\n  \n002,,DEPT-A,\n";
+        await using var stream = new MemoryStream(Encoding.UTF8.GetBytes(csv));
+
+        var (rows, errors) = await PositionCsv.ValidateAsync(new StubPositionOperations(), stream, AllScope, CancellationToken.None);
+
+        Assert.Equal(2, rows.Count);
+        var nameErr = Assert.Single(errors);
+        Assert.Equal(7L, nameErr.Line);
+        Assert.Equal("NAME", nameErr.Code);
+    }
+
+    [Fact]
     public void CsvSecurityHelper_BuildRow_FormatsRfc4180WithoutTrailingNewline()
     {
         var row = CsvSecurityHelper.BuildRow("001", "hello, \"world\"", " =CMD", "10");

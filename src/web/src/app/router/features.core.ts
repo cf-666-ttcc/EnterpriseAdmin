@@ -10,6 +10,7 @@ import { auditFeature } from '@/features/audit/routes';
 import { systemFeature } from '@/features/system/routes';
 import { modulesFeature } from '@/features/modules/routes';
 import { cacheFeature } from '@/features/cache/routes';
+import { monitoringFeature } from '@/features/monitoring/routes';
 
 export const buildEdition: 'framework' | 'full' = 'framework';
 
@@ -25,4 +26,5 @@ export const activeFeatures: Feature[] = [
   systemFeature,
   modulesFeature,
   cacheFeature,
+  monitoringFeature,
 ];

@@ -1,0 +1,102 @@
+{
+  "_notice": "TEMPORARY EXAMPLE ONLY — DO NOT REGISTER IN FRAMEWORK OR PRODUCTION BUILDS. Used solely to demonstrate `node scripts/scaffold-module.mjs preview`.",
+  "templateVersion": "1.0.0",
+  "module": {
+    "key": "sample-contracts",
+    "namespace": "SampleContracts",
+    "permissionPrefix": "sample_contracts",
+    "edition": "optional",
+    "displayName": "合同台账（临时示例）",
+    "displayNameEn": "Sample Contracts (Temporary Example)",
+    "routePath": "/sample-contracts",
+    "componentKey": "SampleContractListPage",
+    "menuIcon": "FileTextOutlined",
+    "parentMenuCode": null,
+    "menuSortOrder": 95
+  },
+  "entity": {
+    "name": "SampleContract",
+    "pluralName": "SampleContracts",
+    "apiResource": "sample-contracts",
+    "tableName": "sample_contracts",
+    "errorPrefix": "SAMPLE_CONTRACT",
+    "displayName": "示例合同",
+    "displayNameEn": "Sample Contract",
+    "softDelete": true
+  },
+  "dataScope": {
+    "mode": "department-and-owner",
+    "departmentScoped": true
+  },
+  "fields": [
+    {
+      "name": "contractCode",
+      "type": "string",
+      "label": "合同编号",
+      "labelEn": "Contract Code",
+      "required": true,
+      "editable": false,
+      "showInList": true,
+      "searchable": true,
+      "sortable": true,
+      "unique": true,
+      "maxLength": 50
+    },
+    {
+      "name": "title",
+      "type": "string",
+      "label": "合同名称",
+      "labelEn": "Title",
+      "required": true,
+      "editable": true,
+      "showInList": true,
+      "searchable": true,
+      "sortable": true,
+      "maxLength": 120
+    },
+    {
+      "name": "amount",
+      "type": "decimal",
+      "label": "合同金额",
+      "labelEn": "Amount",
+      "required": true,
+      "editable": true,
+      "showInList": true,
+      "sortable": true,
+      "min": 0
+    },
+    {
+      "name": "effectiveDate",
+      "type": "date",
+      "label": "生效日期",
+      "labelEn": "Effective Date",
+      "required": false,
+      "editable": true,
+      "showInList": true,
+      "sortable": true
+    },
+    {
+      "name": "isArchived",
+      "type": "bool",
+      "label": "已归档",
+      "labelEn": "Archived",
+      "required": true,
+      "editable": true,
+      "showInList": true
+    },
+    {
+      "name": "summary",
+      "type": "text",
+      "label": "合同摘要",
+      "labelEn": "Summary",
+      "required": false,
+      "editable": true,
+      "showInList": false,
+      "searchable": true,
+      "maxLength": 500
+    }
+  ],
+  "auditMetadataKeys": [
+    "contractCode"
+  ]
+}

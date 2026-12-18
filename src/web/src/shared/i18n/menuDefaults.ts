@@ -31,6 +31,11 @@ export const BUILT_IN_MENU_LABELS: Record<string, BuiltInMenuLabel> = {
   'menu.modules': { zh: '模块管理', en: 'Modules' },
   'menu.cache': { zh: '缓存管理', en: 'Cache Management' },
   'menu.audit': { zh: '审计日志', en: 'Audit Logs' },
+  'dir.operations': { zh: '运行管理', en: 'Operations' },
+  'menu.monitoring': { zh: '运行概况', en: 'Operational Overview' },
+  'menu.alerts': { zh: '告警中心', en: 'Alerts Center' },
+  'btn.alerts.handle': { zh: '确认告警', en: 'Acknowledge Alert' },
+  'btn.alerts.manage': { zh: '管理告警规则', en: 'Manage Alert Rules' },
   'btn.departments.create': { zh: '新建部门', en: 'Create Department' },
   'btn.departments.edit': { zh: '编辑部门', en: 'Edit Department' },
   'btn.departments.toggle': { zh: '启停部门', en: 'Toggle Department' },
@@ -85,6 +90,9 @@ const permissionNames = new Map(Object.entries({
   'modules.manage': 'Enable or disable modules',
   'cache.read': 'View cache runtime status and region stats',
   'cache.manage': 'Evict and warmup caches',
+  'monitoring.read': 'View operational overview and alerts',
+  'alerts.handle': 'Acknowledge and handle alerts',
+  'alerts.manage': 'Manage alert rules and thresholds',
 }));
 
 const ZH_TO_EN_MAP = new Map<string, string>(

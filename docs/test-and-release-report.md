@@ -313,3 +313,112 @@ docker buildx build --load --build-arg NODE_IMAGE=public.ecr.aws/docker/library/
      ```powershell
      docker buildx build --load --platform linux/amd64 --no-cache --pull --build-arg INCLUDE_EXAMPLE_MODULES=false -f deploy/Dockerfile -t enterprise-admin:framework-default --progress=plain .
      ```
+
+---
+
+## 7. 2026-12-18 F11/F12/F13 合并后功能验证报告（`s4/integration` @ `1b2fcd1`）
+
+### 7.1 被验候选、构建组合与隔离环境清单
+
+- **集成分支与完整 HEAD**：`s4/integration` @ `1b2fcd1e6a58bc4dfc643b8fb24908b594b5b145`（基于共同基线 `main` @ `a50e9fdecf7665ac26fa07154d1cb3b82bed7a29`）。
+- **并入分支提交核对**（`git diff a50e9fd..1b2fcd1`）：
+  - F11（Audit）：`s4/f11-audit`（`d214c2c`，merge `d170e2b`）
+  - F12（Monitoring）：`s4/f12-monitoring`（`b956346` + migration rebase `17dd4b6`，merge `b2add38`）
+  - F13（Scaffold）：`s4/f13-scaffold`（`5ac35c8`，merge `1b2fcd1`）
+  - 进入验证前工作区脏状态：`git status --short` 为 `0` 行；除 `src/web` 同步了锁定版本的本地 `node_modules` 与 `App_Data/s4-verify/` 本地验证证据（已 gitignore）外，未修改任何产品源码或已发布迁移。
+- **构建组合**：
+  - **Framework（无示例模块）**：`-c Release -p:CI=true -p:IncludeExampleModules=false -p:MigrationSet=Framework -p:OpenApiGenerateDocumentsOnBuild=true`，前端 `npm run build:framework`。
+  - **Full（含示例模块 Expenses/Assets）**：`-c Release -p:CI=true -p:IncludeExampleModules=true -p:MigrationSet=Full -p:OpenApiGenerateDocumentsOnBuild=true`，前端 `npm run build`。
+- **隔离运行拓扑**：独立 PostgreSQL 16.16（`TZ=UTC`，`127.0.0.1:55618`）、私有 `Storage` / `App_Data` 目录、真实 API/Worker 进程（端口 `51618`/`51620`/`51621`）及 Chromium 浏览器；使用普通用户（`emp.a`）、有任务权限但收回下载结果权限的用户（`job_nodl_u`）、运维用户（`ops_u` / `ops_viewer_u`）、审计用户（`auditor`）及组合权限账号（`ops_auditor_u`）做对照，未用超管替代权限隔离验证。
+- **不覆盖范围**：按任务边界不验 Docker 镜像源、完整灾备、Data Protection、MFA 或远程 CI 门禁。
+
+### 7.2 分项验证结果矩阵
+
+> 状态说明：`PASS` = 当前集成候选实测通过；`FAIL` = 实际不符、契约漂移或必需功能/门禁未通过；`SKIP` = 受限于拓扑/前置脚本或未触发特定实测分支；`N/A` = 任务边界明确不覆盖。
+
+| 用例 | 候选 SHA/工作区与构建组合 | 数据库起点 | 操作 | 预期 | 实际 | PASS/FAIL/SKIP/N/A | 证据 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| M00-01 候选与合并差异核对 | `1b2fcd1e6a58bc4dfc643b8fb24908b594b5b145`（`D:\Demo\EnterpriseAdmin-s4-integration`，Framework & Full 源码） | N/A | 核对三分支提交、`FrameworkMigrations`/`Migrations`、两个 `AppDbContextModelSnapshot.cs`、`ModuleManifest.cs`、前端路由/菜单与 `dotnet ef migrations has-pending-model-changes` | F11/F12/F13 改动完整进入，无重复迁移/冲突菜单，双版模型与迁移快照同步 | F11/F12/F13 迁移与清单均完整并入；Framework 与 Full 的 `ef migrations has-pending-model-changes` 均 exit `0`（无待迁移变更） | PASS | `App_Data/s4-verify/build-fw.log`、`build-full.log`、`ef-pending-fw.log`、`ef-pending-full.log` |
+| M00-02 OpenAPI 快照与前端生成契约同步 | `1b2fcd1`（Framework & Full MSBuild OpenAPI 输出 vs `src/web` 提交文件） | N/A | 对比构建生成的 OpenAPI 文档与已提交的 `src/web/openapi*.json`、`openapi*.generated.ts` 及 `src/web/src/api/contractCheck*.ts` | 已提交 OpenAPI、生成 TS 类型与契约检查覆盖 F11/F12 新增端到端契约且无漂移 | 框架版快照 `84` paths / `103` schemas 少于实测构建 `94` / `133`；全量版 `97` / `119` 少于实测 `107` / `149`（均缺 10 个 F11/F12 endpoint 与 30 个 schema）；`contractCheck.ts` 对 F11/F12 无断言 | FAIL | `git diff a50e9fd..1b2fcd1`、`build-fw.log`、`build-full.log` |
+| M00-03 双版空库正式初始化 | `1b2fcd1`（Framework & Full） | 空库 `s4_m00_fresh_framework`、`s4_m00_fresh_full` | 依次执行 `--migrate`、`--seed`、`--bootstrap-admin`（连跑 2 次）、`--init-menus --preview`、`--init-menus`（幂等 2 次），核对表行数与内置角色授权 | 二次引导被拒；preview 不写库；初始化幂等；无 F12/F11 默认越权或自动 `audit.read` 授予 | Framework：`1` user、`10` migrations、`0` 示例表、`4` S4 表、`5` F12 菜单、`0` auto grants、`0` non-Auditor `audit.read`；Full：`1` user、`20` migrations、`2` 示例表、`4` S4 表、`5` F12 菜单、`0` auto grants；双版 2nd bootstrap 均 exit `1`，preview 写 `0` | PASS | `App_Data/s4-verify/m00-db-fw.log`、`App_Data/s4-verify/m00-db-full.log` |
+| M00-04 从共同基线代表性库升级 | `1b2fcd1`（由 `main@a50e9fd` 升级，Framework & Full） | 基线升级库 `s4_m00_upgrade_framework`（`8 -> 10`）、`s4_m00_upgrade_full`（`18 -> 20`） | 先在基线建立用户、角色、自定义岗位菜单（`基线自定义岗位标题`）、审计/任务（`77`）及文件/引用，再升级到候选并 `--init-menus` | 业务数据零丢失、历史记录兼容、已有定制菜单与角色不丢失且不新增 F11/F12 越权授权 | 双版均 `lostRows=0`、`newGrants=0`、`newRoleMenus=0`、`customPosMenu=基线自定义岗位标题:77`、历史任务 `RetryGeneration=1, LastRetryById=NULL`、`4` 个 S4 表、`5` 个 F12 菜单 | PASS | `App_Data/s4-verify/m00-db-fw.log`、`App_Data/s4-verify/m00-db-full.log` |
+| M01-01 CSV 导入全链路（入队状态不冒充成功、产物下载、真实失败与手动重试） | `1b2fcd1`（Framework API + Worker，`127.0.0.1:51618`） | `s4_live_fw`（PostgreSQL） | 1) Phase1（`EnableServer=false`）确认导入校验入队态；2) Phase2（`EnableServer=true`）停用部门制造真实失败后再手动 `POST /jobs/{id}/retry` 重试，授权下载结果 CSV | 入队时 `businessOutcome=EnqueuedPending`；失败与重试两条 attempt 各有独立 `executionId` 与递增 `retryGeneration` 且关联同一确认审计事件；授权可下载产物，`job_nodl_u` 仅看列表（`403` 下载） | 入队：`jobStatus="Pending"`, `businessOutcome="EnqueuedPending"`, `auditEventId=01a28856-6347-7508-ac3b-3293bdf0103b`；Attempt 1 失败（`retryGeneration=1`, `executionId=01a28857-77f3-...`）-> 重试 Attempt 2 成功（`retryGeneration=2`, `executionId=01a28857-9b98-...`）并成功下载 CSV；`job_nodl_u` 查看 `200`（`canDownloadResult=false`）、下载 `403` | PASS | `App_Data/s4-verify/phase1-live-2.log`、`phase2-live.log`、`m01-live.log` |
+| M01-02 定时公告触发、真实收件、撤回/取消/失败及历史未关联 | `1b2fcd1`（Framework API + Worker） | `s4_live_fw` | 触发定时公告，核对 `emp.a` 站内信与附件下载；另测撤回后附件 404、取消运行、无收件人失败运行及基线历史无关联记录 | 正常触发生成 `Published` 运行记录、版本与投递任务，真账号可读可下载；撤回/取消/失败不假成功；历史未关联不猜测 | `run1Status="Published"`、`publishedVersion` 与 `deliveryJobId` 匹配、`emp.a` 读取并 `200` 下载附件；撤回后 `Withdrawn` 且附件 `404`；取消=`Cancelled`；无收件人=`Failed`（`NO_RECIPIENTS`）；基线遗留记录=`Unrecorded` | PASS | `App_Data/s4-verify/phase2b-live.log`（`M01-2`） |
+| M01-03 事务回滚与异常/日志脱敏 | `1b2fcd1`（Framework API + Worker） | `s4_live_fw` | 触发已暂存变更后失败的批处理任务，含合成敏感串 `SYNTH_SENSITIVE_MARKER_8899`，在独立会话与服务日志核对 | 变更全部回滚且无成功审计；任务详情、审计详情、持久字段及普通日志均不泄露原始异常/敏感标记 | 回滚核对 `rbPos01=0`、`rbSuccessAudit=0`；`/audit` 与 `/jobs` 均返回安全摘要 `"后台任务执行异常，请根据 TraceId 查看服务端运行日志"`，`auditDetailLeakedMarker=false`、`SERVER_LOG_SYNTH_LEAKS=0` | PASS | `App_Data/s4-verify/phase2-live.log`（`M01-3a`）、`phase2b-live.log`（`M01-3b`） |
+| M01-04 审计查询与跨权限隔离 | `1b2fcd1`（Framework API） | `s4_live_fw` | 测试 `action` 包含、`traceId` 精确匹配、UTC 边界与校验错误码、分页不重不漏、`refType` 白名单，及 `auditor` / `emp.a` / `ops_u` 访问隔离 | `traceId` 仅精确匹配；超限/倒序报对应错误码；`auditor` 查业务/附件详情返回 `Restricted` 且直接调业务端点 `403`/`404`；`emp.a`/`ops_u` 调审计 `403` | `actionContainsCount=7`、`traceExactCount=3`、`tracePartialCount=0`、`utcExactHit=true`、`AUDIT_INVALID_RANGE`、`AUDIT_RANGE_TOO_LARGE`、`AUDIT_REFERENCE_INVALID`；`auditor` 对 batch/result/announcement 返回 `Restricted`、`emp.a`/`ops_u` 全 `403` | PASS | `App_Data/s4-verify/phase2b-live.log`（`M01-4`） |
+| M02-01 采样语义（首次前未知、零积压、PG 中断陈旧不刷时间、未配置源不伪造） | `1b2fcd1`（Framework API，`EnableServer=false` 后停止 `ea-s4-verify-pg`） | `s4_live_fw` | 1) 首次采样前查概况；2) 首次采样得零积压；3) 造 5 条积压后停止 PG 对比 `/health/live`、`/health/ready` 与概况 | 首次前为 `NotCollected`；未配置外部源保持 `NotConfigured`；PG 中断时 `/health/live`=`200`、`/health/ready`=`503`，概况保留陈旧积压且不刷新 `lastSuccessAtUtc` | 首次前 4 组信号全 `NotCollected`，3 个外部源 `NotConfigured`；首次采样 `pendingTotal=0`；造积压 `5` 后停 PG：`live=200`、`ready=503`、`database.status="Failed"`、`backgroundProcessing.status="Failed"`、保留 `pendingTotalCount=5` 且 `lastSuccessAtUtc` 保持 `2026-12-18T08:48:22.0258501Z` 未刷新 | PASS | `App_Data/s4-verify/phase1-live-2.log` |
+| M02-01b 零流量窗口（`NoTraffic`）实机运行时观测 | `1b2fcd1`（Framework API） | `s4_live_fw` | 核对无流量窗口错误率不伪造零值 | 运行态实测在零请求窗口观测到 `NoTraffic` 且 `apiErrorRate=null` | 代码检查（`RuntimeHttpMetricsStore.cs:106-108`、`MonitoringSnapshotStore.cs:93`、`MonitoringSamplerService.cs:759-782`）确认零请求返回 `NoTraffic`/`null`，但本次脚本登录查接口即计入请求（`totalRequests=22`），未实机捕获纯零流量窗口 | SKIP | `RuntimeHttpMetricsStore.cs:106`、`MonitoringSamplerService.cs:759` |
+| M02-02 Worker 状态与可执行/退避积压区分 | `1b2fcd1`（Framework，`EnableServer=false` vs `true`） | `s4_live_fw` | 在 `EnableServer=false` 下同时构造立即执行任务（`4`）与延迟/退避任务（`1`）；检查长租约卡死标记与拓扑限制 | `pendingTotalCount` 与 `executableNowCount` 明确分离；健康长任务不误判卡死 | `workerState="ServerDisabled"`、`pendingTotalCount=5`、`executableNowCount=4`、`waitingRetryBackoffCount=1`、`leaseExpiredAvailable=false`（单进程 Hangfire 拓扑未暴露独立租约过期计数，无法脱离 API 单独停 Worker） | PASS | `App_Data/s4-verify/phase1-live-2.log`（`M02-2`） |
+| M02-03 告警去重、确认不假恢复、故障不假恢复、真实恢复及鉴权 | `1b2fcd1`（Framework API + Worker） | `s4_live_fw` | 设 `jobs.executable_backlog` 阈值 `1`/连续 `2`，连续 4 次超限采集；无权号尝试确认；`ops_u` 确认后再采样与停规则；恢复 Worker 排空队列后重采 | 连续超限仅 1 条 `Active` 告警；无权 `403`；确认后仍超限或停 PG 均不变成 `Resolved`；Worker 清空积压后变为 `Resolved` 且写 `resolvedAtUtc` | 仅产生 1 条 `alertId=01a28856-7448-...`；`emp.a`/`auditor`/`ops_viewer_u` 确认 `403`；确认后仍超限与停 PG 保持 `Acknowledged`（`resolvedAtUtc=null`）；Worker 恢复且 `executableNowCount=0` 后自动变为 `Resolved`（`resolvedAtUtc=2026-12-18T08:49:24.50247Z`） | PASS | `App_Data/s4-verify/phase1-live-2.log`、`phase2b-live.log`（`M02-3c`） |
+| M02-04 跨模块联动：F12 → F10 / F11 浏览器跳转与隔离 | `1b2fcd1`（Framework 浏览器实测 `127.0.0.1:51618`） | `s4_live_fw` | 使用 `ops_auditor_u`（兼具运维与审计权）、`ops_u`（仅运维权）、`auditor`（仅审计权）验证运行概况→任务列表、告警抽屉→F11 审计详情联动及深链接权限隔离 | 1) F12 概况→F10 任务列表直达；2) F12 告警抽屉可直达 F11 审计同对象；3) 无审计权运维号入口与直连 `/audit` 均不泄露审计/任务数据 | 1) `/operations/monitoring` → `/jobs` 成功；2) **告警抽屉仅有占位提示 `审计与追踪关联（F11 预留）`，可点击跳转链接数为 `0`**（`MonitoringQueryAndAlertService.cs:558` `AuditDetailLinkEnabled = false`，`AlertDetailDrawer.tsx:254-277` 未接链接）；3) 手动直连 `/audit?refType=backgroundJob&refId=...` 匹配正确，`ops_u` 无审计菜单且直连显示 403，`auditor` 访问 `/operations/monitoring` 显示 403 | FAIL | `App_Data/s4-verify/browser-m01-m02-report.json`、`MonitoringQueryAndAlertService.cs:558`、`AlertDetailDrawer.tsx:254` |
+| M03-01 CLI 预览、确定性与负例拦截 | `1b2fcd1`（临时副本 `D:\Demo\_s4-verify-tmp\f13-copy`） | N/A | 同一 spec/版本对比 `preview`/无 `--apply` 写盘数、两次 `--apply` 字节差异；分别用已存在文件、重复路由 `/operations/monitoring`、重复组件键 `MonitoringOverviewPage`、越界命名空间 `..\escaped` 及目录联接测试 | 默认/preview 0 落盘；两次 `--apply` 产物与清单完全一致；负例全拒绝（exit `1`）且磁盘原文件 0 修改 | `preview` 与无 `--apply` 写 `0` 个文件；两次 `--apply` 生成 `16` 个完全一致文件（`BYTE_DIFFS=0`）；5 个负例全部 exit `1` 且磁盘无残留/越界写入 | PASS | `App_Data/s4-verify/f13-*.json` |
+| M03-02 官方示例模板唯一索引编译缺陷（`unique: true`） | `1b2fcd1`（临时副本应用 `docs/examples/scaffold-sample.spec.json`） | N/A | 按文档在临时副本生成官方样例 `docs/examples/scaffold-sample.spec.json`（含 `"unique": true`）并执行 `dotnet build` | 生成代码直接通过 C# 编译 | 编译失败：`SampleContractService.cs(170,95): error CS0103: 当前上下文中不存在名称“valRef”`（根因：`scripts/scaffold/templates/backend.mjs:466,471` 模板误写 `'{{{valRef}}}'` 缺 `$`） | FAIL | `App_Data/s4-verify/f13-build-full.log`、`scripts/scaffold/templates/backend.mjs:466`、`docs/examples/scaffold-sample.spec.json` |
+| M03-03 生成模块实际接入、CRUD/并发/数据范围/审计与构建隔离 | `1b2fcd1`（临时副本使用去 `unique` 的样例并手工对齐 `Migrations/AppDbContextModelSnapshot.cs`） | `s4_f13_copy`（PostgreSQL） | 在临时副本注册生成模块、`--migrate`/`--seed`/`--init-menus`，分别测无权（`emp.a`）、越权部门 B 与授权账号全 CRUD、并发 `409`、审计事件、UI 列表/抽屉，再测排除样例（Framework）及彻底移除 | 1) 文档 `dotnet ef migrations add` 自动同步正确快照；2) 注册不自动赋权；3) 授权链路/409/数据范围/审计正常；4) Framework 与移除后无残留契约；5) 原集成分支 0 污染 | 绕过 `unique` 缺陷与 `ef migrations add` 默认写错 `FrameworkMigrations` 快照的文档缺失后：Full/FW 构建与 `check:modules`（Full `23`->移除后 `22` routes；FW `18` routes，0 泄漏）通过；`--init-menus` `autoGrants=0`、`emp.a` `403`、Dept B `404`、409=`SAMPLE_CONTRACT_VERSION_CONFLICT`、5 条审计动作落库、Chromium `/sample-contracts` 正常且移除后 `163/163` 单测、`0` 泄漏、原工作区 0 污染 | PASS（去 `unique` + 手工对齐快照条件） | `App_Data/s4-verify/f13-crud-report.json`、`f13-ui-report.json`、`f13-nounique-build-fw.log`、`f13-removal-checkmod-full.log`、`docs/module-scaffold.md:147` |
+| M04-01 后端单元测试（Framework & Full） | `1b2fcd1` | 无库 | 执行 `dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj`（分别传 `IncludeExampleModules=false` 与 `true`） | 全部通过且无跳过 | Framework：`93` passed / `0` failed / `0` skipped（exit `0`）；Full：`163` passed / `0` failed / `0` skipped（exit `0`） | PASS | `App_Data/s4-verify/unit-fw.trx`、`App_Data/s4-verify/unit-full.trx` |
+| M04-02 PostgreSQL 真实集成测试（Framework & Full） | `1b2fcd1` | `s4_int_fw`、`s4_int_full`（迁移后） | 执行 `dotnet test tests/EnterpriseAdmin.IntegrationTests/EnterpriseAdmin.IntegrationTests.csproj`（真实 `TEST_POSTGRES_CONNECTION`） | 全部通过且无跳过 | **双版均 2 项失败**（exit `1`）：Framework `43` passed / `2` failed / `0` skipped；Full `72` passed / `2` failed / `0` skipped（`JobResultTests` 期望原始异常串 `"write interrupted"`，实际因 F11 `SafeErrorSummary` 返回通用摘要；`PositionTransferTests:162` `Assert.Single` 实际返回 2 条错误） | FAIL | `App_Data/s4-verify/int-fw.trx`、`App_Data/s4-verify/int-full.trx`、`JobResultTests.cs:59`、`PositionTransferTests.cs:162` |
+| M04-03 前端静态检查、单测与双版构建 | `1b2fcd1`（`src/web` & `tests/e2e`） | N/A | 执行 `npm run check:i18n`、`npm run lint`、`npm run typecheck`、`npm run typecheck:framework`、`npx vitest run --pool=forks --no-file-parallelism`、`npm run build:framework`、`npm run build`、`check-modules.mjs`、`tests/e2e` `typecheck` | 所有静态检查、单测与模块契约均 exit `0` | `check:i18n` **exit `1`**（`MonitoringOverviewPage.tsx:259:26` 与 `:377:82` 含 2 处硬编码文本）；其余全部 exit `0`（`lint` 0 错、`typecheck` 双版 + e2e 通过、`vitest` `15` 文件 `48/48` 通过、`build:framework` `3922` 模块 0 示例泄漏、`build` `3960` 模块、`check:modules` 双版通过） | FAIL | `App_Data/s4-verify/check-i18n.log`、`web-vitest.log`、`web-build-fw.log`、`check-modules-fw.log` |
+| M04-04 默认 Playwright E2E 回归（Framework，含真实链路与 Mock 用例分列） | `1b2fcd1`（Framework，`127.0.0.1:51621`） | `enterprise_admin_framework_e2e` | 运行 `tests/e2e` 默认配置 `npx playwright test`（Framework 模式，6 个 spec 文件共 24 用例） | 全量通过 | **18 passed / 6 failed / 0 skipped / 0 flaky（exit `1`，10.1m）**。<br>• Mock 控件测试（`role-grants.spec.ts` `5/5`、`system-settings.spec.ts` `3/3`）：全通过；<br>• 真实站内用例：`personal-center` `5/5`、`s1-positions-and-files` `3/3`、`s2` `1/3`、`s3-acceptance` `1/5`（失败：`s2.spec.ts:43` 查询按钮文本含空格 `"查 询"`、`s2.spec.ts:134` 收件箱确认文案未见、`s3-acceptance` `V01/V05/V06/V07` 仍依赖已移除的 `/api/v1/schedules` 405 与 `/operations/schedules`） | FAIL | `App_Data/s4-verify/pw-fw-default.log`、`App_Data/s4-verify/pw-fw-results.json` |
+| M04-05 站内 F11/F12/F13 专项链路与 Docker/外部门禁范围 | `1b2fcd1` | `s4_live_fw`、`s4_f13_copy` | 专项 Browser 核对 F11 详情抽屉/任务尝试、F12 概况→任务列表及隔离、F13 授权 CRUD 与页面渲染 | 本次集成专项浏览器与接口链路跑通；Docker 镜像/灾备/DP/MFA/远程门禁按要求不验 | 任务触发 → 真实失败重试 → F11 审计尝试记录与权限隔离跑通；F13 授权 CRUD+UI 跑通；Docker/灾备/DP/MFA/远程门禁按要求 `N/A` | PASS（专项链路）/ N/A（超纲项） | `App_Data/s4-verify/browser-m01-m02-report.json`、`f13-ui-report.json` |
+
+### 7.3 阻塞项最短复现、遗漏补验条件与修复定位
+
+1. **F12 → F11 审计跳转未接线（M02-04 FAIL）**
+   - **最短复现**：使用同时拥有 `monitoring.read` 与 `audit.read` 的账号访问 `/operations/alerts`，打开任意告警详情抽屉，可见 `审计与追踪关联（F11 预留）` 文案，无任何指向 `/audit?...` 的可点击链接或按钮（`linkCount = 0`）。
+   - **建议修复位置**：`src/server/EnterpriseAdmin.Api/Modules/Monitoring/MonitoringQueryAndAlertService.cs:558`（启用 `AuditDetailLinkEnabled` 及目标路由参数）与 `src/web/src/features/monitoring/components/AlertDetailDrawer.tsx:254-277`（补充跳往 `/audit?refType=...&refId=...` 或 `/audit?traceId=...` 的条件渲染入口）。
+2. **F13 脚手架模板 `unique: true` 编译报错与快照文档陷阱（M03-02 FAIL）**
+   - **最短复现**：执行 `node scripts/scaffold/cli.mjs generate --spec docs/examples/scaffold-sample.spec.json --output <tmp-copy> --apply` 后按文档接入并运行 `dotnet build`，触发 `SampleContractService.cs(170,95): error CS0103`。
+   - **建议修复位置**：`scripts/scaffold/templates/backend.mjs:466,471`（修正 `'{{{valRef}}}'` 缺失 `$` 导致的字面量输出），并在 `docs/module-scaffold.md:147` 补充 Full 版 `AppDbContextModelSnapshot` 路径说明（否则 `ef migrations add` 会更新 `Data/FrameworkMigrations` 快照）。
+3. **OpenAPI 快照、前端 `check:i18n` 与现有回归集失败（M00-02 / M04-02 / M04-03 / M04-04 FAIL）**
+   - **最短复现与修复建议**：
+     - 重新生成并提交 `src/web/openapi.framework.json`、`src/web/openapi.json`、`src/web/src/api/openapi*.generated.ts`，并在 `src/web/src/api/contractCheck.ts` 补充 F11/F12 DTO 断言；
+     - 修复 `src/web/src/features/monitoring/pages/MonitoringOverviewPage.tsx:259` 与 `:377` 的 2 处硬编码文本以通过 `npm run check:i18n`；
+     - 同步 `tests/EnterpriseAdmin.IntegrationTests/JobResultTests.cs:59`（适配 F11 `SafeErrorSummary` 脱敏输出）、排查 `PositionTransferTests.cs:162`，并更新 `tests/e2e/specs/s2.spec.ts` 与 `s3-acceptance.spec.ts` 中已废弃的 `/api/v1/schedules` / `/operations/schedules` 用例；
+     - `M02-01b`（`NoTraffic`）最小补验条件：在仅启用定时采样、尚未发起任何登录/API 请求的隔离实例上先等待一次后台采样落盘，再以首请求查询概况接口验证首条采样窗口呈 `NoTraffic` 且 `apiErrorRate=null`。
+
+### 7.4 分模块与合并后总判定
+
+- **F11（审计与追踪）**：**基本功能 PASS（集成契约与回归门禁存在关联缺陷）** — 任务尝试/重试、定时公告/附件/撤回、事务回滚与日志脱敏、UTC/TraceId 过滤及权限隔离实测全部通过；但已提交 OpenAPI/生成类型缺失 F11 契约，且现有集成测试 `JobResultTests` 未同步其 `SafeErrorSummary` 行为。
+- **F12（运维监控与告警）**：**FAIL** — 采样（首次未知、停库陈旧不刷时间）、可执行/退避积压区分、告警去重/确认不假恢复/真实恢复及权限隔离实测通过；但 **F12 → F11 审计跳转未接线**（`AuditDetailLinkEnabled=false`），且 `MonitoringOverviewPage.tsx` 存在 2 处 `check:i18n` 硬编码失败与 OpenAPI 快照漂移（另 `NoTraffic` 仅由代码确认、未实机捕获纯零请求窗口，属 `SKIP`）。
+- **F13（低风险模块脚手架）**：**FAIL** — CLI 确定性、preview 零写入、5 类负例拦截、移除干净及去 `unique` 后的端到端 CRUD/审计/UI/双版构建通过；但仓库自带官方示例 `docs/examples/scaffold-sample.spec.json` 因模板 bug（`backend.mjs:466,471`）无法通过 C# 编译，且迁移文档存在 `ModelSnapshot` 目标误导。
+- **跨模块联动**：**FAIL** — 任务触发 → F11 审计、`auditor`/`ops_u`/`job_nodl_u` 隔离与 `/operations/monitoring` → `/jobs` 均通，但必备的 **F12 告警抽屉 → F11 审计详情跳转未实现**。
+- **合并后总判定**：**未通过**（存在多个必验项 `FAIL`：F12→F11 联动缺失、F13 官方示例模板编译失败、OpenAPI/类型快照漂移、`check:i18n` 失败、PostgreSQL 集成测试 2 项失败及默认 Framework Playwright E2E 6 项失败；本结论不覆盖其余 S4 任务或生产发布门禁）。
+
+---
+
+## 8. 2026-12-18 缺陷修复与复验结果（s4/integration）
+
+> **说明**：基于 `HEAD = 1b2fcd1e6a58bc4dfc643b8fb24908b594b5b145`（`D:\Demo\EnterpriseAdmin-s4-integration`）的本地未提交修复补丁复验，保持第 7 节历史判定不变；未执行自动 `git commit` / 推送 / 部署。
+
+### 8.1 修复清单
+
+1. **F12 → F11 审计详情联动接线 & `app_jobs_aggregate` 查询修复**
+   - 后端：`src/server/EnterpriseAdmin.Api/Modules/Monitoring/Dtos/MonitoringDtos.cs`（扩展 `AuditCorrelationRefDto`：`AuditRefType`/`AuditRefId`/`AuditEventId`）、`MonitoringSamplerService.cs`（告警触发/恢复自动写入 `IAuditWriter` `AlertIncident` 审计事件；另修复 `app_jobs_aggregate` `.GroupBy` 后 `.OrderByDescending` 移至 `.ToListAsync(ct)` 后内存排序，消除 EF Core PostgreSQL LINQ 翻译异常）、`MonitoringQueryAndAlertService.cs`（`ResolveAuditCorrelationAsync` 真实查询并启用 `AuditDetailLinkEnabled`）。
+   - 前端：`src/web/src/features/monitoring/types/index.ts`、`src/web/src/features/monitoring/components/AlertDetailDrawer.tsx`（基于 `hasPermission('audit.read')` 条件渲染 `[data-testid="alert-audit-detail-link"]` 跳转到 `/audit?eventId=...` 或 `/audit?refType=...&refId=...`，无 `audit.read` 时隐藏链接并提示）。
+2. **F12 前端 `check:i18n` 修复**
+   - `src/web/src/features/monitoring/pages/MonitoringOverviewPage.tsx` 及 `src/web/src/shared/i18n/locales/{zh-CN,en-US}/monitoring.ts`：消除硬编码文案，补齐 `overviewGeneratedHint`、`probeDurationWithMs` 与 F12→F11 关联键。
+3. **F13 脚手架 `unique: true` 模板缺陷与快照文档**
+   - `scripts/scaffold/templates/backend.mjs`：修正第 466/471/490/516 行 `'{{{valRef}}}'`/`'{{{localVar}}}'`/`'{{{valExpr}}}'` 字符串插值缺 `$` 导致的 C# 编译报错（`CS0103`）。
+   - `docs/module-scaffold.md`：补充 `Data/Migrations` 与 `Data/FrameworkMigrations/AppDbContextModelSnapshot.cs` 字母序双快照同步说明。
+4. **OpenAPI 快照、前端生成类型与契约检查同步**
+   - 重新生成 `src/web/openapi.framework.json`、`src/web/openapi.json`、`src/web/src/api/openapi.framework.generated.ts`、`src/web/src/api/openapi.generated.ts`；在 `src/web/src/features/audit/types/index.ts` 与 `src/web/src/api/contractCheck.ts` 补齐 14 项 F11/F12 DTO 与关联字段编译期契约校验。
+5. **PostgreSQL 集成测试同步与空行校验修复**
+   - `src/server/EnterpriseAdmin.Api/Modules/Transfers/Services/PositionCsv.cs`（跳过空白行避免产生虚假双错误）与 `tests/EnterpriseAdmin.UnitTests/PositionCsvUnitTests.cs`（新增空行跳过单测）；
+   - `tests/EnterpriseAdmin.IntegrationTests/JobResultTests.cs`（对齐 F11 `SafeErrorSummary.GenericJobExecutionFailure`）。
+6. **Playwright E2E 与前端通知回执状态修复**
+   - `src/web/src/features/notifications/components/AnnouncementDetailModal.tsx`（确认知悉 `onSuccess` 乐观更新列表/详情缓存并展示错误提示）与 `RecentAnnouncementsCard.tsx`（恢复 `dashboard-card-recent-announcements-error` / `-retry` 错误隔离块）；
+   - `tests/e2e/specs/s2.spec.ts`（`/查\s*询/` 正则匹配）、`tests/e2e/specs/s3-acceptance.spec.ts`（V01/V05/V07 迁移至 `/jobs`、`/jobs/recurring` 与 `/api/v1/recurring-tasks` + `transfers`）。
+
+### 8.2 复验执行摘要
+
+| 验证项 | 范围 / 命令要点 | 实际结果 | 退出码 | 时效说明 |
+| --- | --- | --- | --- | --- |
+| 后端单测（Framework） | `dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj -c Release -p:CI=true -p:IncludeExampleModules=false` | `94` passed / `0` failed / `0` skipped | `0` | 最终代码状态实测通过 |
+| 后端单测（Full） | `dotnet test tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj -c Release -p:CI=true -p:IncludeExampleModules=true` | `164` passed / `0` failed / `0` skipped | `0` | 最终代码状态实测通过 |
+| PG 集成测试（Framework） | 独立 PG 16 容器 `s4_fix_int_fw`（`--migrate` + `TEST_POSTGRES_CONNECTION`），`IncludeExampleModules=false` | `45` passed / `0` failed / `0` skipped | `0` | 最终代码状态实测通过 |
+| PG 集成测试（Full） | 独立 PG 16 容器 `s4_fix_int_full`（`--migrate` + `TEST_POSTGRES_CONNECTION`），`IncludeExampleModules=true` | `74` passed / `0` failed / `0` skipped | `0` | 最终代码状态实测通过 |
+| F12 → F11 实机浏览器联调 | Framework 发布版 + PG 16（`127.0.0.1:51622`）：`ops_auditor_fix`（监测→任务中心、告警详情→`/audit?eventId=...` 抽屉展示同一 `AlertIncident`）对比 `ops_u_fix`（0 跳转链接、直连 `/audit` 403）及 `app_jobs_aggregate` | `pass=true`、`appJobStatsAvailable=true`、`appJobStatsNote=null`、`appJobsByTypeCount=3`、`opsOnlyLinkCount=0`、`page1Errors=[]` | `0` | 最终代码状态实测通过 |
+| 前端静态检查 / 单测 / 构建（`src/web` & `tests/e2e`） | `npx vitest run --pool=forks --no-file-parallelism`、`npm run check:i18n`、`npm run lint`、`typecheck:framework`、`typecheck`、`tests/e2e` `tsc --noEmit`、`build:framework`、`build`、`check:modules`、`check:modules:framework` | `vitest` `15` 文件 `48/48`、`check:i18n` `17` 模块 `1716` 键 100% 对齐、`lint` 0 错、`build:framework` `3922` 模块、`check:modules` 双版（`22`/`18` 路由）全部通过 | `0` | 在 `src/web` 最终版本执行通过（后续仅调整 `MonitoringSamplerService.cs` 内存排序） |
+| Playwright E2E（Framework） | `tests/e2e` `npx playwright test` 对 `127.0.0.1:51622`（`s4_fix_e2e_fw`，已种入 V05 `6` 条边界岗位；宿主放宽 `RateLimiting` 限额防止顺序登录 429） | `24` passed / `0` failed / `0` skipped（`7.2m`；含 Mock 用例 `role-grants` `5/5`、`system-settings` `3/3` 与真实站内 16 项） | `0` | 在 `tests/e2e`/`src/web` 最终版本执行通过 |
+| F13 `unique: true` 临时副本端到端验证 | 临时目录 `f13-unique` 按文档生成 `scaffold-sample.spec.json`、注册并执行 Full & Framework 构建、`ef migrations add AddSampleContracts` 同步快照与 `has-pending-model-changes` | 双版构建 `0` 警告 `0` 错；`has-pending-model-changes` 输出无待迁移变更；临时目录、容器与 `fw-pub` 已清理，原集成工作区无未跟踪污染 | `0` | 在 `scripts/scaffold` 与 `docs/module-scaffold.md` 最终版本执行通过 |
+
+

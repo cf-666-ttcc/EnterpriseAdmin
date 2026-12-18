@@ -5,6 +5,7 @@ using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -145,6 +146,83 @@ public sealed class JobsController(
         return File(stream, file.ContentType, file.OriginalFileName);
     }
 
+    [HttpPost("{id:guid}/retry")]
+    [ProducesResponseType<EnqueuedJobResponse>(StatusCodes.Status202Accepted)]
+    public async Task<ActionResult<EnqueuedJobResponse>> Retry(Guid id, CancellationToken ct)
+    {
+        var userId = User.GetRequiredUserId();
+        var probe = await dbContext.Jobs.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == id && x.OwnerId == userId, ct)
+            ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
+
+        await EnsureJobModuleEnabledAsync(probe.JobType, ct);
+
+        var retryDispatcher = HttpContext.RequestServices.GetKeyedService<IJobRetryDispatcher>(probe.JobType)
+            ?? throw ApiException.Conflict("JOB_RETRY_UNSUPPORTED", "该类型任务暂不支持手动重试");
+
+        if (probe.Status != BackgroundJobStatus.Failed)
+        {
+            throw ApiException.Conflict("JOB_NOT_RETRYABLE", "仅失败状态的任务支持手动重试");
+        }
+
+        var dispatch = await retryDispatcher.AuthorizeRetryAsync(probe, userId, ct);
+
+        BackgroundJob lockedJob;
+        await using (var tx = dbContext.Database.IsRelational()
+            ? await dbContext.Database.BeginTransactionAsync(ct)
+            : null)
+        {
+            lockedJob = dbContext.Database.IsRelational()
+                ? await dbContext.Jobs
+                    .FromSqlInterpolated($"SELECT * FROM jobs WHERE \"Id\" = {id} AND \"OwnerId\" = {userId} FOR UPDATE")
+                    .SingleOrDefaultAsync(ct)
+                    ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问")
+                : await dbContext.Jobs.SingleOrDefaultAsync(j => j.Id == id && j.OwnerId == userId, ct)
+                    ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
+
+            if (lockedJob.Status != BackgroundJobStatus.Failed)
+            {
+                throw ApiException.Conflict("JOB_NOT_RETRYABLE", "任务状态已变化，无法重复重试");
+            }
+
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            lockedJob.RetryGeneration = Math.Max(1, lockedJob.RetryGeneration) + 1;
+            lockedJob.Status = BackgroundJobStatus.Pending;
+            lockedJob.Progress = 0;
+            lockedJob.ErrorMessage = null;
+            lockedJob.LastRetryById = userId;
+            lockedJob.UpdatedAtUtc = now;
+
+            auditWriter.Stage(
+                userId,
+                dispatch.ActorName,
+                "jobs.retry",
+                "BackgroundJob",
+                lockedJob.Id.ToString(),
+                "Success",
+                HttpContext.TraceIdentifier,
+                new Dictionary<string, object?>
+                {
+                    ["jobId"] = lockedJob.Id,
+                    ["jobType"] = lockedJob.JobType,
+                    ["retryGeneration"] = lockedJob.RetryGeneration,
+                    ["originalTraceId"] = lockedJob.CorrelationId
+                });
+
+            await dbContext.SaveChangesAsync(ct);
+            if (tx is not null)
+            {
+                await tx.CommitAsync(ct);
+            }
+        }
+
+        lockedJob.HangfireJobId = dispatch.DispatchToHangfire(lockedJob.Id);
+        await dbContext.SaveChangesAsync(ct);
+
+        var response = EnqueuedJobResponse.For(lockedJob.Id);
+        return Accepted(response.StatusUrl, response);
+    }
+
     private async Task EnsureJobModuleEnabledAsync(string jobType, CancellationToken ct)
     {
         if (moduleStates is null) return;
@@ -203,6 +281,7 @@ public sealed class JobsController(
 
         return rows.Select(row => row.Job with
         {
+            ErrorMessage = SafeErrorSummary.SanitizeNullable(row.Job.ErrorMessage, SafeErrorSummary.GenericJobExecutionFailure),
             CanDownloadResult = downloadable.Contains(row.Job.Id)
         }).ToList();
     }

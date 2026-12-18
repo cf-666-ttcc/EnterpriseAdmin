@@ -43,6 +43,13 @@ public interface IJobResultAccess
 
 public sealed class PermanentJobException(string message) : Exception(message);
 
+public sealed record JobRetryDispatch(string ActorName, Func<Guid, string> DispatchToHangfire);
+
+public interface IJobRetryDispatcher
+{
+    Task<JobRetryDispatch> AuthorizeRetryAsync(AppJob job, Guid actorId, CancellationToken ct);
+}
+
 public static class JobResultRegistration
 {
     public static void AddJobResultAccess<T>(this IServiceCollection services, string jobType)
@@ -55,6 +62,18 @@ public static class JobResultRegistration
         }
 
         services.AddKeyedScoped<IJobResultAccess, T>(jobType);
+    }
+
+    public static void AddJobRetryDispatcher<T>(this IServiceCollection services, string jobType)
+        where T : class, IJobRetryDispatcher
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(jobType);
+        if (services.Any(d => d.ServiceType == typeof(IJobRetryDispatcher) && Equals(d.ServiceKey, jobType)))
+        {
+            throw new InvalidOperationException($"任务重试分派策略重复注册：{jobType}");
+        }
+
+        services.AddKeyedScoped<IJobRetryDispatcher, T>(jobType);
     }
 }
 
@@ -195,14 +214,43 @@ public sealed partial class JobExecutionHelper(
             var modStatus = await moduleStates.GetStatusAsync(ownerModule, ct);
             if (modStatus == ModuleRuntimeStatus.Disabled)
             {
-                await MarkFailedAsync(job, $"所属模块 {ownerModule} 已停用，已中止执行任务：{job.JobType}", ct);
+                var disabledNow = timeProvider.GetUtcNow().UtcDateTime;
+                var disabledGen = Math.Max(1, job.RetryGeneration);
+                var disabledAttempt = await db.JobExecutions
+                    .CountAsync(e => e.JobId == job.Id && e.RetryGeneration == disabledGen, ct) + 1;
+                var disabledExecId = Guid.CreateVersion7();
+                var disabledSummary = SafeErrorSummary.Sanitize(
+                    $"所属模块 {ownerModule} 已停用，已中止执行任务：{job.JobType}",
+                    SafeErrorSummary.GenericJobExecutionFailure);
+                db.JobExecutions.Add(new JobExecution
+                {
+                    Id = disabledExecId,
+                    JobId = job.Id,
+                    RetryGeneration = disabledGen,
+                    AttemptNumber = disabledAttempt,
+                    TriggerKind = ResolveTriggerKind(disabledGen, disabledAttempt),
+                    TriggeredById = disabledGen > 1 ? job.LastRetryById ?? job.OwnerId : job.OwnerId,
+                    HangfireJobId = job.HangfireJobId,
+                    Status = "Failed",
+                    TraceId = $"job-exec:{disabledExecId:N}",
+                    ErrorCode = "MODULE_DISABLED",
+                    ErrorSummary = disabledSummary,
+                    StartedAtUtc = disabledNow,
+                    FinishedAtUtc = disabledNow
+                });
+                await MarkFailedAsync(job, disabledSummary, ct);
                 return;
             }
         }
 
+        var executionId = Guid.CreateVersion7();
         using var activity = AppMetrics.ActivitySource.StartActivity($"job.execute {job.JobType}", ActivityKind.Consumer);
+        var executionTraceId = activity is not null && activity.TraceId != default
+            ? activity.TraceId.ToString()
+            : $"job-exec:{executionId:N}";
         activity?.SetTag("job.type", job.JobType);
         activity?.SetTag("job.id", job.Id);
+        activity?.SetTag("job.execution_id", executionId);
         if (!string.IsNullOrWhiteSpace(job.CorrelationId))
         {
             activity?.SetTag("correlation.id", job.CorrelationId);
@@ -211,12 +259,33 @@ public sealed partial class JobExecutionHelper(
         using var logScope = logger.BeginScope(new Dictionary<string, object>
         {
             ["JobId"] = job.Id,
+            ["ExecutionId"] = executionId,
             ["JobType"] = job.JobType,
-            ["TraceId"] = job.CorrelationId ?? job.Id.ToString()
+            ["TraceId"] = executionTraceId,
+            ["OriginalTraceId"] = job.CorrelationId ?? job.Id.ToString()
         });
 
+        var startedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        var retryGeneration = Math.Max(1, job.RetryGeneration);
+        var attemptNumber = await db.JobExecutions
+            .CountAsync(e => e.JobId == job.Id && e.RetryGeneration == retryGeneration, ct) + 1;
+        var execution = new JobExecution
+        {
+            Id = executionId,
+            JobId = job.Id,
+            RetryGeneration = retryGeneration,
+            AttemptNumber = attemptNumber,
+            TriggerKind = ResolveTriggerKind(retryGeneration, attemptNumber),
+            TriggeredById = retryGeneration > 1 ? job.LastRetryById ?? job.OwnerId : job.OwnerId,
+            HangfireJobId = job.HangfireJobId,
+            Status = "Running",
+            TraceId = executionTraceId.Length > 128 ? executionTraceId[..128] : executionTraceId,
+            StartedAtUtc = startedAtUtc
+        };
+        db.JobExecutions.Add(execution);
+        job.RetryGeneration = retryGeneration;
         job.Status = BackgroundJobStatus.Running;
-        job.UpdatedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        job.UpdatedAtUtc = startedAtUtc;
         await db.SaveChangesAsync(ct);
 
         try
@@ -252,10 +321,16 @@ public sealed partial class JobExecutionHelper(
                 job.ResultFileId = result.Id;
             }
 
+            var finishedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
             job.ErrorMessage = null;
             job.Status = BackgroundJobStatus.Succeeded;
             job.Progress = 100;
-            job.UpdatedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+            job.UpdatedAtUtc = finishedAtUtc;
+            execution.Status = "Succeeded";
+            execution.ResultFileId = job.ResultFileId;
+            execution.ErrorCode = null;
+            execution.ErrorSummary = null;
+            execution.FinishedAtUtc = finishedAtUtc;
             await db.SaveChangesAsync(ct);
 
             metrics.RecordJobCompleted(job.JobType);
@@ -263,39 +338,70 @@ public sealed partial class JobExecutionHelper(
         }
         catch (PermanentJobException ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            var safeSummary = SafeErrorSummary.Sanitize(ex.Message, SafeErrorSummary.GenericJobExecutionFailure);
+            activity?.SetStatus(ActivityStatusCode.Error, safeSummary);
             db.ChangeTracker.Clear();
             var fresh = await db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
+            var freshExec = await db.JobExecutions.FirstOrDefaultAsync(e => e.Id == executionId, ct);
             if (fresh is not null)
             {
-                await MarkFailedAsync(fresh, ex.Message, ct);
+                await MarkFailedAsync(fresh, safeSummary, ct, freshExec, "PERMANENT_JOB_FAILURE");
             }
-            LogPermanentJobFailure(logger, jobId, job.JobType, ex);
+            LogPermanentJobFailure(logger, jobId, executionId, job.JobType, safeSummary);
         }
         catch (Exception ex)
         {
-            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            var safeSummary = SafeErrorSummary.GenericJobExecutionFailure;
+            activity?.SetStatus(ActivityStatusCode.Error, safeSummary);
             db.ChangeTracker.Clear();
             var fresh = await db.Jobs.FirstOrDefaultAsync(j => j.Id == jobId, ct);
+            var freshExec = await db.JobExecutions.FirstOrDefaultAsync(e => e.Id == executionId, ct);
             if (fresh is not null)
             {
-                await MarkFailedAsync(fresh, ex.Message, ct);
+                await MarkFailedAsync(fresh, safeSummary, ct, freshExec, "JOB_EXECUTION_ERROR");
             }
+            LogUnexpectedJobFailure(logger, jobId, executionId, job.JobType, ex.GetType().Name);
             throw;
         }
     }
 
-    private async Task MarkFailedAsync(AppJob job, string message, CancellationToken ct)
+    private static string ResolveTriggerKind(int retryGeneration, int attemptNumber)
     {
+        if (retryGeneration > 1 && attemptNumber == 1)
+        {
+            return "ManualRetry";
+        }
+        return attemptNumber > 1 ? "AutoRetry" : "Initial";
+    }
+
+    private async Task MarkFailedAsync(
+        AppJob job,
+        string safeSummary,
+        CancellationToken ct,
+        JobExecution? execution = null,
+        string? errorCode = null)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var bounded = SafeErrorSummary.Sanitize(safeSummary, SafeErrorSummary.GenericJobExecutionFailure);
         job.Status = BackgroundJobStatus.Failed;
-        job.ErrorMessage = message.Length > 950 ? message[..950] : message;
-        job.UpdatedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
+        job.ErrorMessage = bounded;
+        job.UpdatedAtUtc = now;
+        if (execution is not null)
+        {
+            execution.Status = "Failed";
+            execution.ErrorCode = errorCode;
+            execution.ErrorSummary = bounded;
+            execution.FinishedAtUtc = now;
+        }
         await db.SaveChangesAsync(ct);
         metrics.RecordJobFailed(job.JobType);
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Background job {JobId} ({JobType}) failed permanently.")]
-    private static partial void LogPermanentJobFailure(ILogger logger, Guid jobId, string jobType, Exception exception);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Background job {JobId} execution {ExecutionId} ({JobType}) failed permanently: {SafeSummary}")]
+    private static partial void LogPermanentJobFailure(ILogger logger, Guid jobId, Guid executionId, string jobType, string safeSummary);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Background job {JobId} execution {ExecutionId} ({JobType}) failed with unexpected {ExceptionType}.")]
+    private static partial void LogUnexpectedJobFailure(ILogger logger, Guid jobId, Guid executionId, string jobType, string exceptionType);
 }
 
 public sealed partial class HangfireDashboardAuthFilter : IDashboardAuthorizationFilter

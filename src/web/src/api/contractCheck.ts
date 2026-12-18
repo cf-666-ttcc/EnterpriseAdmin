@@ -17,7 +17,26 @@ import type {
   PublicBrandDto as SharedPublicBrandDto,
   UserMenuNodeDto,
 } from '@/api/types';
-import type { AuditEventDto } from '@/features/audit/types';
+import type {
+  AnnouncementScheduleRunTraceDto,
+  AnnouncementTraceDto,
+  AuditCorrelationSummaryDto,
+  AuditEventDetailDto,
+  AuditEventDto,
+  JobExecutionAttemptDto,
+  JobResultFileEntryDto,
+  JobTraceDto,
+  PositionImportTraceDto,
+} from '@/features/audit/types';
+import type {
+  AcknowledgeAlertInput,
+  AlertIncidentDetailDto,
+  AlertIncidentDto,
+  AlertRuleDto,
+  AuditCorrelationRefDto,
+  OperationalOverviewDto,
+  UpdateAlertRuleInput,
+} from '@/features/monitoring/types';
 import type {
   BackgroundJobDto,
   CreateRecurringTaskRequest,
@@ -235,6 +254,46 @@ export type _CheckRoleSummary = Expect<
 
 export type _CheckAuditEvent = Expect<
   IsResponseContract<AuditEventDto, Schemas['AuditEventDto']>
+>;
+export type _CheckAuditCorrelationSummary = Expect<
+  IsResponseContract<AuditCorrelationSummaryDto, Schemas['AuditCorrelationSummaryDto']>
+>;
+export type _CheckJobExecutionAttempt = Expect<
+  IsResponseContract<JobExecutionAttemptDto, Schemas['JobExecutionAttemptDto']>
+>;
+export type _CheckJobResultFileEntry = Expect<
+  IsResponseContract<JobResultFileEntryDto, Schemas['JobResultFileEntryDto']>
+>;
+export type _CheckJobTrace = Expect<
+  IsResponseContract<JobTraceDto, Schemas['JobTraceDto']>
+>;
+export type _CheckPositionImportTrace = Expect<
+  IsResponseContract<PositionImportTraceDto, Schemas['PositionImportTraceDto']>
+>;
+export type _CheckAnnouncementScheduleRunTrace = Expect<
+  IsResponseContract<AnnouncementScheduleRunTraceDto, Schemas['AnnouncementScheduleRunTraceDto']>
+>;
+export type _CheckAnnouncementTrace = Expect<
+  IsResponseContract<AnnouncementTraceDto, Schemas['AnnouncementTraceDto']>
+>;
+export type _CheckAuditEventDetail = Expect<
+  IsResponseContract<AuditEventDetailDto, Schemas['AuditEventDetailDto']>
+>;
+
+export type _CheckAuditCorrelationRef = Expect<
+  IsResponseContract<AuditCorrelationRefDto, Schemas['AuditCorrelationRefDto']>
+>;
+export type _CheckOperationalOverview = Expect<
+  IsResponseContract<OperationalOverviewDto, Schemas['OperationalOverviewDto']>
+>;
+export type _CheckAlertIncident = Expect<
+  IsResponseContract<Widen<AlertIncidentDto, 'severity'>, Schemas['AlertIncidentDto']>
+>;
+export type _CheckAlertIncidentDetail = Expect<
+  IsResponseContract<Widen<AlertIncidentDetailDto, 'severity'>, Schemas['AlertIncidentDetailDto']>
+>;
+export type _CheckAlertRule = Expect<
+  IsResponseContract<Widen<AlertRuleDto, 'severity'>, Schemas['AlertRuleDto']>
 >;
 
 export type _CheckBackgroundJob = Expect<
@@ -530,4 +589,10 @@ export type _CheckCreateRecurringTaskRequest = Expect<
 >;
 export type _CheckUpdateRecurringTaskRequest = Expect<
   IsRequestContract<UpdateRecurringTaskRequest, Schemas['UpdateRecurringTaskRequest']>
+>;
+export type _CheckAcknowledgeAlertRequest = Expect<
+  IsRequestContract<AcknowledgeAlertInput, Schemas['AcknowledgeAlertRequest']>
+>;
+export type _CheckUpdateAlertRuleRequest = Expect<
+  IsRequestContract<Widen<UpdateAlertRuleInput, 'severity'>, Schemas['UpdateAlertRuleRequest']>
 >;

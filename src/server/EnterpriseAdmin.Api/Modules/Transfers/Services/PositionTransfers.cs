@@ -72,7 +72,7 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
             .ExecuteDeleteAsync(ct);
         db.Add(batch);
         audit.Stage(owner, actor.DisplayName, "positions.preview", "TransferBatch", batch.Id.ToString(), "Success",
-            trace, new Dictionary<string, object?> { ["fileId"] = file.Id });
+            trace, new Dictionary<string, object?> { ["fileId"] = file.Id, ["batchId"] = batch.Id });
         await db.SaveChangesAsync(ct);
         return View(batch);
     }
@@ -106,13 +106,13 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
         return View(batch);
     }
 
-    public async Task<Guid> ReportAsync(Guid owner, Guid id, CancellationToken ct)
+    public async Task<Guid> ReportAsync(Guid owner, Guid id, CancellationToken ct, string? trace = null)
     {
         var preview = await GetAsync(owner, id, ct);
         if (preview.Invalid == 0 || preview.ExpiresAtUtc <= Now)
             throw ApiException.Conflict("REPORT_UNAVAILABLE", "没有错误或预览已过期");
         return await queue.EnqueueAsync<Jobs.PositionsTransferJobs>(
-            owner, Report, id, id.ToString(), (j, jid, token) => j.RunErrorReportAsync(jid, token), ct);
+            owner, Report, id, id.ToString(), (j, jid, token) => j.RunErrorReportAsync(jid, token), ct, correlationId: trace);
     }
 
     public async Task<Guid> ConfirmAsync(Guid owner, Guid id, ConfirmImport input, string trace, CancellationToken ct)
@@ -140,7 +140,13 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
             jobId = stagedJob.Id;
             batch.JobId = jobId;
             audit.Stage(owner, actor.DisplayName, "positions.confirm", "TransferBatch", id.ToString(), "Success", trace,
-                new Dictionary<string, object?> { ["jobId"] = jobId, ["fileId"] = batch.FileId });
+                new Dictionary<string, object?>
+                {
+                    ["jobId"] = jobId,
+                    ["jobType"] = PositionsImport,
+                    ["batchId"] = id,
+                    ["fileId"] = batch.FileId
+                });
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
@@ -151,7 +157,7 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
         return jobId;
     }
 
-    public async Task<Guid> ExportAsync(Guid owner, PositionExport input, CancellationToken ct)
+    public async Task<Guid> ExportAsync(Guid owner, PositionExport input, CancellationToken ct, string? trace = null)
     {
         var (_, scope) = await AccessAsync(owner, true, ct);
         if (!files.Enabled) throw ApiException.Conflict("FILE_STORAGE_DISABLED", "文件服务未启用");
@@ -210,6 +216,7 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
             null,
             (j, jid, token) => j.RunExportAsync(jid, token),
             ct,
+            correlationId: trace,
             queue: "heavy");
     }
 
@@ -219,6 +226,16 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
         DateTimeKind.Local => value.ToUniversalTime(),
         _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
     };
+
+    internal async Task<string> AuthorizeImportRetryAsync(Guid ownerId, Guid batchId, CancellationToken ct)
+    {
+        var (actor, scope) = await AccessAsync(ownerId, false, ct);
+        var batch = await BatchAsync(ownerId, batchId, ct);
+        if (batch.CompletedAtUtc.HasValue)
+            throw ApiException.Conflict("IMPORT_ALREADY_COMPLETED", "该导入批次已完成落库，无需重试");
+        RequireCoverage(scope, JsonSerializer.Deserialize<ExportScopeSnapshot>(batch.ScopeJson)!, actor.DepartmentId);
+        return actor.DisplayName;
+    }
 
     internal async Task<IReadOnlyDictionary<Guid, JobResultDecision>> EvaluateDownloadsAsync(
         Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct)

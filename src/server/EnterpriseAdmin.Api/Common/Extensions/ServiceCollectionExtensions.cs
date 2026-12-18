@@ -237,6 +237,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddEnterpriseAdminModules(this IServiceCollection services)
     {
         services.AddSingleton<AppMetrics>();
+        services.AddSingleton<RuntimeHttpMetricsStore>();
         var errors = ModuleManifestValidator.Validate(ModuleCatalog.All, PermissionCatalog.AllCodes);
         if (errors.Count > 0)
         {

@@ -44,6 +44,7 @@ public sealed partial class SystemSettingValidator
     public const string GroupRegional = "regional";
     public const string GroupFiles = "files";
     public const string GroupMessaging = "messaging";
+    public const string GroupMonitoring = "monitoring";
     public const string GroupGeneral = "general";
 
     public const string SiteName = "SiteName";
@@ -62,7 +63,7 @@ public sealed partial class SystemSettingValidator
     public static readonly Guid BrandLogoResourceId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
     public static readonly IReadOnlyList<string> OrderedGroups =
-        [GroupBrand, GroupRegional, GroupFiles, GroupMessaging];
+        [GroupBrand, GroupRegional, GroupFiles, GroupMessaging, GroupMonitoring];
 
     public static readonly IReadOnlyDictionary<string, string> GroupDisplayNames =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -71,6 +72,7 @@ public sealed partial class SystemSettingValidator
             [GroupRegional] = "区域与格式",
             [GroupFiles] = "文件与存储",
             [GroupMessaging] = "消息与公告",
+            [GroupMonitoring] = "监控与告警",
             [GroupGeneral] = "通用参数"
         };
 

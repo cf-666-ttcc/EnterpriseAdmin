@@ -40,7 +40,7 @@ test('F06-A/C CSV import and filtered download after refresh', async ({ page }, 
   await expect(page.locator('button.ant-btn-loading', { hasText: '查询' })).toHaveCount(0);
   const keyword = page.getByPlaceholder('编码或岗位名称');
   await keyword.fill(code + 'A');
-  await page.getByRole('button', { name: /查询/ }).click();
+  await page.getByRole('button', { name: /查\s*询/ }).click();
   await expect(page).toHaveURL(new RegExp('keyword=' + code + 'A'));
   await page.reload();
   await expect(page.getByText(code + 'A', { exact: true })).toBeVisible();

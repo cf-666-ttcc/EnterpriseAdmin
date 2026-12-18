@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
@@ -56,7 +57,8 @@ public sealed class JobResultTests
 
         var failed = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == job.Id);
         Assert.Equal(BackgroundJobStatus.Failed, failed.Status);
-        Assert.Equal("write interrupted", failed.ErrorMessage);
+        Assert.Equal(SafeErrorSummary.GenericJobExecutionFailure, failed.ErrorMessage);
+        Assert.DoesNotContain("write interrupted", failed.ErrorMessage, StringComparison.Ordinal);
         Assert.Null(failed.ResultFileId);
         Assert.False(await db.Notifications.AnyAsync(n => n.EventKey == job.Id.ToString()));
     }

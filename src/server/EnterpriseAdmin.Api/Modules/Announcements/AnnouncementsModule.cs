@@ -1,6 +1,7 @@
 using EnterpriseAdmin.Api.Modules.Announcements.Jobs;
 using EnterpriseAdmin.Api.Modules.Announcements.Persistence;
 using EnterpriseAdmin.Api.Modules.Announcements.Services;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -42,6 +43,8 @@ public static class AnnouncementsModule
             services.AddScoped<AnnouncementQueries>();
             services.AddScoped<DeliveryService>();
             services.AddScoped<AnnouncementJobs>();
+            services.AddScoped<IAuditTraceProvider, AnnouncementAuditTraceProvider>();
+            services.AddJobRetryDispatcher<AnnouncementDeliveryRetryDispatcher>(Delivery);
             services.AddScoped<INotificationReceipts, AnnouncementReceipts>();
             services.AddSingleton(new FilePurpose(Purpose, "公告附件", null, FileCenterService.StagingRetentionHours, false));
         },
@@ -49,6 +52,7 @@ public static class AnnouncementsModule
         {
             model.ApplyConfiguration(new AnnouncementConfiguration());
             model.ApplyConfiguration(new RecipientConfiguration());
+            model.ApplyConfiguration(new AnnouncementScheduleRunConfiguration());
         },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
@@ -61,7 +65,7 @@ public static class AnnouncementsModule
                 "btn.announcements.receipts"
             ]
         },
-        AuditMetadataKeys: ["recipientCount", "announcementVersion", "scheduledJobId", "scheduledAtUtc", "timezone"],
+        AuditMetadataKeys: ["recipientCount", "announcementVersion", "scheduleRunId", "scheduledJobId", "scheduledAtUtc", "timezone"],
         IsRequired: false,
         Dependencies: ["system", "jobs", "audit", "permissions"],
         JobTypes: [Delivery],

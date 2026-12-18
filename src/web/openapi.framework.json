@@ -2727,6 +2727,491 @@
         }
       }
     },
+    "/api/v1/alerts": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "description": "所需权限（任一） monitoring.read, alerts.handle, alerts.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruleKey",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfAlertIncidentDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfAlertIncidentDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfAlertIncidentDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/{id}": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "description": "所需权限（任一） monitoring.read, alerts.handle, alerts.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentDetailDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentDetailDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentDetailDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts/{id}/acknowledge": {
+      "post": {
+        "tags": [
+          "Alerts"
+        ],
+        "description": "所需权限（任一） alerts.handle。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAlertRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAlertRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAlertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentDetailDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentDetailDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertIncidentDetailDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alert-rules": {
+      "get": {
+        "tags": [
+          "Alerts"
+        ],
+        "description": "所需权限（任一） monitoring.read, alerts.handle, alerts.manage。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertRuleDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertRuleDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertRuleDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alert-rules/{id}": {
+      "patch": {
+        "tags": [
+          "Alerts"
+        ],
+        "description": "所需权限（任一） alerts.manage。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlertRuleRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlertRuleRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlertRuleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertRuleDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/overview": {
+      "get": {
+        "tags": [
+          "Monitoring"
+        ],
+        "description": "所需权限（任一） monitoring.read。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalOverviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalOverviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/monitoring/sample": {
+      "post": {
+        "tags": [
+          "Monitoring"
+        ],
+        "description": "所需权限（任一） monitoring.read, alerts.manage。数据范围按具体操作校验。",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalOverviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalOverviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalOverviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/modules": {
       "get": {
         "tags": [
@@ -3395,6 +3880,56 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/retry": {
+      "post": {
+        "tags": [
+          "Jobs"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "headers": {
+              "Location": {
+                "description": "任务状态地址，与 statusUrl 一致",
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueuedJobResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueuedJobResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnqueuedJobResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -4490,6 +5025,93 @@
         }
       }
     },
+    "/api/v1/audit-events/{id}/detail": {
+      "get": {
+        "tags": [
+          "AuditEvents"
+        ],
+        "description": "所需权限（任一） audit.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventDetailDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventDetailDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventDetailDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit-events/lookup": {
+      "get": {
+        "tags": [
+          "AuditEvents"
+        ],
+        "description": "所需权限（任一） audit.read。数据范围按具体操作校验。",
+        "parameters": [
+          {
+            "name": "refType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "refId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventDetailDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventDetailDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEventDetailDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/announcements": {
       "get": {
         "tags": [
@@ -5223,6 +5845,582 @@
           }
         }
       },
+      "AcknowledgeAlertRequest": {
+        "required": [
+          "note",
+          "rowVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "AlertIncidentDetailDto": {
+        "required": [
+          "id",
+          "ruleId",
+          "ruleKey",
+          "ruleName",
+          "scope",
+          "metricKey",
+          "unit",
+          "severity",
+          "status",
+          "dataSource",
+          "triggeredAtUtc",
+          "triggerReason",
+          "triggerValue",
+          "thresholdSnapshot",
+          "comparisonOperatorSnapshot",
+          "lastSampleAtUtc",
+          "lastObservedAtUtc",
+          "lastObservedValue",
+          "sampleCount",
+          "acknowledgedById",
+          "acknowledgedByName",
+          "acknowledgedAtUtc",
+          "acknowledgeNote",
+          "resolvedAtUtc",
+          "resolvedReason",
+          "ruleCurrentlyEnabled",
+          "evaluationPausedReason",
+          "relatedJobType",
+          "auditCorrelation",
+          "rowVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleKey": {
+            "type": "string"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "metricKey": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Active",
+              "Acknowledged",
+              "Resolved"
+            ],
+            "type": "string"
+          },
+          "dataSource": {
+            "type": "string"
+          },
+          "triggeredAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "triggerReason": {
+            "type": "string"
+          },
+          "triggerValue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "thresholdSnapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "comparisonOperatorSnapshot": {
+            "type": "string"
+          },
+          "lastSampleAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastObservedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastObservedValue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "sampleCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "acknowledgedById": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "acknowledgedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acknowledgedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "acknowledgeNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "resolvedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "resolvedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ruleCurrentlyEnabled": {
+            "type": "boolean"
+          },
+          "evaluationPausedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "relatedJobType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "auditCorrelation": {
+            "$ref": "#/components/schemas/AuditCorrelationRefDto"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "AlertIncidentDto": {
+        "required": [
+          "id",
+          "ruleId",
+          "ruleKey",
+          "ruleName",
+          "scope",
+          "metricKey",
+          "unit",
+          "severity",
+          "status",
+          "dataSource",
+          "triggeredAtUtc",
+          "triggerReason",
+          "triggerValue",
+          "thresholdSnapshot",
+          "comparisonOperatorSnapshot",
+          "lastSampleAtUtc",
+          "lastObservedAtUtc",
+          "lastObservedValue",
+          "sampleCount",
+          "acknowledgedByName",
+          "acknowledgedAtUtc",
+          "resolvedAtUtc",
+          "ruleCurrentlyEnabled",
+          "rowVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleKey": {
+            "type": "string"
+          },
+          "ruleName": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "metricKey": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Active",
+              "Acknowledged",
+              "Resolved"
+            ],
+            "type": "string"
+          },
+          "dataSource": {
+            "type": "string"
+          },
+          "triggeredAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "triggerReason": {
+            "type": "string"
+          },
+          "triggerValue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "thresholdSnapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "comparisonOperatorSnapshot": {
+            "type": "string"
+          },
+          "lastSampleAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastObservedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastObservedValue": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "sampleCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "acknowledgedByName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acknowledgedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "resolvedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "ruleCurrentlyEnabled": {
+            "type": "boolean"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "AlertRuleDto": {
+        "required": [
+          "id",
+          "ruleKey",
+          "name",
+          "description",
+          "scope",
+          "metricKey",
+          "comparisonOperator",
+          "unit",
+          "threshold",
+          "consecutiveBreachesRequired",
+          "observationWindowSeconds",
+          "minSampleCount",
+          "severity",
+          "isEnabled",
+          "isThresholdConfirmed",
+          "statusRangeNote",
+          "consecutiveBreachCount",
+          "lastEvaluatedAtUtc",
+          "lastEvaluatedSampleAtUtc",
+          "updatedAtUtc",
+          "rowVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ruleKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "metricKey": {
+            "type": "string"
+          },
+          "comparisonOperator": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number",
+            "format": "double"
+          },
+          "consecutiveBreachesRequired": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "observationWindowSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minSampleCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "isThresholdConfirmed": {
+            "type": "boolean"
+          },
+          "statusRangeNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "consecutiveBreachCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastEvaluatedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastEvaluatedSampleAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "rowVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "AlertSummaryDto": {
+        "required": [
+          "dataAvailable",
+          "activeCount",
+          "acknowledgedCount",
+          "enabledRuleCount",
+          "totalRuleCount",
+          "errorSummary"
+        ],
+        "type": "object",
+        "properties": {
+          "dataAvailable": {
+            "type": "boolean"
+          },
+          "activeCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "acknowledgedCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "enabledRuleCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "totalRuleCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AnnouncementAttachmentEntryDto": {
+        "required": [
+          "fileId",
+          "fileName",
+          "downloadUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "downloadUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "AnnouncementAuthorizedContentDto": {
+        "required": [
+          "title",
+          "summary",
+          "body",
+          "requireAcknowledgement",
+          "attachmentCount"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "body": {
+            "type": "string"
+          },
+          "requireAcknowledgement": {
+            "type": "boolean"
+          },
+          "attachmentCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AnnouncementDeliverySummaryDto": {
+        "required": [
+          "totalRecipients",
+          "deliveredCount",
+          "readCount",
+          "acknowledgedCount",
+          "isScopedPartial"
+        ],
+        "type": "object",
+        "properties": {
+          "totalRecipients": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deliveredCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "readCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "acknowledgedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isScopedPartial": {
+            "type": "boolean"
+          }
+        }
+      },
       "AnnouncementDto": {
         "required": [
           "id",
@@ -5343,6 +6541,121 @@
             ]
           },
           "publishFailedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AnnouncementScheduleRunTraceDto": {
+        "required": [
+          "scheduleRunId",
+          "scheduledVersion",
+          "publishedVersion",
+          "status",
+          "scheduledAtUtc",
+          "timezone",
+          "expiresAtUtc",
+          "hangfireJobId",
+          "scheduleTraceId",
+          "executionTraceId",
+          "deliveryJobId",
+          "recipientCount",
+          "failureCode",
+          "failureSummary",
+          "createdAtUtc",
+          "executedAtUtc",
+          "cancelledAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "scheduleRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scheduledVersion": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publishedVersion": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "scheduledAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "expiresAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "hangfireJobId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scheduleTraceId": {
+            "type": "string"
+          },
+          "executionTraceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "deliveryJobId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "recipientCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "failureCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failureSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "executedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "cancelledAtUtc": {
             "type": [
               "null",
               "string"
@@ -5472,6 +6785,297 @@
           }
         }
       },
+      "AnnouncementTraceDto": {
+        "required": [
+          "announcementId",
+          "targetVersion",
+          "linkStatus",
+          "lifecycleStatus",
+          "publishedAtUtc",
+          "withdrawnAtUtc",
+          "scheduledAtUtc",
+          "scheduleTimezone",
+          "scheduledCancelledAtUtc",
+          "publishFailedAtUtc",
+          "publishFailureSummary",
+          "contentAccessStatus",
+          "content",
+          "receiptsAccessStatus",
+          "deliverySummary",
+          "canOpenManagement",
+          "canOpenPersonal",
+          "accessibleAttachments",
+          "scheduleRuns",
+          "deliveryJob"
+        ],
+        "type": "object",
+        "properties": {
+          "announcementId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "targetVersion": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "linkStatus": {
+            "type": "string"
+          },
+          "lifecycleStatus": {
+            "type": "string"
+          },
+          "publishedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "withdrawnAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "scheduledAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "scheduleTimezone": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "scheduledCancelledAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "publishFailedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "publishFailureSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contentAccessStatus": {
+            "type": "string"
+          },
+          "content": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AnnouncementAuthorizedContentDto"
+              }
+            ]
+          },
+          "receiptsAccessStatus": {
+            "type": "string"
+          },
+          "deliverySummary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AnnouncementDeliverySummaryDto"
+              }
+            ]
+          },
+          "canOpenManagement": {
+            "type": "boolean"
+          },
+          "canOpenPersonal": {
+            "type": "boolean"
+          },
+          "accessibleAttachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementAttachmentEntryDto"
+            }
+          },
+          "scheduleRuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementScheduleRunTraceDto"
+            }
+          },
+          "deliveryJob": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobTraceDto"
+              }
+            ]
+          }
+        }
+      },
+      "ApiPerformanceSignalDto": {
+        "required": [
+          "status",
+          "windowSeconds",
+          "lowTrafficMinSamples",
+          "isLowTraffic",
+          "availabilityStatusRange",
+          "diagnosticStatusRange",
+          "totalRequests",
+          "serverErrorCount",
+          "serverErrorRatePercent",
+          "p95LatencyMs",
+          "clientErrorCount",
+          "authDeniedCount",
+          "validationAndOther4xxCount",
+          "lastRequestRecordedAtUtc",
+          "topRoutes",
+          "dataSource",
+          "lastSuccessAtUtc",
+          "lastAttemptAtUtc",
+          "isStale",
+          "errorSummary"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "NotCollected",
+              "Ok",
+              "NoTraffic",
+              "Stale",
+              "Failed",
+              "NotConfigured"
+            ],
+            "type": "string"
+          },
+          "windowSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lowTrafficMinSamples": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isLowTraffic": {
+            "type": "boolean"
+          },
+          "availabilityStatusRange": {
+            "type": "string"
+          },
+          "diagnosticStatusRange": {
+            "type": "string"
+          },
+          "totalRequests": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "serverErrorCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "serverErrorRatePercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p95LatencyMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "clientErrorCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "authDeniedCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "validationAndOther4xxCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "lastRequestRecordedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "topRoutes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoutePerformanceDto"
+            }
+          },
+          "dataSource": {
+            "type": "string"
+          },
+          "lastSuccessAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isStale": {
+            "type": "boolean"
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "AssignUserRolesRequest": {
         "type": "object",
         "properties": {
@@ -5593,6 +7197,152 @@
           }
         }
       },
+      "AuditCorrelationRefDto": {
+        "required": [
+          "resourceType",
+          "resourceId",
+          "traceId",
+          "auditDetailLinkEnabled",
+          "integrationHint"
+        ],
+        "type": "object",
+        "properties": {
+          "resourceType": {
+            "type": "string"
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "auditDetailLinkEnabled": {
+            "type": "boolean"
+          },
+          "integrationHint": {
+            "type": "string"
+          },
+          "auditRefType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "auditRefId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "auditEventId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "AuditCorrelationSummaryDto": {
+        "required": [
+          "chainType",
+          "correlationStatus",
+          "primaryResourceType",
+          "primaryResourceId",
+          "jobId",
+          "scheduleRunId"
+        ],
+        "type": "object",
+        "properties": {
+          "chainType": {
+            "type": "string"
+          },
+          "correlationStatus": {
+            "type": "string"
+          },
+          "primaryResourceType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "primaryResourceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "scheduleRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "AuditEventDetailDto": {
+        "required": [
+          "event",
+          "correlation",
+          "relatedEvents"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/AuditEventDto"
+          },
+          "correlation": {
+            "$ref": "#/components/schemas/AuditCorrelationSummaryDto"
+          },
+          "relatedEvents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEventDto"
+            }
+          },
+          "positionImport": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PositionImportTraceDto"
+              }
+            ]
+          },
+          "announcement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AnnouncementTraceDto"
+              }
+            ]
+          },
+          "backgroundJob": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobTraceDto"
+              }
+            ]
+          }
+        }
+      },
       "AuditEventDto": {
         "required": [
           "id",
@@ -5709,6 +7459,218 @@
           "canDownloadResult": {
             "type": "boolean",
             "default": false
+          }
+        }
+      },
+      "BackgroundProcessingSignalDto": {
+        "required": [
+          "status",
+          "hangfireServerEnabled",
+          "workerState",
+          "activeServerCount",
+          "totalWorkers",
+          "latestServerHeartbeatUtc",
+          "pendingTotalCount",
+          "executableNowCount",
+          "waitingRetryBackoffCount",
+          "processingCount",
+          "failedJobCount",
+          "leaseExpiredAvailable",
+          "leaseExpiredCount",
+          "leaseExpiredNote",
+          "appJobStatsAvailable",
+          "appJobsPendingCount",
+          "appJobsRunningCount",
+          "appJobsSucceededLast24hCount",
+          "appJobsFailedLast24hCount",
+          "oldestPendingAppJobAgeSeconds",
+          "recurringTaskCount",
+          "enabledRecurringTaskCount",
+          "appJobsByType",
+          "appJobStatsNote",
+          "dataSource",
+          "lastSuccessAtUtc",
+          "lastAttemptAtUtc",
+          "isStale",
+          "errorSummary"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "NotCollected",
+              "Ok",
+              "NoTraffic",
+              "Stale",
+              "Failed",
+              "NotConfigured"
+            ],
+            "type": "string"
+          },
+          "hangfireServerEnabled": {
+            "type": "boolean"
+          },
+          "workerState": {
+            "type": "string"
+          },
+          "activeServerCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "totalWorkers": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "latestServerHeartbeatUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "pendingTotalCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "executableNowCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "waitingRetryBackoffCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "processingCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "failedJobCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "leaseExpiredAvailable": {
+            "type": "boolean"
+          },
+          "leaseExpiredCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "leaseExpiredNote": {
+            "type": "string"
+          },
+          "appJobStatsAvailable": {
+            "type": "boolean"
+          },
+          "appJobsPendingCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "appJobsRunningCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "appJobsSucceededLast24hCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "appJobsFailedLast24hCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "oldestPendingAppJobAgeSeconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "recurringTaskCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "enabledRecurringTaskCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "appJobsByType": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobTypeSummaryDto"
+            }
+          },
+          "appJobStatsNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dataSource": {
+            "type": "string"
+          },
+          "lastSuccessAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isStale": {
+            "type": "boolean"
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -6532,6 +8494,79 @@
           }
         }
       },
+      "DependencyProbeDto": {
+        "required": [
+          "status",
+          "ready",
+          "durationMs",
+          "dataSource",
+          "lastSuccessAtUtc",
+          "lastAttemptAtUtc",
+          "isStale",
+          "errorSummary",
+          "pendingOutageStartedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "NotCollected",
+              "Ok",
+              "NoTraffic",
+              "Stale",
+              "Failed",
+              "NotConfigured"
+            ],
+            "type": "string"
+          },
+          "ready": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "durationMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "dataSource": {
+            "type": "string"
+          },
+          "lastSuccessAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isStale": {
+            "type": "boolean"
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pendingOutageStartedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "DictionaryItemDto": {
         "required": [
           "id",
@@ -6728,6 +8763,69 @@
           }
         }
       },
+      "ExternalSourcesSummaryDto": {
+        "required": [
+          "historyQueryConfigured",
+          "historyQueryStatus",
+          "historyQueryNote",
+          "otlpExportConfigured",
+          "hostMetricsStatus",
+          "hostMetricsNote",
+          "dbResourceMetricsStatus",
+          "dbResourceMetricsNote"
+        ],
+        "type": "object",
+        "properties": {
+          "historyQueryConfigured": {
+            "type": "boolean"
+          },
+          "historyQueryStatus": {
+            "enum": [
+              "NotCollected",
+              "Ok",
+              "NoTraffic",
+              "Stale",
+              "Failed",
+              "NotConfigured"
+            ],
+            "type": "string"
+          },
+          "historyQueryNote": {
+            "type": "string"
+          },
+          "otlpExportConfigured": {
+            "type": "boolean"
+          },
+          "hostMetricsStatus": {
+            "enum": [
+              "NotCollected",
+              "Ok",
+              "NoTraffic",
+              "Stale",
+              "Failed",
+              "NotConfigured"
+            ],
+            "type": "string"
+          },
+          "hostMetricsNote": {
+            "type": "string"
+          },
+          "dbResourceMetricsStatus": {
+            "enum": [
+              "NotCollected",
+              "Ok",
+              "NoTraffic",
+              "Stale",
+              "Failed",
+              "NotConfigured"
+            ],
+            "type": "string"
+          },
+          "dbResourceMetricsNote": {
+            "type": "string"
+          }
+        }
+      },
       "FileLinkSummaryDto": {
         "required": [
           "id",
@@ -6878,6 +8976,156 @@
             "items": {
               "$ref": "#/components/schemas/FilePurposeSpecDto"
             }
+          }
+        }
+      },
+      "FileStorageAggregateStatsDto": {
+        "required": [
+          "activeBytes",
+          "activeCount",
+          "linkedCount",
+          "deletedCount",
+          "expiredCount",
+          "missingCount",
+          "pendingCleanupCount"
+        ],
+        "type": "object",
+        "properties": {
+          "activeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activeCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "linkedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deletedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiredCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingCleanupCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FileStorageSignalDto": {
+        "required": [
+          "status",
+          "enabled",
+          "ready",
+          "provider",
+          "minFreeSpaceMb",
+          "availableFreeSpaceBytes",
+          "probeDurationMs",
+          "aggregateStatsAvailable",
+          "aggregateStats",
+          "aggregateStatsNote",
+          "dataSource",
+          "lastSuccessAtUtc",
+          "lastAttemptAtUtc",
+          "isStale",
+          "errorSummary"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "NotCollected",
+              "Ok",
+              "NoTraffic",
+              "Stale",
+              "Failed",
+              "NotConfigured"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "minFreeSpaceMb": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "availableFreeSpaceBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "probeDurationMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "aggregateStatsAvailable": {
+            "type": "boolean"
+          },
+          "aggregateStats": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FileStorageAggregateStatsDto"
+              }
+            ]
+          },
+          "aggregateStatsNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dataSource": {
+            "type": "string"
+          },
+          "lastSuccessAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "isStale": {
+            "type": "boolean"
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -7076,6 +9324,250 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "JobExecutionAttemptDto": {
+        "required": [
+          "executionId",
+          "retryGeneration",
+          "attemptNumber",
+          "triggerKind",
+          "triggeredById",
+          "hangfireJobId",
+          "status",
+          "traceId",
+          "resultFileId",
+          "errorCode",
+          "errorSummary",
+          "startedAtUtc",
+          "finishedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "executionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "retryGeneration": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attemptNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "triggerKind": {
+            "type": "string"
+          },
+          "triggeredById": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "hangfireJobId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "resultFileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "JobResultFileEntryDto": {
+        "required": [
+          "exists",
+          "fileId",
+          "status",
+          "canDownload",
+          "downloadUrl",
+          "fileName",
+          "expiresAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "exists": {
+            "type": "boolean"
+          },
+          "fileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "canDownload": {
+            "type": "boolean"
+          },
+          "downloadUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fileName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "JobTraceDto": {
+        "required": [
+          "jobId",
+          "jobType",
+          "status",
+          "progress",
+          "retryGeneration",
+          "correlationId",
+          "hangfireJobId",
+          "errorSummary",
+          "createdAtUtc",
+          "updatedAtUtc",
+          "isOwnerViewer",
+          "canOpenJob",
+          "resultFile",
+          "attempts"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobType": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "retryGeneration": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "correlationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hangfireJobId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errorSummary": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isOwnerViewer": {
+            "type": "boolean"
+          },
+          "canOpenJob": {
+            "type": "boolean"
+          },
+          "resultFile": {
+            "$ref": "#/components/schemas/JobResultFileEntryDto"
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobExecutionAttemptDto"
+            }
+          }
+        }
+      },
+      "JobTypeSummaryDto": {
+        "required": [
+          "jobType",
+          "pendingCount",
+          "runningCount",
+          "succeededLast24hCount",
+          "failedLast24hCount"
+        ],
+        "type": "object",
+        "properties": {
+          "jobType": {
+            "type": "string"
+          },
+          "pendingCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runningCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "succeededLast24hCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failedLast24hCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -7492,8 +9984,98 @@
           }
         }
       },
+      "OperationalOverviewDto": {
+        "required": [
+          "generatedAtUtc",
+          "sampleStaleThresholdSeconds",
+          "httpWindowSeconds",
+          "lowTrafficMinSamples",
+          "service",
+          "database",
+          "fileStorage",
+          "apiPerformance",
+          "backgroundProcessing",
+          "externalSources",
+          "alertSummary"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sampleStaleThresholdSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "httpWindowSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lowTrafficMinSamples": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "service": {
+            "$ref": "#/components/schemas/ServiceLivenessDto"
+          },
+          "database": {
+            "$ref": "#/components/schemas/DependencyProbeDto"
+          },
+          "fileStorage": {
+            "$ref": "#/components/schemas/FileStorageSignalDto"
+          },
+          "apiPerformance": {
+            "$ref": "#/components/schemas/ApiPerformanceSignalDto"
+          },
+          "backgroundProcessing": {
+            "$ref": "#/components/schemas/BackgroundProcessingSignalDto"
+          },
+          "externalSources": {
+            "$ref": "#/components/schemas/ExternalSourcesSummaryDto"
+          },
+          "alertSummary": {
+            "$ref": "#/components/schemas/AlertSummaryDto"
+          }
+        }
+      },
       "OptionalOfGuid": {},
       "OptionalOfstring": {},
+      "PagedResultOfAlertIncidentDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertIncidentDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PagedResultOfAnnouncementSummary": {
         "required": [
           "items",
@@ -8131,6 +10713,126 @@
           }
         }
       },
+      "PositionImportBatchSummaryDto": {
+        "required": [
+          "fileName",
+          "templateVersion",
+          "totalRows",
+          "validRows",
+          "invalidRows",
+          "writtenRows",
+          "expiresAtUtc",
+          "completedAtUtc"
+        ],
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string"
+          },
+          "templateVersion": {
+            "type": "string"
+          },
+          "totalRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "validRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "invalidRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "writtenRows": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expiresAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completedAtUtc": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PositionImportTraceDto": {
+        "required": [
+          "batchId",
+          "linkStatus",
+          "enqueueOutcome",
+          "businessOutcome",
+          "batchAccessStatus",
+          "batchDetail",
+          "importJob",
+          "errorReportJob",
+          "resultFile",
+          "errorReportFile"
+        ],
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "linkStatus": {
+            "type": "string"
+          },
+          "enqueueOutcome": {
+            "type": "string"
+          },
+          "businessOutcome": {
+            "type": "string"
+          },
+          "batchAccessStatus": {
+            "type": "string"
+          },
+          "batchDetail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PositionImportBatchSummaryDto"
+              }
+            ]
+          },
+          "importJob": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobTraceDto"
+              }
+            ]
+          },
+          "errorReportJob": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobTraceDto"
+              }
+            ]
+          },
+          "resultFile": {
+            "$ref": "#/components/schemas/JobResultFileEntryDto"
+          },
+          "errorReportFile": {
+            "$ref": "#/components/schemas/JobResultFileEntryDto"
+          }
+        }
+      },
       "PreferenceGroupDto": {
         "required": [
           "group",
@@ -8658,6 +11360,44 @@
           }
         }
       },
+      "RoutePerformanceDto": {
+        "required": [
+          "method",
+          "routeTemplate",
+          "totalRequests",
+          "serverErrorCount",
+          "clientErrorCount",
+          "p95LatencyMs"
+        ],
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "routeTemplate": {
+            "type": "string"
+          },
+          "totalRequests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "serverErrorCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "clientErrorCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "p95LatencyMs": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "RowError": {
         "required": [
           "line",
@@ -8707,6 +11447,56 @@
               "string"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ServiceLivenessDto": {
+        "required": [
+          "serviceName",
+          "version",
+          "edition",
+          "environment",
+          "processId",
+          "startedAtUtc",
+          "uptimeSeconds",
+          "liveStatus",
+          "dataSource",
+          "inAppLimitationNote"
+        ],
+        "type": "object",
+        "properties": {
+          "serviceName": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "processId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uptimeSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "liveStatus": {
+            "type": "string"
+          },
+          "dataSource": {
+            "type": "string"
+          },
+          "inAppLimitationNote": {
+            "type": "string"
           }
         }
       },
@@ -8957,6 +11747,70 @@
           "pendingAcknowledgement": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "UpdateAlertRuleRequest": {
+        "required": [
+          "threshold",
+          "consecutiveBreachesRequired",
+          "observationWindowSeconds",
+          "minSampleCount",
+          "severity",
+          "isEnabled",
+          "isThresholdConfirmed",
+          "rowVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "threshold": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "consecutiveBreachesRequired": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "observationWindowSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "minSampleCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "severity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isEnabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "isThresholdConfirmed": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "rowVersion": {
+            "type": "string"
           }
         }
       },
@@ -9864,6 +12718,12 @@
     },
     {
       "name": "Users"
+    },
+    {
+      "name": "Alerts"
+    },
+    {
+      "name": "Monitoring"
     },
     {
       "name": "Modules"

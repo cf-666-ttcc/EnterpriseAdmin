@@ -69,6 +69,10 @@ internal static class PositionCsv
 
                 long line = Math.Max(2, reader.LineNumber);
                 var fields = ReadFields(reader);
+                if (fields.Length == 1 && string.IsNullOrWhiteSpace(fields[0]))
+                {
+                    continue;
+                }
                 records.Add((line, fields));
                 if (fields.Length != 4)
                     errors.Add(new(line, "CSV", "COLUMNS", "请填写四列，含逗号或换行的字段需加双引号"));
