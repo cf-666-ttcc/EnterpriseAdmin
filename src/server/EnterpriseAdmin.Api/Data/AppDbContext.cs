@@ -2,6 +2,7 @@ using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Entities;
+using EnterpriseAdmin.Api.Modules.Monitoring.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.System.Entities;
@@ -34,6 +35,8 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
     public DbSet<SettingRevision> SettingRevisions => Set<SettingRevision>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ModuleState> ModuleStates => Set<ModuleState>();
+    public DbSet<AlertRule> AlertRules => Set<AlertRule>();
+    public DbSet<AlertIncident> AlertIncidents => Set<AlertIncident>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
