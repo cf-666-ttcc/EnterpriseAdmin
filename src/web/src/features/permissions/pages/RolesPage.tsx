@@ -5,10 +5,8 @@ import {
   App as AntdApp,
   Button,
   Empty,
-  Popconfirm,
   Space,
   Tag,
-  Tooltip,
 } from 'antd';
 import {
   AuditOutlined,
@@ -29,6 +27,7 @@ import { formatApiErrorDescription } from '@/shared/utils/formErrors';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { rolesKeys } from '../api/queryKeys';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { TableRowActions } from '@/shared/components/TableRowActions';
 import { RoleFormModal } from '../components/RoleFormModal';
 import { RoleGrantsDrawer } from '../components/RoleGrantsDrawer';
 import { RoleCloneModal } from '../components/RoleCloneModal';
@@ -90,7 +89,7 @@ export const RolesPage: React.FC = () => {
   const roleColumns = useMemo<ProColumns<RoleDto>[]>(
     () => [
       { title: t('permissions.roleName'), dataIndex: 'name', key: 'name', width: 170 },
-      { title: t('common.description'), dataIndex: 'description', key: 'description' },
+      { title: t('common.description'), dataIndex: 'description', key: 'description', width: 220, ellipsis: true },
       {
         title: t('permissions.type'),
         dataIndex: 'isSystemProtected',
@@ -122,7 +121,7 @@ export const RolesPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 390,
+        fixed: 'right',
         render: (_, record) => {
           const isOwnRole = ownRoleNames.has(record.name.toLowerCase());
           const hasMembers = (record.memberCount ?? 0) > 0;
@@ -132,75 +131,54 @@ export const RolesPage: React.FC = () => {
             : undefined;
 
           return (
-            <Space size="small" wrap>
-              {canEditRole && (
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<EditOutlined />}
-                  disabled={record.isSystemProtected}
-                  onClick={() => {
+            <TableRowActions
+              items={[
+                canEditRole && {
+                  key: 'edit',
+                  label: t('common.edit'),
+                  icon: <EditOutlined />,
+                  disabled: record.isSystemProtected,
+                  onClick: () => {
                     setEditingRole(record);
                     setRoleModalOpen(true);
-                  }}
-                >
-                  {t('common.edit')}
-                </Button>
-              )}
-              <Button
-                type="link"
-                size="small"
-                icon={<SafetyCertificateOutlined />}
-                onClick={() => openGrantDrawer(record)}
-              >
-                {canGrantRole ? t('permissions.configure') : t('permissions.view')}
-              </Button>
-              {canViewRoleMembers && (
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<TeamOutlined />}
-                  onClick={() => setMembersRole(record)}
-                >
-                  {t('permissions.members')}
-                </Button>
-              )}
-              {canCloneRole && (
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<CopyOutlined />}
-                  onClick={() => setCloneSourceRole(record)}
-                >
-                  {t('permissions.clone')}
-                </Button>
-              )}
-              {canDeleteRole && !record.isSystemProtected && (
-                <Tooltip title={deleteTooltip}>
-                  <span>
-                    <Popconfirm
-                      title={t('permissions.deleteRoleTitle', { name: record.name })}
-                      description={t('permissions.deleteRoleDesc')}
-                      okText={t('permissions.confirmDelete')}
-                      cancelText={t('common.cancel')}
-                      disabled={deleteDisabled}
-                      onConfirm={() => deleteMutation.mutate(record)}
-                    >
-                      <Button
-                        type="link"
-                        danger
-                        size="small"
-                        icon={<DeleteOutlined />}
-                        disabled={deleteDisabled}
-                        loading={deleteMutation.isPending && deleteMutation.variables?.id === record.id}
-                      >
-                        {t('common.delete')}
-                      </Button>
-                    </Popconfirm>
-                  </span>
-                </Tooltip>
-              )}
-            </Space>
+                  },
+                },
+                {
+                  key: 'grant',
+                  label: canGrantRole ? t('permissions.configure') : t('permissions.view'),
+                  icon: <SafetyCertificateOutlined />,
+                  onClick: () => openGrantDrawer(record),
+                },
+                canViewRoleMembers && {
+                  key: 'members',
+                  label: t('permissions.members'),
+                  icon: <TeamOutlined />,
+                  onClick: () => setMembersRole(record),
+                },
+                canCloneRole && {
+                  key: 'clone',
+                  label: t('permissions.clone'),
+                  icon: <CopyOutlined />,
+                  onClick: () => setCloneSourceRole(record),
+                },
+                canDeleteRole &&
+                  !record.isSystemProtected && {
+                    key: 'delete',
+                    label: t('common.delete'),
+                    icon: <DeleteOutlined />,
+                    danger: true,
+                    disabled: deleteDisabled,
+                    loading: deleteMutation.isPending && deleteMutation.variables?.id === record.id,
+                    tooltip: deleteTooltip,
+                    confirm: {
+                      title: t('permissions.deleteRoleTitle', { name: record.name }),
+                      description: t('permissions.deleteRoleDesc'),
+                      okText: t('permissions.confirmDelete'),
+                      onConfirm: () => deleteMutation.mutate(record),
+                    },
+                  },
+              ]}
+            />
           );
         },
       },
@@ -257,7 +235,7 @@ export const RolesPage: React.FC = () => {
           search={false}
           options={{ reload: false }}
           rowKey="id"
-          scroll={{ x: 1120 }}
+          scroll={{ x: 'max-content' }}
           columns={resizableColumns}
           components={tableComponents}
           dataSource={rolesQuery.data ?? []}

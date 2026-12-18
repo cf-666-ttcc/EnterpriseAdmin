@@ -260,7 +260,7 @@ export const AuditLogPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 90,
+        width: 110,
         fixed: 'right',
         search: false,
         render: (_, record) => (

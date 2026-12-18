@@ -153,11 +153,7 @@ export const ResizableHeaderCell: React.FC<ResizableHeaderCellProps> = ({
     <th
       ref={thRef}
       className={mergedClassName}
-      style={{
-        ...style,
-        // Preserve sticky positioning used by Ant Design fixed columns.
-        position: style?.position ?? 'relative',
-      }}
+      style={style}
       onClickCapture={(event) => {
         if (suppressClickRef.current) {
           event.stopPropagation();

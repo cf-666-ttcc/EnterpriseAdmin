@@ -24,6 +24,7 @@ const messages: LocaleMessages = {
   'common.no': 'No',
   'common.none': 'None',
   'common.actions': 'Actions',
+  'common.moreActions': 'More actions',
   'common.status': 'Status',
   'common.createdAt': 'Created At',
   'common.updatedAt': 'Updated At',

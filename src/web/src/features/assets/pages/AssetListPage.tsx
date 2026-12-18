@@ -11,7 +11,6 @@ import {
   Drawer,
   Empty,
   Grid,
-  Popconfirm,
   Space,
   Tag,
   Typography,
@@ -28,6 +27,7 @@ import { BUTTON_CODES } from '../constants/buttonCodes';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { TableRowActions } from '@/shared/components/TableRowActions';
 
 export const AssetListPage: React.FC = () => {
   const { t } = useI18n();
@@ -135,6 +135,8 @@ export const AssetListPage: React.FC = () => {
       {
         title: t('assets.name'),
         dataIndex: 'name',
+        width: 200,
+        ellipsis: true,
         search: false,
         render: (_, record) => (
           <Typography.Link onClick={() => setDetailId(record.id)}>{record.name}</Typography.Link>
@@ -152,53 +154,46 @@ export const AssetListPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 220,
         fixed: screens.md ? 'right' : undefined,
         search: false,
         render: (_, record) => (
-          <Space size="small">
-            <Button type="link" size="small" onClick={() => setDetailId(record.id)}>
-              {t('common.detail')}
-            </Button>
-            {canEdit && (
-              <Button
-                type="link"
-                size="small"
-                onClick={() => editAsset(record.id)}
-                disabled={editPending}
-              >
-                {t('common.edit')}
-              </Button>
-            )}
-            {canDeactivate && record.isActive && (
-              <Popconfirm
-                title={t('assets.deactivateConfirm')}
-                onConfirm={() => deactivateAsset(record)}
-              >
-                <Button type="link" size="small" danger>
-                  {t('assets.deactivate')}
-                </Button>
-              </Popconfirm>
-            )}
-            {canDelete && (
-              <Popconfirm
-                title={t('assets.deleteConfirm')}
-                description={t('assets.deleteDesc')}
-                okText={t('assets.deleteAction')}
-                cancelText={t('common.cancel')}
-                onConfirm={() => deleteAsset(record)}
-              >
-                <Button
-                  type="link"
-                  size="small"
-                  danger
-                  loading={deletePendingId === record.id}
-                >
-                  {t('common.delete')}
-                </Button>
-              </Popconfirm>
-            )}
-          </Space>
+          <TableRowActions
+            items={[
+              {
+                key: 'detail',
+                label: t('common.detail'),
+                onClick: () => setDetailId(record.id),
+              },
+              canEdit && {
+                key: 'edit',
+                label: t('common.edit'),
+                disabled: editPending,
+                onClick: () => editAsset(record.id),
+              },
+              canDeactivate &&
+                record.isActive && {
+                  key: 'deactivate',
+                  label: t('assets.deactivate'),
+                  danger: true,
+                  confirm: {
+                    title: t('assets.deactivateConfirm'),
+                    onConfirm: () => deactivateAsset(record),
+                  },
+                },
+              canDelete && {
+                key: 'delete',
+                label: t('common.delete'),
+                danger: true,
+                loading: deletePendingId === record.id,
+                confirm: {
+                  title: t('assets.deleteConfirm'),
+                  description: t('assets.deleteDesc'),
+                  okText: t('assets.deleteAction'),
+                  onConfirm: () => deleteAsset(record),
+                },
+              },
+            ]}
+          />
         ),
       },
     ],
@@ -247,7 +242,7 @@ export const AssetListPage: React.FC = () => {
           setPage(1);
         }}
         rowKey="id"
-        scroll={{ x: 920 }}
+        scroll={{ x: 'max-content' }}
         locale={{ emptyText: <Empty description={t('assets.empty')} /> }}
         loading={listQuery.isLoading || listQuery.isFetching}
         dataSource={listQuery.data?.items ?? []}

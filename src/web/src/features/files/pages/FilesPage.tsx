@@ -11,7 +11,6 @@ import {
   Form,
   Input,
   InputNumber,
-  Popconfirm,
   Row,
   Select,
   Space,
@@ -32,6 +31,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { downloadProtectedFile } from '@/api/client';
+import { TableRowActions } from '@/shared/components/TableRowActions';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { AdminTable } from '@/shared/components/AdminTable';
@@ -277,58 +277,52 @@ export const FilesPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 240,
         fixed: 'right',
         render: (_, record) => (
-          <Space size="small">
-            <Button type="link" size="small" icon={<InfoCircleOutlined />} onClick={() => setDetailFile(record)}>
-              {t('common.detail')}
-            </Button>
-            {record.canPreview && (
-              <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setPreviewFile(record)}>
-                {t('files.preview')}
-              </Button>
-            )}
-            {record.canDownload && (
-              <Button
-                type="link"
-                size="small"
-                icon={<DownloadOutlined />}
-                loading={downloadingId === record.id}
-                onClick={() => void handleDownload(record)}
-              >
-                {t('files.download')}
-              </Button>
-            )}
-            {record.status === 'Active' && (
-              <Popconfirm
-                title={t('files.deleteConfirm', { name: record.originalFileName })}
-                description={
-                  record.linkCount > 0
-                    ? t('files.deleteLinkedDesc', { count: record.linkCount })
-                    : t('files.deleteUnlinkedDesc')
-                }
-                onConfirm={() => deleteFile(record.id)}
-                okText={t('common.confirm')}
-                cancelText={t('common.cancel')}
-              >
-                <Button type="link" size="small" danger icon={<DeleteOutlined />}>
-                  {t('common.delete')}
-                </Button>
-              </Popconfirm>
-            )}
-            {record.status === 'Deleted' && (
-              <Button
-                type="link"
-                size="small"
-                icon={<RollbackOutlined />}
-                loading={restorePendingId === record.id}
-                onClick={() => restoreFile(record.id)}
-              >
-                {t('files.restore')}
-              </Button>
-            )}
-          </Space>
+          <TableRowActions
+            items={[
+              {
+                key: 'detail',
+                label: t('common.detail'),
+                icon: <InfoCircleOutlined />,
+                onClick: () => setDetailFile(record),
+              },
+              record.canPreview && {
+                key: 'preview',
+                label: t('files.preview'),
+                icon: <EyeOutlined />,
+                onClick: () => setPreviewFile(record),
+              },
+              record.canDownload && {
+                key: 'download',
+                label: t('files.download'),
+                icon: <DownloadOutlined />,
+                loading: downloadingId === record.id,
+                onClick: () => void handleDownload(record),
+              },
+              record.status === 'Active' && {
+                key: 'delete',
+                label: t('common.delete'),
+                icon: <DeleteOutlined />,
+                danger: true,
+                confirm: {
+                  title: t('files.deleteConfirm', { name: record.originalFileName }),
+                  description:
+                    record.linkCount > 0
+                      ? t('files.deleteLinkedDesc', { count: record.linkCount })
+                      : t('files.deleteUnlinkedDesc'),
+                  onConfirm: () => deleteFile(record.id),
+                },
+              },
+              record.status === 'Deleted' && {
+                key: 'restore',
+                label: t('files.restore'),
+                icon: <RollbackOutlined />,
+                loading: restorePendingId === record.id,
+                onClick: () => restoreFile(record.id),
+              },
+            ]}
+          />
         ),
       },
     ],

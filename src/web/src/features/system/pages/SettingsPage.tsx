@@ -613,6 +613,7 @@ export const SettingsPage: React.FC = () => {
         title: t('system.settingsHistoryColReason'),
         dataIndex: 'reason',
         key: 'reason',
+        width: 200,
         ellipsis: true,
       },
       {
@@ -625,10 +626,9 @@ export const SettingsPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 190,
         fixed: 'right',
         render: (_, rev) => (
-          <Space size={4}>
+          <Space className="table-row-actions" size={2}>
             <Button
               type="link"
               size="small"
@@ -933,7 +933,7 @@ export const SettingsPage: React.FC = () => {
               columns={historyColumns}
               dataSource={historyQuery.data?.items ?? []}
               loading={historyQuery.isLoading || historyQuery.isFetching}
-              scroll={{ x: 760 }}
+              scroll={{ x: 'max-content' }}
               locale={{ emptyText: <Empty description={t('system.settingsHistoryEmpty')} /> }}
               pagination={{
                 current: historyPage,

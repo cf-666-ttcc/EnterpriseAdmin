@@ -635,7 +635,7 @@ export const AuditDetailDrawer: React.FC<AuditDetailDrawerProps> = ({
     {
       title: t('common.actions'),
       key: 'open',
-      width: 72,
+      width: 84,
       render: (_, r) =>
         r.id !== activeEvent?.id ? (
           <Button type="link" size="small" onClick={() => onSelectEventId(r.id)}>

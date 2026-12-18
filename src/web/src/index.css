@@ -625,6 +625,19 @@ body,
   font-size: 14px;
 }
 
+/* Compact single-line table action cell */
+.table-row-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.table-row-actions .ant-btn-link.ant-btn-sm {
+  padding-inline: 4px;
+}
+
 /* Resizable table column headers */
 body.table-col-resizing,
 body.table-col-resizing * {
@@ -634,6 +647,10 @@ body.table-col-resizing * {
 
 .ant-table-thead > tr > th.table-col-resizable {
   padding-inline-end: 14px;
+}
+
+.ant-table-thead > tr > th.table-col-resizable:not(.ant-table-cell-fix) {
+  position: relative;
 }
 
 .table-col-resize-handle {

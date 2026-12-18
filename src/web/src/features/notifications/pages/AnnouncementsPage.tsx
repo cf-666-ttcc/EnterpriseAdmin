@@ -4,7 +4,6 @@ import {
   App,
   Button,
   Empty,
-  Popconfirm,
   Space,
   Table,
   Tag,
@@ -25,6 +24,7 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { formatDateTime as formatDateTimeWithOptions } from '@/shared/utils/format';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { TableRowActions } from '@/shared/components/TableRowActions';
 import { useI18n } from '@/shared/i18n';
 import { announcementsApi } from '../api';
 import { AnnouncementDraftModal } from '../components/AnnouncementDraftModal';
@@ -142,6 +142,7 @@ export function AnnouncementsPage() {
       {
         title: t('notifications.colTitle'),
         dataIndex: 'title',
+        width: 260,
         ellipsis: true,
         render: (title: string, r) => (
           <Space orientation="vertical" size={2}>
@@ -201,7 +202,8 @@ export function AnnouncementsPage() {
       },
       {
         title: t('common.actions'),
-        width: 310,
+        key: 'actions',
+        fixed: 'right',
         render: (_, item) => {
           const status = resolveAnnouncementStatus(item);
           const canPublishOrSchedule =
@@ -210,86 +212,65 @@ export function AnnouncementsPage() {
             can('publish');
 
           return (
-            <Space wrap size={4}>
-              {(item.canEdit || status === 'PublishFailed' || status === 'Expired') &&
-                status !== 'Scheduled' &&
-                !item.publishedAtUtc &&
-                can('manage') && (
-                  <Button
-                    type="link"
-                    size="small"
-                    disabled={loadDraftPending}
-                    onClick={() => loadDraftMutate(item.id)}
-                  >
-                    {status === 'PublishFailed' || status === 'Expired'
-                      ? t('notifications.actionReviseRetry')
-                      : t('common.edit')}
-                  </Button>
-                )}
-
-              {canPublishOrSchedule && (
-                <Button
-                  type="link"
-                  size="small"
-                  icon={<SendOutlined />}
-                  disabled={previewPending}
-                  data-testid={`announcement-preview-btn-${item.id}`}
-                  onClick={() => previewMutate(item.id)}
-                >
-                  {t('notifications.actionPreview')}
-                </Button>
-              )}
-
-              {status === 'Scheduled' && (can('publish') || can('withdraw')) && (
-                <Popconfirm
-                  title={t('notifications.cancelScheduleConfirm')}
-                  okText={t('common.confirm')}
-                  cancelText={t('common.cancel')}
-                  onConfirm={() =>
-                    changeMutate({
-                      kind: 'cancelSchedule',
-                      id: item.id,
-                      version: item.version,
-                    })
-                  }
-                >
-                  <Button
-                    type="link"
-                    size="small"
-                    danger
-                    icon={<StopOutlined />}
-                    data-testid={`announcement-cancel-schedule-btn-${item.id}`}
-                  >
-                    {t('notifications.actionCancelSchedule')}
-                  </Button>
-                </Popconfirm>
-              )}
-
-              {item.publishedAtUtc && can('receipts') && (
-                <Button
-                  type="link"
-                  size="small"
-                  onClick={() => setReportId(item.id)}
-                >
-                  {t('notifications.actionReceipts')}
-                </Button>
-              )}
-
-              {item.publishedAtUtc && !item.withdrawnAtUtc && can('withdraw') && (
-                <Popconfirm
-                  title={t('notifications.withdrawConfirm')}
-                  okText={t('common.confirm')}
-                  cancelText={t('common.cancel')}
-                  onConfirm={() =>
-                    changeMutate({ kind: 'withdraw', id: item.id, version: item.version })
-                  }
-                >
-                  <Button type="link" size="small" danger>
-                    {t('notifications.actionWithdraw')}
-                  </Button>
-                </Popconfirm>
-              )}
-            </Space>
+            <TableRowActions
+              items={[
+                (item.canEdit || status === 'PublishFailed' || status === 'Expired') &&
+                  status !== 'Scheduled' &&
+                  !item.publishedAtUtc &&
+                  can('manage') && {
+                    key: 'edit',
+                    label:
+                      status === 'PublishFailed' || status === 'Expired'
+                        ? t('notifications.actionReviseRetry')
+                        : t('common.edit'),
+                    disabled: loadDraftPending,
+                    onClick: () => loadDraftMutate(item.id),
+                  },
+                canPublishOrSchedule && {
+                  key: 'preview',
+                  label: t('notifications.actionPreview'),
+                  icon: <SendOutlined />,
+                  disabled: previewPending,
+                  testId: `announcement-preview-btn-${item.id}`,
+                  onClick: () => previewMutate(item.id),
+                },
+                status === 'Scheduled' &&
+                  (can('publish') || can('withdraw')) && {
+                    key: 'cancelSchedule',
+                    label: t('notifications.actionCancelSchedule'),
+                    icon: <StopOutlined />,
+                    danger: true,
+                    testId: `announcement-cancel-schedule-btn-${item.id}`,
+                    confirm: {
+                      title: t('notifications.cancelScheduleConfirm'),
+                      onConfirm: () =>
+                        changeMutate({
+                          kind: 'cancelSchedule',
+                          id: item.id,
+                          version: item.version,
+                        }),
+                    },
+                  },
+                Boolean(item.publishedAtUtc) &&
+                  can('receipts') && {
+                    key: 'receipts',
+                    label: t('notifications.actionReceipts'),
+                    onClick: () => setReportId(item.id),
+                  },
+                Boolean(item.publishedAtUtc) &&
+                  !item.withdrawnAtUtc &&
+                  can('withdraw') && {
+                    key: 'withdraw',
+                    label: t('notifications.actionWithdraw'),
+                    danger: true,
+                    confirm: {
+                      title: t('notifications.withdrawConfirm'),
+                      onConfirm: () =>
+                        changeMutate({ kind: 'withdraw', id: item.id, version: item.version }),
+                    },
+                  },
+              ]}
+            />
           );
         },
       },
@@ -332,7 +313,7 @@ export function AnnouncementsPage() {
             rowKey="id"
             dataSource={list.data?.items}
             loading={list.isFetching}
-            scroll={{ x: 860 }}
+            scroll={{ x: 'max-content' }}
             locale={{ emptyText: <Empty description={t('notifications.emptyAnnouncements')} /> }}
             pagination={{
               current: page,

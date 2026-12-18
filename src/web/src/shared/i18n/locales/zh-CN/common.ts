@@ -24,6 +24,7 @@ const messages: LocaleMessages = {
   'common.no': '否',
   'common.none': '无',
   'common.actions': '操作',
+  'common.moreActions': '更多操作',
   'common.status': '状态',
   'common.createdAt': '创建时间',
   'common.updatedAt': '更新时间',

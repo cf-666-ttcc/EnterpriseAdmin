@@ -225,10 +225,9 @@ export const MenusPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 290,
         fixed: 'right',
         render: (_, record) => (
-          <Space size={4}>
+          <Space className="table-row-actions" size={2}>
             {canCreate && record.type !== 'Button' && (
               <Button
                 type="link"
@@ -339,7 +338,7 @@ export const MenusPage: React.FC = () => {
           loading={treeQuery.isLoading}
           pagination={false}
           size="small"
-          scroll={{ x: 1575 }}
+          scroll={{ x: 'max-content' }}
           expandable={{
             expandedRowKeys: effectiveExpandedKeys,
             onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),

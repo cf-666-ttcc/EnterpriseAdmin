@@ -376,10 +376,9 @@ export const PositionsPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 210,
         fixed: 'right',
         render: (_, record) => (
-          <Space size="small">
+          <Space className="table-row-actions" size={2}>
             <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => setDetailId(record.id)}>
               {t('common.detail')}
             </Button>

@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   Empty,
-  Popconfirm,
   Space,
   Table,
   Tag,
@@ -29,6 +28,7 @@ import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { modulesKeys } from '@/features/modules/api/queryKeys';
 import { dictionariesKeys, settingsKeys } from '@/features/system/api/queryKeys';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { TableRowActions } from '@/shared/components/TableRowActions';
 import { hasTranslation, useI18n } from '@/shared/i18n';
 import { cacheApi } from '../api';
 import { cacheKeys } from '../api/queryKeys';
@@ -230,72 +230,53 @@ export const CacheManagementPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 280,
         fixed: 'right',
         render: (_, record) => (
-          <Space size={4} wrap>
-            {record.supportsPreview && (
-              <Button
-                type="link"
-                size="small"
-                icon={<EyeOutlined />}
-                data-testid={`cache-preview-${record.key}`}
-                onClick={() => setPreviewRegion(record)}
-              >
-                {t('cache.actionPreview')}
-              </Button>
-            )}
-            {canManage && record.supportsTargetEviction && (
-              <Button
-                type="link"
-                size="small"
-                icon={<AimOutlined />}
-                data-testid={`cache-evict-target-${record.key}`}
-                onClick={() => setTargetRegion(record)}
-              >
-                {t('cache.actionEvictTarget')}
-              </Button>
-            )}
-            {canManage && record.supportsWarmup && (
-              <Button
-                type="link"
-                size="small"
-                icon={<FireOutlined />}
-                loading={
-                  warmupRegionMutation.isPending &&
-                  warmupRegionMutation.variables?.key === record.key
-                }
-                data-testid={`cache-warmup-${record.key}`}
-                onClick={() => warmupRegionMutation.mutate(record)}
-              >
-                {t('cache.actionWarmup')}
-              </Button>
-            )}
-            {canManage && (
-              <Popconfirm
-                title={t('cache.evictRegionConfirm', { name: resolveRegionName(record) })}
-                description={record.evictionWarning ?? undefined}
-                okText={t('common.confirm')}
-                cancelText={t('common.cancel')}
-                okButtonProps={{ danger: true }}
-                onConfirm={() => evictRegionMutation.mutateAsync(record)}
-              >
-                <Button
-                  type="link"
-                  danger
-                  size="small"
-                  icon={<DeleteOutlined />}
-                  loading={
-                    evictRegionMutation.isPending &&
-                    evictRegionMutation.variables?.key === record.key
-                  }
-                  data-testid={`cache-evict-${record.key}`}
-                >
-                  {t('cache.actionEvictRegion')}
-                </Button>
-              </Popconfirm>
-            )}
-          </Space>
+          <TableRowActions
+            items={[
+              record.supportsPreview && {
+                key: 'preview',
+                label: t('cache.actionPreview'),
+                icon: <EyeOutlined />,
+                testId: `cache-preview-${record.key}`,
+                onClick: () => setPreviewRegion(record),
+              },
+              canManage &&
+                record.supportsTargetEviction && {
+                  key: 'evictTarget',
+                  label: t('cache.actionEvictTarget'),
+                  icon: <AimOutlined />,
+                  testId: `cache-evict-target-${record.key}`,
+                  onClick: () => setTargetRegion(record),
+                },
+              canManage &&
+                record.supportsWarmup && {
+                  key: 'warmup',
+                  label: t('cache.actionWarmup'),
+                  icon: <FireOutlined />,
+                  loading:
+                    warmupRegionMutation.isPending &&
+                    warmupRegionMutation.variables?.key === record.key,
+                  testId: `cache-warmup-${record.key}`,
+                  onClick: () => warmupRegionMutation.mutate(record),
+                },
+              canManage && {
+                key: 'evict',
+                label: t('cache.actionEvictRegion'),
+                icon: <DeleteOutlined />,
+                danger: true,
+                loading:
+                  evictRegionMutation.isPending &&
+                  evictRegionMutation.variables?.key === record.key,
+                testId: `cache-evict-${record.key}`,
+                confirm: {
+                  title: t('cache.evictRegionConfirm', { name: resolveRegionName(record) }),
+                  description: record.evictionWarning ?? undefined,
+                  onConfirm: () => evictRegionMutation.mutateAsync(record),
+                },
+              },
+            ]}
+          />
         ),
       },
     ],
@@ -362,7 +343,7 @@ export const CacheManagementPage: React.FC = () => {
             dataSource={query.data?.regions ?? []}
             loading={query.isLoading || query.isFetching}
             pagination={false}
-            scroll={{ x: 1380 }}
+            scroll={{ x: 'max-content' }}
             locale={{ emptyText: <Empty description={t('cache.empty')} /> }}
           />
         </Card>

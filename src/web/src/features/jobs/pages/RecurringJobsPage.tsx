@@ -202,10 +202,9 @@ export const RecurringJobsPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 230,
         fixed: 'right',
         render: (_, record) => (
-          <Space size={4}>
+          <Space className="table-row-actions" size={2}>
             <Button
               type="link"
               size="small"

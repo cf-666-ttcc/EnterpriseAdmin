@@ -5,7 +5,6 @@ import {
   Button,
   Form,
   Input,
-  Popconfirm,
   Select,
   Space,
   Tag,
@@ -32,6 +31,7 @@ import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { positionsKeys, usersKeys } from '../api/queryKeys';
 import { AdminTable } from '@/shared/components/AdminTable';
+import { TableRowActions } from '@/shared/components/TableRowActions';
 import { DepartmentTreeSelect, PositionSelect } from '@/shared/components/OrgSelectors';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { useI18n } from '@/shared/i18n';
@@ -283,80 +283,64 @@ export const UsersPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 360,
         fixed: 'right',
         render: (_, record) => (
-          <Space size="small" wrap>
-            <Button type="link" size="small" icon={<EyeOutlined />} onClick={() => openDetail(record)}>
-              {t('common.detail')}
-            </Button>
-            {canEdit && (
-              <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
-                {t('common.edit')}
-              </Button>
-            )}
-            {canAssignRoles && (
-              <Button
-                type="link"
-                size="small"
-                icon={<SafetyOutlined />}
-                disabled={!canReadRoles || record.id === currentUser?.id}
-                onClick={() => openRolesModal(record)}
-              >
-                {t('organization.userRoles')}
-              </Button>
-            )}
-            {canResetPassword && (
-              <Button
-                type="link"
-                size="small"
-                icon={<KeyOutlined />}
-                disabled={record.id === currentUser?.id}
-                onClick={() => openResetPasswordModal(record)}
-              >
-                {t('organization.userResetPassword')}
-              </Button>
-            )}
-            {canUnlock && record.isLockedOut && (
-              <Popconfirm
-                title={t('organization.userUnlockConfirm', { name: record.userName })}
-                description={t('organization.userUnlockDesc')}
-                onConfirm={() => unlockUser(record)}
-                okText={t('common.confirm')}
-                cancelText={t('common.cancel')}
-              >
-                <Button type="link" size="small" icon={<UnlockOutlined />}>
-                  {t('organization.userUnlock')}
-                </Button>
-              </Popconfirm>
-            )}
-            {canToggle && (
-              <Popconfirm
-                title={
-                  record.isActive
+          <TableRowActions
+            items={[
+              {
+                key: 'detail',
+                label: t('common.detail'),
+                icon: <EyeOutlined />,
+                onClick: () => openDetail(record),
+              },
+              canEdit && {
+                key: 'edit',
+                label: t('common.edit'),
+                icon: <EditOutlined />,
+                onClick: () => openEdit(record),
+              },
+              canAssignRoles && {
+                key: 'roles',
+                label: t('organization.userRoles'),
+                icon: <SafetyOutlined />,
+                disabled: !canReadRoles || record.id === currentUser?.id,
+                onClick: () => openRolesModal(record),
+              },
+              canResetPassword && {
+                key: 'resetPassword',
+                label: t('organization.userResetPassword'),
+                icon: <KeyOutlined />,
+                disabled: record.id === currentUser?.id,
+                onClick: () => openResetPasswordModal(record),
+              },
+              canUnlock &&
+                record.isLockedOut && {
+                  key: 'unlock',
+                  label: t('organization.userUnlock'),
+                  icon: <UnlockOutlined />,
+                  confirm: {
+                    title: t('organization.userUnlockConfirm', { name: record.userName }),
+                    description: t('organization.userUnlockDesc'),
+                    onConfirm: () => unlockUser(record),
+                  },
+                },
+              canToggle && {
+                key: 'toggle',
+                label: record.isActive ? t('common.accountDisabled') : t('common.enabled'),
+                icon: record.isActive ? <StopOutlined /> : <CheckCircleOutlined />,
+                danger: record.isActive,
+                confirm: {
+                  title: record.isActive
                     ? t('organization.userDisableConfirm', { name: record.userName })
-                    : t('organization.userEnableConfirm', { name: record.userName })
-                }
-                description={
-                  record.isActive
+                    : t('organization.userEnableConfirm', { name: record.userName }),
+                  description: record.isActive
                     ? t('organization.userDisableDesc')
-                    : t('organization.userEnableDesc')
-                }
-                onConfirm={() => toggleUserStatus(record)}
-                okText={t('common.confirm')}
-                cancelText={t('common.cancel')}
-              >
-                <Button
-                  type="link"
-                  size="small"
-                  danger={record.isActive}
-                  icon={record.isActive ? <StopOutlined /> : <CheckCircleOutlined />}
-                >
-                  {record.isActive ? t('common.accountDisabled') : t('common.enabled')}
-                </Button>
-              </Popconfirm>
-            )}
-          </Space>
+                    : t('organization.userEnableDesc'),
+                  onConfirm: () => toggleUserStatus(record),
+                },
+              },
+            ]}
+          />
         ),
       },
     ],

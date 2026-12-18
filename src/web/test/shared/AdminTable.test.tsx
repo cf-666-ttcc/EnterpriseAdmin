@@ -306,4 +306,29 @@ describe('AdminTable (ProTable integration)', () => {
       expect.objectContaining({ columnWidths: { name: 160, isActive: 260 } }),
     );
   });
+
+  it('does not override fixed header sticky positioning with inline position: relative', () => {
+    const colsWithFixed: TableColumnsType<SampleRow> = [
+      { title: 'Name', dataIndex: 'name', key: 'name' },
+      { title: 'Actions', key: 'actions', fixed: 'right', render: () => 'Edit' },
+    ];
+
+    render(
+      <I18nProvider locale="en-US">
+        <AdminTable<SampleRow>
+          tableKey="test.stickyHeader"
+          rowKey="id"
+          columns={colsWithFixed}
+          dataSource={SAMPLE_ROWS}
+          total={1}
+          page={1}
+          pageSize={20}
+          onPageChange={() => {}}
+        />
+      </I18nProvider>,
+    );
+
+    const actionsTh = screen.getByTestId('col-resize-handle-actions').closest('th')!;
+    expect(actionsTh.style.position).toBe('');
+  });
 });

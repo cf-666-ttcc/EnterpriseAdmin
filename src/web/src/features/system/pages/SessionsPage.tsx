@@ -213,13 +213,12 @@ export const SessionsPage: React.FC = () => {
             {
               title: t('common.actions'),
               key: 'actions',
-              width: 220,
               fixed: 'right' as const,
               render: (_: unknown, record: UserSessionDto) =>
                 record.revokedAtUtc ? (
                   '-'
                 ) : (
-                  <Space size="small">
+                  <Space className="table-row-actions" size={2}>
                     <Popconfirm
                       title={t('system.sessionsRevokeOneConfirm', { name: record.userName })}
                       description={t('system.sessionsRevokeOneDesc')}
