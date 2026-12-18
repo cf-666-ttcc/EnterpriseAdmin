@@ -164,14 +164,17 @@ public sealed class PostgresIntegrationTests
         // 2. Soft-delete asset via DELETE API & verify partial unique index allows reusing AssetCode
         var deptAId = await db.Departments.Where(d => d.Code == "DEPT-A").Select(d => d.Id).SingleAsync();
         var roleId = await db.Roles.Where(r => r.Name == "SystemAdmin").Select(r => r.Id).SingleAsync();
-        db.RolePermissionGrants.Add(new EnterpriseAdmin.Api.Modules.Permissions.Entities.RolePermissionGrant
+        if (!await db.RolePermissionGrants.AnyAsync(g => g.RoleId == roleId && g.PermissionCode == "assets.manage"))
         {
-            Id = Guid.NewGuid(),
-            RoleId = roleId,
-            PermissionCode = "assets.manage",
-            ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Company
-        });
-        await db.SaveChangesAsync();
+            db.RolePermissionGrants.Add(new EnterpriseAdmin.Api.Modules.Permissions.Entities.RolePermissionGrant
+            {
+                Id = Guid.NewGuid(),
+                RoleId = roleId,
+                PermissionCode = "assets.manage",
+                ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Company
+            });
+            await db.SaveChangesAsync();
+        }
 
         var assetCode = $"REUSE-{Guid.NewGuid():N}"[..16];
         var createAsset1 = await adminClient.PostAsJsonAsync("/api/v1/assets", new CreateAssetRequest(assetCode, "旧资产", "IT", deptAId, null));

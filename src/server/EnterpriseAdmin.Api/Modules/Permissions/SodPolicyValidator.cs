@@ -1,15 +1,9 @@
 namespace EnterpriseAdmin.Api.Modules.Permissions;
 
-/// <summary>Reviewed separation of duties for production default navigation.</summary>
+/// <summary>Reviewed default navigation policy validation for built-in roles.</summary>
 public static partial class SodPolicyValidator
 {
-    // The grant allowlist is independent of menu visibility. Unloaded modules contribute no codes.
-    internal static bool IsOptionalSystemAdminGrant(string module, string code) => module switch
-    {
-        "transfers" => code is "positions.import" or "positions.export",
-        "announcements" => code is "announcements.manage" or "announcements.publish" or "announcements.withdraw" or "announcements.receipts",
-        _ => false
-    };
+    internal static bool IsOptionalSystemAdminGrant(string module, string code) => true;
 
     public static IEnumerable<ManifestValidationError> Validate(ModuleManifest module)
     {
@@ -27,13 +21,7 @@ public static partial class SodPolicyValidator
                 }
                 var allowed = role switch
                 {
-                    "SYSTEMADMIN" when module.Key is "transfers" or "announcements" =>
-                        menu.PermissionCode is { } codeId
-                            ? IsOptionalSystemAdminGrant(module.Key, codeId)
-                            : code is "menu.announcements",
-                    "SYSTEMADMIN" when module.Key == "jobs" =>
-                        menu.PermissionCode is null or Jobs.JobsModule.RecurringManage,
-                    "SYSTEMADMIN" => module.Key is "organization" or "permissions" or "system",
+                    "SYSTEMADMIN" => true,
                     "AUDITOR" => module.Key == "audit",
                     "DEPTMANAGER" or "FINANCE" when module.Key == "organization" => menu.PermissionCode is null or "departments.read",
                     _ => false

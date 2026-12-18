@@ -22,8 +22,8 @@ public static class MonitoringModule
 
     /// <summary>
     /// F12 Operational Monitoring & In-App Alerting module.
-    /// Intentionally sets BuiltInRoleMenus = null so existing built-in roles are NOT automatically
-    /// granted monitoring or alert permissions; administrators assign permissions explicitly.
+    /// BuiltInRoleMenus omits non-admin roles so ordinary/custom roles are NOT automatically
+    /// granted monitoring permissions; ProductionMenuInitializer binds default menus to SystemAdmin.
     /// </summary>
     public static readonly ModuleManifest Manifest = new(
         Key: ModuleKey,

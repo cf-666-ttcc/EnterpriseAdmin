@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
@@ -38,6 +39,9 @@ public sealed class MenuAuthorizationService(
         return items;
     }
 
+    [ImmutableObject(true)]
+    private sealed record RoleNavigationAccess(bool IsSystemAdmin, IReadOnlyList<Guid> MenuIds);
+
     public async Task<UserNavigationResult> GetUserNavigationAsync(
         IReadOnlyList<Guid> roleIds,
         IReadOnlyList<string> userPermissionCodes,
@@ -49,10 +53,31 @@ public sealed class MenuAuthorizationService(
             return new UserNavigationResult([], [], []);
         }
 
-        var grantedMenuIds = await cache.ReadAsync($"roles:{string.Join(',', roleIds.Order())}",
+        var roleNavigation = await cache.ReadAsync(
+            $"role-nav:{string.Join(',', roleIds.Order())}",
             [AuthCache.Menus, .. roleIds.Select(AuthCache.Role)],
-            token => db.RoleMenus.AsNoTracking().Where(rm => roleIds.Contains(rm.RoleId))
-                .Select(rm => rm.MenuItemId).Distinct().ToListAsync(token), ct, AuthCache.RolesRegionKey);
+            async token =>
+            {
+                var isSystemAdmin = roleIds.Count > 0 && await db.Roles.AsNoTracking()
+                    .AnyAsync(
+                        r => roleIds.Contains(r.Id)
+                            && (r.NormalizedName == ProductionAdminBootstrap.SystemAdminNormalizedRoleName
+                                || r.Name == ProductionAdminBootstrap.SystemAdminRoleName),
+                        token);
+                if (isSystemAdmin)
+                {
+                    return new RoleNavigationAccess(true, []);
+                }
+
+                var menuIds = await db.RoleMenus.AsNoTracking()
+                    .Where(rm => roleIds.Contains(rm.RoleId))
+                    .Select(rm => rm.MenuItemId)
+                    .Distinct()
+                    .ToListAsync(token);
+                return new RoleNavigationAccess(false, menuIds);
+            },
+            ct,
+            AuthCache.RolesRegionKey);
 
         HashSet<string>? enabledModuleSet = null;
         if (moduleStates is ModuleStateProvider concrete)
@@ -73,8 +98,14 @@ public sealed class MenuAuthorizationService(
                 .ToHashSet(StringComparer.Ordinal);
         }
 
-        var grantedSet = new HashSet<Guid>(grantedMenuIds);
+        var grantedSet = roleNavigation.IsSystemAdmin
+            ? allMenus.Select(m => m.Id).ToHashSet()
+            : new HashSet<Guid>(roleNavigation.MenuIds);
         var permissionSet = new HashSet<string>(userPermissionCodes, StringComparer.Ordinal);
+        if (roleNavigation.IsSystemAdmin)
+        {
+            permissionSet.UnionWith(PermissionCatalog.AllCodes);
+        }
 
         return MenuTreeBuilder.BuildUserNavigation(allMenus, grantedSet, permissionSet, enabledModuleSet);
     }

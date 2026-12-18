@@ -2,6 +2,7 @@ using System.ComponentModel;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -151,14 +152,32 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
     {
         if (roleIds.Count == 0) return new([], []);
         var roles = await _dbContext.Roles.AsNoTracking().Where(r => roleIds.Contains(r.Id))
-            .Select(r => new { r.Name, r.PermissionGrants }).ToListAsync(ct);
+            .Select(r => new { r.Name, r.NormalizedName, r.PermissionGrants }).ToListAsync(ct);
         var names = roles.Select(r => r.Name).OfType<string>().Where(n => n.Length > 0).Distinct().ToList();
         var grants = roles.SelectMany(r => r.PermissionGrants)
             .Where(g => PermissionCatalog.AllCodes.Contains(g.PermissionCode))
             .Select(g => new GrantRule(g.PermissionCode, g.ScopeType, g.IncludeSubDepartments,
                 ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson))).ToList();
+        if (roles.Any(r => IsSystemAdminRole(r.Name, r.NormalizedName)))
+        {
+            var companyGranted = grants
+                .Where(g => g.ScopeType == DataScopeType.Company)
+                .Select(g => g.PermissionCode)
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var code in PermissionCatalog.AllCodes)
+            {
+                if (!companyGranted.Contains(code))
+                {
+                    grants.Add(new GrantRule(code, DataScopeType.Company, false));
+                }
+            }
+        }
         return new(names, grants);
     }
+
+    internal static bool IsSystemAdminRole(string? name, string? normalizedName) =>
+        string.Equals(normalizedName, Data.ProductionAdminBootstrap.SystemAdminNormalizedRoleName, StringComparison.Ordinal)
+        || string.Equals(name, Data.ProductionAdminBootstrap.SystemAdminRoleName, StringComparison.OrdinalIgnoreCase);
 
     public async Task<EffectiveDataScope> RequirePermissionAndScopeAsync(
         Guid userId,

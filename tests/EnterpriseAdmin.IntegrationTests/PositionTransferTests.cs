@@ -17,6 +17,7 @@ using EnterpriseAdmin.Api.Modules.Transfers.Dtos;
 using EnterpriseAdmin.Api.Modules.Transfers.Entities;
 using EnterpriseAdmin.Api.Modules.Transfers.Jobs;
 using EnterpriseAdmin.Api.Modules.Transfers.Services;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
@@ -45,12 +46,42 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         return job.JobId;
     }
 
+    private static async Task<(HttpClient Client, Guid RoleId)> CreateTransferOperatorAsync(PostgresApp app, AppDbContext db)
+    {
+        var utcNow = DateTime.UtcNow;
+        var hqId = await db.Departments.Where(d => d.Code == "HQ").Select(d => d.Id).SingleAsync();
+        Guid roleId;
+        using (var scope = app.Services.CreateScope())
+        {
+            var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<ApplicationRole>>();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var role = await SeedData.EnsureRoleAsync(roleManager, "TransferOperator", "岗位流转专员", false, utcNow);
+            roleId = role.Id;
+            foreach (var code in new[] { "positions.read", "positions.manage", "positions.import", "positions.export" })
+            {
+                await SeedData.EnsureGrantAsync(db, roleId, code, DataScopeType.Company, false);
+            }
+            await db.SaveChangesAsync();
+            await SeedData.EnsureUserAsync(
+                userManager,
+                "transfer.op",
+                "岗位流转专员",
+                "transfer.op@example.local",
+                hqId,
+                app.SeedPassword,
+                ["TransferOperator"],
+                utcNow);
+        }
+        return (await app.LoginAsync("transfer.op", app.SeedPassword), roleId);
+    }
+
     [PostgresFact]
     public async Task F06AB_T06_Preview_Crash_Recovery_Conflict()
     {
         await using var app = new PostgresApp();
-        using var client = await app.LoginAsync("sysadmin");
         await using var db = app.CreateDb();
+        var (client, opRoleId) = await CreateTransferOperatorAsync(app, db);
+        using var _ = client;
         var eight = string.Join("\r\n", Enumerable.Range(1, 8).Select(i => $"00{i},\"岗位,{i}\",DEPT-A,{i}"));
         var bad = await PreviewAsync(client, eight + "\r\n009,,DEPT-A,\r\n010,十,UNKNOWN,");
         Assert.Equal((8, 2, 0), (bad.Valid, bad.Invalid, await db.Positions.CountAsync()));
@@ -136,7 +167,7 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
 
         var denied = await PreviewAsync(client, "D1,一,DEPT-A,");
         var deniedJob = await ConfirmAsync(client, denied);
-        db.Remove(await db.RolePermissionGrants.SingleAsync(g => g.PermissionCode == "positions.import"));
+        db.Remove(await db.RolePermissionGrants.SingleAsync(g => g.RoleId == opRoleId && g.PermissionCode == "positions.import"));
         await db.SaveChangesAsync();
         using (var scope = app.Services.CreateScope())
         {
@@ -210,13 +241,14 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
     public async Task F06AB_Import_RequiresBothDepartmentScopes()
     {
         await using var app = new PostgresApp();
-        using var client = await app.LoginAsync("sysadmin");
         await using var db = app.CreateDb();
+        var (client, opRoleId) = await CreateTransferOperatorAsync(app, db);
+        using var _ = client;
         const string rows = "01,范围内,HQ,\n02,范围外,DEPT-A,";
         var queued = await PreviewAsync(client, rows);
         var job = await ConfirmAsync(client, queued);
         var pending = await PreviewAsync(client, rows);
-        var grant = await db.RolePermissionGrants.SingleAsync(g => g.PermissionCode == "positions.manage");
+        var grant = await db.RolePermissionGrants.SingleAsync(g => g.RoleId == opRoleId && g.PermissionCode == "positions.manage");
         grant.ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Department;
         await db.SaveChangesAsync();
         var restricted = await PreviewAsync(client, rows);
@@ -240,8 +272,9 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
     public async Task F06C_Export_ActualFile_Limits_Revocation()
     {
         await using var app = new PostgresApp();
-        using var client = await app.LoginAsync("sysadmin");
         await using var db = app.CreateDb();
+        var (client, opRoleId) = await CreateTransferOperatorAsync(app, db);
+        using var _ = client;
         var dept = await db.Departments.SingleAsync(d => d.Code == "DEPT-A");
         for (var i = 0; i < 101; i++)
             db.Positions.Add(new Position { Id = Guid.CreateVersion7(), DepartmentId = dept.Id, Code = $"P{i:D3}",
@@ -298,7 +331,7 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         }
         var queued = await client.PostAsJsonAsync("/api/v1/exports", new { mode = "all", keyword = "other" });
         var beforeRevoke = (await queued.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<EnqueuedJobResponse>())!.JobId;
-        var grant = await db.RolePermissionGrants.SingleAsync(g => g.PermissionCode == "positions.export");
+        var grant = await db.RolePermissionGrants.SingleAsync(g => g.RoleId == opRoleId && g.PermissionCode == "positions.export");
         grant.ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Department;
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/v1/jobs/{fileJob}/result")).StatusCode);
@@ -319,9 +352,10 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
     public async Task F06C_ResultAvailabilityTracksEachSnapshotAndCurrentGrant()
     {
         await using var app = new PostgresApp();
-        using var client = await app.LoginAsync("sysadmin");
         await using var db = app.CreateDb();
-        var grant = await db.RolePermissionGrants.SingleAsync(g => g.PermissionCode == "positions.export");
+        var (client, opRoleId) = await CreateTransferOperatorAsync(app, db);
+        using var _ = client;
+        var grant = await db.RolePermissionGrants.SingleAsync(g => g.RoleId == opRoleId && g.PermissionCode == "positions.export");
         var departments = await db.Departments.Where(d => d.Code == "DEPT-A" || d.Code == "DEPT-B")
             .OrderBy(d => d.Code).Select(d => d.Id).ToArrayAsync();
         Assert.Equal(2, departments.Length);
@@ -375,8 +409,9 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
     public async Task F06AB_ImportAndErrorResultsLoadSnapshotsOncePerType()
     {
         await using var app = new PostgresApp();
-        using var client = await app.LoginAsync("sysadmin");
         await using var db = app.CreateDb();
+        var (client, opRoleId) = await CreateTransferOperatorAsync(app, db);
+        using var _ = client;
         async Task<int> MeasureAsync(int count, bool available)
         {
             var before = app.CommandCount;
@@ -410,7 +445,7 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         output.WriteLine($"F06-AB jobs list SQL commands two={first} six={last}");
         Assert.True(first > 0);
         Assert.Equal(first, last);
-        var grant = await db.RolePermissionGrants.SingleAsync(g => g.PermissionCode == "positions.manage");
+        var grant = await db.RolePermissionGrants.SingleAsync(g => g.RoleId == opRoleId && g.PermissionCode == "positions.manage");
         grant.ScopeType = DataScopeType.Department;
         await db.SaveChangesAsync();
         await MeasureAsync(6, false);
