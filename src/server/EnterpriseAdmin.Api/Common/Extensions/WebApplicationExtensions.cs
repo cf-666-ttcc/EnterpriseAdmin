@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Middleware;
+using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using Hangfire;
@@ -39,7 +40,7 @@ public static class WebApplicationExtensions
                 {
                     headers.TryAdd(
                         "Content-Security-Policy",
-                        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+                        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
                 }
                 return Task.CompletedTask;
             });
@@ -135,6 +136,7 @@ public static class WebApplicationExtensions
             AppPath = "/"
         });
 
+        app.MapEnterpriseAdminRealtime();
         app.MapStaticAssets();
 
         var indexFile = Path.Combine(
@@ -150,6 +152,7 @@ public static class WebApplicationExtensions
             }
 
             if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+                || context.Request.Path.StartsWithSegments(RealtimeHubConstants.HubPath, StringComparison.OrdinalIgnoreCase)
                 || context.Request.Path.StartsWithSegments(hangfirePath, StringComparison.OrdinalIgnoreCase)
                 || context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase)
                 || context.Request.Path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase)

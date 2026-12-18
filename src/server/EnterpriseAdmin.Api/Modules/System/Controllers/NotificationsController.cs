@@ -2,6 +2,7 @@ using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
@@ -35,12 +36,18 @@ public sealed class NotificationsController : ControllerBase
     private readonly TimeProvider _timeProvider;
 
     private readonly IEnumerable<INotificationReceipts> _receipts;
+    private readonly IRealtimePublisher _realtime;
 
-    public NotificationsController(AppDbContext dbContext, IEnumerable<INotificationReceipts> receipts, TimeProvider? timeProvider = null)
+    public NotificationsController(
+        AppDbContext dbContext,
+        IEnumerable<INotificationReceipts> receipts,
+        TimeProvider? timeProvider = null,
+        IRealtimePublisher? realtime = null)
     {
         _dbContext = dbContext;
         _receipts = receipts;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _realtime = realtime ?? NullRealtimePublisher.Instance;
     }
 
     [HttpGet]
@@ -97,8 +104,12 @@ public sealed class NotificationsController : ControllerBase
         var user = User.GetRequiredUserId();
         var now = _timeProvider.GetUtcNow().UtcDateTime;
         var cutoff = before.UtcDateTime;
-        await _dbContext.Notifications.Where(n => n.RecipientId == user && !n.IsRead && n.CreatedAtUtc <= cutoff)
+        var updated = await _dbContext.Notifications.Where(n => n.RecipientId == user && !n.IsRead && n.CreatedAtUtc <= cutoff)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAtUtc, now), ct);
+        if (updated > 0)
+        {
+            await _realtime.PublishToUserAsync(user, RealtimeChannels.Notifications, "readChanged", new { allBefore = cutoff }, ct);
+        }
         return NoContent();
     }
 
@@ -112,6 +123,11 @@ public sealed class NotificationsController : ControllerBase
             s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAtUtc, now), ct);
         if (updated == 0 && !await notification.AnyAsync(ct))
             throw ApiException.NotFound("NOTIFICATION_NOT_FOUND", "通知不存在或无权访问");
+
+        if (updated > 0)
+        {
+            await _realtime.PublishToUserAsync(userId, RealtimeChannels.Notifications, "readChanged", new { notificationId = id }, ct);
+        }
 
         return NoContent();
     }

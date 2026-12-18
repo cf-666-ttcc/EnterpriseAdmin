@@ -44,3 +44,12 @@ export type AudiencePreviewView = AudiencePreview & {
 
 export type ScheduleAnnouncementInput = Schemas['ScheduleAnnouncementInput'];
 export type RecentAnnouncementDto = Schemas['RecentAnnouncementDto'];
+
+export interface RealtimeNotificationPayload {
+  notificationId?: string | null;
+  title: string;
+  messageKey?: string | null;
+  messageParams?: Record<string, string>;
+  linkUrl?: string | null;
+  createdAtUtc: string;
+}

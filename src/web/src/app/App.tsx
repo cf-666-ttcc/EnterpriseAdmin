@@ -10,6 +10,7 @@ import 'dayjs/locale/en';
 import { queryClient } from './providers/queryClient';
 import { ErrorBoundary } from './pages/ErrorBoundary';
 import { AuthProvider } from './providers/AuthProvider';
+import { useAuth } from './providers/AuthContext';
 import { BrandProvider } from './providers/BrandProvider';
 import { useSiteBrand } from './providers/BrandContext';
 import { AppRoutes } from './router/routes';
@@ -17,9 +18,22 @@ import { LayoutSettingsProvider } from './providers/LayoutSettingsProvider';
 import { useThemeSettings } from './providers/LayoutSettingsContext';
 import { UserPreferencesProvider } from './providers/UserPreferencesProvider';
 import { DirtyGuardProvider } from '@/shared/hooks/useDirtyGuard';
+import { RealtimeProvider } from '@/shared/realtime';
 import { I18nProvider, type AppLocale } from '@/shared/i18n';
 
 dayjs.locale('zh-cn');
+
+const AuthRealtimeShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { status, user, sessionGeneration } = useAuth();
+  return (
+    <RealtimeProvider
+      enabled={status === 'authenticated' && Boolean(user?.id)}
+      sessionKey={user?.id ? `${user.id}:${sessionGeneration}` : null}
+    >
+      {children}
+    </RealtimeProvider>
+  );
+};
 
 const AppThemeShell: React.FC = () => {
   const { resolvedNavTheme, colorPrimary } = useThemeSettings();
@@ -54,9 +68,11 @@ const AppThemeShell: React.FC = () => {
             <BrowserRouter>
               <DirtyGuardProvider>
                 <AuthProvider>
-                  <UserPreferencesProvider onLocaleChange={setLocale}>
-                    <AppRoutes />
-                  </UserPreferencesProvider>
+                  <AuthRealtimeShell>
+                    <UserPreferencesProvider onLocaleChange={setLocale}>
+                      <AppRoutes />
+                    </UserPreferencesProvider>
+                  </AuthRealtimeShell>
                 </AuthProvider>
               </DirtyGuardProvider>
             </BrowserRouter>

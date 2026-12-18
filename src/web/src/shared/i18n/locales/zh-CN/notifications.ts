@@ -3,6 +3,7 @@ import type { LocaleMessages } from '../../types';
 const messages: LocaleMessages = {
   'notifications.pageTitle': '站内通知中心',
   'notifications.popoverTitle': '站内通知',
+  'notifications.realtimeAlertTitle': '收到新通知',
   'notifications.markAllRead': '全部已读',
   'notifications.markRead': '标记已读',
   'notifications.markReadAria': '标为已读',

@@ -12,6 +12,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.IntegrationEvents;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Common.OpenApi;
+using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Common.Validation;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
@@ -25,6 +26,7 @@ using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.OpenApi;
 using Microsoft.AspNetCore.RateLimiting;
@@ -117,9 +119,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuthCacheInvalidator>(sp => sp.GetRequiredService<AuthCache>());
         services.AddSingleton<AuthCommitInterceptor>();
         services.AddSingleton<AuditingAndConcurrencyInterceptor>();
+        services.AddEnterpriseAdminRealtime();
+        services.AddSingleton<NotificationCommitInterceptor>();
         services.AddDbContextPool<AppDbContext>((sp, options) =>
             options.UseNpgsql(connectionString, npgsql => npgsql.CommandTimeout(30))
-                .AddInterceptors(sp.GetRequiredService<AuthCommitInterceptor>(), sp.GetRequiredService<AuditingAndConcurrencyInterceptor>()));
+                .AddInterceptors(
+                    sp.GetRequiredService<AuthCommitInterceptor>(),
+                    sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(),
+                    sp.GetRequiredService<NotificationCommitInterceptor>()));
 
         AddIdentityAndAuth(services, configuration, environment);
         AddControllersAndValidation(services);

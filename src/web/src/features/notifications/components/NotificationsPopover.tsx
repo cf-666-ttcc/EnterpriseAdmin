@@ -6,10 +6,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useDisplayFormat, useUserPreferences } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
+import { useRealtimeStatus } from '@/shared/realtime';
 import { isSafeInternalPath } from '@/shared/utils/navigation';
 import { notificationsApi } from '../api';
 import { notificationTitle } from '../utils/notificationTitle';
 import { notificationsKeys } from '../api/queryKeys';
+import { useNotificationsRealtime } from '../hooks/useNotificationsRealtime';
 import type { NotificationDto } from '../types';
 
 const NotificationsPopoverPanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -141,13 +143,20 @@ export const NotificationsPopover: React.FC = React.memo(() => {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const { preferences, isLoading } = useUserPreferences();
+  const { isConnected } = useRealtimeStatus();
   const remindersEnabled = !isLoading && preferences?.notifications.effective.inAppEnabled !== false;
+
+  useNotificationsRealtime({
+    enabled: true,
+    inAppAlertsEnabled: remindersEnabled,
+  });
 
   const unreadQuery = useQuery({
     queryKey: notificationsKeys.unreadCount,
     queryFn: ({ signal }) => notificationsApi.getUnreadCount(signal),
     enabled: remindersEnabled,
-    refetchInterval: remindersEnabled ? 30_000 : false,
+    // SignalR pushes updates immediately; keep 30s polling only as disconnected fallback.
+    refetchInterval: remindersEnabled && !isConnected ? 30_000 : false,
     refetchIntervalInBackground: false,
   });
 

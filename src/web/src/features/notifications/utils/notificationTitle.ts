@@ -1,7 +1,11 @@
 import { hasTranslation, translate } from '@/shared/i18n';
 import type { NotificationDto } from '../types';
 
-export function notificationTitle({ title, messageKey, messageParams }: NotificationDto): string {
+export function notificationTitle({
+  title,
+  messageKey,
+  messageParams,
+}: Pick<NotificationDto, 'title' | 'messageKey' | 'messageParams'>): string {
   if (!messageKey) return title;
   const key = `notifications.${messageKey}`;
   if (!hasTranslation(key)) return title || messageKey;

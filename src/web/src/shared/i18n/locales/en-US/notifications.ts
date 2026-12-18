@@ -3,6 +3,7 @@ import type { LocaleMessages } from '../../types';
 const messages: LocaleMessages = {
   'notifications.pageTitle': 'Notifications',
   'notifications.popoverTitle': 'Notifications',
+  'notifications.realtimeAlertTitle': 'New Notification',
   'notifications.markAllRead': 'Mark All Read',
   'notifications.markRead': 'Mark Read',
   'notifications.markReadAria': 'Mark as read',
