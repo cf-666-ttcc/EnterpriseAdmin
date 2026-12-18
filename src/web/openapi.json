@@ -6757,6 +6757,12 @@
             "type": "string"
           },
           "status": {
+            "enum": [
+              "Pending",
+              "Running",
+              "Succeeded",
+              "Failed"
+            ],
             "type": "string"
           },
           "progress": {
@@ -6957,6 +6963,11 @@
             "type": "string"
           },
           "currency": {
+            "enum": [
+              "CNY",
+              "USD",
+              "EUR"
+            ],
             "type": "string"
           },
           "reason": {
@@ -6981,6 +6992,11 @@
             "format": "uuid"
           },
           "type": {
+            "enum": [
+              "Directory",
+              "Menu",
+              "Button"
+            ],
             "type": "string"
           },
           "code": {
@@ -7124,6 +7140,10 @@
             ]
           },
           "scheduleKind": {
+            "enum": [
+              "Cron",
+              "OneShot"
+            ],
             "type": "string"
           },
           "cronExpression": {
@@ -7150,12 +7170,23 @@
             "format": "uuid"
           },
           "overlapPolicy": {
+            "enum": [
+              "Skip",
+              "Allow",
+              null
+            ],
             "type": [
               "null",
               "string"
             ]
           },
           "misfirePolicy": {
+            "enum": [
+              "Skip",
+              "CoalesceOnce",
+              "Expire",
+              null
+            ],
             "type": [
               "null",
               "string"
@@ -7749,6 +7780,11 @@
             "type": "string"
           },
           "currency": {
+            "enum": [
+              "CNY",
+              "USD",
+              "EUR"
+            ],
             "type": "string"
           },
           "reason": {
@@ -7796,12 +7832,24 @@
             "type": "string"
           },
           "currency": {
+            "enum": [
+              "CNY",
+              "USD",
+              "EUR"
+            ],
             "type": "string"
           },
           "reason": {
             "type": "string"
           },
           "status": {
+            "enum": [
+              "Draft",
+              "PendingApproval",
+              "Approved",
+              "Rejected",
+              "Withdrawn"
+            ],
             "type": "string"
           },
           "rowVersion": {
@@ -8052,6 +8100,10 @@
             "type": "string"
           },
           "source": {
+            "enum": [
+              "Saved",
+              "Default"
+            ],
             "type": "string"
           },
           "valueType": {
@@ -8244,6 +8296,10 @@
             "type": "string"
           },
           "scheduleKind": {
+            "enum": [
+              "Cron",
+              "OneShot"
+            ],
             "type": "string"
           },
           "cronExpression": {
@@ -8276,15 +8332,34 @@
             "type": "boolean"
           },
           "executionIdentity": {
+            "enum": [
+              "Owner",
+              "SystemMaintenance"
+            ],
             "type": "string"
           },
           "overlapPolicy": {
+            "enum": [
+              "Skip",
+              "Allow"
+            ],
             "type": "string"
           },
           "misfirePolicy": {
+            "enum": [
+              "Skip",
+              "CoalesceOnce",
+              "Expire"
+            ],
             "type": "string"
           },
           "status": {
+            "enum": [
+              "Active",
+              "Paused",
+              "Completed",
+              "Expired"
+            ],
             "type": "string"
           },
           "pauseReason": {
@@ -8411,6 +8486,11 @@
             "format": "uuid"
           },
           "type": {
+            "enum": [
+              "Directory",
+              "Menu",
+              "Button"
+            ],
             "type": "string"
           },
           "code": {
@@ -8497,9 +8577,20 @@
             "type": "string"
           },
           "currentState": {
+            "enum": [
+              "Enabled",
+              "Draining",
+              "Disabled",
+              "PendingRestart",
+              "ConfigError"
+            ],
             "type": "string"
           },
           "targetState": {
+            "enum": [
+              "Enabled",
+              "Disabled"
+            ],
             "type": "string"
           },
           "canExecute": {
@@ -8611,9 +8702,20 @@
             "type": "boolean"
           },
           "status": {
+            "enum": [
+              "Enabled",
+              "Draining",
+              "Disabled",
+              "PendingRestart",
+              "ConfigError"
+            ],
             "type": "string"
           },
           "desiredStatus": {
+            "enum": [
+              "Enabled",
+              "Disabled"
+            ],
             "type": "string"
           },
           "dependencies": {
@@ -9427,6 +9529,11 @@
         "type": "object",
         "properties": {
           "mode": {
+            "enum": [
+              "page",
+              "selected",
+              "all"
+            ],
             "type": "string"
           },
           "ids": {
@@ -9551,6 +9658,10 @@
         "type": "object",
         "properties": {
           "targetState": {
+            "enum": [
+              "Enabled",
+              "Disabled"
+            ],
             "type": "string"
           }
         }
@@ -9777,6 +9888,12 @@
             "type": "string"
           },
           "scopeType": {
+            "enum": [
+              "Self",
+              "Department",
+              "SpecificDepartments",
+              "Company"
+            ],
             "type": "string"
           },
           "includeSubDepartments": {
@@ -9802,6 +9919,12 @@
             "type": "string"
           },
           "scopeType": {
+            "enum": [
+              "Self",
+              "Department",
+              "SpecificDepartments",
+              "Company"
+            ],
             "type": "string"
           },
           "includeSubDepartments": {
@@ -9923,9 +10046,18 @@
             }
           },
           "executionIdentity": {
+            "enum": [
+              "Owner",
+              "SystemMaintenance"
+            ],
             "type": "string"
           },
           "defaultMisfirePolicy": {
+            "enum": [
+              "Skip",
+              "CoalesceOnce",
+              "Expire"
+            ],
             "type": "string"
           },
           "supportsOverlap": {
@@ -10053,6 +10185,10 @@
         "type": "object",
         "properties": {
           "scheduleKind": {
+            "enum": [
+              "Cron",
+              "OneShot"
+            ],
             "type": "string"
           },
           "cronExpression": {
@@ -10123,6 +10259,11 @@
             "format": "uuid"
           },
           "triggerType": {
+            "enum": [
+              "Scheduled",
+              "Manual",
+              "Retry"
+            ],
             "type": "string"
           },
           "scheduledAtUtc": {
@@ -10146,6 +10287,14 @@
             "format": "uuid"
           },
           "status": {
+            "enum": [
+              "Pending",
+              "Running",
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "Expired"
+            ],
             "type": "string"
           },
           "skipReason": {
@@ -10589,6 +10738,11 @@
             "type": "string"
           },
           "currency": {
+            "enum": [
+              "CNY",
+              "USD",
+              "EUR"
+            ],
             "type": "string"
           },
           "reason": {
@@ -10621,6 +10775,12 @@
             "$ref": "#/components/schemas/OptionalOfGuid"
           },
           "type": {
+            "enum": [
+              "Directory",
+              "Menu",
+              "Button",
+              null
+            ],
             "type": [
               "null",
               "string"
@@ -10689,6 +10849,10 @@
         "type": "object",
         "properties": {
           "targetState": {
+            "enum": [
+              "Enabled",
+              "Disabled"
+            ],
             "type": "string"
           },
           "rowVersion": {
@@ -10833,6 +10997,11 @@
             ]
           },
           "scheduleKind": {
+            "enum": [
+              "Cron",
+              "OneShot",
+              null
+            ],
             "type": [
               "null",
               "string"
@@ -10858,12 +11027,23 @@
             ]
           },
           "overlapPolicy": {
+            "enum": [
+              "Skip",
+              "Allow",
+              null
+            ],
             "type": [
               "null",
               "string"
             ]
           },
           "misfirePolicy": {
+            "enum": [
+              "Skip",
+              "CoalesceOnce",
+              "Expire",
+              null
+            ],
             "type": [
               "null",
               "string"
@@ -11063,6 +11243,11 @@
             }
           },
           "action": {
+            "enum": [
+              "transfer",
+              "enable",
+              "disable"
+            ],
             "type": "string"
           },
           "departmentId": {
@@ -11176,6 +11361,11 @@
             "type": "string"
           },
           "type": {
+            "enum": [
+              "Directory",
+              "Menu",
+              "Button"
+            ],
             "type": "string"
           },
           "title": {

@@ -5006,7 +5006,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             jobType: string;
-            status: string;
+            /** @enum {string} */
+            status: "Pending" | "Running" | "Succeeded" | "Failed";
             /** Format: int32 */
             progress: number;
             /** Format: int32 */
@@ -5072,13 +5073,15 @@ export interface components {
         };
         CreateExpenseRequest: {
             amount: string;
-            currency: string;
+            /** @enum {string} */
+            currency: "CNY" | "USD" | "EUR";
             reason: string;
         };
         CreateMenuRequest: {
             /** Format: uuid */
             parentId: null | string;
-            type: string;
+            /** @enum {string} */
+            type: "Directory" | "Menu" | "Button";
             code: string;
             title: string;
             path?: null | string;
@@ -5120,15 +5123,18 @@ export interface components {
             /** Format: int32 */
             payloadVersion: null | number;
             payloadJson: null | string;
-            scheduleKind: string;
+            /** @enum {string} */
+            scheduleKind: "Cron" | "OneShot";
             cronExpression: null | string;
             /** Format: date-time */
             oneShotAtUtc: null | string;
             timezone: string;
             /** Format: uuid */
             ownerId: null | string;
-            overlapPolicy: null | string;
-            misfirePolicy: null | string;
+            /** @enum {null|string} */
+            overlapPolicy: "Skip" | "Allow" | null;
+            /** @enum {null|string} */
+            misfirePolicy: "Skip" | "CoalesceOnce" | "Expire" | null;
             /** Format: date-time */
             expiresAtUtc?: null | string;
         };
@@ -5276,7 +5282,8 @@ export interface components {
             /** Format: int32 */
             rowNumber: number;
             amount: string;
-            currency: string;
+            /** @enum {string} */
+            currency: "CNY" | "USD" | "EUR";
             reason: string;
         };
         ExpenseRequestDto: {
@@ -5289,9 +5296,11 @@ export interface components {
             departmentIdSnapshot: string;
             departmentNameSnapshot: string;
             amount: string;
-            currency: string;
+            /** @enum {string} */
+            currency: "CNY" | "USD" | "EUR";
             reason: string;
-            status: string;
+            /** @enum {string} */
+            status: "Draft" | "PendingApproval" | "Approved" | "Rejected" | "Withdrawn";
             rowVersion: string;
             /** Format: date-time */
             createdAtUtc: string;
@@ -5365,7 +5374,8 @@ export interface components {
             displayName: string;
             value: string;
             defaultValue: string;
-            source: string;
+            /** @enum {string} */
+            source: "Saved" | "Default";
             valueType: string;
             description: null | string;
             allowedRange: null | string;
@@ -5415,7 +5425,8 @@ export interface components {
             /** Format: int32 */
             payloadVersion: number;
             payloadJson: string;
-            scheduleKind: string;
+            /** @enum {string} */
+            scheduleKind: "Cron" | "OneShot";
             cronExpression: null | string;
             /** Format: date-time */
             oneShotAtUtc: null | string;
@@ -5424,10 +5435,14 @@ export interface components {
             ownerId: string;
             ownerName: null | string;
             ownerActive: boolean;
-            executionIdentity: string;
-            overlapPolicy: string;
-            misfirePolicy: string;
-            status: string;
+            /** @enum {string} */
+            executionIdentity: "Owner" | "SystemMaintenance";
+            /** @enum {string} */
+            overlapPolicy: "Skip" | "Allow";
+            /** @enum {string} */
+            misfirePolicy: "Skip" | "CoalesceOnce" | "Expire";
+            /** @enum {string} */
+            status: "Active" | "Paused" | "Completed" | "Expired";
             pauseReason: null | string;
             needsHandover: boolean;
             /** Format: date-time */
@@ -5458,7 +5473,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             parentId: null | string;
-            type: string;
+            /** @enum {string} */
+            type: "Directory" | "Menu" | "Button";
             code: string;
             title: string;
             path: null | string;
@@ -5477,8 +5493,10 @@ export interface components {
         };
         ModuleStateChangePreviewDto: {
             moduleKey: string;
-            currentState: string;
-            targetState: string;
+            /** @enum {string} */
+            currentState: "Enabled" | "Draining" | "Disabled" | "PendingRestart" | "ConfigError";
+            /** @enum {string} */
+            targetState: "Enabled" | "Disabled";
             canExecute: boolean;
             blockers: string[];
             warnings: string[];
@@ -5501,8 +5519,10 @@ export interface components {
             description: null | string;
             isRequired: boolean;
             requiresRestart: boolean;
-            status: string;
-            desiredStatus: string;
+            /** @enum {string} */
+            status: "Enabled" | "Draining" | "Disabled" | "PendingRestart" | "ConfigError";
+            /** @enum {string} */
+            desiredStatus: "Enabled" | "Disabled";
             dependencies: string[];
             dependents: string[];
             /** Format: int32 */
@@ -5729,7 +5749,8 @@ export interface components {
             categoryLabel?: null | string;
         };
         PositionExport: {
-            mode: string;
+            /** @enum {string} */
+            mode: "page" | "selected" | "all";
             ids: null | string[];
             /** Format: uuid */
             departmentId: null | string;
@@ -5757,7 +5778,8 @@ export interface components {
             updatedAtUtc: null | string;
         };
         PreviewModuleStateRequest: {
-            targetState: string;
+            /** @enum {string} */
+            targetState: "Enabled" | "Disabled";
         };
         PublicBrandDto: {
             siteName: string;
@@ -5821,13 +5843,15 @@ export interface components {
         };
         RoleGrantDto: {
             permissionCode: string;
-            scopeType: string;
+            /** @enum {string} */
+            scopeType: "Self" | "Department" | "SpecificDepartments" | "Company";
             includeSubDepartments: boolean;
             specificDepartmentIds: string[];
         };
         RoleGrantInput: {
             permissionCode: string;
-            scopeType: string;
+            /** @enum {string} */
+            scopeType: "Self" | "Department" | "SpecificDepartments" | "Company";
             /** @default false */
             includeSubDepartments: boolean;
             specificDepartmentIds?: null | string[];
@@ -5856,8 +5880,10 @@ export interface components {
             /** Format: int32 */
             currentPayloadVersion: number;
             supportedPayloadVersions: number[];
-            executionIdentity: string;
-            defaultMisfirePolicy: string;
+            /** @enum {string} */
+            executionIdentity: "Owner" | "SystemMaintenance";
+            /** @enum {string} */
+            defaultMisfirePolicy: "Skip" | "CoalesceOnce" | "Expire";
             supportsOverlap: boolean;
             allowManualCreate: boolean;
             description: null | string;
@@ -5887,7 +5913,8 @@ export interface components {
             note: null | string;
         };
         SchedulePreviewRequest: {
-            scheduleKind: string;
+            /** @enum {string} */
+            scheduleKind: "Cron" | "OneShot";
             cronExpression: null | string;
             /** Format: date-time */
             oneShotAtUtc: null | string;
@@ -5905,13 +5932,15 @@ export interface components {
             id: string;
             /** Format: uuid */
             scheduleId: string;
-            triggerType: string;
+            /** @enum {string} */
+            triggerType: "Scheduled" | "Manual" | "Retry";
             /** Format: date-time */
             scheduledAtUtc: null | string;
             requestKey: null | string;
             /** Format: uuid */
             retryOfRunId: null | string;
-            status: string;
+            /** @enum {string} */
+            status: "Pending" | "Running" | "Succeeded" | "Failed" | "Skipped" | "Expired";
             skipReason: null | string;
             /** Format: uuid */
             jobId: null | string;
@@ -6030,13 +6059,15 @@ export interface components {
         };
         UpdateExpenseRequest: {
             amount: string;
-            currency: string;
+            /** @enum {string} */
+            currency: "CNY" | "USD" | "EUR";
             reason: string;
             rowVersion: string;
         };
         UpdateMenuRequest: {
             parentId: components["schemas"]["OptionalOfGuid"];
-            type: null | string;
+            /** @enum {null|string} */
+            type: "Directory" | "Menu" | "Button" | null;
             code: null | string;
             title: null | string;
             path: components["schemas"]["OptionalOfstring"];
@@ -6051,7 +6082,8 @@ export interface components {
             rowVersion: string;
         };
         UpdateModuleStateRequest: {
-            targetState: string;
+            /** @enum {string} */
+            targetState: "Enabled" | "Disabled";
             rowVersion: null | string;
             reason: string;
         };
@@ -6082,13 +6114,16 @@ export interface components {
             /** Format: int32 */
             payloadVersion?: null | number;
             payloadJson?: null | string;
-            scheduleKind?: null | string;
+            /** @enum {null|string} */
+            scheduleKind?: "Cron" | "OneShot" | null;
             cronExpression?: null | string;
             /** Format: date-time */
             oneShotAtUtc?: null | string;
             timezone?: null | string;
-            overlapPolicy?: null | string;
-            misfirePolicy?: null | string;
+            /** @enum {null|string} */
+            overlapPolicy?: "Skip" | "Allow" | null;
+            /** @enum {null|string} */
+            misfirePolicy?: "Skip" | "CoalesceOnce" | "Expire" | null;
             /** Format: date-time */
             expiresAtUtc?: null | string;
         };
@@ -6135,7 +6170,8 @@ export interface components {
         };
         UserBatchInput: {
             ids: string[];
-            action: string;
+            /** @enum {string} */
+            action: "transfer" | "enable" | "disable";
             /** Format: uuid */
             departmentId: null | string;
             /** Format: uuid */
@@ -6161,7 +6197,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             code: string;
-            type: string;
+            /** @enum {string} */
+            type: "Directory" | "Menu" | "Button";
             title: string;
             path: null | string;
             componentKey: null | string;

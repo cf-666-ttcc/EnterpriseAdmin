@@ -16,7 +16,7 @@ import type {
   ExpenseRequestDto,
   UpdateExpenseInput,
 } from '@/features/expenses/types';
-import type { DashboardSummary } from '@/features/expenses/dashboardApi';
+import type { DashboardSummary } from '@/features/expenses/api/dashboard';
 import type {
   AssetDetailDto,
   AssetSummaryDto,
