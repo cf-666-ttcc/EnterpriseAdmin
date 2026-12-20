@@ -118,6 +118,11 @@ export const SettingsPage: React.FC = () => {
       { value: 'warning', label: t('system.bannerLevelWarning') },
       { value: 'error', label: t('system.bannerLevelError') },
     ],
+    RequestLogMode: [
+      { value: 'off', label: t('system.requestLogModeOff') },
+      { value: 'mutations_and_errors', label: t('system.requestLogModeMutationsAndErrors') },
+      { value: 'all', label: t('system.requestLogModeAll') },
+    ],
   };
   const { hasPermission, hasButton, isModuleEnabled } = useAuth();
   const { logoUrl: activeBrandLogoUrl, hasCustomLogo, refreshBrand } = useSiteBrand();

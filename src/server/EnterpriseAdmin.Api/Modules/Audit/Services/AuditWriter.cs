@@ -9,6 +9,7 @@ namespace EnterpriseAdmin.Api.Modules.Audit.Services;
 public interface IAuditWriter
 {
     bool HasRecordedDenial { get; }
+    bool HasRecordedInCurrentScope => false;
 
     void Stage(
         Guid? actorId,
@@ -56,6 +57,7 @@ public sealed class AuditWriter : IAuditWriter
     private readonly IHttpContextAccessor? _httpContextAccessor;
 
     public bool HasRecordedDenial { get; private set; }
+    public bool HasRecordedInCurrentScope { get; private set; }
 
     public AuditWriter(
         AppDbContext dbContext,
@@ -79,6 +81,7 @@ public sealed class AuditWriter : IAuditWriter
         string traceId,
         IDictionary<string, object?>? metadata = null)
     {
+        HasRecordedInCurrentScope = true;
         _dbContext.AuditEvents.Add(BuildEvent(actorId, actorName, action, resourceType, resourceId, outcome, traceId, metadata));
     }
 
@@ -108,6 +111,7 @@ public sealed class AuditWriter : IAuditWriter
             await _dbContext.SaveChangesAsync(ct);
         }
 
+        HasRecordedInCurrentScope = true;
         HasRecordedDenial |= outcome == "Denied";
     }
 

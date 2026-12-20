@@ -65,7 +65,7 @@ public static class IntegrationEventExtensions
             {
                 cap.UseInMemoryMessageQueue();
             }
-        });
+        }).AddSubscribeFilter<CapEventLogSubscribeFilter>();
 
         services.AddScoped<IIntegrationEventBus, CapIntegrationEventBus>();
         return services;

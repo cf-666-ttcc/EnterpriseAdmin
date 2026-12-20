@@ -2,6 +2,8 @@ using System.Data.Common;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Realtime;
+using EnterpriseAdmin.Api.Modules.Audit.Entities;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +18,7 @@ internal sealed record PendingNotificationPush(
     string Title,
     string? MessageJson,
     string? LinkUrl,
+    string EventKey,
     DateTime CreatedAtUtc);
 
 public sealed record RealtimeNotificationPayload(
@@ -28,9 +31,11 @@ public sealed record RealtimeNotificationPayload(
 
 /// <summary>
 /// Automatically pushes newly staged inbox notifications over SignalR only after the enclosing
-/// SaveChanges or explicit DbTransaction has committed.
+/// SaveChanges or explicit DbTransaction has committed, and records InApp MessageLog entries.
 /// </summary>
-public sealed class NotificationCommitInterceptor(IRealtimePublisher realtime) : ISaveChangesInterceptor, IDbTransactionInterceptor
+public sealed class NotificationCommitInterceptor(
+    IRealtimePublisher realtime,
+    IStructuredLogWriter? logWriter = null) : ISaveChangesInterceptor, IDbTransactionInterceptor
 {
     private readonly ConditionalWeakTable<DbContext, List<PendingNotificationPush>> _savePending = new();
     private readonly ConditionalWeakTable<DbTransaction, List<PendingNotificationPush>> _txPending = new();
@@ -46,7 +51,7 @@ public sealed class NotificationCommitInterceptor(IRealtimePublisher realtime) :
             if (entry.State != EntityState.Added) continue;
             var n = entry.Entity;
             items ??= [];
-            items.Add(new PendingNotificationPush(n.RecipientId, n.Id, n.Title, n.MessageJson, n.LinkUrl, n.CreatedAtUtc));
+            items.Add(new PendingNotificationPush(n.RecipientId, n.Id, n.Title, n.MessageJson, n.LinkUrl, n.EventKey ?? string.Empty, n.CreatedAtUtc));
         }
 
         if (items is { Count: > 0 })
@@ -161,7 +166,7 @@ public sealed class NotificationCommitInterceptor(IRealtimePublisher realtime) :
     {
         if (items.Count == 0) return;
 
-        foreach (var group in items.GroupBy(i => (i.Title, i.MessageJson, i.LinkUrl, i.CreatedAtUtc)))
+        foreach (var group in items.GroupBy(i => (i.Title, i.MessageJson, i.LinkUrl, i.EventKey, i.CreatedAtUtc)))
         {
             var message = group.Key.MessageJson is null
                 ? null
@@ -177,6 +182,41 @@ public sealed class NotificationCommitInterceptor(IRealtimePublisher realtime) :
                 group.Key.CreatedAtUtc);
 
             await realtime.PublishToUsersAsync(recipients, RealtimeChannels.Notifications, "received", payload, ct);
+
+            if (logWriter is not null)
+            {
+                var isAnnouncement = group.Key.EventKey.StartsWith("announcement:", StringComparison.OrdinalIgnoreCase);
+                var channel = isAnnouncement ? MessageLogChannels.Announcement : MessageLogChannels.InApp;
+                var category = ResolveCategory(group.Key.EventKey);
+                var titleText = !string.IsNullOrWhiteSpace(group.Key.Title)
+                    ? group.Key.Title
+                    : message?.Key ?? group.Key.EventKey;
+
+                foreach (var item in group)
+                {
+                    logWriter.EnqueueMessage(new MessageLog
+                    {
+                        Id = Guid.CreateVersion7(),
+                        Channel = channel,
+                        Category = category,
+                        EventKey = item.EventKey,
+                        Title = titleText,
+                        RecipientId = item.RecipientId,
+                        RecipientTarget = $"user:{item.RecipientId:D}",
+                        Status = MessageLogStatuses.Sent,
+                        ReferenceType = "Notification",
+                        ReferenceId = item.NotificationId.ToString(),
+                        CreatedAtUtc = item.CreatedAtUtc
+                    });
+                }
+            }
         }
+    }
+
+    private static string ResolveCategory(string eventKey)
+    {
+        if (string.IsNullOrWhiteSpace(eventKey)) return "system";
+        var sep = eventKey.IndexOfAny([':', '.']);
+        return sep > 0 ? eventKey[..sep] : eventKey;
     }
 }

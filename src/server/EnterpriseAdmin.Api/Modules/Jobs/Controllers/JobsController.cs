@@ -4,6 +4,7 @@ using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -35,7 +36,8 @@ public sealed class JobsController(
     IAuditWriter auditWriter,
     IFileStorage? fileStorage = null,
     TimeProvider? timeProvider = null,
-    IModuleStateProvider? moduleStates = null) : ControllerBase
+    IModuleStateProvider? moduleStates = null,
+    IStructuredLogWriter? structuredLogWriter = null) : ControllerBase
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
@@ -135,6 +137,23 @@ public sealed class JobsController(
             auditWriter.Stage(userId, actorName, "jobs.download_result", "BackgroundJob", job.Id.ToString(), "Success", HttpContext.TraceIdentifier,
                 new Dictionary<string, object?> { ["fileId"] = file.Id, ["jobType"] = job.JobType });
             await dbContext.SaveChangesAsync(ct);
+
+            structuredLogWriter?.EnqueueFile(new FileLog
+            {
+                Id = Guid.CreateVersion7(),
+                FileId = file.Id,
+                OriginalFileName = file.OriginalFileName,
+                StorageKey = file.StorageKey,
+                ContentType = file.ContentType,
+                SizeBytes = file.SizeBytes,
+                Purpose = file.Purpose,
+                Action = FileLogActions.JobResultDownload,
+                Outcome = FileLogOutcomes.Success,
+                ActorId = userId,
+                ActorName = actorName,
+                TraceId = HttpContext.TraceIdentifier,
+                CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
+            });
         }
         catch
         {

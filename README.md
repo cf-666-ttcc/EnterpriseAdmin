@@ -32,6 +32,7 @@
 - API 权限矩阵、数据范围、脱敏与验收账号：[docs/permissions.md](docs/permissions.md)
 - 数据模型 ER 图、约束、对象生命周期与隐私保留矩阵：[docs/data-model.md](docs/data-model.md)
 - API 契约、`ProblemDetails` 错误码与版本演进策略：[docs/api-contract.md](docs/api-contract.md)
+- 日志中心架构、8 类日志采集、全链路 Trace 追踪与数据保留说明：[docs/logging-center.md](docs/logging-center.md)
 - 生产部署、迁移/回退、可观测性、安全门禁与恢复演练手册：[docs/operations-runbook.md](docs/operations-runbook.md)
 - 第 12 节验收矩阵与第 13 节生产交付前遗漏检查报告：[docs/test-and-release-report.md](docs/test-and-release-report.md)
 - 新业务模块接入清单与最小模板：[docs/module-template.md](docs/module-template.md)

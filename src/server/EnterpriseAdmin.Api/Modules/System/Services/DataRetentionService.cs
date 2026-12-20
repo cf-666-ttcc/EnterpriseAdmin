@@ -58,6 +58,12 @@ public sealed class DataRetentionService
 
         var auditDays = Math.Max(30, policy.AuditRetentionDays);
         var loginLogDays = Math.Max(30, policy.LoginLogRetentionDays);
+        var exceptionLogDays = Math.Max(7, policy.ExceptionLogRetentionDays);
+        var diffLogDays = Math.Max(7, policy.DiffLogRetentionDays);
+        var requestLogDays = Math.Max(3, policy.RequestLogRetentionDays);
+        var messageLogDays = Math.Max(7, policy.MessageLogRetentionDays);
+        var eventLogDays = Math.Max(7, policy.EventLogRetentionDays);
+        var fileLogDays = Math.Max(7, policy.FileLogRetentionDays);
         var sessionDays = Math.Max(7, policy.RevokedSessionRetentionDays);
         var notificationDays = Math.Max(7, policy.ReadNotificationRetentionDays);
         var jobExecDays = Math.Max(7, policy.JobExecutionRetentionDays);
@@ -65,6 +71,12 @@ public sealed class DataRetentionService
 
         var auditCutoff = nowUtc.AddDays(-auditDays);
         var loginCutoff = nowUtc.AddDays(-loginLogDays);
+        var exceptionCutoff = nowUtc.AddDays(-exceptionLogDays);
+        var diffCutoff = nowUtc.AddDays(-diffLogDays);
+        var requestCutoff = nowUtc.AddDays(-requestLogDays);
+        var messageCutoff = nowUtc.AddDays(-messageLogDays);
+        var eventCutoff = nowUtc.AddDays(-eventLogDays);
+        var fileCutoff = nowUtc.AddDays(-fileLogDays);
         var sessionCutoff = nowUtc.AddDays(-sessionDays);
         var notificationCutoff = nowUtc.AddDays(-notificationDays);
         var jobExecCutoff = nowUtc.AddDays(-jobExecDays);
@@ -72,6 +84,12 @@ public sealed class DataRetentionService
 
         var auditQuery = _dbContext.AuditEvents.AsNoTracking().Where(x => x.CreatedAtUtc < auditCutoff);
         var loginQuery = _dbContext.LoginLogs.AsNoTracking().Where(x => x.CreatedAtUtc < loginCutoff);
+        var exceptionQuery = _dbContext.ExceptionLogs.AsNoTracking().Where(x => x.CreatedAtUtc < exceptionCutoff);
+        var diffQuery = _dbContext.DataDiffLogs.AsNoTracking().Where(x => x.CreatedAtUtc < diffCutoff);
+        var requestQuery = _dbContext.RequestLogs.AsNoTracking().Where(x => x.CreatedAtUtc < requestCutoff);
+        var messageQuery = _dbContext.MessageLogs.AsNoTracking().Where(x => x.CreatedAtUtc < messageCutoff);
+        var eventQuery = _dbContext.EventLogs.AsNoTracking().Where(x => x.CreatedAtUtc < eventCutoff);
+        var fileQuery = _dbContext.FileLogs.AsNoTracking().Where(x => x.CreatedAtUtc < fileCutoff);
         var sessionQuery = _dbContext.UserSessions.AsNoTracking().Where(x =>
             (x.RevokedAtUtc != null && x.RevokedAtUtc < sessionCutoff)
             || x.AbsoluteExpiresAtUtc < sessionCutoff);
@@ -86,7 +104,7 @@ public sealed class DataRetentionService
         {
             new(
                 "audit_events",
-                "审计日志",
+                "操作日志（审计）",
                 auditDays,
                 auditCutoff,
                 await auditQuery.LongCountAsync(ct),
@@ -98,6 +116,48 @@ public sealed class DataRetentionService
                 loginCutoff,
                 await loginQuery.LongCountAsync(ct),
                 await loginQuery.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc).FirstOrDefaultAsync(ct)),
+            new(
+                "exception_logs",
+                "异常日志",
+                exceptionLogDays,
+                exceptionCutoff,
+                await exceptionQuery.LongCountAsync(ct),
+                await exceptionQuery.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc).FirstOrDefaultAsync(ct)),
+            new(
+                "diff_logs",
+                "差异日志",
+                diffLogDays,
+                diffCutoff,
+                await diffQuery.LongCountAsync(ct),
+                await diffQuery.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc).FirstOrDefaultAsync(ct)),
+            new(
+                "request_logs",
+                "请求日志",
+                requestLogDays,
+                requestCutoff,
+                await requestQuery.LongCountAsync(ct),
+                await requestQuery.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc).FirstOrDefaultAsync(ct)),
+            new(
+                "message_logs",
+                "消息日志",
+                messageLogDays,
+                messageCutoff,
+                await messageQuery.LongCountAsync(ct),
+                await messageQuery.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc).FirstOrDefaultAsync(ct)),
+            new(
+                "event_logs",
+                "事件日志",
+                eventLogDays,
+                eventCutoff,
+                await eventQuery.LongCountAsync(ct),
+                await eventQuery.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc).FirstOrDefaultAsync(ct)),
+            new(
+                "file_logs",
+                "文件日志",
+                fileLogDays,
+                fileCutoff,
+                await fileQuery.LongCountAsync(ct),
+                await fileQuery.OrderBy(x => x.CreatedAtUtc).Select(x => (DateTime?)x.CreatedAtUtc).FirstOrDefaultAsync(ct)),
             new(
                 "user_sessions",
                 "已失效/过期会话",
@@ -168,6 +228,12 @@ public sealed class DataRetentionService
 
         var auditCutoff = nowUtc.AddDays(-Math.Max(30, policy.AuditRetentionDays));
         var loginCutoff = nowUtc.AddDays(-Math.Max(30, policy.LoginLogRetentionDays));
+        var exceptionCutoff = nowUtc.AddDays(-Math.Max(7, policy.ExceptionLogRetentionDays));
+        var diffCutoff = nowUtc.AddDays(-Math.Max(7, policy.DiffLogRetentionDays));
+        var requestCutoff = nowUtc.AddDays(-Math.Max(3, policy.RequestLogRetentionDays));
+        var messageCutoff = nowUtc.AddDays(-Math.Max(7, policy.MessageLogRetentionDays));
+        var eventCutoff = nowUtc.AddDays(-Math.Max(7, policy.EventLogRetentionDays));
+        var fileCutoff = nowUtc.AddDays(-Math.Max(7, policy.FileLogRetentionDays));
         var sessionCutoff = nowUtc.AddDays(-Math.Max(7, policy.RevokedSessionRetentionDays));
         var notificationCutoff = nowUtc.AddDays(-Math.Max(7, policy.ReadNotificationRetentionDays));
         var jobExecCutoff = nowUtc.AddDays(-Math.Max(7, policy.JobExecutionRetentionDays));
@@ -185,6 +251,48 @@ public sealed class DataRetentionService
             ["login_logs"] = await DeleteInBatchesAsync(
                 _dbContext.LoginLogs,
                 _dbContext.LoginLogs.Where(x => x.CreatedAtUtc < loginCutoff),
+                x => x.Id,
+                effectiveBatch,
+                effectiveCap,
+                ct),
+            ["exception_logs"] = await DeleteInBatchesAsync(
+                _dbContext.ExceptionLogs,
+                _dbContext.ExceptionLogs.Where(x => x.CreatedAtUtc < exceptionCutoff),
+                x => x.Id,
+                effectiveBatch,
+                effectiveCap,
+                ct),
+            ["diff_logs"] = await DeleteInBatchesAsync(
+                _dbContext.DataDiffLogs,
+                _dbContext.DataDiffLogs.Where(x => x.CreatedAtUtc < diffCutoff),
+                x => x.Id,
+                effectiveBatch,
+                effectiveCap,
+                ct),
+            ["request_logs"] = await DeleteInBatchesAsync(
+                _dbContext.RequestLogs,
+                _dbContext.RequestLogs.Where(x => x.CreatedAtUtc < requestCutoff),
+                x => x.Id,
+                effectiveBatch,
+                effectiveCap,
+                ct),
+            ["message_logs"] = await DeleteInBatchesAsync(
+                _dbContext.MessageLogs,
+                _dbContext.MessageLogs.Where(x => x.CreatedAtUtc < messageCutoff),
+                x => x.Id,
+                effectiveBatch,
+                effectiveCap,
+                ct),
+            ["event_logs"] = await DeleteInBatchesAsync(
+                _dbContext.EventLogs,
+                _dbContext.EventLogs.Where(x => x.CreatedAtUtc < eventCutoff),
+                x => x.Id,
+                effectiveBatch,
+                effectiveCap,
+                ct),
+            ["file_logs"] = await DeleteInBatchesAsync(
+                _dbContext.FileLogs,
+                _dbContext.FileLogs.Where(x => x.CreatedAtUtc < fileCutoff),
                 x => x.Id,
                 effectiveBatch,
                 effectiveCap,

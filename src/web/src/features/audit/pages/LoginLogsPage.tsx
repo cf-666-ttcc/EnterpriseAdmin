@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import dayjs, { type Dayjs } from 'dayjs';
 import { auditApi } from '../api';
 import { loginLogsKeys } from '../api/queryKeys';
+import { TraceTimelineDrawer } from '../components/TraceTimelineDrawer';
 import type { LoginLogDto } from '../types';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
@@ -43,6 +44,7 @@ export const LoginLogsPage: React.FC = () => {
     fromUtc?: string;
     toUtc?: string;
   }>({});
+  const [activeTraceId, setActiveTraceId] = useState<string | null>(null);
 
   const listParams = useMemo(
     () => ({
@@ -162,9 +164,14 @@ export const LoginLogsPage: React.FC = () => {
         ellipsis: true,
         render: (_, r) =>
           r.traceId ? (
-            <Link to={`/audit?traceId=${encodeURIComponent(r.traceId)}`}>
-              {r.traceId}
-            </Link>
+            <Space size={6}>
+              <Typography.Link onClick={() => setActiveTraceId(r.traceId!)}>
+                {r.traceId}
+              </Typography.Link>
+              <Link to={`/audit?traceId=${encodeURIComponent(r.traceId)}`}>
+                {t('audit.loginOpenAuditTrace')}
+              </Link>
+            </Space>
           ) : (
             '-'
           ),
@@ -305,6 +312,7 @@ export const LoginLogsPage: React.FC = () => {
             },
           }}
         />
+        <TraceTimelineDrawer traceId={activeTraceId} onClose={() => setActiveTraceId(null)} />
       </div>
     </PageContainer>
   );

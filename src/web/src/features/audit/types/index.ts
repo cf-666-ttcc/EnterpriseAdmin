@@ -218,3 +218,98 @@ export interface AuditEventDetailDto {
   announcement?: AnnouncementTraceDto | null;
   backgroundJob?: JobTraceDto | null;
 }
+
+// Structured Logging Center DTOs (generated via OpenAPI)
+export type LogTopCountDto = components['schemas']['LogTopCountDto'];
+export type ExceptionLogDto = components['schemas']['ExceptionLogDto'];
+export type ExceptionLogSummaryDto = components['schemas']['ExceptionLogSummaryDto'];
+export type DataDiffLogDto = components['schemas']['DataDiffLogDto'];
+export type RequestLogDto = components['schemas']['RequestLogDto'];
+export type RequestLogSummaryDto = components['schemas']['RequestLogSummaryDto'];
+export type MessageLogDto = components['schemas']['MessageLogDto'];
+export type MessageLogSummaryDto = components['schemas']['MessageLogSummaryDto'];
+export type EventLogDto = components['schemas']['EventLogDto'];
+export type EventLogSummaryDto = components['schemas']['EventLogSummaryDto'];
+export type FileLogDto = components['schemas']['FileLogDto'];
+export type FileLogSummaryDto = components['schemas']['FileLogSummaryDto'];
+export type TraceTimelineEntryDto = components['schemas']['TraceTimelineEntryDto'];
+export type TraceTimelineDto = components['schemas']['TraceTimelineDto'];
+
+export interface ExceptionLogListParams {
+  page?: number;
+  pageSize?: number;
+  source?: string;
+  severity?: string;
+  exceptionType?: string;
+  requestPath?: string;
+  statusCode?: number;
+  traceId?: string;
+  fromUtc?: string;
+  toUtc?: string;
+}
+
+export interface DiffLogListParams {
+  page?: number;
+  pageSize?: number;
+  entityType?: string;
+  tableName?: string;
+  entityId?: string;
+  operation?: string;
+  actorName?: string;
+  traceId?: string;
+  fromUtc?: string;
+  toUtc?: string;
+}
+
+export interface RequestLogListParams {
+  page?: number;
+  pageSize?: number;
+  httpMethod?: string;
+  requestPath?: string;
+  statusCode?: number;
+  statusClass?: string;
+  isSlow?: boolean;
+  actorName?: string;
+  clientIp?: string;
+  traceId?: string;
+  fromUtc?: string;
+  toUtc?: string;
+}
+
+export interface MessageLogListParams {
+  page?: number;
+  pageSize?: number;
+  channel?: string;
+  category?: string;
+  status?: string;
+  recipientName?: string;
+  traceId?: string;
+  fromUtc?: string;
+  toUtc?: string;
+}
+
+export interface EventLogListParams {
+  page?: number;
+  pageSize?: number;
+  eventType?: string;
+  eventName?: string;
+  direction?: string;
+  status?: string;
+  sourceModule?: string;
+  traceId?: string;
+  fromUtc?: string;
+  toUtc?: string;
+}
+
+export interface FileLogListParams {
+  page?: number;
+  pageSize?: number;
+  action?: string;
+  outcome?: string;
+  fileName?: string;
+  purpose?: string;
+  actorName?: string;
+  traceId?: string;
+  fromUtc?: string;
+  toUtc?: string;
+}

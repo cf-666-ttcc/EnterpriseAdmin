@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -5,6 +6,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
@@ -57,7 +59,8 @@ public sealed partial class RecurringTaskExecutor(
     IEnumerable<IRecurringTaskHandler> handlers,
     TimeProvider clock,
     ILogger<RecurringTaskExecutor> logger,
-    IModuleStateProvider? moduleStates = null)
+    IModuleStateProvider? moduleStates = null,
+    IStructuredLogWriter? structuredLogWriter = null)
 {
     public async Task ExecuteAsync(Guid taskId, CancellationToken ct)
     {
@@ -81,12 +84,68 @@ public sealed partial class RecurringTaskExecutor(
             return;
         }
 
-        task.LastTriggeredAtUtc = clock.GetUtcNow().UtcDateTime;
+        var startedAt = clock.GetUtcNow().UtcDateTime;
+        var sw = Stopwatch.GetTimestamp();
+        var traceId = $"recurring:{task.TaskKey}:{Guid.NewGuid():N}";
+        task.LastTriggeredAtUtc = startedAt;
         await db.SaveChangesAsync(ct);
 
-        await handler.ExecuteAsync(
-            new RecurringTaskExecutionContext(task.Id, task.TaskKey, task.CreatedById, task.PayloadJson),
-            ct);
+        try
+        {
+            await handler.ExecuteAsync(
+                new RecurringTaskExecutionContext(task.Id, task.TaskKey, task.CreatedById, task.PayloadJson),
+                ct);
+
+            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            {
+                Id = Guid.CreateVersion7(),
+                EventType = EventLogTypes.RecurringJob,
+                EventName = task.TaskKey,
+                Direction = EventLogDirections.Executed,
+                SourceModule = handler.Descriptor.OwnerModuleKey,
+                HandlerName = handler.GetType().Name,
+                Status = EventLogStatuses.Succeeded,
+                DurationMs = Math.Max(0, (long)Math.Round(Stopwatch.GetElapsedTime(sw).TotalMilliseconds)),
+                PayloadJson = LogRedactor.SerializeRedactedPayload(task.PayloadJson, 4000),
+                TraceId = traceId,
+                CreatedAtUtc = clock.GetUtcNow().UtcDateTime
+            });
+        }
+        catch (Exception ex)
+        {
+            var failedAt = clock.GetUtcNow().UtcDateTime;
+            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            {
+                Id = Guid.CreateVersion7(),
+                EventType = EventLogTypes.RecurringJob,
+                EventName = task.TaskKey,
+                Direction = EventLogDirections.Executed,
+                SourceModule = handler.Descriptor.OwnerModuleKey,
+                HandlerName = handler.GetType().Name,
+                Status = EventLogStatuses.Failed,
+                DurationMs = Math.Max(0, (long)Math.Round(Stopwatch.GetElapsedTime(sw).TotalMilliseconds)),
+                PayloadJson = LogRedactor.SerializeRedactedPayload(task.PayloadJson, 4000),
+                ErrorMessage = LogRedactor.Truncate(ex.Message, 2000),
+                TraceId = traceId,
+                CreatedAtUtc = failedAt
+            });
+            StructuredExceptionTracker.MarkRecorded(ex);
+            structuredLogWriter?.EnqueueException(new ExceptionLog
+            {
+                Id = Guid.CreateVersion7(),
+                TraceId = traceId,
+                Source = ExceptionLogSources.Hangfire,
+                Severity = "Error",
+                RequestPath = $"recurring:{task.TaskKey}",
+                ErrorCode = "RECURRING_TASK_ERROR",
+                ExceptionType = ex.GetType().FullName ?? ex.GetType().Name,
+                Message = ex.Message,
+                StackTrace = ex.ToString(),
+                ActorName = "Hangfire",
+                CreatedAtUtc = failedAt
+            });
+            throw;
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Recurring task {TaskKey} skipped because template {TemplateKey} is not registered.")]

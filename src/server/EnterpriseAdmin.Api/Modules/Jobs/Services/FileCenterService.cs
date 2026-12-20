@@ -3,6 +3,7 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
@@ -28,6 +29,7 @@ public sealed class FileCenterService
     private readonly IAuditWriter _auditWriter;
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
+    private readonly IStructuredLogWriter? _structuredLogWriter;
 
     private readonly Dictionary<string, FilePurpose> _purposes;
 
@@ -37,7 +39,8 @@ public sealed class FileCenterService
         IAuditWriter auditWriter,
         IEnumerable<FilePurpose> purposes,
         IFileStorage? fileStorage = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IStructuredLogWriter? structuredLogWriter = null)
     {
         _purposes = purposes.Concat([
             new FilePurpose(FilePurpose.General, "通用文件", null, GeneralRetentionHours, true),
@@ -48,6 +51,7 @@ public sealed class FileCenterService
         _auditWriter = auditWriter;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _structuredLogWriter = structuredLogWriter;
     }
 
     public static bool IsPreviewableContentType(string contentType) =>
@@ -286,6 +290,23 @@ public sealed class FileCenterService
                 });
 
             await _dbContext.SaveChangesAsync(token);
+
+            _structuredLogWriter?.EnqueueFile(new FileLog
+            {
+                Id = Guid.CreateVersion7(),
+                FileId = file.Id,
+                OriginalFileName = file.OriginalFileName,
+                StorageKey = file.StorageKey,
+                ContentType = file.ContentType,
+                SizeBytes = file.SizeBytes,
+                Purpose = file.Purpose,
+                Action = FileLogActions.Delete,
+                Outcome = FileLogOutcomes.Success,
+                ActorId = userId,
+                ActorName = actor.DisplayName,
+                TraceId = traceId,
+                CreatedAtUtc = utcNow
+            });
         }, ct);
     }
 
@@ -343,6 +364,23 @@ public sealed class FileCenterService
                         ["sizeBytes"] = file.SizeBytes
                     });
                 await _dbContext.SaveChangesAsync(token);
+                _structuredLogWriter?.EnqueueFile(new FileLog
+                {
+                    Id = Guid.CreateVersion7(),
+                    FileId = file.Id,
+                    OriginalFileName = file.OriginalFileName,
+                    StorageKey = file.StorageKey,
+                    ContentType = file.ContentType,
+                    SizeBytes = file.SizeBytes,
+                    Purpose = file.Purpose,
+                    Action = FileLogActions.Restore,
+                    Outcome = FileLogOutcomes.Failed,
+                    FailureCode = "FILE_CONTENT_MISSING",
+                    ActorId = userId,
+                    ActorName = actor.DisplayName,
+                    TraceId = traceId,
+                    CreatedAtUtc = utcNow
+                });
                 // Return null so the serializable transaction commits the Missing status and failed audit before throwing 409.
                 return null;
             }
@@ -368,6 +406,22 @@ public sealed class FileCenterService
                 });
 
             await _dbContext.SaveChangesAsync(token);
+            _structuredLogWriter?.EnqueueFile(new FileLog
+            {
+                Id = Guid.CreateVersion7(),
+                FileId = file.Id,
+                OriginalFileName = file.OriginalFileName,
+                StorageKey = file.StorageKey,
+                ContentType = file.ContentType,
+                SizeBytes = file.SizeBytes,
+                Purpose = file.Purpose,
+                Action = FileLogActions.Restore,
+                Outcome = FileLogOutcomes.Success,
+                ActorId = userId,
+                ActorName = actor.DisplayName,
+                TraceId = traceId,
+                CreatedAtUtc = utcNow
+            });
 
             var links = await _dbContext.FileLinks
                 .AsNoTracking()

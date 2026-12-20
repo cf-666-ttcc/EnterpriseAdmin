@@ -133,8 +133,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IAuthCacheDiagnostics>(sp => sp.GetRequiredService<AuthCache>());
         services.AddSingleton<ICacheBackendDiagnostics, InMemoryCacheBackendDiagnostics>();
         services.AddSingleton<ICacheRegionRegistry, CacheRegionRegistry>();
+        services.AddHttpContextAccessor();
         services.AddSingleton<AuthCommitInterceptor>();
         services.AddSingleton<AuditingAndConcurrencyInterceptor>();
+        services.AddSingleton<EnterpriseAdmin.Api.Modules.Audit.Services.DataDiffSaveChangesInterceptor>();
         services.AddEnterpriseAdminRealtime();
         services.AddSingleton<NotificationCommitInterceptor>();
         services.AddDbContextPool<AppDbContext>((sp, options) =>
@@ -142,6 +144,7 @@ public static class ServiceCollectionExtensions
                 .AddInterceptors(
                     sp.GetRequiredService<AuthCommitInterceptor>(),
                     sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(),
+                    sp.GetRequiredService<EnterpriseAdmin.Api.Modules.Audit.Services.DataDiffSaveChangesInterceptor>(),
                     sp.GetRequiredService<NotificationCommitInterceptor>()));
 
         AddIdentityAndAuth(services, configuration, environment);
@@ -443,6 +446,8 @@ public static class ServiceCollectionExtensions
             {
                 options.Filters.AddService<ModuleStateFilter>();
                 options.Filters.Add<FluentValidationActionFilter>();
+                options.Filters.AddService<EnterpriseAdmin.Api.Modules.Audit.Filters.AutoAuditActionFilter>();
+                options.Filters.AddService<EnterpriseAdmin.Api.Modules.Audit.Filters.AutoFileLogFilter>();
             })
             .AddJsonOptions(options =>
             {

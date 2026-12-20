@@ -426,6 +426,61 @@ public static class SystemModule
                 EffectiveTiming: "立即生效",
                 IsPublic: false));
 
+            // Logging collection group
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.RequestLogMode,
+                DefaultValue: SystemSettingValidator.DefaultRequestLogMode,
+                ValueType: "string",
+                Description: "HTTP 请求日志采集模式：off（关闭）、mutations_and_errors（写操作 + 4xx/5xx + 慢请求）、all（全部 API 请求）",
+                Normalize: value => SystemSettingValidator.SupportedRequestLogModes.Contains(value) ? value.ToLowerInvariant() : null,
+                ValidationMessage: "请求日志采集模式仅支持 off、mutations_and_errors 或 all",
+                Group: SystemSettingValidator.GroupLogging,
+                DisplayName: "请求日志采集模式",
+                AllowedRange: "off / mutations_and_errors / all",
+                EffectiveTiming: "立即生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.SlowRequestThresholdMs,
+                DefaultValue: "1000",
+                ValueType: "integer",
+                Description: "超过该耗时（毫秒）的 API 请求将被标记为慢请求并强制记录",
+                Normalize: value => int.TryParse(value, CultureInfo.InvariantCulture, out var ms) && ms is >= 100 and <= 30000
+                    ? ms.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                ValidationMessage: "慢请求阈值须为 100 到 30000 之间的整数（毫秒）",
+                Group: SystemSettingValidator.GroupLogging,
+                DisplayName: "慢请求判定阈值（毫秒）",
+                AllowedRange: "100 - 30000 毫秒",
+                EffectiveTiming: "立即生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.DiffLogEnabled,
+                DefaultValue: "true",
+                ValueType: "boolean",
+                Description: "是否自动采集业务与配置实体的字段级变更前后差异日志",
+                Normalize: SystemSettingValidator.NormalizeBoolean,
+                ValidationMessage: "差异日志开关必须为 true 或 false",
+                Group: SystemSettingValidator.GroupLogging,
+                DisplayName: "启用数据差异日志",
+                AllowedRange: "true / false",
+                EffectiveTiming: "立即生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.ExceptionLogRecord4xx,
+                DefaultValue: "false",
+                ValueType: "boolean",
+                Description: "异常日志是否额外记录 4xx 业务/并发异常（默认仅记录 5xx 与后台未捕获异常）",
+                Normalize: SystemSettingValidator.NormalizeBoolean,
+                ValidationMessage: "必须为 true 或 false",
+                Group: SystemSettingValidator.GroupLogging,
+                DisplayName: "异常日志包含 4xx 错误",
+                AllowedRange: "true / false",
+                EffectiveTiming: "立即生效",
+                IsPublic: false));
+
             // Data retention group
             services.AddSingleton(new SettingDefinition(
                 Key: SystemSettingValidator.RetentionCleanupEnabled,
@@ -467,6 +522,96 @@ public static class SystemModule
                 Group: SystemSettingValidator.GroupRetention,
                 DisplayName: "登录日志保留天数",
                 AllowedRange: "30 - 3650 天",
+                EffectiveTiming: "下次清理执行生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.ExceptionLogRetentionDays,
+                DefaultValue: "90",
+                ValueType: "integer",
+                Description: "异常日志保留天数（7 - 3650 天）",
+                Normalize: value => int.TryParse(value, CultureInfo.InvariantCulture, out var n) && n is >= 7 and <= 3650
+                    ? n.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                ValidationMessage: "异常日志保留天数须在 7 到 3650 天之间",
+                Group: SystemSettingValidator.GroupRetention,
+                DisplayName: "异常日志保留天数",
+                AllowedRange: "7 - 3650 天",
+                EffectiveTiming: "下次清理执行生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.DiffLogRetentionDays,
+                DefaultValue: "90",
+                ValueType: "integer",
+                Description: "数据差异日志保留天数（7 - 3650 天）",
+                Normalize: value => int.TryParse(value, CultureInfo.InvariantCulture, out var n) && n is >= 7 and <= 3650
+                    ? n.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                ValidationMessage: "差异日志保留天数须在 7 到 3650 天之间",
+                Group: SystemSettingValidator.GroupRetention,
+                DisplayName: "差异日志保留天数",
+                AllowedRange: "7 - 3650 天",
+                EffectiveTiming: "下次清理执行生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.RequestLogRetentionDays,
+                DefaultValue: "30",
+                ValueType: "integer",
+                Description: "HTTP 请求日志保留天数（3 - 365 天）",
+                Normalize: value => int.TryParse(value, CultureInfo.InvariantCulture, out var n) && n is >= 3 and <= 365
+                    ? n.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                ValidationMessage: "请求日志保留天数须在 3 到 365 天之间",
+                Group: SystemSettingValidator.GroupRetention,
+                DisplayName: "请求日志保留天数",
+                AllowedRange: "3 - 365 天",
+                EffectiveTiming: "下次清理执行生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.MessageLogRetentionDays,
+                DefaultValue: "90",
+                ValueType: "integer",
+                Description: "消息投递日志保留天数（7 - 3650 天）",
+                Normalize: value => int.TryParse(value, CultureInfo.InvariantCulture, out var n) && n is >= 7 and <= 3650
+                    ? n.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                ValidationMessage: "消息日志保留天数须在 7 到 3650 天之间",
+                Group: SystemSettingValidator.GroupRetention,
+                DisplayName: "消息日志保留天数",
+                AllowedRange: "7 - 3650 天",
+                EffectiveTiming: "下次清理执行生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.EventLogRetentionDays,
+                DefaultValue: "90",
+                ValueType: "integer",
+                Description: "集成事件与任务事件日志保留天数（7 - 3650 天）",
+                Normalize: value => int.TryParse(value, CultureInfo.InvariantCulture, out var n) && n is >= 7 and <= 3650
+                    ? n.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                ValidationMessage: "事件日志保留天数须在 7 到 3650 天之间",
+                Group: SystemSettingValidator.GroupRetention,
+                DisplayName: "事件日志保留天数",
+                AllowedRange: "7 - 3650 天",
+                EffectiveTiming: "下次清理执行生效",
+                IsPublic: false));
+
+            services.AddSingleton(new SettingDefinition(
+                Key: SystemSettingValidator.FileLogRetentionDays,
+                DefaultValue: "90",
+                ValueType: "integer",
+                Description: "文件上传/预览/下载/清理日志保留天数（7 - 3650 天）",
+                Normalize: value => int.TryParse(value, CultureInfo.InvariantCulture, out var n) && n is >= 7 and <= 3650
+                    ? n.ToString(CultureInfo.InvariantCulture)
+                    : null,
+                ValidationMessage: "文件日志保留天数须在 7 到 3650 天之间",
+                Group: SystemSettingValidator.GroupRetention,
+                DisplayName: "文件日志保留天数",
+                AllowedRange: "7 - 3650 天",
                 EffectiveTiming: "下次清理执行生效",
                 IsPublic: false));
 

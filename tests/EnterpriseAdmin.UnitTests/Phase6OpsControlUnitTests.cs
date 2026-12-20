@@ -287,15 +287,39 @@ public sealed class Phase6OpsControlUnitTests
             new AlertIncident { Id = Guid.CreateVersion7(), RuleId = Guid.CreateVersion7(), RuleKey = "r", RuleName = "r", Scope = "s", MetricKey = "m", Unit = "u", DataSource = "d", Status = AlertIncidentStatus.Resolved, TriggeredAtUtc = utcNow.AddDays(-50), ResolvedAtUtc = utcNow.AddDays(-40), LastSampleAtUtc = utcNow.AddDays(-40), LastObservedAtUtc = utcNow.AddDays(-40), CreatedAtUtc = utcNow.AddDays(-50), UpdatedAtUtc = utcNow.AddDays(-40) },
             new AlertIncident { Id = Guid.CreateVersion7(), RuleId = Guid.CreateVersion7(), RuleKey = "r", RuleName = "r", Scope = "s", MetricKey = "m", Unit = "u", DataSource = "d", Status = AlertIncidentStatus.Active, TriggeredAtUtc = utcNow.AddDays(-50), LastSampleAtUtc = utcNow, LastObservedAtUtc = utcNow, CreatedAtUtc = utcNow.AddDays(-50), UpdatedAtUtc = utcNow });
 
+        db.ExceptionLogs.AddRange(
+            new ExceptionLog { Id = Guid.CreateVersion7(), TraceId = "t", Source = ExceptionLogSources.Http, Severity = "Error", ExceptionType = "System.Exception", Message = "old", CreatedAtUtc = utcNow.AddDays(-120) },
+            new ExceptionLog { Id = Guid.CreateVersion7(), TraceId = "t", Source = ExceptionLogSources.Http, Severity = "Error", ExceptionType = "System.Exception", Message = "recent", CreatedAtUtc = utcNow.AddDays(-2) });
+
+        db.DataDiffLogs.AddRange(
+            new DataDiffLog { Id = Guid.CreateVersion7(), TraceId = "t", EntityType = "User", TableName = "users", EntityId = "1", Operation = DiffLogOperations.Update, ChangedFieldCount = 1, ChangesJson = "[]", CreatedAtUtc = utcNow.AddDays(-200) },
+            new DataDiffLog { Id = Guid.CreateVersion7(), TraceId = "t", EntityType = "User", TableName = "users", EntityId = "2", Operation = DiffLogOperations.Update, ChangedFieldCount = 1, ChangesJson = "[]", CreatedAtUtc = utcNow.AddDays(-5) });
+
+        db.RequestLogs.AddRange(
+            new RequestLog { Id = Guid.CreateVersion7(), TraceId = "t", HttpMethod = "POST", RequestPath = "/api/v1/users", StatusCode = 200, DurationMs = 10, CreatedAtUtc = utcNow.AddDays(-45) },
+            new RequestLog { Id = Guid.CreateVersion7(), TraceId = "t", HttpMethod = "POST", RequestPath = "/api/v1/users", StatusCode = 200, DurationMs = 10, CreatedAtUtc = utcNow.AddDays(-2) });
+
+        db.MessageLogs.AddRange(
+            new MessageLog { Id = Guid.CreateVersion7(), TraceId = "t", Channel = MessageLogChannels.InApp, Category = "system", Title = "old", Status = MessageLogStatuses.Sent, CreatedAtUtc = utcNow.AddDays(-120) },
+            new MessageLog { Id = Guid.CreateVersion7(), TraceId = "t", Channel = MessageLogChannels.InApp, Category = "system", Title = "recent", Status = MessageLogStatuses.Sent, CreatedAtUtc = utcNow.AddDays(-2) });
+
+        db.EventLogs.AddRange(
+            new AppEventLog { Id = Guid.CreateVersion7(), TraceId = "t", EventType = EventLogTypes.BackgroundJob, EventName = "test.job", Direction = EventLogDirections.Executed, Status = EventLogStatuses.Succeeded, CreatedAtUtc = utcNow.AddDays(-120) },
+            new AppEventLog { Id = Guid.CreateVersion7(), TraceId = "t", EventType = EventLogTypes.BackgroundJob, EventName = "test.job", Direction = EventLogDirections.Executed, Status = EventLogStatuses.Succeeded, CreatedAtUtc = utcNow.AddDays(-2) });
+
+        db.FileLogs.AddRange(
+            new FileLog { Id = Guid.CreateVersion7(), TraceId = "t", OriginalFileName = "old.pdf", Action = FileLogActions.Download, Outcome = FileLogOutcomes.Success, SizeBytes = 10, CreatedAtUtc = utcNow.AddDays(-200) },
+            new FileLog { Id = Guid.CreateVersion7(), TraceId = "t", OriginalFileName = "recent.pdf", Action = FileLogActions.Download, Outcome = FileLogOutcomes.Success, SizeBytes = 10, CreatedAtUtc = utcNow.AddDays(-2) });
+
         await db.SaveChangesAsync();
 
         var policyProvider = new StaticPolicyProvider(SecurityPolicySnapshot.Default with { RetentionCleanupEnabled = false });
         var svc = new DataRetentionService(db, policyProvider, new AllowAllAuthScope(), new AuditWriter(db, timeProvider: clock), clock);
 
-        // Preview shows 1 eligible row in each of the 6 tables
+        // Preview shows 1 eligible row in each of the 12 tables
         var preview = await svc.PreviewAsync(Guid.NewGuid(), CancellationToken.None);
         Assert.False(preview.CleanupEnabled);
-        Assert.Equal(6, preview.Tables.Count);
+        Assert.Equal(12, preview.Tables.Count);
         Assert.All(preview.Tables, t => Assert.Equal(1L, t.EligibleCount));
 
         // Disabled -> RunCleanupAsync skips without deleting
@@ -308,10 +332,16 @@ public sealed class Phase6OpsControlUnitTests
         policyProvider.Snapshot = SecurityPolicySnapshot.Default with { RetentionCleanupEnabled = true };
         var activeRun = await svc.RunCleanupAsync(force: false, batchSize: 1, ct: CancellationToken.None);
         Assert.False(activeRun.Skipped);
-        Assert.Equal(6, activeRun.TotalDeleted);
+        Assert.Equal(12, activeRun.TotalDeleted);
 
         Assert.Single(await db.LoginLogs.ToListAsync());
         Assert.Single(await db.UserSessions.ToListAsync());
+        Assert.Single(await db.ExceptionLogs.ToListAsync());
+        Assert.Single(await db.DataDiffLogs.ToListAsync());
+        Assert.Single(await db.RequestLogs.ToListAsync());
+        Assert.Single(await db.MessageLogs.ToListAsync());
+        Assert.Single(await db.EventLogs.ToListAsync());
+        Assert.Single(await db.FileLogs.ToListAsync());
         var remainingNotification = Assert.Single(await db.Notifications.ToListAsync());
         Assert.False(remainingNotification.IsRead);
         var remainingJobExec = Assert.Single(await db.JobExecutions.ToListAsync());
