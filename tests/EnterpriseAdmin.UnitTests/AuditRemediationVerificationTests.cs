@@ -237,9 +237,8 @@ public sealed class AuditRemediationVerificationTests
         await db.SaveChangesAsync();
 
         var storage = new StubFileStorage();
-        var audit = new AuditWriter(db);
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), audit, [], storage);
-        var controller = new FilesController(db, audit, fileCenter, storage);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), [], storage);
+        var controller = new FilesController(db, fileCenter, storage);
         controller.ControllerContext = CreateControllerContext(ownerId, "finance");
 
         var ex = await Assert.ThrowsAsync<ApiException>(() => controller.Download(exportFile.Id, CancellationToken.None));
@@ -272,7 +271,7 @@ public sealed class AuditRemediationVerificationTests
         db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = mgr.Id, RoleId = mgrRole.Id });
         await db.SaveChangesAsync();
 
-        var controller = new DepartmentsController(new DepartmentService(db, new AuthorizationScopeService(db), new AuditWriter(db)));
+        var controller = new DepartmentsController(new DepartmentService(db, new AuthorizationScopeService(db)));
         controller.ControllerContext = CreateControllerContext(mgr.Id, "mgr");
 
         var patchToRoot = JsonSerializer.Deserialize<UpdateDepartmentRequest>(
@@ -307,7 +306,7 @@ public sealed class AuditRemediationVerificationTests
 
         var auth = new AuthorizationScopeService(db);
         var queries = new ExpenseQueries(db, auth);
-        var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
+        var service = new ExpenseService(db, auth, new NotificationWriter(db, []), new StubIntegrationEventBus());
 
         // CreateAsync must NOT fail with 403 when user lacks expenses.read
         var created = await service.CreateAsync(creator.Id, new CreateExpenseRequest("123.45", "CNY", "测试创建"), "trace-1", CancellationToken.None);

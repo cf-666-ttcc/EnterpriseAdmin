@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Json;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -73,6 +74,58 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         new(seedDatabase: false) { DisableOpenApi = disableOpenApi };
 
     internal int CommandCount => Volatile.Read(ref _commandCount);
+
+    private static readonly string[] StructuredLogTables =
+    [
+        "audit_events",
+        "login_logs",
+        "exception_logs",
+        "diff_logs",
+        "request_logs",
+        "message_logs",
+        "event_logs",
+        "file_logs"
+    ];
+
+    private static bool IsStructuredLogInsert(string? sql)
+    {
+        if (string.IsNullOrWhiteSpace(sql))
+        {
+            return false;
+        }
+
+        var statements = sql.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (statements.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var stmt in statements)
+        {
+            if (!stmt.StartsWith("INSERT INTO ", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var matched = false;
+            foreach (var table in StructuredLogTables)
+            {
+                if (stmt.StartsWith($"INSERT INTO {table} ", StringComparison.OrdinalIgnoreCase)
+                    || stmt.StartsWith($"INSERT INTO \"{table}\" ", StringComparison.OrdinalIgnoreCase))
+                {
+                    matched = true;
+                    break;
+                }
+            }
+
+            if (!matched)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
     internal string SchemaName => _schema;
     internal string SeedPassword => _password;
     internal static string TestConnection => ResolveTestConnection();
@@ -143,6 +196,11 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             container.StartAsync().GetAwaiter().GetResult();
             _sharedContainer = container;
             _containerConnectionString = container.GetConnectionString();
+            using (var migrationDb = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+                .UseNpgsql(_containerConnectionString).Options))
+            {
+                migrationDb.Database.Migrate();
+            }
             AppDomain.CurrentDomain.ProcessExit += (_, _) =>
             {
                 _sharedContainer?.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -203,10 +261,20 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
                 services.Remove(descriptor);
             }
             services.AddDbContext<AppDbContext>((sp, options) => options.UseNpgsql(ConnectionString)
-                .LogTo((eventId, _) => eventId == RelationalEventId.CommandExecuted, _ => Interlocked.Increment(ref _commandCount))
+                .LogTo(
+                    (eventId, _) => eventId == RelationalEventId.CommandExecuted,
+                    eventData =>
+                    {
+                        if (eventData is CommandExecutedEventData cmd && IsStructuredLogInsert(cmd.Command.CommandText))
+                        {
+                            return;
+                        }
+                        Interlocked.Increment(ref _commandCount);
+                    })
                 .AddInterceptors(
                     sp.GetRequiredService<AuthCommitInterceptor>(),
                     sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(),
+                    sp.GetRequiredService<DataDiffSaveChangesInterceptor>(),
                     sp.GetRequiredService<NotificationCommitInterceptor>(),
                     _saveBarrier));
         });
@@ -273,6 +341,20 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
     }
 
     public Task<HttpClient> LoginAsync(string userName) => LoginAsync(userName, _password);
+
+    public static async Task WaitUntilAsync(Func<Task<bool>> condition, int timeoutMs = 5000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (await condition())
+            {
+                return;
+            }
+
+            await Task.Delay(50);
+        }
+    }
 
     public async Task<HttpClient> LoginAsync(string userName, string password)
     {

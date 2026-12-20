@@ -1,10 +1,13 @@
 using System.Reflection;
+using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Middleware;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Filters;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
+using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.System.Services;
@@ -192,7 +195,51 @@ public sealed class StructuredLoggingCenterUnitTests
             await db.SaveChangesAsync();
             Assert.Empty(channel.Items);
 
-            // 4. Disabling interceptor stops capture
+            // 4. StoredFile status transitions (Active -> Deleted -> Active / Missing) automatically emit FileLog on commit
+            channel.Items.Clear();
+            var storedFile = new StoredFile
+            {
+                Id = Guid.CreateVersion7(),
+                OwnerId = Guid.CreateVersion7(),
+                Purpose = "general",
+                OriginalFileName = "contract.pdf",
+                ContentType = "application/pdf",
+                SizeBytes = 2048,
+                StorageKey = "general/contract.pdf",
+                Status = "Active",
+                CreatedAtUtc = DateTime.UtcNow
+            };
+            db.Files.Add(storedFile);
+            await db.SaveChangesAsync();
+
+            channel.Items.Clear();
+            storedFile.Status = "Deleted";
+            await db.SaveChangesAsync();
+            var deleteFileLog = Assert.Single(channel.Items.OfType<FileLog>());
+            Assert.Equal(FileLogActions.Delete, deleteFileLog.Action);
+            Assert.Equal(FileLogOutcomes.Success, deleteFileLog.Outcome);
+            Assert.Equal(storedFile.Id, deleteFileLog.FileId);
+
+            channel.Items.Clear();
+            storedFile.Status = "Active";
+            await db.SaveChangesAsync();
+            var restoreFileLog = Assert.Single(channel.Items.OfType<FileLog>());
+            Assert.Equal(FileLogActions.Restore, restoreFileLog.Action);
+            Assert.Equal(FileLogOutcomes.Success, restoreFileLog.Outcome);
+
+            channel.Items.Clear();
+            storedFile.Status = "Deleted";
+            await db.SaveChangesAsync();
+            channel.Items.Clear();
+            storedFile.Status = "Missing";
+            await db.SaveChangesAsync();
+            var missingFileLog = Assert.Single(channel.Items.OfType<FileLog>());
+            Assert.Equal(FileLogActions.Restore, missingFileLog.Action);
+            Assert.Equal(FileLogOutcomes.Failed, missingFileLog.Outcome);
+            Assert.Equal("FILE_CONTENT_MISSING", missingFileLog.FailureCode);
+
+            // 5. Disabling interceptor stops capture
+            channel.Items.Clear();
             DataDiffSaveChangesInterceptor.Enabled = false;
             dept.Name = "Engineering Updated";
             await db.SaveChangesAsync();
@@ -344,19 +391,19 @@ public sealed class StructuredLoggingCenterUnitTests
         }
     }
 
+    private sealed record FakeOrderDto(Guid Id, string Title);
+
     private sealed class FakeOrdersController : ControllerBase
     {
-        public OkResult Create() => Ok();
+        public OkObjectResult Create() => Ok(new FakeOrderDto(Guid.CreateVersion7(), "new"));
 
-        [AuditAction("orders.approve", ResourceType = "Order")]
         public OkObjectResult Approve(Guid id) => Ok(id);
 
-        [SkipAutoAudit]
-        public OkResult Heartbeat() => Ok();
+        public OkResult DownloadResult(Guid id) => Ok();
     }
 
     [Fact]
-    public async Task AutoAuditActionFilter_RecordsFallbackAndAttribute_AndSkipsManualOrOptOut()
+    public async Task AutoAuditActionFilter_RecordsAllApiMutationsAndResultDownloads_WithoutManualAttributes()
     {
         var channel = new CapturingLogChannel();
         var services = new ServiceCollection();
@@ -368,7 +415,13 @@ public sealed class StructuredLoggingCenterUnitTests
         await using var sp = services.BuildServiceProvider();
         var structuredWriter = sp.GetRequiredService<IStructuredLogWriter>();
 
-        async Task RunActionAsync(string methodName, string httpMethod, string path, RouteData? routeData = null, bool simulateManualAudit = false)
+        async Task RunActionAsync(
+            string methodName,
+            string httpMethod,
+            string path,
+            RouteData? routeData = null,
+            IActionResult? result = null,
+            Exception? exception = null)
         {
             await using var db = CreateInMemoryDb($"auto-audit-{Guid.NewGuid()}");
             var auditWriter = new AuditWriter(db, timeProvider: TimeProvider.System);
@@ -392,51 +445,70 @@ public sealed class StructuredLoggingCenterUnitTests
 
             await filter.OnActionExecutionAsync(executing, () =>
             {
-                if (simulateManualAudit)
-                {
-                    auditWriter.Stage(null, "alice", "manual.action", "Order", "1", "Success", "trace-auto-audit");
-                }
-
                 var executed = new ActionExecutedContext(actionContext, [], new FakeOrdersController())
                 {
-                    Result = new OkResult()
+                    Result = result ?? new OkResult(),
+                    Exception = exception
                 };
                 return Task.FromResult(executed);
             });
         }
 
-        // 1. Plain POST without manual IAuditWriter -> automatic fallback AuditEvent
-        await RunActionAsync(nameof(FakeOrdersController.Create), "POST", "/api/v1/orders");
-        var fallback = Assert.Single(channel.Items.OfType<AuditEvent>());
-        Assert.Equal("fakeorders.create", fallback.Action);
-        Assert.Equal("FakeOrders", fallback.ResourceType);
-        Assert.Equal("Success", fallback.Outcome);
+        // 1. Plain POST returning DTO with Id -> automatically captures action, resourceType, and created ResourceId
+        var createdId = Guid.CreateVersion7();
+        await RunActionAsync(nameof(FakeOrdersController.Create), "POST", "/api/v1/orders", result: new OkObjectResult(new FakeOrderDto(createdId, "Order #1")));
+        var created = Assert.Single(channel.Items.OfType<AuditEvent>());
+        Assert.Equal("fakeorders.create", created.Action);
+        Assert.Equal("FakeOrders", created.ResourceType);
+        Assert.Equal(createdId.ToString(), created.ResourceId);
+        Assert.Equal("Success", created.Outcome);
 
-        // 2. [AuditAction] attribute -> uses declared action, resourceType, and route id
+        // 2. POST with route id -> automatically captures route ResourceId
         channel.Items.Clear();
         var orderId = Guid.CreateVersion7();
         var rd = new RouteData();
         rd.Values["id"] = orderId;
         await RunActionAsync(nameof(FakeOrdersController.Approve), "POST", $"/api/v1/orders/{orderId}/approve", rd);
-        var attrEvent = Assert.Single(channel.Items.OfType<AuditEvent>());
-        Assert.Equal("orders.approve", attrEvent.Action);
-        Assert.Equal("Order", attrEvent.ResourceType);
-        Assert.Equal(orderId.ToString(), attrEvent.ResourceId);
+        var approved = Assert.Single(channel.Items.OfType<AuditEvent>());
+        Assert.Equal("fakeorders.approve", approved.Action);
+        Assert.Equal("FakeOrders", approved.ResourceType);
+        Assert.Equal(orderId.ToString(), approved.ResourceId);
+        Assert.Equal("Success", approved.Outcome);
 
-        // 3. Manual IAuditWriter.Stage called -> skips automatic fallback (no duplicate)
+        // 3. Business ApiException (non-403) -> automatically captures Failure with failureCode metadata
         channel.Items.Clear();
-        await RunActionAsync(nameof(FakeOrdersController.Create), "POST", "/api/v1/orders", simulateManualAudit: true);
+        await RunActionAsync(
+            nameof(FakeOrdersController.Approve),
+            "POST",
+            $"/api/v1/orders/{orderId}/approve",
+            rd,
+            exception: ApiException.Conflict("ORDER_CONFLICT", "冲突"));
+        var failed = Assert.Single(channel.Items.OfType<AuditEvent>());
+        Assert.Equal("Failure", failed.Outcome);
+        Assert.Contains("ORDER_CONFLICT", failed.MetadataJson ?? string.Empty);
+
+        // 4. 403 Forbidden ApiException -> deferred to GlobalExceptionHandler (no duplicate)
+        channel.Items.Clear();
+        await RunActionAsync(
+            nameof(FakeOrdersController.Approve),
+            "POST",
+            $"/api/v1/orders/{orderId}/approve",
+            rd,
+            exception: ApiException.Forbidden("PERMISSION_DENIED", "无权限"));
         Assert.Empty(channel.Items);
 
-        // 4. [SkipAutoAudit] -> skipped
-        channel.Items.Clear();
-        await RunActionAsync(nameof(FakeOrdersController.Heartbeat), "POST", "/api/v1/orders/heartbeat");
-        Assert.Empty(channel.Items);
-
-        // 5. GET without [AuditAction] -> skipped
+        // 5. Normal GET -> skipped, but GET /api/v1/jobs/{id}/result -> automatically audited
         channel.Items.Clear();
         await RunActionAsync(nameof(FakeOrdersController.Create), "GET", "/api/v1/orders");
         Assert.Empty(channel.Items);
+
+        var jobId = Guid.CreateVersion7();
+        var jobRd = new RouteData();
+        jobRd.Values["id"] = jobId;
+        await RunActionAsync(nameof(FakeOrdersController.DownloadResult), "GET", $"/api/v1/jobs/{jobId}/result", jobRd);
+        var downloadAudit = Assert.Single(channel.Items.OfType<AuditEvent>());
+        Assert.Equal("fakeorders.downloadresult", downloadAudit.Action);
+        Assert.Equal(jobId.ToString(), downloadAudit.ResourceId);
     }
 
     [Fact]
@@ -475,7 +547,7 @@ public sealed class StructuredLoggingCenterUnitTests
     }
 
     [Fact]
-    public async Task AutoFileLogFilter_CapturesFallbackDownload_AndSkipsWhenAlreadyRecorded()
+    public async Task AutoFileLogFilter_CapturesDownloadPreviewJobResultAndUploadAutomatically()
     {
         var channel = new CapturingLogChannel();
         var httpAccessor = new HttpContextAccessor();
@@ -489,7 +561,7 @@ public sealed class StructuredLoggingCenterUnitTests
         var writer = sp.GetRequiredService<IStructuredLogWriter>();
         var filter = new AutoFileLogFilter(writer, TimeProvider.System);
 
-        // 1. Custom controller returning FileContentResult -> automatically captured
+        // 1. Custom controller returning FileContentResult -> automatically captured as Download
         var ctx1 = new DefaultHttpContext { TraceIdentifier = "trace-file-auto" };
         ctx1.Request.Path = "/api/v1/reports/export";
         ctx1.Response.StatusCode = 200;
@@ -501,27 +573,70 @@ public sealed class StructuredLoggingCenterUnitTests
         await filter.OnResultExecutionAsync(executing1, () =>
             Task.FromResult(new ResultExecutedContext(ac1, [], fileResult, new object())));
 
-        var fileLog = Assert.Single(channel.Items.OfType<FileLog>());
-        Assert.Equal(FileLogActions.Download, fileLog.Action);
-        Assert.Equal("monthly.pdf", fileLog.OriginalFileName);
-        Assert.Equal(4, fileLog.SizeBytes);
+        var downloadLog = Assert.Single(channel.Items.OfType<FileLog>());
+        Assert.Equal(FileLogActions.Download, downloadLog.Action);
+        Assert.Equal("monthly.pdf", downloadLog.OriginalFileName);
+        Assert.Equal(4, downloadLog.SizeBytes);
 
-        // 2. If FilesController already wrote a FileLog in this HttpContext -> filter skips (no duplicate)
+        // 2. Preview endpoint with route id -> automatically captured as Preview with FileId
         channel.Items.Clear();
-        var ctx2 = new DefaultHttpContext { TraceIdentifier = "trace-file-explicit" };
-        ctx2.Request.Path = "/api/v1/files/123/download";
+        var fileId = Guid.CreateVersion7();
+        var ctx2 = new DefaultHttpContext { TraceIdentifier = "trace-file-preview" };
+        ctx2.Request.Path = $"/api/v1/files/{fileId}/preview";
         ctx2.Response.StatusCode = 200;
         httpAccessor.HttpContext = ctx2;
+        var previewRd = new RouteData();
+        previewRd.Values["id"] = fileId;
 
-        writer.EnqueueFile(new FileLog { OriginalFileName = "explicit.pdf", Action = FileLogActions.Download, SizeBytes = 99 });
-        Assert.Single(channel.Items.OfType<FileLog>());
-
-        var ac2 = new ActionContext(ctx2, new RouteData(), new ActionDescriptor());
+        var ac2 = new ActionContext(ctx2, previewRd, new ActionDescriptor());
         var executing2 = new ResultExecutingContext(ac2, [], fileResult, new object());
         await filter.OnResultExecutionAsync(executing2, () =>
             Task.FromResult(new ResultExecutedContext(ac2, [], fileResult, new object())));
 
-        // Still only the explicit entry, no duplicate from AutoFileLogFilter
-        Assert.Single(channel.Items.OfType<FileLog>());
+        var previewLog = Assert.Single(channel.Items.OfType<FileLog>());
+        Assert.Equal(FileLogActions.Preview, previewLog.Action);
+        Assert.Equal(fileId, previewLog.FileId);
+
+        // 3. Job result download -> automatically captured as JobResultDownload
+        channel.Items.Clear();
+        var jobId = Guid.CreateVersion7();
+        var ctx3 = new DefaultHttpContext { TraceIdentifier = "trace-job-download" };
+        ctx3.Request.Path = $"/api/v1/jobs/{jobId}/result";
+        ctx3.Response.StatusCode = 200;
+        httpAccessor.HttpContext = ctx3;
+
+        var ac3 = new ActionContext(ctx3, new RouteData(), new ActionDescriptor());
+        var executing3 = new ResultExecutingContext(ac3, [], fileResult, new object());
+        await filter.OnResultExecutionAsync(executing3, () =>
+            Task.FromResult(new ResultExecutedContext(ac3, [], fileResult, new object())));
+
+        var jobLog = Assert.Single(channel.Items.OfType<FileLog>());
+        Assert.Equal(FileLogActions.JobResultDownload, jobLog.Action);
+
+        // 4. Upload returning StoredFileDto -> automatically captured as Upload with FileId & Purpose
+        channel.Items.Clear();
+        var uploadedId = Guid.CreateVersion7();
+        var ctx4 = new DefaultHttpContext { TraceIdentifier = "trace-file-upload" };
+        ctx4.Request.Method = "POST";
+        ctx4.Request.Path = "/api/v1/files";
+        ctx4.Request.ContentType = "multipart/form-data; boundary=---test";
+        ctx4.Request.Form = new FormCollection([], new FormFileCollection
+        {
+            new FormFile(new MemoryStream([1, 2, 3]), 0, 3, "file", "spec.pdf") { Headers = new HeaderDictionary(), ContentType = "application/pdf" }
+        });
+        ctx4.Response.StatusCode = 201;
+        httpAccessor.HttpContext = ctx4;
+
+        var uploadResult = new CreatedResult($"/api/v1/files/{uploadedId}", new StoredFileDto(uploadedId, "spec.pdf", "application/pdf", 3, DateTime.UtcNow, "announcement_attachment"));
+        var ac4 = new ActionContext(ctx4, new RouteData(), new ActionDescriptor());
+        var executing4 = new ResultExecutingContext(ac4, [], uploadResult, new object());
+        await filter.OnResultExecutionAsync(executing4, () =>
+            Task.FromResult(new ResultExecutedContext(ac4, [], uploadResult, new object())));
+
+        var uploadLog = Assert.Single(channel.Items.OfType<FileLog>());
+        Assert.Equal(FileLogActions.Upload, uploadLog.Action);
+        Assert.Equal(uploadedId, uploadLog.FileId);
+        Assert.Equal("announcement_attachment", uploadLog.Purpose);
+        Assert.Equal("spec.pdf", uploadLog.OriginalFileName);
     }
 }

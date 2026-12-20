@@ -21,7 +21,6 @@ public sealed class RoleManagementService
     private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public RoleManagementService(
@@ -29,14 +28,12 @@ public sealed class RoleManagementService
         RoleManager<ApplicationRole> roleManager,
         UserManager<ApplicationUser> userManager,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _roleManager = roleManager;
         _userManager = userManager;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -91,7 +88,6 @@ public sealed class RoleManagementService
                 _dbContext.RoleMenus.RemoveRange(role.RoleMenus);
             }
 
-            var roleName = role.Name ?? string.Empty;
             var deleteResult = await _roleManager.DeleteAsync(role);
             if (!deleteResult.Succeeded)
             {
@@ -99,15 +95,6 @@ public sealed class RoleManagementService
                     string.Join("；", deleteResult.Errors.Select(e => e.Description)));
             }
 
-            _auditWriter.Stage(
-                actorUserId,
-                actor.DisplayName,
-                "roles.delete",
-                "Role",
-                role.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?> { ["roleName"] = roleName });
             await _dbContext.SaveChangesAsync(token);
         }, ct);
     }
@@ -178,7 +165,6 @@ public sealed class RoleManagementService
                 _dbContext.RolePermissionGrants.Add(copy);
             }
 
-            var menuCount = 0;
             if (request.IncludeMenus)
             {
                 foreach (var menuId in source.RoleMenus.Select(rm => rm.MenuItemId).Distinct())
@@ -190,26 +176,9 @@ public sealed class RoleManagementService
                         MenuItemId = menuId
                     };
                     _dbContext.RoleMenus.Add(copyMenu);
-                    menuCount++;
                 }
             }
 
-            _auditWriter.Stage(
-                actorUserId,
-                actor.DisplayName,
-                "roles.clone",
-                "Role",
-                cloned.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["sourceRoleId"] = source.Id,
-                    ["sourceRoleName"] = source.Name,
-                    ["roleName"] = cloned.Name,
-                    ["grantCount"] = activeGrants.Count,
-                    ["menuCount"] = menuCount
-                });
             await _dbContext.SaveChangesAsync(token);
 
             return RoleGrantService.MapRole(cloned, memberCount: 0);
@@ -385,20 +354,6 @@ public sealed class RoleManagementService
                 addedCount++;
             }
 
-            _auditWriter.Stage(
-                actorUserId,
-                actor.DisplayName,
-                "roles.add_members",
-                "Role",
-                role.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["roleName"] = roleName,
-                    ["addedCount"] = addedCount,
-                    ["skippedCount"] = skippedCount
-                });
             await _dbContext.SaveChangesAsync(token);
 
             return new AddRoleMembersResultDto(addedCount, skippedCount);
@@ -474,19 +429,6 @@ public sealed class RoleManagementService
                 }
             }
 
-            _auditWriter.Stage(
-                actorUserId,
-                actor.DisplayName,
-                "roles.remove_member",
-                "Role",
-                role.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["roleName"] = roleName,
-                    ["targetUserId"] = targetUserId
-                });
             await _dbContext.SaveChangesAsync(token);
         }, ct);
     }

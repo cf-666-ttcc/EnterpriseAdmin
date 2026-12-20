@@ -1,12 +1,9 @@
-using System.Diagnostics;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -32,25 +29,19 @@ public sealed class FilesController : ControllerBase
 
     private readonly AppDbContext _dbContext;
     private readonly IFileStorage? _fileStorage;
-    private readonly IAuditWriter _auditWriter;
     private readonly FileCenterService _fileCenter;
     private readonly TimeProvider _timeProvider;
-    private readonly IStructuredLogWriter? _structuredLogWriter;
 
     public FilesController(
         AppDbContext dbContext,
-        IAuditWriter auditWriter,
         FileCenterService fileCenter,
         IFileStorage? fileStorage = null,
-        TimeProvider? timeProvider = null,
-        IStructuredLogWriter? structuredLogWriter = null)
+        TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
-        _auditWriter = auditWriter;
         _fileCenter = fileCenter;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _structuredLogWriter = structuredLogWriter;
     }
 
     [HttpGet("purposes")]
@@ -183,40 +174,8 @@ public sealed class FilesController : ControllerBase
                 ExpiresAtUtc = expiresAtUtc
             };
 
-            var actorName = await _fileCenter.GetActorDisplayNameAsync(userId, ct);
             _dbContext.Files.Add(entity);
-            _auditWriter.Stage(
-                userId,
-                actorName,
-                "files.upload",
-                "StoredFile",
-                entity.Id.ToString(),
-                "Success",
-                HttpContext.TraceIdentifier,
-                new Dictionary<string, object?>
-                {
-                    ["fileId"] = entity.Id,
-                    ["fileName"] = originalFileName,
-                    ["sizeBytes"] = entity.SizeBytes
-                });
             await _dbContext.SaveChangesAsync(ct);
-
-            _structuredLogWriter?.EnqueueFile(new FileLog
-            {
-                Id = Guid.CreateVersion7(),
-                FileId = entity.Id,
-                OriginalFileName = entity.OriginalFileName,
-                StorageKey = entity.StorageKey,
-                ContentType = entity.ContentType,
-                SizeBytes = entity.SizeBytes,
-                Purpose = entity.Purpose,
-                Action = FileLogActions.Upload,
-                Outcome = FileLogOutcomes.Success,
-                ActorId = userId,
-                ActorName = actorName,
-                TraceId = HttpContext.TraceIdentifier,
-                CreatedAtUtc = utcNow
-            });
 
             var dto = new StoredFileDto(entity.Id, entity.OriginalFileName, entity.ContentType, entity.SizeBytes, entity.CreatedAtUtc, entity.Purpose);
             return Created($"/api/v1/files/{entity.Id}/download", dto);
@@ -267,26 +226,8 @@ public sealed class FilesController : ControllerBase
             throw new ApiException(StatusCodes.Status415UnsupportedMediaType, "FILE_PREVIEW_UNSUPPORTED", "该文件格式不支持在线预览，请下载查看");
         }
 
-        var start = Stopwatch.GetTimestamp();
         var stream = await _fileStorage.OpenReadAsync(file.StorageKey, ct)
             ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "文件内容已过期或不存在");
-
-        _structuredLogWriter?.EnqueueFile(new FileLog
-        {
-            Id = Guid.CreateVersion7(),
-            FileId = file.Id,
-            OriginalFileName = file.OriginalFileName,
-            StorageKey = file.StorageKey,
-            ContentType = file.ContentType,
-            SizeBytes = file.SizeBytes,
-            Purpose = file.Purpose,
-            Action = FileLogActions.Preview,
-            Outcome = FileLogOutcomes.Success,
-            DurationMs = (long)Math.Round(Stopwatch.GetElapsedTime(start).TotalMilliseconds),
-            ActorId = userId,
-            TraceId = HttpContext.TraceIdentifier,
-            CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
-        });
 
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers.CacheControl = "private, no-cache";
@@ -316,26 +257,8 @@ public sealed class FilesController : ControllerBase
             throw ApiException.NotFound("FILE_NOT_FOUND", "文件不存在或无权下载");
         }
 
-        var start = Stopwatch.GetTimestamp();
         var stream = await _fileStorage.OpenReadAsync(file.StorageKey, ct)
             ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "文件内容已过期或不存在");
-
-        _structuredLogWriter?.EnqueueFile(new FileLog
-        {
-            Id = Guid.CreateVersion7(),
-            FileId = file.Id,
-            OriginalFileName = file.OriginalFileName,
-            StorageKey = file.StorageKey,
-            ContentType = file.ContentType,
-            SizeBytes = file.SizeBytes,
-            Purpose = file.Purpose,
-            Action = FileLogActions.Download,
-            Outcome = FileLogOutcomes.Success,
-            DurationMs = (long)Math.Round(Stopwatch.GetElapsedTime(start).TotalMilliseconds),
-            ActorId = userId,
-            TraceId = HttpContext.TraceIdentifier,
-            CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
-        });
 
         Response.Headers.CacheControl = "no-store, private";
         return File(stream, file.ContentType, file.OriginalFileName);

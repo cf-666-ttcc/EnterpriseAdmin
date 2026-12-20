@@ -99,7 +99,6 @@ public sealed class NotificationTests
             auth,
             new UserJobDispatcher(db, hangfire, clock),
             hangfire,
-            new AuditWriter(db),
             clock,
             new FileReferences(db, clock),
             inbox,

@@ -16,11 +16,6 @@ public interface ILogIngestionChannel
     int PendingCount { get; }
 }
 
-public static class StructuredLogContextKeys
-{
-    public const string FileLogRecorded = "__EnterpriseAdmin.FileLogRecorded";
-}
-
 public static class StructuredExceptionTracker
 {
     private static readonly ConditionalWeakTable<Exception, object> Recorded = new();
@@ -441,10 +436,6 @@ public sealed partial class StructuredLogWriter(
         entry.ClientIp = LogRedactor.Truncate(entry.ClientIp, 64);
         entry.UserAgent = LogRedactor.Truncate(entry.UserAgent, 512);
         entry.TraceId = LogRedactor.Truncate(entry.TraceId, 128) ?? string.Empty;
-        if (httpContextAccessor.HttpContext is { } ctx)
-        {
-            ctx.Items[StructuredLogContextKeys.FileLogRecorded] = true;
-        }
         queue.Enqueue(entry);
     }
 

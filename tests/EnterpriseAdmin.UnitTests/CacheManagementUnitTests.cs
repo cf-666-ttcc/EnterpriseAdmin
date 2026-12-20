@@ -337,10 +337,6 @@ public sealed class CacheManagementUnitTests
         Assert.Equal("evict_all", evictAllResult.Operation);
         Assert.Equal(9, evictAllResult.AffectedRegions.Count);
         Assert.True(authCache.Generation > genBeforeEvictAll);
-
-        Assert.Contains(audit.ImmediateEvents, e => e.Action == "cache.evict_target");
-        Assert.Contains(audit.ImmediateEvents, e => e.Action == "cache.warmup_all");
-        Assert.Contains(audit.ImmediateEvents, e => e.Action == "cache.evict_all");
     }
 
     [Fact]

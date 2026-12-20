@@ -150,13 +150,11 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         await db.SaveChangesAsync();
 
         var auth = new TogglePermissionAuthScope(ownerId, allowAuditRead: true);
-        var auditWriter = new AuditWriter(db, timeProvider: clock);
         var exportJob = new AuditExportJob(
             db,
             runner: null!,
             dispatcher: null!,
             authScope: auth,
-            auditWriter: auditWriter,
             options: Options.Create(new ExportsOptions { MaxRows = 100 }),
             timeProvider: clock);
 

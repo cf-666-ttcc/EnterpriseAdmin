@@ -55,8 +55,7 @@ public sealed partial class MonitoringSamplerService(
     TimeProvider clock,
     ILogger<MonitoringSamplerService> logger,
     IFileStorage? fileStorage = null,
-    JobStorage? jobStorage = null,
-    IAuditWriter? auditWriter = null)
+    JobStorage? jobStorage = null)
 {
     public const string DataSourceDatabase = "health-check:postgres";
     public const string DataSourceFileStorage = "health-check:file_storage+db:files(aggregate)";
@@ -580,10 +579,6 @@ public sealed partial class MonitoringSamplerService(
                             };
                             db.AlertIncidents.Add(incident);
                             openByRuleAndScope[openKey] = incident;
-                            StageAlertAudit(
-                                action: "alerts.triggered",
-                                incident: incident,
-                                traceId: traceId);
                         }
                     }
                 }
@@ -602,10 +597,6 @@ public sealed partial class MonitoringSamplerService(
                         existingOpen.SampleCount = evalInput.SampleCount;
                         existingOpen.UpdatedAtUtc = sampledAtUtc;
                         openByRuleAndScope.Remove(openKey);
-                        StageAlertAudit(
-                            action: "alerts.resolved",
-                            incident: existingOpen,
-                            traceId: traceId);
                     }
                 }
             }
@@ -645,10 +636,6 @@ public sealed partial class MonitoringSamplerService(
             existingOpen.LastObservedValue = 1m;
             existingOpen.UpdatedAtUtc = recoveredAtUtc;
             openByRuleAndScope.Remove(key);
-            StageAlertAudit(
-                action: "alerts.resolved",
-                incident: existingOpen,
-                traceId: outage.TraceId);
             return;
         }
 
@@ -683,33 +670,7 @@ public sealed partial class MonitoringSamplerService(
             UpdatedAtUtc = recoveredAtUtc
         };
         db.AlertIncidents.Add(resolvedIncident);
-        StageAlertAudit(
-            action: "alerts.resolved",
-            incident: resolvedIncident,
-            traceId: outage.TraceId);
         await Task.CompletedTask;
-    }
-
-    private void StageAlertAudit(string action, AlertIncident incident, string? traceId)
-    {
-        var effectiveTraceId = !string.IsNullOrWhiteSpace(traceId)
-            ? traceId
-            : incident.CorrelationTraceId ?? $"monitoring:{incident.Id:N}";
-        auditWriter?.Stage(
-            actorId: null,
-            actorName: "system",
-            action: action,
-            resourceType: "AlertIncident",
-            resourceId: incident.Id.ToString("D"),
-            outcome: "Success",
-            traceId: effectiveTraceId,
-            metadata: new Dictionary<string, object?>
-            {
-                ["alertIncidentId"] = incident.Id,
-                ["alertRuleKey"] = incident.RuleKey,
-                ["alertScope"] = incident.Scope,
-                ["alertStatus"] = incident.Status.ToString()
-            });
     }
 
     public async Task EnsureDefaultRulesExistAsync(DateTime utcNow, CancellationToken ct)

@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -23,8 +22,7 @@ internal sealed class PositionsTransferJobs(
     PositionTransfers transfers,
     PositionImportService imports,
     IPositionOperations positions,
-    IOptions<ExportsOptions> limits,
-    IAuditWriter audit)
+    IOptions<ExportsOptions> limits)
 {
     [Queue("heavy")]
     public Task RunExportAsync(Guid jobId, CancellationToken ct) =>
@@ -64,8 +62,6 @@ internal sealed class PositionsTransferJobs(
             if (filter.Ids != null && rows.Count != filter.Ids.Length)
                 throw new PermanentJobException("选择的岗位或授权已变化，请刷新后重新选择");
 
-            audit.Stage(job.OwnerId, actor.DisplayName, TransfersModule.PositionsExport, "BackgroundJob", job.Id.ToString(), "Success",
-                job.CorrelationId ?? job.Id.ToString(), new Dictionary<string, object?> { ["rowCount"] = rows.Count });
             return Csv($"positions-v1-{rows.Count}.csv", rows.Select(r => CsvSecurityHelper.BuildRow(
                 r.Code, r.Name, r.Department, r.SortOrder.ToString(CultureInfo.InvariantCulture))).Prepend(PositionCsv.Header));
         }

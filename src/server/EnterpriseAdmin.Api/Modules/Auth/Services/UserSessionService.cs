@@ -40,7 +40,6 @@ public sealed class UserSessionService
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly IAppCache? _cache;
     private readonly IRealtimePublisher _realtime;
     private readonly TimeProvider _timeProvider;
@@ -49,7 +48,6 @@ public sealed class UserSessionService
     public UserSessionService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         IAppCache? cache = null,
         IRealtimePublisher? realtime = null,
         TimeProvider? timeProvider = null,
@@ -57,7 +55,6 @@ public sealed class UserSessionService
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _cache = cache;
         _realtime = realtime ?? NullRealtimePublisher.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -379,20 +376,6 @@ public sealed class UserSessionService
             row.RevokeReason = "AdminRevoked";
         }
 
-        _auditWriter.Stage(
-            currentUserId,
-            actor.DisplayName,
-            "sessions.revoke",
-            "UserSession",
-            row.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["sessionId"] = row.Id,
-                ["targetUserId"] = row.UserId,
-                ["revokeReason"] = "AdminRevoked"
-            });
         await _dbContext.SaveChangesAsync(ct);
 
         await InvalidateSessionsAsync(row.UserId, [row.Id], ct);
@@ -458,20 +441,6 @@ public sealed class UserSessionService
             revokedIds.Add(s.Id);
         }
 
-        _auditWriter.Stage(
-            currentUserId,
-            actor.DisplayName,
-            "sessions.revoke_all",
-            "User",
-            targetUserId.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["targetUserId"] = targetUserId,
-                ["revokedCount"] = revokedIds.Count,
-                ["revokeReason"] = "AdminRevoked"
-            });
         await _dbContext.SaveChangesAsync(ct);
 
         if (revokedIds.Count > 0)
@@ -550,7 +519,6 @@ public sealed class UserSessionService
             .FirstOrDefaultAsync(s => s.Id == sessionId && s.UserId == currentUserId, ct)
             ?? throw ApiException.NotFound("SESSION_NOT_FOUND", "会话不存在或无权访问");
 
-        var actor = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         if (!row.RevokedAtUtc.HasValue)
         {
@@ -559,19 +527,6 @@ public sealed class UserSessionService
             row.RevokeReason = "SelfRevoked";
         }
 
-        _auditWriter.Stage(
-            currentUserId,
-            actor.DisplayName,
-            "sessions.self_revoke",
-            "UserSession",
-            row.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["sessionId"] = row.Id,
-                ["revokeReason"] = "SelfRevoked"
-            });
         await _dbContext.SaveChangesAsync(ct);
 
         await InvalidateSessionsAsync(currentUserId, [row.Id], ct);
@@ -589,7 +544,7 @@ public sealed class UserSessionService
         string traceId,
         CancellationToken ct)
     {
-        var actor = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
+        _ = traceId;
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var query = _dbContext.UserSessions.Where(s => s.UserId == currentUserId && s.RevokedAtUtc == null);
         if (currentSessionId.HasValue)
@@ -607,19 +562,6 @@ public sealed class UserSessionService
             revokedIds.Add(s.Id);
         }
 
-        _auditWriter.Stage(
-            currentUserId,
-            actor.DisplayName,
-            "sessions.self_revoke_others",
-            "User",
-            currentUserId.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["revokedCount"] = revokedIds.Count,
-                ["revokeReason"] = "SelfRevoked"
-            });
         await _dbContext.SaveChangesAsync(ct);
 
         if (revokedIds.Count > 0)

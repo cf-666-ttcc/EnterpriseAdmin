@@ -92,7 +92,7 @@ public sealed class BackendOptimizationTests
     {
         await using var db = CreateInMemoryDb();
         var cache = CreateHybridCache();
-        var service = new DictionaryService(db, new AllowAllAuthScope(), new NoopAuditWriter(), cache: cache);
+        var service = new DictionaryService(db, new AllowAllAuthScope(), cache: cache);
 
         db.DictionaryTypes.Add(new DictionaryType
         {
@@ -145,7 +145,7 @@ public sealed class BackendOptimizationTests
                 SystemSettingValidator.GroupBrand,
                 IsPublic: true)
         ]);
-        var service = new SystemSettingsService(db, new AllowAllAuthScope(), new NoopAuditWriter(), validator, cache: cache);
+        var service = new SystemSettingsService(db, new AllowAllAuthScope(), validator, cache: cache);
 
         var initial = await service.GetPublicBrandAsync(CancellationToken.None);
         Assert.Equal("企业后台管理框架", initial.SiteName);

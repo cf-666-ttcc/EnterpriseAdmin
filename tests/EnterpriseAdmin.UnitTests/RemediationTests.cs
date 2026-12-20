@@ -109,7 +109,7 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var controller = new DepartmentsController(new DepartmentService(db, new AuthorizationScopeService(db), new AuditWriter(db)));
+        var controller = new DepartmentsController(new DepartmentService(db, new AuthorizationScopeService(db)));
 
         // 1. DeptManager only sees Dept A in tree
         controller.ControllerContext = CreateControllerContext(mgrA.Id, mgrA.UserName!);
@@ -149,12 +149,12 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
         var created = await service.CreateAsync(user.Id, new CreateExpenseRequest("100.00", "CNY", "初始事由"), "trace-create", CancellationToken.None);
         var updated = await service.UpdateAsync(user.Id, created.Id, new UpdateExpenseRequest("250.00", "CNY", "更新后的事由", created.RowVersion), "trace-update", CancellationToken.None);
 
         Assert.Equal("250.00", updated.Amount);
-        Assert.True(await db.AuditEvents.AnyAsync(a => a.Action == "expenses.update" && a.ResourceId == created.Id.ToString() && a.TraceId == "trace-update"));
+        Assert.Equal("更新后的事由", updated.Reason);
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public sealed class RemediationTests
         await db.SaveChangesAsync();
 
         var eventBus = new StubIntegrationEventBus();
-        var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), eventBus);
+        var service = new ExpenseService(db, new AuthorizationScopeService(db), new NotificationWriter(db, []), eventBus);
         var draft = await service.CreateAsync(empA.Id, new CreateExpenseRequest("500.00", "CNY", "差旅"), "t1", CancellationToken.None);
         await service.SubmitAsync(empA.Id, draft.Id, new ExpenseActionRequest(draft.RowVersion), "t2", CancellationToken.None);
 

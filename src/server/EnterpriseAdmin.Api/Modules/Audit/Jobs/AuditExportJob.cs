@@ -30,7 +30,6 @@ internal sealed class AuditExportJob(
     JobExecutionHelper runner,
     UserJobDispatcher dispatcher,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     IOptions<ExportsOptions> options,
     TimeProvider? timeProvider = null) : IJobResultAccess, IJobRetryDispatcher
 {
@@ -65,10 +64,9 @@ internal sealed class AuditExportJob(
 
     internal async Task<JobFile?> ExecuteAsync(AppJob job, CancellationToken ct)
     {
-        UserAuthContext ctx;
         try
         {
-            (ctx, _) = await authScope.RequirePermissionWithContextAsync(job.OwnerId, AuditModule.Read, ct);
+            _ = await authScope.RequirePermissionWithContextAsync(job.OwnerId, AuditModule.Read, ct);
         }
         catch (ApiException)
         {
@@ -158,16 +156,6 @@ internal sealed class AuditExportJob(
             await writer.FlushAsync(ct);
             content.Position = 0;
             var fileId = Guid.CreateVersion7();
-            var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
-            auditWriter.Stage(
-                job.OwnerId,
-                ctx.DisplayName,
-                "audit.export",
-                "BackgroundJob",
-                job.Id.ToString(),
-                "Success",
-                auditTraceId,
-                new Dictionary<string, object?> { ["fileId"] = fileId, ["jobType"] = job.JobType });
 
             return new JobFile(
                 fileId,

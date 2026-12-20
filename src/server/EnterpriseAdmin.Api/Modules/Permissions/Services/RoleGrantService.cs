@@ -12,7 +12,6 @@ namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
 public sealed class RoleGrantService(
     AppDbContext dbContext,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -147,13 +146,6 @@ public sealed class RoleGrantService(
 
         role.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         role.RowVersion = Guid.NewGuid();
-        auditWriter.Stage(userId, actor.DisplayName, "roles.update_grants", "Role", role.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?>
-            {
-                ["roleName"] = role.Name,
-                ["grantCount"] = request.Grants.Count,
-                ["menuCount"] = distinctMenuIds?.Count ?? role.RoleMenus.Count
-            });
         await dbContext.SaveChangesAsync(ct);
 
         var memberCount = await dbContext.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == role.Id, ct);

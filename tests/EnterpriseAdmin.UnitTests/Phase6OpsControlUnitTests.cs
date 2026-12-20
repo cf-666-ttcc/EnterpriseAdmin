@@ -214,7 +214,6 @@ public sealed class Phase6OpsControlUnitTests
         var settingsService = new SystemSettingsService(
             db,
             new AllowAllAuthScope(),
-            new AuditWriter(db),
             validator,
             httpContextAccessor: httpAccessor);
 
@@ -314,7 +313,7 @@ public sealed class Phase6OpsControlUnitTests
         await db.SaveChangesAsync();
 
         var policyProvider = new StaticPolicyProvider(SecurityPolicySnapshot.Default with { RetentionCleanupEnabled = false });
-        var svc = new DataRetentionService(db, policyProvider, new AllowAllAuthScope(), new AuditWriter(db, timeProvider: clock), clock);
+        var svc = new DataRetentionService(db, policyProvider, new AllowAllAuthScope(), clock);
 
         // Preview shows 1 eligible row in each of the 12 tables
         var preview = await svc.PreviewAsync(Guid.NewGuid(), CancellationToken.None);
@@ -348,6 +347,5 @@ public sealed class Phase6OpsControlUnitTests
         Assert.Equal("Running", remainingJobExec.Status);
         var remainingAlert = Assert.Single(await db.AlertIncidents.ToListAsync());
         Assert.Equal(AlertIncidentStatus.Active, remainingAlert.Status);
-        Assert.Contains(await db.AuditEvents.ToListAsync(), a => a.Action == "system.retention_cleanup");
     }
 }

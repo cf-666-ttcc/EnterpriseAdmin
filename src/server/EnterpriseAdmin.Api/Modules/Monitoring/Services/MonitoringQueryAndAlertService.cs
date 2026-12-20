@@ -23,7 +23,6 @@ public sealed class MonitoringQueryAndAlertService(
     MonitoringSnapshotStore snapshotStore,
     MonitoringSamplerService sampler,
     SystemSettingValidator settings,
-    IAuditWriter auditWriter,
     IOptions<ObservabilityOptions> observabilityOptions,
     IOptions<StorageOptions> storageOptions,
     IOptions<HangfireOptions> hangfireOptions,
@@ -331,22 +330,6 @@ public sealed class MonitoringQueryAndAlertService(
 
         incident.UpdatedAtUtc = nowUtc;
 
-        auditWriter.Stage(
-            actorId,
-            actorName,
-            "alerts.acknowledge",
-            "AlertIncident",
-            incident.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["alertIncidentId"] = incident.Id,
-                ["alertRuleKey"] = incident.RuleKey,
-                ["alertScope"] = incident.Scope,
-                ["alertStatus"] = incident.Status.ToString()
-            });
-
         await db.SaveChangesAsync(ct);
         return await MapIncidentDetailAsync(incident, ct);
     }
@@ -441,23 +424,6 @@ public sealed class MonitoringQueryAndAlertService(
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         rule.UpdatedAtUtc = nowUtc;
         rule.UpdatedById = actorId;
-
-        var actorName = await ResolveActorNameAsync(actorId, ct);
-        auditWriter.Stage(
-            actorId,
-            actorName,
-            "alert_rules.update",
-            "AlertRule",
-            rule.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["alertRuleKey"] = rule.RuleKey,
-                ["alertScope"] = rule.Scope,
-                ["alertRuleEnabled"] = rule.IsEnabled,
-                ["alertThreshold"] = rule.Threshold.ToString(CultureInfo.InvariantCulture)
-            });
 
         await db.SaveChangesAsync(ct);
         return MapRule(rule);

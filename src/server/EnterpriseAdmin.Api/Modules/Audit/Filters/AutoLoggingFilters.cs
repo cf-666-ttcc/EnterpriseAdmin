@@ -1,8 +1,14 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -10,81 +16,41 @@ using Microsoft.AspNetCore.Mvc.Filters;
 namespace EnterpriseAdmin.Api.Modules.Audit.Filters;
 
 /// <summary>
-/// Declaratively specifies business action and resource type for automatic operation audit logging.
-/// Eliminates repetitive manual IAuditWriter boilerplate for standard endpoints.
-/// </summary>
-[AttributeUsage(AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
-public sealed class AuditActionAttribute(string action, string? resourceType = null) : Attribute
-{
-    public string Action { get; } = action;
-    public string? ResourceType { get; init; } = resourceType;
-    public string ResourceIdRouteKey { get; init; } = "id";
-}
-
-/// <summary>
-/// Opts a controller or action out of automatic operation audit fallback logging.
-/// </summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
-public sealed class SkipAutoAuditAttribute : Attribute;
-
-/// <summary>
-/// Automatically records operation audit logs for controller write endpoints (POST/PUT/PATCH/DELETE)
-/// or actions decorated with [AuditAction], skipping seamlessly whenever explicit IAuditWriter calls
-/// have already recorded the event in the current request scope.
+/// Automatically records operation audit logs for all API write endpoints (POST/PUT/PATCH/DELETE)
+/// and sensitive export download endpoints without requiring manual attributes or service-level IAuditWriter calls.
 /// </summary>
 public sealed class AutoAuditActionFilter(
     IAuditWriter auditWriter,
     IStructuredLogWriter structuredLogWriter,
     TimeProvider timeProvider) : IAsyncActionFilter
 {
+    private static readonly JsonSerializerOptions MetadataJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var executed = await next();
 
         try
         {
-            if (auditWriter.HasRecordedInCurrentScope)
-            {
-                return;
-            }
-
             if (context.ActionDescriptor is not ControllerActionDescriptor descriptor)
             {
                 return;
             }
 
-            var hasSkip = descriptor.MethodInfo.IsDefined(typeof(SkipAutoAuditAttribute), inherit: true)
-                || descriptor.ControllerTypeInfo.IsDefined(typeof(SkipAutoAuditAttribute), inherit: true);
-            if (hasSkip)
-            {
-                return;
-            }
-
-            var attr = descriptor.MethodInfo
-                .GetCustomAttributes(typeof(AuditActionAttribute), inherit: true)
-                .OfType<AuditActionAttribute>()
-                .FirstOrDefault();
-
             var httpContext = context.HttpContext;
             var method = httpContext.Request.Method;
             var path = httpContext.Request.Path.Value ?? string.Empty;
 
-            if (attr is null)
+            if (!ShouldAutoAudit(method, path))
             {
-                if (!IsMutationMethod(method))
-                {
-                    return;
-                }
-
-                if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
-                    || path.StartsWith("/api/v1/auth/", StringComparison.OrdinalIgnoreCase))
-                {
-                    return;
-                }
+                return;
             }
 
             // Unhandled 403 ApiExceptions are recorded immediately by GlobalExceptionHandler as Denied.
-            if (executed.Exception is Common.Errors.ApiException { StatusCode: StatusCodes.Status403Forbidden }
+            if (executed.Exception is ApiException { StatusCode: StatusCodes.Status403Forbidden }
                 && !executed.ExceptionHandled)
             {
                 return;
@@ -97,16 +63,18 @@ public sealed class AutoAuditActionFilter(
             }
 
             var controllerName = descriptor.ControllerName;
-            var action = attr?.Action
-                ?? $"{controllerName.ToLowerInvariant()}.{descriptor.ActionName.ToLowerInvariant()}";
-            var resourceType = attr?.ResourceType ?? controllerName;
-            var resourceId = ResolveResourceId(context, attr?.ResourceIdRouteKey ?? "id");
+            var action = $"{controllerName.ToLowerInvariant()}.{descriptor.ActionName.ToLowerInvariant()}";
+            var resourceType = controllerName;
+            var resourceId = ResolveResourceId(context, executed);
 
-            Guid? actorId = httpContext.User.TryGetUserId(out var parsedId) ? parsedId : null;
-            var actorName = httpContext.User.FindFirst("display_name")?.Value
-                ?? httpContext.User.FindFirst(ClaimTypes.Name)?.Value
-                ?? httpContext.User.Identity?.Name
-                ?? string.Empty;
+            var (actorId, actorName) = ResolveActor(httpContext, context, executed);
+            string? metadataJson = null;
+            if (executed.Exception is ApiException apiEx && !string.IsNullOrWhiteSpace(apiEx.Code))
+            {
+                metadataJson = JsonSerializer.Serialize(
+                    new Dictionary<string, object?> { ["failureCode"] = apiEx.Code },
+                    MetadataJsonOptions);
+            }
 
             structuredLogWriter.EnqueueAudit(new AuditEvent
             {
@@ -119,13 +87,32 @@ public sealed class AutoAuditActionFilter(
                 Outcome = outcome,
                 TraceId = httpContext.TraceIdentifier,
                 ClientIp = ClientNetworkHelper.GetClientIp(httpContext),
+                MetadataJson = metadataJson,
                 CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
             });
         }
         catch
         {
-            // Automatic audit fallback must never break API responses.
+            // Automatic audit logging must never break API responses.
         }
+    }
+
+    private static bool ShouldAutoAudit(string method, string path)
+    {
+        if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (IsMutationMethod(method))
+        {
+            return true;
+        }
+
+        // Also capture sensitive job export result downloads automatically.
+        return HttpMethods.IsGet(method)
+            && path.Contains("/jobs/", StringComparison.OrdinalIgnoreCase)
+            && path.EndsWith("/result", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsMutationMethod(string method) =>
@@ -138,6 +125,13 @@ public sealed class AutoAuditActionFilter(
     {
         if (executed.Exception is not null && !executed.ExceptionHandled)
         {
+            if (executed.Exception is ApiException apiEx)
+            {
+                return apiEx.StatusCode is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
+                    ? "Failure"
+                    : "Failure";
+            }
+
             return "Failure";
         }
 
@@ -156,25 +150,94 @@ public sealed class AutoAuditActionFilter(
         return statusCode >= 400 ? "Failure" : "Success";
     }
 
-    private static string? ResolveResourceId(ActionExecutingContext context, string routeKey)
+    private static string? ResolveResourceId(ActionExecutingContext context, ActionExecutedContext executed)
     {
-        if (context.RouteData.Values.TryGetValue(routeKey, out var direct) && direct is not null)
+        if (context.RouteData.Values.TryGetValue("id", out var direct) && direct is not null)
         {
             return Convert.ToString(direct, CultureInfo.InvariantCulture);
         }
 
-        if (context.ActionArguments.TryGetValue(routeKey, out var argVal) && argVal is not null)
+        if (context.ActionArguments.TryGetValue("id", out var argVal) && argVal is not null)
         {
             return Convert.ToString(argVal, CultureInfo.InvariantCulture);
         }
 
+        foreach (var kv in context.RouteData.Values)
+        {
+            if (kv.Key.EndsWith("Id", StringComparison.OrdinalIgnoreCase) && kv.Value is not null)
+            {
+                return Convert.ToString(kv.Value, CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (executed.Result is ObjectResult { Value: { } value })
+        {
+            var type = value.GetType();
+            var idProp = type.GetProperty("Id", BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)
+                ?? type.GetProperty("JobId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            var idVal = idProp?.GetValue(value);
+            if (idVal is not null)
+            {
+                return Convert.ToString(idVal, CultureInfo.InvariantCulture);
+            }
+        }
+
         return null;
+    }
+
+    private static (Guid? ActorId, string ActorName) ResolveActor(
+        HttpContext httpContext,
+        ActionExecutingContext context,
+        ActionExecutedContext executed)
+    {
+        Guid? actorId = httpContext.User.TryGetUserId(out var parsedId) ? parsedId : null;
+        var actorName = httpContext.User.FindFirst("display_name")?.Value
+            ?? httpContext.User.FindFirst(ClaimTypes.Name)?.Value
+            ?? httpContext.User.Identity?.Name
+            ?? string.Empty;
+
+        // For anonymous endpoints like /api/v1/auth/login, extract actor info from response or request payload.
+        if (actorId is null && executed.Result is ObjectResult { Value: { } value })
+        {
+            var type = value.GetType();
+            var userIdProp = type.GetProperty("UserId", BindingFlags.Public | BindingFlags.Instance);
+            if (userIdProp?.GetValue(value) is Guid uid)
+            {
+                actorId = uid;
+            }
+
+            if (string.IsNullOrWhiteSpace(actorName))
+            {
+                var displayProp = type.GetProperty("DisplayName", BindingFlags.Public | BindingFlags.Instance)
+                    ?? type.GetProperty("UserName", BindingFlags.Public | BindingFlags.Instance);
+                if (displayProp?.GetValue(value) is string name && !string.IsNullOrWhiteSpace(name))
+                {
+                    actorName = name;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(actorName))
+        {
+            foreach (var arg in context.ActionArguments.Values)
+            {
+                if (arg is null) continue;
+                var userNameProp = arg.GetType().GetProperty("UserName", BindingFlags.Public | BindingFlags.Instance);
+                if (userNameProp?.GetValue(arg) is string uname && !string.IsNullOrWhiteSpace(uname))
+                {
+                    actorName = uname.Trim();
+                    break;
+                }
+            }
+        }
+
+        return (actorId, actorName);
     }
 }
 
 /// <summary>
-/// Automatically records FileLog entries for multipart uploads (IFormFile) and FileResult downloads
-/// on any controller that does not already write explicit file logs through FilesController / JobsController.
+/// Automatically records FileLog entries for multipart uploads (IFormFile) and FileResult downloads/previews
+/// across all API controllers without requiring manual EnqueueFile calls.
 /// </summary>
 public sealed class AutoFileLogFilter(
     IStructuredLogWriter structuredLogWriter,
@@ -182,16 +245,13 @@ public sealed class AutoFileLogFilter(
 {
     public async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
     {
+        var start = Stopwatch.GetTimestamp();
         var executed = await next();
+        var durationMs = (long)Math.Round(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
 
         try
         {
             var httpContext = context.HttpContext;
-            if (httpContext.Items.ContainsKey(StructuredLogContextKeys.FileLogRecorded))
-            {
-                return;
-            }
-
             var path = httpContext.Request.Path.Value ?? string.Empty;
             if (!path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase))
             {
@@ -199,17 +259,20 @@ public sealed class AutoFileLogFilter(
             }
 
             var statusCode = httpContext.Response.StatusCode;
-            var outcome = statusCode is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
-                ? FileLogOutcomes.Denied
-                : statusCode >= 400
-                    ? FileLogOutcomes.Failed
-                    : FileLogOutcomes.Success;
+            var outcome = executed.Exception is not null
+                ? FileLogOutcomes.Failed
+                : statusCode is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
+                    ? FileLogOutcomes.Denied
+                    : statusCode >= 400
+                        ? FileLogOutcomes.Failed
+                        : FileLogOutcomes.Success;
 
             if (context.Result is FileResult fileResult)
             {
                 var sizeBytes = fileResult switch
                 {
                     FileContentResult contentResult => contentResult.FileContents.LongLength,
+                    FileStreamResult streamResult when streamResult.FileStream.CanSeek => TryGetStreamLength(streamResult.FileStream),
                     _ => httpContext.Response.ContentLength ?? 0
                 };
 
@@ -217,14 +280,30 @@ public sealed class AutoFileLogFilter(
                     ? fileResult.FileDownloadName
                     : Path.GetFileName(path);
 
+                var action = path.EndsWith("/preview", StringComparison.OrdinalIgnoreCase)
+                    ? FileLogActions.Preview
+                    : path.Contains("/jobs/", StringComparison.OrdinalIgnoreCase) && path.EndsWith("/result", StringComparison.OrdinalIgnoreCase)
+                        ? FileLogActions.JobResultDownload
+                        : FileLogActions.Download;
+
+                Guid? fileId = null;
+                if (action is FileLogActions.Download or FileLogActions.Preview
+                    && context.RouteData.Values.TryGetValue("id", out var routeId)
+                    && Guid.TryParse(Convert.ToString(routeId, CultureInfo.InvariantCulture), out var parsedFileId))
+                {
+                    fileId = parsedFileId;
+                }
+
                 structuredLogWriter.EnqueueFile(new FileLog
                 {
                     Id = Guid.CreateVersion7(),
+                    FileId = fileId,
                     OriginalFileName = string.IsNullOrWhiteSpace(fileName) ? "download" : fileName,
                     ContentType = fileResult.ContentType,
                     SizeBytes = Math.Max(0, sizeBytes),
-                    Action = FileLogActions.Download,
-                    Outcome = executed.Exception is null ? outcome : FileLogOutcomes.Failed,
+                    Action = action,
+                    Outcome = outcome,
+                    DurationMs = durationMs,
                     TraceId = httpContext.TraceIdentifier,
                     CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
                 });
@@ -235,6 +314,27 @@ public sealed class AutoFileLogFilter(
                 && httpContext.Request.Form.Files.Count > 0)
             {
                 var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+
+                if (context.Result is ObjectResult { Value: StoredFileDto storedDto })
+                {
+                    structuredLogWriter.EnqueueFile(new FileLog
+                    {
+                        Id = Guid.CreateVersion7(),
+                        FileId = storedDto.Id,
+                        OriginalFileName = storedDto.OriginalFileName,
+                        ContentType = storedDto.ContentType,
+                        SizeBytes = Math.Max(0, storedDto.SizeBytes),
+                        Purpose = storedDto.Purpose,
+                        Action = FileLogActions.Upload,
+                        Outcome = outcome,
+                        DurationMs = durationMs,
+                        TraceId = httpContext.TraceIdentifier,
+                        CreatedAtUtc = utcNow
+                    });
+                    return;
+                }
+
+                var queryPurpose = httpContext.Request.Query["purpose"].ToString();
                 foreach (var file in httpContext.Request.Form.Files)
                 {
                     structuredLogWriter.EnqueueFile(new FileLog
@@ -243,8 +343,10 @@ public sealed class AutoFileLogFilter(
                         OriginalFileName = string.IsNullOrWhiteSpace(file.FileName) ? file.Name : file.FileName,
                         ContentType = file.ContentType,
                         SizeBytes = Math.Max(0, file.Length),
+                        Purpose = string.IsNullOrWhiteSpace(queryPurpose) ? null : queryPurpose.Trim().ToLowerInvariant(),
                         Action = FileLogActions.Upload,
-                        Outcome = executed.Exception is null ? outcome : FileLogOutcomes.Failed,
+                        Outcome = outcome,
+                        DurationMs = durationMs,
                         TraceId = httpContext.TraceIdentifier,
                         CreatedAtUtc = utcNow
                     });
@@ -253,7 +355,19 @@ public sealed class AutoFileLogFilter(
         }
         catch
         {
-            // Automatic file log fallback must never break API responses.
+            // Automatic file logging must never break API responses.
+        }
+    }
+
+    private static long TryGetStreamLength(Stream stream)
+    {
+        try
+        {
+            return stream.Length;
+        }
+        catch
+        {
+            return 0;
         }
     }
 }

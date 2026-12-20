@@ -66,8 +66,8 @@ public sealed class DataDiffSaveChangesInterceptor(
         "NormalizedName"
     };
 
-    private readonly ConditionalWeakTable<DbContext, List<DataDiffLog>> _savePending = new();
-    private readonly ConditionalWeakTable<DbTransaction, List<DataDiffLog>> _txPending = new();
+    private readonly ConditionalWeakTable<DbContext, List<object>> _savePending = new();
+    private readonly ConditionalWeakTable<DbTransaction, List<object>> _txPending = new();
 
     private static volatile bool _enabled = true;
 
@@ -173,7 +173,7 @@ public sealed class DataDiffSaveChangesInterceptor(
         _savePending.Remove(db);
         if (!Enabled) return;
 
-        List<DataDiffLog>? pending = null;
+        List<object>? pending = null;
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var (actorId, actorName, clientIp, traceId) = ResolveActorContext();
 
@@ -197,6 +197,33 @@ public sealed class DataDiffSaveChangesInterceptor(
                 || tableName.StartsWith("user_logins", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
+            }
+
+            // Automatically emit FileLog entries for StoredFile soft-delete and restore transitions.
+            if (entry.Entity is StoredFile storedFile && entry.State == EntityState.Modified)
+            {
+                var statusProp = entry.Property(nameof(StoredFile.Status));
+                if (statusProp.IsModified)
+                {
+                    var prevStatus = statusProp.OriginalValue?.ToString();
+                    var nextStatus = statusProp.CurrentValue?.ToString();
+                    FileLog? fileLog = (prevStatus, nextStatus) switch
+                    {
+                        (_, "Deleted") when !string.Equals(prevStatus, "Deleted", StringComparison.OrdinalIgnoreCase) =>
+                            BuildLifecycleFileLog(storedFile, FileLogActions.Delete, FileLogOutcomes.Success, null, actorId, actorName, clientIp, traceId, utcNow),
+                        ("Deleted", "Active") =>
+                            BuildLifecycleFileLog(storedFile, FileLogActions.Restore, FileLogOutcomes.Success, null, actorId, actorName, clientIp, traceId, utcNow),
+                        ("Deleted", "Missing") =>
+                            BuildLifecycleFileLog(storedFile, FileLogActions.Restore, FileLogOutcomes.Failed, "FILE_CONTENT_MISSING", actorId, actorName, clientIp, traceId, utcNow),
+                        _ => null
+                    };
+
+                    if (fileLog is not null)
+                    {
+                        pending ??= [];
+                        pending.Add(fileLog);
+                    }
+                }
             }
 
             var changes = BuildChanges(entry);
@@ -261,13 +288,41 @@ public sealed class DataDiffSaveChangesInterceptor(
         Dispatch(items);
     }
 
-    private void Dispatch(List<DataDiffLog> items)
+    private void Dispatch(List<object> items)
     {
         foreach (var item in items)
         {
             queue.Enqueue(item);
         }
     }
+
+    private static FileLog BuildLifecycleFileLog(
+        StoredFile file,
+        string action,
+        string outcome,
+        string? failureCode,
+        Guid? actorId,
+        string? actorName,
+        string? clientIp,
+        string traceId,
+        DateTime utcNow) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        FileId = file.Id,
+        OriginalFileName = LogRedactor.Truncate(file.OriginalFileName, 260) ?? string.Empty,
+        StorageKey = LogRedactor.Truncate(file.StorageKey, 260),
+        ContentType = LogRedactor.Truncate(file.ContentType, 128),
+        SizeBytes = file.SizeBytes,
+        Purpose = LogRedactor.Truncate(file.Purpose, 64),
+        Action = action,
+        Outcome = outcome,
+        FailureCode = failureCode,
+        ActorId = actorId,
+        ActorName = LogRedactor.Truncate(actorName, 100),
+        ClientIp = LogRedactor.Truncate(clientIp, 64),
+        TraceId = LogRedactor.Truncate(traceId, 128) ?? string.Empty,
+        CreatedAtUtc = utcNow
+    };
 
     private static List<DataDiffFieldChange> BuildChanges(EntityEntry entry)
     {

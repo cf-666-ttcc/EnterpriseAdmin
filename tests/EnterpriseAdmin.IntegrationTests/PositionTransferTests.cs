@@ -132,10 +132,9 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         }
         app.AfterTransactionalSave = null;
         Assert.False(await db.Set<TransferBatch>().AnyAsync(b => b.Id == good.Id && b.CompletedAtUtc != null));
-        Assert.False(await db.AuditEvents.AnyAsync(a => a.Action == "positions.import" || a.Action == "positions.create"));
         Assert.True(await db.FileLinks.AnyAsync(l => l.FileId == good.FileId));
         Assert.Equal(0, await db.Positions.CountAsync());
-        output.WriteLine($"T06 before commit batch={good.Id} staged=10 completed=0 successAudits=0 sourceLinked=true");
+        output.WriteLine($"T06 before commit batch={good.Id} staged=10 completed=0 sourceLinked=true");
 
         using (var scope = app.Services.CreateScope())
         {
@@ -144,8 +143,9 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         var completed = await db.Jobs.AsNoTracking().SingleAsync(j => j.Id == jobId);
         Assert.Equal((BackgroundJobStatus.Succeeded, 10), (completed.Status, await db.Positions.CountAsync()));
         Assert.True(await db.Positions.AnyAsync(p => p.Code == "001" && p.Name == "岗位,1"));
-        var audit = await db.AuditEvents.SingleAsync(a => a.Action == "positions.import" && a.ResourceId == good.Id.ToString());
-        Assert.Equal(10, await db.AuditEvents.CountAsync(a => a.Action == "positions.create"));
+        await PostgresApp.WaitUntilAsync(() =>
+            db.AuditEvents.AnyAsync(a => a.Action == "transfers.confirm" && a.ResourceId == good.Id.ToString() && a.Outcome == "Success"));
+        var audit = await db.AuditEvents.FirstAsync(a => a.Action == "transfers.confirm" && a.ResourceId == good.Id.ToString() && a.Outcome == "Success");
         var source = await client.GetStringAsync($"/api/v1/jobs/{jobId}/result");
         Assert.Equal(11, source.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
         output.WriteLine($"F06-B batch={good.Id} job={jobId} writes=10 audit={audit.Id} file={completed.ResultFileId}\n{source}");
@@ -162,7 +162,6 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         Assert.Equal(BackgroundJobStatus.Failed, failed.Status);
         Assert.Contains("第 3 行", failed.ErrorMessage, StringComparison.Ordinal);
         Assert.False(await db.Positions.AnyAsync(p => p.Code == "L1"));
-        Assert.False(await db.AuditEvents.AnyAsync(a => a.Action == "positions.import" && a.ResourceId == late.Id.ToString()));
         output.WriteLine($"conflict batch={late.Id} job={lateJob} writes=0 {failed.ErrorMessage}");
 
         var denied = await PreviewAsync(client, "D1,一,DEPT-A,");
@@ -402,7 +401,9 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         db.Add(grant);
         await db.SaveChangesAsync();
         await VerifyAsync(true, true);
-        Assert.Equal(3, await db.AuditEvents.CountAsync(a => a.Action == "jobs.download_result"));
+        await PostgresApp.WaitUntilAsync(async () =>
+            await db.AuditEvents.CountAsync(a => a.Action == "jobs.downloadresult" && a.Outcome == "Success") == 3);
+        Assert.Equal(3, await db.AuditEvents.CountAsync(a => a.Action == "jobs.downloadresult" && a.Outcome == "Success"));
     }
 
     [PostgresFact]
@@ -455,7 +456,7 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
             Assert.False((await client.GetFromJsonAsync<BackgroundJobDto>(path))!.CanDownloadResult);
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"{path}/result")).StatusCode);
         }
-        Assert.False(await db.AuditEvents.AnyAsync(a => a.Action == "jobs.download_result"));
+        Assert.False(await db.AuditEvents.AnyAsync(a => a.Action == "jobs.downloadresult" && a.Outcome == "Success"));
     }
 
     [PostgresFact]

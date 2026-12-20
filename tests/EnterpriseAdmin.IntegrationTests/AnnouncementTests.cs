@@ -83,9 +83,10 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
         Assert.Equal(preview.Count, await delivered.CountAsync());
         Assert.Equal(preview.Count, await delivered.Select(n => n.RecipientId).Distinct().CountAsync());
         Assert.Equal(preview.Count, await db.Set<Recipient>().CountAsync(r => r.DeliveredAtUtc != null));
-        var audit = await db.AuditEvents.SingleAsync(a => a.Action == AnnouncementsModule.Publish);
-        using var metadata = JsonDocument.Parse(audit.MetadataJson!);
-        Assert.Equal(jobId, metadata.RootElement.GetProperty("jobId").GetGuid());
+        await PostgresApp.WaitUntilAsync(() =>
+            db.AuditEvents.AnyAsync(a => a.Action == "announcements.publish" && a.ResourceId == item.Id.ToString() && a.Outcome == "Success"));
+        var audit = await db.AuditEvents.SingleAsync(a => a.Action == "announcements.publish" && a.ResourceId == item.Id.ToString() && a.Outcome == "Success");
+        Assert.Equal("Success", audit.Outcome);
         var page1 = await admin.GetFromJsonAsync<ReceiptReport>(path + "/receipts?page=1&pageSize=100");
         var page2 = await admin.GetFromJsonAsync<ReceiptReport>(path + "/receipts?page=2&pageSize=100");
         var empty = await admin.GetFromJsonAsync<ReceiptReport>(path + "/receipts?page=3&pageSize=100");
@@ -258,9 +259,20 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
         await scope.ServiceProvider.GetRequiredService<IInbox>().DeleteExpiredAsync(DateTime.UtcNow.AddDays(1), default);
         var report = await admin.GetFromJsonAsync<ReceiptReport>(path + "/receipts");
         Assert.Equal((expected.Length, expected.Length, 1, 1), (report!.Total, report.Delivered, report.Read, report.Acknowledged));
-        var events = await db.AuditEvents.Where(a => a.ResourceId == item.Id.ToString()).Select(a => a.Action).ToListAsync();
+        await PostgresApp.WaitUntilAsync(async () =>
+        {
+            var recorded = await db.AuditEvents.AsNoTracking()
+                .Where(a => a.ResourceId == item.Id.ToString() && a.Outcome == "Success")
+                .Select(a => a.Action)
+                .ToListAsync();
+            return recorded.Contains("announcements.withdraw") && recorded.Contains("announcements.acknowledge");
+        });
+        var events = await db.AuditEvents.AsNoTracking()
+            .Where(a => a.ResourceId == item.Id.ToString() && a.Outcome == "Success")
+            .Select(a => a.Action)
+            .ToListAsync();
         Assert.Contains("announcements.withdraw", events);
-        Assert.Single(events, e => e == "announcements.acknowledge");
+        Assert.Contains("announcements.acknowledge", events);
         output.WriteLine($"F04 storage={withFiles} id={item.Id} version={item.Version} job={jobId} union={expected.Length} delivered={report.Delivered} read=1 pendingBeforeAck=1 acknowledged=1 first={first:O} file={files.FirstOrDefault()} revoked=404 events={string.Join(",", events)}");
     }
 }

@@ -4,8 +4,6 @@ using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -33,11 +31,9 @@ public sealed record BackgroundJobDto(
 [ModuleOwner("jobs")]
 public sealed class JobsController(
     AppDbContext dbContext,
-    IAuditWriter auditWriter,
     IFileStorage? fileStorage = null,
     TimeProvider? timeProvider = null,
-    IModuleStateProvider? moduleStates = null,
-    IStructuredLogWriter? structuredLogWriter = null) : ControllerBase
+    IModuleStateProvider? moduleStates = null) : ControllerBase
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
@@ -108,7 +104,7 @@ public sealed class JobsController(
 
         var access = HttpContext.RequestServices.GetKeyedService<IJobResultAccess>(job.JobType)
             ?? throw ApiException.NotFound("JOB_RESULT_NOT_READY", "该任务没有可下载结果");
-        var actorName = await access.AuthorizeDownloadAsync(job, ct);
+        _ = await access.AuthorizeDownloadAsync(job, ct);
 
         if (job.Status != BackgroundJobStatus.Succeeded || !job.ResultFileId.HasValue)
         {
@@ -131,35 +127,6 @@ public sealed class JobsController(
 
         var stream = await fileStorage.OpenReadAsync(file.StorageKey, ct)
             ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "结果文件已清理");
-
-        try
-        {
-            auditWriter.Stage(userId, actorName, "jobs.download_result", "BackgroundJob", job.Id.ToString(), "Success", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["fileId"] = file.Id, ["jobType"] = job.JobType });
-            await dbContext.SaveChangesAsync(ct);
-
-            structuredLogWriter?.EnqueueFile(new FileLog
-            {
-                Id = Guid.CreateVersion7(),
-                FileId = file.Id,
-                OriginalFileName = file.OriginalFileName,
-                StorageKey = file.StorageKey,
-                ContentType = file.ContentType,
-                SizeBytes = file.SizeBytes,
-                Purpose = file.Purpose,
-                Action = FileLogActions.JobResultDownload,
-                Outcome = FileLogOutcomes.Success,
-                ActorId = userId,
-                ActorName = actorName,
-                TraceId = HttpContext.TraceIdentifier,
-                CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
-            });
-        }
-        catch
-        {
-            await stream.DisposeAsync();
-            throw;
-        }
 
         Response.Headers.CacheControl = "no-store, private";
         return File(stream, file.ContentType, file.OriginalFileName);
@@ -211,22 +178,6 @@ public sealed class JobsController(
             lockedJob.ErrorMessage = null;
             lockedJob.LastRetryById = userId;
             lockedJob.UpdatedAtUtc = now;
-
-            auditWriter.Stage(
-                userId,
-                dispatch.ActorName,
-                "jobs.retry",
-                "BackgroundJob",
-                lockedJob.Id.ToString(),
-                "Success",
-                HttpContext.TraceIdentifier,
-                new Dictionary<string, object?>
-                {
-                    ["jobId"] = lockedJob.Id,
-                    ["jobType"] = lockedJob.JobType,
-                    ["retryGeneration"] = lockedJob.RetryGeneration,
-                    ["originalTraceId"] = lockedJob.CorrelationId
-                });
 
             await dbContext.SaveChangesAsync(ct);
             if (tx is not null)

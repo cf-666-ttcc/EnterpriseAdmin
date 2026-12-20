@@ -28,7 +28,6 @@ public sealed class AnnouncementService(
     IAuthorizationScopeService auth,
     UserJobDispatcher queue,
     IBackgroundJobClient hangfire,
-    IAuditWriter audit,
     TimeProvider time,
     IFileReferences references,
     IInbox inbox,
@@ -40,31 +39,6 @@ public sealed class AnnouncementService(
     private readonly IRealtimePublisher _realtime = realtime ?? NullRealtimePublisher.Instance;
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
-
-    private void Stage(
-        UserAuthContext actor,
-        Announcement item,
-        string action,
-        string trace,
-        int? count = null,
-        Dictionary<string, object?>? extra = null)
-    {
-        var meta = new Dictionary<string, object?>
-        {
-            ["announcementVersion"] = item.Version,
-            ["recipientCount"] = count,
-            ["jobId"] = item.JobId,
-            ["scheduledJobId"] = item.ScheduledJobId
-        };
-        if (extra is not null)
-        {
-            foreach (var (k, v) in extra)
-            {
-                meta[k] = v;
-            }
-        }
-        audit.Stage(actor.UserId, actor.DisplayName, action, "Announcement", item.Id.ToString(), "Success", trace, meta);
-    }
 
     private static FileResource Resource(Guid id) => new(AnnouncementsModule.Purpose, "Announcement", id);
 
@@ -115,7 +89,6 @@ public sealed class AnnouncementService(
             item.PublishFailedReason = null;
             item.PublishFailedAtUtc = null;
             await BindAsync(item, draft.Files, token);
-            Stage(actor, item, AnnouncementsModule.Manage, trace);
             await db.SaveChangesAsync(token);
             return AnnouncementQueries.View(item);
         }, ct);
@@ -217,10 +190,6 @@ public sealed class AnnouncementService(
             db.AddRange(people);
             var job = queue.Stage(owner, AnnouncementsModule.Delivery, id, item.Version.ToString(), trace);
             item.JobId = job.Id;
-            Stage(actor, item, AnnouncementsModule.Publish, trace, people.Count, new Dictionary<string, object?>
-            {
-                ["jobType"] = AnnouncementsModule.Delivery
-            });
             await db.SaveChangesAsync(token);
             return job;
         }, ct);
@@ -306,13 +275,6 @@ public sealed class AnnouncementService(
             };
             db.Add(run);
 
-            Stage(actor, item, "announcements.schedule", trace, extra: new Dictionary<string, object?>
-            {
-                ["scheduleRunId"] = run.Id,
-                ["scheduledAtUtc"] = scheduledAtUtc,
-                ["timezone"] = normalizedTz
-            });
-
             await db.SaveChangesAsync(token);
             return (item, run);
         }, ct);
@@ -395,12 +357,6 @@ public sealed class AnnouncementService(
             pendingRun.CancelledAtUtc = cancelNow;
             pendingRun.ExecutionTraceId = trace.Length > 128 ? trace[..128] : trace;
         }
-
-        Stage(actor, item, "announcements.cancel_schedule", trace, extra: new Dictionary<string, object?>
-        {
-            ["scheduleRunId"] = pendingRun?.Id,
-            ["scheduledJobId"] = oldScheduledJobId
-        });
 
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
@@ -491,28 +447,6 @@ public sealed class AnnouncementService(
                     $"announcement-sched-fail:{item.Id:N}:{scheduledVersion:N}",
                     now);
 
-                var publisherName = await db.Users.AsNoTracking()
-                    .Where(u => u.Id == publisherId)
-                    .Select(u => u.DisplayName)
-                    .FirstOrDefaultAsync(ct) ?? "System";
-
-                audit.Stage(
-                    publisherId,
-                    publisherName,
-                    isExpired ? "announcements.scheduled_publish_expired" : "announcements.scheduled_publish_failed",
-                    "Announcement",
-                    item.Id.ToString(),
-                    "Failure",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["announcementVersion"] = item.Version,
-                        ["scheduleRunId"] = scheduleRun?.Id,
-                        ["scheduledJobId"] = scheduledJobId,
-                        ["failureCode"] = reasonCode,
-                        ["reason"] = safeReason
-                    });
-
                 await db.SaveChangesAsync(ct);
                 if (tx is not null) await tx.CommitAsync(ct);
             }
@@ -597,14 +531,6 @@ public sealed class AnnouncementService(
                                 scheduleRun.ExecutedAtUtc = now;
                             }
 
-                            Stage(actor, item, "announcements.scheduled_publish", traceId, people.Count, new Dictionary<string, object?>
-                            {
-                                ["scheduleRunId"] = scheduleRun?.Id,
-                                ["scheduledJobId"] = scheduledJobId,
-                                ["jobId"] = deliveryJob.Id,
-                                ["jobType"] = AnnouncementsModule.Delivery
-                            });
-
                             await db.SaveChangesAsync(ct);
                             if (tx is not null) await tx.CommitAsync(ct);
                         }
@@ -640,7 +566,6 @@ public sealed class AnnouncementService(
             .Distinct()
             .ToListAsync(ct);
         await inbox.WithdrawAsync(delivered, new NotificationMessage("announcement.withdrawn", []), ct);
-        Stage(actor, item, AnnouncementsModule.Withdraw, trace);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
@@ -694,9 +619,6 @@ public sealed class AnnouncementService(
         Guid[] managerIds = [];
         if (first == 1)
         {
-            var actor = await auth.GetCurrentUserContextAsync(user, ct);
-            audit.Stage(user, actor.DisplayName, "announcements.acknowledge", "Announcement", id.ToString(), "Success",
-                trace, new Dictionary<string, object?> { ["announcementVersion"] = version });
             var ownerInfo = await db.Set<Announcement>().AsNoTracking()
                 .Where(a => a.Id == id)
                 .Select(a => new { a.AuthorId, a.PublisherId })

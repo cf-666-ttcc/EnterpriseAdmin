@@ -10,33 +10,33 @@
 
 | 序号 | 菜单名称 | 菜单编码 (`Code`) | 前端路由 (`Path`) | 前端页面组件 | 对应数据表 | 写入策略 |
 | :---: | --- | --- | --- | --- | --- | --- |
-| 1 | 登录日志 | `menu.login_logs` | `/audit/login-logs` | `LoginLogsPage` | `login_logs` | 业务同步写入 |
-| 2 | 操作日志 | `menu.audit` | `/audit` | `AuditLogPage` | `audit_events` | 与业务同事务同步写入 |
-| 3 | 异常日志 | `menu.exception_logs` | `/logs/exceptions` | `ExceptionLogsPage` | `exception_logs` | 5xx 同步兜底 / 后台异步批量 |
+| 1 | 登录日志 | `menu.login_logs` | `/audit/login-logs` | `LoginLogsPage` | `login_logs` | 认证链路同步写入 |
+| 2 | 操作日志 | `menu.audit` | `/audit` | `AuditLogPage` | `audit_events` | 全局过滤器异步批量 / 安全拒绝同步兜底 |
+| 3 | 异常日志 | `menu.exception_logs` | `/logs/exceptions` | `ExceptionLogsPage` | `exception_logs` | 5xx 同步兜底 / 后台与 Logger 异步批量 |
 | 4 | 差异日志 | `menu.diff_logs` | `/logs/diffs` | `DiffLogsPage` | `diff_logs` | 事务提交后异步批量 |
 | 5 | 消息日志 | `menu.message_logs` | `/logs/messages` | `MessageLogsPage` | `message_logs` | 事务提交后 / 推送后异步批量 |
 | 6 | 请求日志 | `menu.request_logs` | `/logs/requests` | `RequestLogsPage` | `request_logs` | 中间件异步批量 |
 | 7 | 事件日志 | `menu.event_logs` | `/logs/events` | `EventLogsPage` | `event_logs` | 发布/消费/任务执行后异步批量 |
-| 8 | 文件日志 | `menu.file_logs` | `/logs/files` | `FileLogsPage` | `file_logs` | 文件操作完成后异步批量 |
+| 8 | 文件日志 | `menu.file_logs` | `/logs/files` | `FileLogsPage` | `file_logs` | 全局过滤器与 EF 拦截器自动异步批量 |
 
 > **权限模型**：全部 8 类日志页面与只读查询接口统一沿用既有权限 **`audit.read`**（默认随 `ProductionMenuInitializer` 自动授权给内置角色 `SYSTEMADMIN` 与 `AUDITOR`）。操作日志导出按钮受按钮编码 `btn.audit.export` 控制。
 >
 > **向后兼容**：原有 `/audit`、`audit_events` 与 `/audit/login-logs`、`login_logs` 保持原路由与表结构不变；既有数据库在执行 `--init-menus` 后会自动将顶级 `menu.audit` 与 `menu.login_logs` 平滑归组至 `dir.logs` 下。
 
-### 1.1 自动采集与可选手动增强一览
+### 1.1 全自动采集机制一览（业务代码零手动日志声明）
 
-全部 8 类日志均已具备全自动采集或自动兜底能力，新业务模块默认**无需编写样板日志代码**；强合规场景可按需叠加精细化埋点（框架自动去重，不产生双份记录）：
+全部 8 类日志均由框架层中间件、全局 MVC Filter、EF Core 拦截器、消息/事件管线与 `ILoggerProvider` **100% 自动采集**。业务控制器、业务服务与后台任务中**不再需要**任何手动 `IAuditWriter`、`[AuditAction]`、`[SkipAutoAudit]` 或 `IStructuredLogWriter.EnqueueFile(...)` 声明：
 
-| 日志类型 | 自动采集机制 | 可选手动增强场景 |
+| 日志类型 | 框架级自动采集切面 | 覆盖范围与说明 |
 | --- | --- | --- |
-| **请求日志** | `RequestLoggingMiddleware` 全自动捕获 `/api/*` | 无需手动 |
-| **差异日志** | `DataDiffSaveChangesInterceptor` 全自动捕获 `AppDbContext` 实体变更 | 无需手动（仅原生 SQL / `ExecuteUpdate` 不经过 EF ChangeTracker） |
-| **异常日志** | `GlobalExceptionHandler` + `Hangfire` + `CAP` + **`ExceptionLogLoggerProvider`（自动捕获全应用 `_logger.LogError(ex, ...)`）** | 已全自动覆盖并基于 `StructuredExceptionTracker` 自动去重 |
-| **操作日志** | **`AutoAuditActionFilter` 全自动兜底所有 API 写请求（POST/PUT/PATCH/DELETE）** | 可贴 `[AuditAction("orders.approve", ResourceType = "Order")]` 声明精确动作名；强合规需与业务同事务或附带业务 metadata 时调用 `IAuditWriter.Stage(...)`（框架自动跳过兜底，不重复）；噪音接口可贴 `[SkipAutoAudit]` |
-| **文件日志** | `FilesController` / `FileCenterService` / `JobsController` + **`AutoFileLogFilter` 自动兜底任意控制器的 `IFormFile` 上传与 `FileResult` 下载** | 自定义物理文件操作可调用 `IStructuredLogWriter.EnqueueFile(...)`（自动去重） |
-| **事件日志** | 经 `IIntegrationEventBus` / Hangfire / 定时任务全自动捕获 | 绕过 CAP/Hangfire 自建队列时调用 `IStructuredLogWriter.EnqueueEvent(...)` |
-| **消息日志** | 站内通知 / 公告（`NotificationCommitInterceptor`）与 `SignalRRealtimePublisher` 全自动捕获 | 后续新增 Email/SMS/Webhook 发送通道时调用 `IStructuredLogWriter.EnqueueMessage(...)` |
-| **登录日志** | 账号登录/失败/锁定/登出/强制下线已全闭环 | 新增 SSO/OAuth 等新认证入口时调用 `ILoginLogWriter.WriteAsync(...)` |
+| **操作日志** | `AutoAuditActionFilter` + 3 个自动安全中间件（`GlobalExceptionHandler` / `CsrfValidationMiddleware` / `IpAllowlistMiddleware`） | 自动捕获全部 `/api/*` 写请求（`POST`/`PUT`/`PATCH`/`DELETE`）与敏感导出下载（`GET /api/v1/jobs/{id}/result`），自动提取动作名 `{controller}.{action}`、资源 ID（路由参数/入参/2xx 返回 DTO `Id`）、操作人与业务异常码；权限拒绝（403）、CSRF 与 IP 白名单拒绝由安全中间件即时同步落库，且自动避免重复记录 |
+| **文件日志** | `AutoFileLogFilter` + `DataDiffSaveChangesInterceptor` | `AutoFileLogFilter` 自动捕获全部 `IFormFile` 上传与 `FileResult` 下载/预览/任务结果下载（自动识别 `Upload` / `Download` / `Preview` / `JobResultDownload` 并提取 `FileId`/`Purpose`/`DurationMs`）；`DataDiffSaveChangesInterceptor` 在数据库事务提交后自动捕获 `StoredFile` 状态变迁（`Active → Deleted` 记录 `Delete`，`Deleted → Active/Missing` 记录 `Restore`） |
+| **异常日志** | `GlobalExceptionHandler` + `ExceptionLogLoggerProvider` + Hangfire / CAP 过滤器 | 自动捕获 HTTP 5xx（及可选 4xx）、全应用所有 `_logger.LogError(ex, ...)`、后台任务与集成事件异常，通过 `StructuredExceptionTracker` 自动去重 |
+| **差异日志** | `DataDiffSaveChangesInterceptor` | 自动捕获 `AppDbContext` 业务实体的字段级 `Insert`/`Update`/`Delete` 前后值，仅在事务提交后投递并自动剔除凭据字段与日志表 |
+| **请求日志** | `RequestLoggingMiddleware` | 自动捕获 `/api/*` 入站请求耗时、状态码、流量字节与慢请求，自动跳过正常 GET 日志查询以防递归 |
+| **事件日志** | `CapIntegrationEventBus` + `CapEventLogSubscribeFilter` + `HangfireJobInfrastructure` + `RecurringTaskExecutor` | 自动捕获集成事件发布/消费与后台/定时任务执行全生命周期 |
+| **消息日志** | `NotificationCommitInterceptor` + `SignalRRealtimePublisher` | 自动捕获站内通知、公告投递/撤回及 SignalR 实时推送结果 |
+| **登录日志** | `ILoginLogWriter`（认证/会话核心基础设施） | 覆盖账号登录成功/失败/锁定、主动退出、强制下线及 IP 白名单拒绝事件 |
 
 ---
 
@@ -46,26 +46,26 @@
 
 ```mermaid
 flowchart LR
-    subgraph Producers["采集切面（Producers）"]
+    subgraph Producers["全自动采集切面（Producers）"]
         P1["Auth / Session\nLoginLogWriter"]
-        P2["业务模块\nIAuditWriter"]
-        P3["GlobalExceptionHandler\nHangfire / CAP 错误"]
-        P4["DataDiffSaveChangesInterceptor\n(EF Core 事务提交后)"]
+        P2["AutoAuditActionFilter\n+ 安全中间件 (403/CSRF/IP)"]
+        P3["GlobalExceptionHandler\nExceptionLogLoggerProvider\nHangfire / CAP 错误"]
+        P4["DataDiffSaveChangesInterceptor\n(实体差异 + StoredFile 生命周期)"]
         P5["RequestLoggingMiddleware\n(/api/* 入站请求)"]
         P6["NotificationCommitInterceptor\nSignalRRealtimePublisher"]
         P7["CapIntegrationEventBus\nCapEventLogSubscribeFilter\nHangfire / RecurringTask"]
-        P8["FilesController / FileCenterService\nJobsController"]
+        P8["AutoFileLogFilter\n(上传/下载/预览/结果导出)"]
     end
 
-    subgraph SyncPath["强一致同步通道"]
-        DBSync[("PostgreSQL\nlogin_logs / audit_events\nexception_logs (5xx 兜底)")]
+    subgraph SyncPath["即时同步兜底通道"]
+        DBSync[("PostgreSQL\nlogin_logs / audit_events (安全拒绝)\nexception_logs (5xx 兜底)")]
     end
 
     subgraph AsyncPath["非阻塞异步采集管线"]
         Redactor["LogRedactor\n(敏感键脱敏 + 截断)"]
         Channel["LogIngestionChannel\n(Bounded Channel, 容量 10,000)\n满载丢弃 + AppMetrics 计数"]
         Worker["LogIngestionWorker\n(每 100 条或 1s 批量落库\n停机排空 + 异常隔离)"]
-        DBAsync[("PostgreSQL\nexception_logs / diff_logs\nrequest_logs / message_logs\nevent_logs / file_logs")]
+        DBAsync[("PostgreSQL\naudit_events / exception_logs / diff_logs\nrequest_logs / message_logs\nevent_logs / file_logs")]
     end
 
     subgraph Query["查询与关联"]
@@ -75,9 +75,10 @@ flowchart LR
     end
 
     P1 --> DBSync
-    P2 --> DBSync
+    P2 -->|"403/CSRF/IP 拒绝"| DBSync
+    P2 -->|"常规写操作/导出下载"| Redactor
     P3 -->|"HTTP 5xx 同步兜底"| DBSync
-    P3 -->|"后台/事件异常"| Redactor
+    P3 -->|"Logger / 后台 / 事件异常"| Redactor
     P4 --> Redactor
     P5 --> Redactor
     P6 --> Redactor
@@ -116,8 +117,8 @@ flowchart LR
 
 ### 3.2 操作日志 / 审计日志（`audit_events`）
 
-- **职责**：与业务操作在**同一数据库事务**中写入关键安全与业务变更事件，保证业务成功则审计必落库。
-- **核心字段**：`ActorId`、`ActorName`、`Action`（如 `users.update`、`roles.grant`）、`ResourceType`、`ResourceId`、`Outcome`（`Success` / `Failure` / `Denied`）、`ClientIp`、`MetadataJson`、`TraceId`、`CreatedAtUtc`。
+- **职责**：由全局 `AutoAuditActionFilter` 自动记录全部 API 写操作与导出下载，配合安全中间件（`GlobalExceptionHandler`、`CsrfValidationMiddleware`、`IpAllowlistMiddleware`）同步记录权限/CSRF/IP 拒绝事件，无需业务代码手动埋点。
+- **核心字段**：`ActorId`、`ActorName`、`Action`（自动推断为 `{controller}.{action}`，如 `users.update`、`roles.updategrants`）、`ResourceType`、`ResourceId`、`Outcome`（`Success` / `Failure` / `Denied`）、`ClientIp`、`MetadataJson`、`TraceId`、`CreatedAtUtc`。
 - **页面特性**：支持异步脱敏 CSV 导出（受 `btn.audit.export` 权限控制）、跨模块业务追踪抽屉（`AuditDetailDrawer`，关联岗位导入批次、公告调度与后台任务尝试，详见 [docs/audit-detail-integration.md](audit-detail-integration.md)），以及点击 `TraceId` 打开全链路时间线。
 
 ### 3.3 异常日志（`exception_logs`）

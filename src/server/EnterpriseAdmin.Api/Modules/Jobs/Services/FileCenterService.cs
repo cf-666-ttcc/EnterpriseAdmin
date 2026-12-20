@@ -3,8 +3,6 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -26,21 +24,17 @@ public sealed class FileCenterService
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
-    private readonly IStructuredLogWriter? _structuredLogWriter;
 
     private readonly Dictionary<string, FilePurpose> _purposes;
 
     public FileCenterService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         IEnumerable<FilePurpose> purposes,
         IFileStorage? fileStorage = null,
-        TimeProvider? timeProvider = null,
-        IStructuredLogWriter? structuredLogWriter = null)
+        TimeProvider? timeProvider = null)
     {
         _purposes = purposes.Concat([
             new FilePurpose(FilePurpose.General, "通用文件", null, GeneralRetentionHours, true),
@@ -48,10 +42,8 @@ public sealed class FileCenterService
         ]).ToDictionary(p => p.Code, StringComparer.Ordinal);
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _structuredLogWriter = structuredLogWriter;
     }
 
     public static bool IsPreviewableContentType(string contentType) =>
@@ -240,7 +232,8 @@ public sealed class FileCenterService
 
     public async Task DeleteMineAsync(Guid userId, Guid id, string traceId, CancellationToken ct)
     {
-        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+        _ = traceId;
+        await _authScope.GetCurrentUserContextAsync(userId, ct);
 
         await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
@@ -274,50 +267,19 @@ public sealed class FileCenterService
             file.DeletedById = userId;
             file.ExpiresAtUtc = utcNow.AddHours(RecycleRetentionHours);
 
-            _auditWriter.Stage(
-                userId,
-                actor.DisplayName,
-                "files.delete",
-                "StoredFile",
-                file.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fileId"] = file.Id,
-                    ["fileName"] = file.OriginalFileName,
-                    ["sizeBytes"] = file.SizeBytes
-                });
-
             await _dbContext.SaveChangesAsync(token);
-
-            _structuredLogWriter?.EnqueueFile(new FileLog
-            {
-                Id = Guid.CreateVersion7(),
-                FileId = file.Id,
-                OriginalFileName = file.OriginalFileName,
-                StorageKey = file.StorageKey,
-                ContentType = file.ContentType,
-                SizeBytes = file.SizeBytes,
-                Purpose = file.Purpose,
-                Action = FileLogActions.Delete,
-                Outcome = FileLogOutcomes.Success,
-                ActorId = userId,
-                ActorName = actor.DisplayName,
-                TraceId = traceId,
-                CreatedAtUtc = utcNow
-            });
         }, ct);
     }
 
     public async Task<FileListItemDto> RestoreMineAsync(Guid userId, Guid id, string traceId, CancellationToken ct)
     {
+        _ = traceId;
         if (_fileStorage is null)
         {
             throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法恢复文件");
         }
 
-        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+        await _authScope.GetCurrentUserContextAsync(userId, ct);
 
         var restored = await PostgresRetry.ExecuteSerializableAsync<FileListItemDto?>(_dbContext, async token =>
         {
@@ -349,39 +311,8 @@ public sealed class FileCenterService
             if (!contentExists)
             {
                 file.Status = "Missing";
-                _auditWriter.Stage(
-                    userId,
-                    actor.DisplayName,
-                    "files.restore",
-                    "StoredFile",
-                    file.Id.ToString(),
-                    "Failed",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["fileId"] = file.Id,
-                        ["fileName"] = file.OriginalFileName,
-                        ["sizeBytes"] = file.SizeBytes
-                    });
                 await _dbContext.SaveChangesAsync(token);
-                _structuredLogWriter?.EnqueueFile(new FileLog
-                {
-                    Id = Guid.CreateVersion7(),
-                    FileId = file.Id,
-                    OriginalFileName = file.OriginalFileName,
-                    StorageKey = file.StorageKey,
-                    ContentType = file.ContentType,
-                    SizeBytes = file.SizeBytes,
-                    Purpose = file.Purpose,
-                    Action = FileLogActions.Restore,
-                    Outcome = FileLogOutcomes.Failed,
-                    FailureCode = "FILE_CONTENT_MISSING",
-                    ActorId = userId,
-                    ActorName = actor.DisplayName,
-                    TraceId = traceId,
-                    CreatedAtUtc = utcNow
-                });
-                // Return null so the serializable transaction commits the Missing status and failed audit before throwing 409.
+                // Return null so the serializable transaction commits the Missing status before throwing 409.
                 return null;
             }
 
@@ -390,38 +321,7 @@ public sealed class FileCenterService
             file.DeletedById = null;
             file.ExpiresAtUtc = utcNow.AddHours(GetPurpose(file.Purpose).RetentionHours);
 
-            _auditWriter.Stage(
-                userId,
-                actor.DisplayName,
-                "files.restore",
-                "StoredFile",
-                file.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fileId"] = file.Id,
-                    ["fileName"] = file.OriginalFileName,
-                    ["sizeBytes"] = file.SizeBytes
-                });
-
             await _dbContext.SaveChangesAsync(token);
-            _structuredLogWriter?.EnqueueFile(new FileLog
-            {
-                Id = Guid.CreateVersion7(),
-                FileId = file.Id,
-                OriginalFileName = file.OriginalFileName,
-                StorageKey = file.StorageKey,
-                ContentType = file.ContentType,
-                SizeBytes = file.SizeBytes,
-                Purpose = file.Purpose,
-                Action = FileLogActions.Restore,
-                Outcome = FileLogOutcomes.Success,
-                ActorId = userId,
-                ActorName = actor.DisplayName,
-                TraceId = traceId,
-                CreatedAtUtc = utcNow
-            });
 
             var links = await _dbContext.FileLinks
                 .AsNoTracking()

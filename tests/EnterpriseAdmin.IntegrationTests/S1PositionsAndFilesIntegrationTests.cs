@@ -309,15 +309,21 @@ public sealed class S1PositionsAndFilesIntegrationTests
         Assert.Equal(HttpStatusCode.Conflict, restoreMissing.StatusCode);
         Assert.Contains("FILE_CONTENT_MISSING", await restoreMissing.Content.ReadAsStringAsync());
 
-        // Verify PostgreSQL committed Missing status and Failed audit event (not rolled back on 409)
+        // Verify PostgreSQL committed Missing status and automatic failure audit + FileLog (not rolled back on 409)
         using (var scope = app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var missingRow = await db.Files.AsNoTracking().SingleAsync(f => f.Id == uploaded.Id);
             Assert.Equal("Missing", missingRow.Status);
+            await PostgresApp.WaitUntilAsync(async () =>
+                await db.AuditEvents.AsNoTracking().AnyAsync(a => a.Action == "files.restore" && a.ResourceId == uploaded.Id.ToString() && a.Outcome == "Failure")
+                && await db.FileLogs.AsNoTracking().AnyAsync(f => f.FileId == uploaded.Id && f.Action == "Restore" && f.Outcome == "Failed" && f.FailureCode == "FILE_CONTENT_MISSING"));
             var failedAudit = await db.AuditEvents.AsNoTracking()
-                .AnyAsync(a => a.Action == "files.restore" && a.ResourceId == uploaded.Id.ToString() && a.Outcome == "Failed");
+                .AnyAsync(a => a.Action == "files.restore" && a.ResourceId == uploaded.Id.ToString() && a.Outcome == "Failure");
             Assert.True(failedAudit);
+            var failedFileLog = await db.FileLogs.AsNoTracking()
+                .AnyAsync(f => f.FileId == uploaded.Id && f.Action == "Restore" && f.Outcome == "Failed" && f.FailureCode == "FILE_CONTENT_MISSING");
+            Assert.True(failedFileLog);
         }
 
         // Upload second unlinked file, expire it, run cleanup twice -> idempotent (1 then 0)

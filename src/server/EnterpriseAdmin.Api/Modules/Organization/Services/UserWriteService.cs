@@ -23,7 +23,6 @@ public sealed partial class UserWriteService
     private readonly AppDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
     private readonly IReadOnlyList<IUserDeactivationHook> _deactivationHooks;
     private readonly IRealtimePublisher _realtime;
@@ -33,7 +32,6 @@ public sealed partial class UserWriteService
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null,
         IEnumerable<IUserDeactivationHook>? deactivationHooks = null,
         IRealtimePublisher? realtime = null,
@@ -42,7 +40,6 @@ public sealed partial class UserWriteService
         _dbContext = dbContext;
         _userManager = userManager;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _deactivationHooks = (deactivationHooks ?? []).ToList();
         _realtime = realtime ?? NullRealtimePublisher.Instance;
@@ -160,8 +157,6 @@ public sealed partial class UserWriteService
                 });
             }
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.create", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["userName"] = user.UserName, ["targetUserId"] = user.Id });
             await _dbContext.SaveChangesAsync(token);
 
             var roles = await _userManager.GetRolesAsync(user);
@@ -342,16 +337,6 @@ public sealed partial class UserWriteService
             });
         }
 
-        _auditWriter.Stage(currentUserId, actor.DisplayName, "users.update", "User", user.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?>
-            {
-                ["targetUserId"] = user.Id,
-                ["departmentId"] = user.DepartmentId,
-                ["fromDepartmentId"] = oldDepartmentId,
-                ["toDepartmentId"] = user.DepartmentId,
-                ["fromPositionId"] = oldPositionId,
-                ["toPositionId"] = user.PositionId
-            });
         await _dbContext.SaveChangesAsync(token);
 
         return MapUser(user, departmentName, positionName, currentRoles, _timeProvider.GetUtcNow());
@@ -389,8 +374,6 @@ public sealed partial class UserWriteService
                 await hook.OnUserDisabledAsync(user.Id, currentUserId, actor.DisplayName, traceId, utcNow, token);
             }
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.disable", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["targetUserId"] = user.Id });
             await _dbContext.SaveChangesAsync(token);
         }
     }
@@ -437,8 +420,6 @@ public sealed partial class UserWriteService
         if (preview) return;
         user.IsActive = true;
         user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(currentUserId, actor.DisplayName, "users.enable", "User", user.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["targetUserId"] = user.Id });
         await _dbContext.SaveChangesAsync(token);
     }
 
@@ -496,8 +477,6 @@ public sealed partial class UserWriteService
             }
 
             EnsureIdentitySucceeded(await _userManager.UpdateSecurityStampAsync(user), "USER_STAMP_UPDATE_FAILED", "刷新账号安全令牌失败");
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.assign_roles", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["targetUserId"] = user.Id, ["roleName"] = string.Join(",", targetRoles) });
             await _dbContext.SaveChangesAsync(token);
 
             var updatedRoles = await _userManager.GetRolesAsync(user);
@@ -560,13 +539,6 @@ public sealed partial class UserWriteService
                 sessionIds.Add(session.Id);
             }
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.reset_password", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?>
-                {
-                    ["targetUserId"] = user.Id,
-                    ["requirePasswordChange"] = request.RequirePasswordChange,
-                    ["unlocked"] = request.UnlockAccount
-                });
             await _dbContext.SaveChangesAsync(token);
             return sessionIds;
         }, ct);
@@ -595,17 +567,10 @@ public sealed partial class UserWriteService
             EnsureCanModifyTargetUser(actor.Roles, targetRoles);
 
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-            var previousLockoutEndUtc = user.LockoutEnd?.UtcDateTime;
             user.LockoutEnd = null;
             user.AccessFailedCount = 0;
             user.UpdatedAtUtc = utcNow;
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.unlock", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?>
-                {
-                    ["targetUserId"] = user.Id,
-                    ["previousLockoutEndUtc"] = previousLockoutEndUtc?.ToString("O")
-                });
             await _dbContext.SaveChangesAsync(token);
         }, ct);
     }

@@ -112,7 +112,7 @@ public sealed class RecurringTaskServiceUnitTests
 
         var manager = new StubRecurringJobManager();
         var handler = new FakeHandler();
-        var service = new RecurringTaskService(db, manager, [handler], new AuditWriter(db), clock);
+        var service = new RecurringTaskService(db, manager, [handler], clock);
 
         // 1. Validation checks
         await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(

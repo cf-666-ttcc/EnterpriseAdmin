@@ -81,13 +81,24 @@ public sealed class CacheManagementIntegrationTests
         var overviewAfterEvictAll = await sysadmin.GetFromJsonAsync<CacheOverviewDto>("/api/v1/cache/overview");
         Assert.True((overviewAfterEvictAll!.Backend.AuthGeneration ?? 0) > genBefore);
 
+        await PostgresApp.WaitUntilAsync(async () =>
+        {
+            var recorded = await db.AuditEvents
+                .AsNoTracking()
+                .Where(a => a.Action.StartsWith("cache.") && a.Outcome == "Success")
+                .Select(a => a.Action)
+                .ToListAsync();
+            return recorded.Contains("cache.evicttarget")
+                && recorded.Contains("cache.warmupall")
+                && recorded.Contains("cache.evictall");
+        });
         var actions = await db.AuditEvents
             .AsNoTracking()
-            .Where(a => a.Action.StartsWith("cache."))
+            .Where(a => a.Action.StartsWith("cache.") && a.Outcome == "Success")
             .Select(a => a.Action)
             .ToListAsync();
-        Assert.Contains("cache.evict_target", actions);
-        Assert.Contains("cache.warmup_all", actions);
-        Assert.Contains("cache.evict_all", actions);
+        Assert.Contains("cache.evicttarget", actions);
+        Assert.Contains("cache.warmupall", actions);
+        Assert.Contains("cache.evictall", actions);
     }
 }

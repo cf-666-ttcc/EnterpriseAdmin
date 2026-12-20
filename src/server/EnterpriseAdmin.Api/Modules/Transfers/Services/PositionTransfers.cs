@@ -7,7 +7,6 @@ using Microsoft.Extensions.Options;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
@@ -20,7 +19,7 @@ using static EnterpriseAdmin.Api.Modules.Transfers.TransfersModule;
 namespace EnterpriseAdmin.Api.Modules.Transfers.Services;
 
 public sealed class PositionTransfers(AppDbContext db, IPositionOperations positions, IAuthorizationScopeService auth,
-    UserJobDispatcher queue, IAuditWriter audit, TimeProvider clock, IOptions<ExportsOptions> limits, IFileReferences files,
+    UserJobDispatcher queue, TimeProvider clock, IOptions<ExportsOptions> limits, IFileReferences files,
     SystemSettingValidator? settings = null)
 {
     internal static FileResource Source(Guid id) => new(Purpose, ResourceType, id);
@@ -71,8 +70,8 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
                 !db.Jobs.Any(j => j.JobType == Report && j.DeduplicationKey == b.Id.ToString()))
             .ExecuteDeleteAsync(ct);
         db.Add(batch);
-        audit.Stage(owner, actor.DisplayName, "positions.preview", "TransferBatch", batch.Id.ToString(), "Success",
-            trace, new Dictionary<string, object?> { ["fileId"] = file.Id, ["batchId"] = batch.Id });
+        _ = actor;
+        _ = trace;
         await db.SaveChangesAsync(ct);
         return View(batch);
     }
@@ -139,14 +138,6 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
             stagedJob = queue.Stage(owner, PositionsImport, id, id.ToString(), trace);
             jobId = stagedJob.Id;
             batch.JobId = jobId;
-            audit.Stage(owner, actor.DisplayName, "positions.confirm", "TransferBatch", id.ToString(), "Success", trace,
-                new Dictionary<string, object?>
-                {
-                    ["jobId"] = jobId,
-                    ["jobType"] = PositionsImport,
-                    ["batchId"] = id,
-                    ["fileId"] = batch.FileId
-                });
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }

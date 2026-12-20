@@ -142,8 +142,7 @@ public sealed class Phase5RoleOpsUnitTests
         var authCache = new AuthCache(sp.GetRequiredService<HybridCache>());
         var authScope = new AuthorizationScopeService(db);
         var menuAuth = new MenuAuthorizationService(db, authCache, moduleStatuses is not null ? new StubModuleStateProvider(moduleStatuses) : null);
-        var auditWriter = new AuditWriter(db, timeProvider: clock);
-        var roleManagement = new RoleManagementService(db, roleManager, userManager, authScope, auditWriter, clock);
+        var roleManagement = new RoleManagementService(db, roleManager, userManager, authScope, clock);
         var effectivePermissions = new EffectivePermissionService(
             db,
             authScope,
@@ -210,7 +209,6 @@ public sealed class Phase5RoleOpsUnitTests
         Assert.Null(await f.Db.Roles.FirstOrDefaultAsync(r => r.Id == f.CustomRole.Id));
         Assert.Empty(await f.Db.RolePermissionGrants.Where(g => g.RoleId == f.CustomRole.Id).ToListAsync());
         Assert.Empty(await f.Db.RoleMenus.Where(rm => rm.RoleId == f.CustomRole.Id).ToListAsync());
-        Assert.Contains(await f.Db.AuditEvents.ToListAsync(), a => a.Action == "roles.delete" && a.ResourceId == f.CustomRole.Id.ToString());
     }
 
     [Fact]
@@ -328,8 +326,7 @@ public sealed class Phase5RoleOpsUnitTests
         // Last active SystemAdmin cannot be removed even by another SystemAdmin-privileged actor
         var externalActorId = Guid.CreateVersion7();
         var stubScope = new ExternalSysAdminScopeStub(externalActorId);
-        var auditWriter = new AuditWriter(f.Db);
-        var svcWithStub = new RoleManagementService(f.Db, f.RoleManager, f.UserManager, stubScope, auditWriter);
+        var svcWithStub = new RoleManagementService(f.Db, f.RoleManager, f.UserManager, stubScope);
         var exLastAdmin = await Assert.ThrowsAsync<ApiException>(() =>
             svcWithStub.RemoveMemberAsync(externalActorId, f.SysAdminRole.Id, f.SysAdmin.Id, "rem-last", CancellationToken.None));
         Assert.Equal(409, exLastAdmin.StatusCode);

@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
@@ -27,7 +26,6 @@ public sealed class SettingsController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly SystemSettingValidator _settings;
     private readonly SystemSettingsService _settingsService;
     private readonly TimeProvider _timeProvider;
@@ -35,14 +33,12 @@ public sealed class SettingsController : ControllerBase
     public SettingsController(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         SystemSettingValidator settings,
         SystemSettingsService settingsService,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _settings = settings;
         _settingsService = settingsService;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -118,7 +114,7 @@ public sealed class SettingsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<SystemSettingDto>>> Update([FromBody] UpdateSettingsRequest? request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.SettingsManage, ct);
+        _ = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.SettingsManage, ct);
 
         if (request?.Settings is null || request.Settings.Count == 0)
         {
@@ -169,9 +165,6 @@ public sealed class SettingsController : ControllerBase
             }
         }
 
-        var keysSummary = string.Join(",", request.Settings.Keys.OrderBy(k => k, StringComparer.Ordinal));
-        _auditWriter.Stage(userId, actor.DisplayName, "settings.update", "SystemSetting", keysSummary, "Success", HttpContext.TraceIdentifier,
-            new Dictionary<string, object?> { ["settingKey"] = keysSummary });
         await _dbContext.SaveChangesAsync(ct);
         await _settingsService.InvalidatePublicBrandCacheAsync(ct);
 

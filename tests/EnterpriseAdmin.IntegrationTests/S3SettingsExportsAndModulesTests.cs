@@ -72,8 +72,8 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         Assert.Equal(0, regional0.VersionNumber);
         Assert.Equal(0, brand0.VersionNumber);
 
-        // 1. Atomic all-or-nothing validation (1 valid + 1 invalid -> 400, 0 writes/revisions/audits)
-        var auditsBefore = await db.AuditEvents.CountAsync();
+        // 1. Atomic all-or-nothing validation (1 valid + 1 invalid -> 400, 0 writes/revisions/success audits)
+        var auditsBefore = await db.AuditEvents.CountAsync(a => a.Action == "settings.patchgroup" && a.Outcome == "Success");
         var badPatch = await admin.PatchAsJsonAsync(
             "/api/v1/settings/groups/regional",
             new PatchSettingGroupRequest(
@@ -86,7 +86,7 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
                 }));
         Assert.Equal(HttpStatusCode.BadRequest, badPatch.StatusCode);
         Assert.Equal(0, await db.SettingRevisions.CountAsync());
-        Assert.Equal(auditsBefore, await db.AuditEvents.CountAsync());
+        Assert.Equal(auditsBefore, await db.AuditEvents.CountAsync(a => a.Action == "settings.patchgroup" && a.Outcome == "Success"));
         var afterBadGroups = (await admin.GetFromJsonAsync<List<SettingGroupDto>>("/api/v1/settings/groups"))!;
         Assert.Equal("zh-CN", afterBadGroups.Single(g => g.Group == "regional").Items.Single(i => i.Key == SystemSettingValidator.DefaultLocale).Value);
 
@@ -204,12 +204,12 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         var historyAfter = (await admin.GetFromJsonAsync<PagedResult<SettingRevisionDto>>("/api/v1/settings/history?group=regional&page=1&pageSize=10"))!;
         var v3Rev = historyAfter.Items.Single(r => r.VersionNumber == 3);
         Assert.Equal(v1Rev.Id, v3Rev.RestoredFromRevisionId);
+        await PostgresApp.WaitUntilAsync(() =>
+            db.AuditEvents.AsNoTracking()
+                .AnyAsync(a => a.Action == "settings.restorerevision" && a.ResourceId == v1Rev.Id.ToString() && a.Outcome == "Success"));
         var restoreAudit = await db.AuditEvents.AsNoTracking()
-            .SingleAsync(a => a.Action == "settings.restore_revision" && a.ResourceId == "regional");
-        using (var restoreMeta = JsonDocument.Parse(restoreAudit.MetadataJson!))
-        {
-            Assert.Equal(v1Rev.Id, restoreMeta.RootElement.GetProperty("restoredFromRevisionId").GetGuid());
-        }
+            .SingleAsync(a => a.Action == "settings.restorerevision" && a.ResourceId == v1Rev.Id.ToString() && a.Outcome == "Success");
+        Assert.Equal("Success", restoreAudit.Outcome);
 
         // 6. Brand logo upload, publish, anonymous /settings/public & /settings/brand-logo strict whitelist, and revert
         using var logoContent = new MultipartFormDataContent();

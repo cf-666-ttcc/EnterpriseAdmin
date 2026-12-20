@@ -15,20 +15,17 @@ public sealed class MenuService
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IMenuAuthorizationService _menuAuth;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public MenuService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IMenuAuthorizationService menuAuth,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _menuAuth = menuAuth;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -45,7 +42,8 @@ public sealed class MenuService
 
     public async Task<MenuTreeNodeDto> CreateAsync(Guid userId, string traceId, CreateMenuRequest request, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
+        _ = traceId;
+        await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
 
         var type = MenuTreeBuilder.ParseMenuType(request.Type);
         var code = MenuTreeBuilder.NormalizeAndValidateCode(request.Code);
@@ -97,8 +95,6 @@ public sealed class MenuService
         };
 
         _dbContext.MenuItems.Add(item);
-        _auditWriter.Stage(userId, actor.DisplayName, "menus.create", "MenuItem", item.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["code"] = item.Code, ["type"] = item.Type.ToString() });
         await _dbContext.SaveChangesAsync(ct);
 
         return MapSingleNode(item);
@@ -106,7 +102,8 @@ public sealed class MenuService
 
     public async Task<MenuTreeNodeDto> UpdateAsync(Guid userId, string traceId, Guid id, UpdateMenuRequest request, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
+        _ = traceId;
+        await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
 
         var item = await _dbContext.MenuItems
             .Include(m => m.Children)
@@ -257,8 +254,6 @@ public sealed class MenuService
 
         item.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         item.RowVersion = Guid.NewGuid();
-        _auditWriter.Stage(userId, actor.DisplayName, "menus.update", "MenuItem", item.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["code"] = item.Code, ["isActive"] = item.IsActive });
         await _dbContext.SaveChangesAsync(ct);
 
         return MapSingleNode(item);
@@ -266,7 +261,8 @@ public sealed class MenuService
 
     public async Task DeleteAsync(Guid userId, string traceId, Guid id, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
+        _ = traceId;
+        await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
 
         var item = await _dbContext.MenuItems.FirstOrDefaultAsync(m => m.Id == id, ct)
             ?? throw ApiException.NotFound("MENU_NOT_FOUND", "菜单或按钮节点不存在");
@@ -283,8 +279,6 @@ public sealed class MenuService
         }
 
         _dbContext.MenuItems.Remove(item);
-        _auditWriter.Stage(userId, actor.DisplayName, "menus.delete", "MenuItem", item.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["code"] = item.Code });
         await _dbContext.SaveChangesAsync(ct);
 
     }

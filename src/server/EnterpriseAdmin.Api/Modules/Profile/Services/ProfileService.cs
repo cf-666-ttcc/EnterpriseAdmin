@@ -38,7 +38,6 @@ public sealed class ProfileService
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly SystemSettingValidator _settings;
-    private readonly IAuditWriter _auditWriter;
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
 
@@ -46,14 +45,12 @@ public sealed class ProfileService
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         SystemSettingValidator settings,
-        IAuditWriter auditWriter,
         IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _settings = settings;
-        _auditWriter = auditWriter;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -160,20 +157,6 @@ public sealed class ProfileService
 
             await ScheduleUnlinkedFilesForCleanupAsync(obsoleteLinks.Select(l => l.FileId), utcNow, token);
 
-            _auditWriter.Stage(
-                userId,
-                ctx.DisplayName,
-                "me.avatar.update",
-                "User",
-                userId.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["avatarFileId"] = file.Id,
-                    ["previousAvatarFileId"] = previousAvatarId
-                });
-
             await _dbContext.SaveChangesAsync(token);
 
             var positionName = user.PositionId.HasValue
@@ -232,19 +215,6 @@ public sealed class ProfileService
                 user.AvatarFileId = null;
                 user.AvatarRowVersion = Guid.NewGuid();
                 user.UpdatedAtUtc = utcNow;
-
-                _auditWriter.Stage(
-                    userId,
-                    ctx.DisplayName,
-                    "me.avatar.delete",
-                    "User",
-                    userId.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["previousAvatarFileId"] = previousAvatarId
-                    });
 
                 await _dbContext.SaveChangesAsync(token);
             }

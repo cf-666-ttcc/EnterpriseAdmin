@@ -101,9 +101,8 @@ public sealed class Phase3SessionUnitTests
         Assert.True((await userManager.AddToRoleAsync(deptAdmin, "DeptSessionAdmin")).Succeeded);
 
         var authScope = new AuthorizationScopeService(db);
-        var audit = new AuditWriter(db, timeProvider: clock);
         var appCache = sp.GetRequiredService<IAppCache>();
-        var sessionSvc = new UserSessionService(db, authScope, audit, appCache, realtime, clock);
+        var sessionSvc = new UserSessionService(db, authScope, appCache, realtime, clock);
 
         return (sp, db, sessionSvc, clock, realtime, sysAdmin, deptAdmin, empA, empB);
     }

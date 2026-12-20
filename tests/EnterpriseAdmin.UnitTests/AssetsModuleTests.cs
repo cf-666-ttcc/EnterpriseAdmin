@@ -31,7 +31,7 @@ public sealed class AssetsModuleTests
 
     private static AssetsController CreateController(AppDbContext db, Guid userId)
     {
-        var controller = new AssetsController(new AssetService(db, new AuthorizationScopeService(db), new AuditWriter(db)));
+        var controller = new AssetsController(new AssetService(db, new AuthorizationScopeService(db)));
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "Test");
         controller.ControllerContext = new ControllerContext
         {
@@ -139,7 +139,7 @@ public sealed class AssetsModuleTests
             mgrAController.Update(assetA.Id, new UpdateAssetRequest("并发覆盖", "IT设备", null, staleVersion), CancellationToken.None));
         Assert.Equal(StatusCodes.Status409Conflict, ex409.StatusCode);
 
-        // Deactivate succeeds and writes transactional audit events
+        // Deactivate succeeds
         var deactivatedResult = await mgrAController.Deactivate(
             assetA.Id,
             new DeactivateAssetRequest(assetAUpdated.RowVersion, "报废"),
@@ -147,11 +147,6 @@ public sealed class AssetsModuleTests
         var deactivatedObj = Assert.IsType<OkObjectResult>(deactivatedResult.Result);
         var assetADeactivated = Assert.IsType<AssetDetailDto>(deactivatedObj.Value);
         Assert.False(assetADeactivated.IsActive);
-
-        var audits = await db.AuditEvents.Where(a => a.ResourceType == "Asset").Select(a => a.Action).ToListAsync();
-        Assert.Contains("asset.created", audits);
-        Assert.Contains("asset.updated", audits);
-        Assert.Contains("asset.deactivated", audits);
 
         // Cross-dept delete -> 404
         var exDeleteB = await Assert.ThrowsAsync<ApiException>(() =>
@@ -181,6 +176,5 @@ public sealed class AssetsModuleTests
         Assert.True(storedDeleted.IsDeleted);
         Assert.Equal(userA.Id, storedDeleted.DeletedByUserId);
         Assert.NotNull(storedDeleted.DeletedAtUtc);
-        Assert.Contains("asset.deleted", await db.AuditEvents.Where(a => a.ResourceType == "Asset").Select(a => a.Action).ToListAsync());
     }
 }

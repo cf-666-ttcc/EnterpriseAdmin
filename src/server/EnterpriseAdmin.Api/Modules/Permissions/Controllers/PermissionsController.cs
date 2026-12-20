@@ -32,7 +32,6 @@ public sealed class PermissionsController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly RoleGrantService _grants;
     private readonly RoleManagementService? _roleManagement;
     private readonly EffectivePermissionService? _effectivePermissions;
@@ -42,7 +41,6 @@ public sealed class PermissionsController : ControllerBase
         AppDbContext dbContext,
         RoleManager<ApplicationRole> roleManager,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         RoleGrantService grants,
         TimeProvider? timeProvider = null,
         RoleManagementService? roleManagement = null,
@@ -51,7 +49,6 @@ public sealed class PermissionsController : ControllerBase
         _dbContext = dbContext;
         _roleManager = roleManager;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _grants = grants;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _roleManagement = roleManagement;
@@ -118,7 +115,7 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<RoleSummaryDto>> CreateRole([FromBody] CreateRoleRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.RolesManage, ct);
+        _ = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.RolesManage, ct);
 
         var name = request.Name.Trim();
         if (await _roleManager.FindByNameAsync(name) is not null)
@@ -144,10 +141,6 @@ public sealed class PermissionsController : ControllerBase
             throw ApiException.BadRequest("ROLE_CREATE_FAILED", "创建角色失败");
         }
 
-        _auditWriter.Stage(userId, actor.DisplayName, "roles.create", "Role", role.Id.ToString(), "Success", HttpContext.TraceIdentifier,
-            new Dictionary<string, object?> { ["roleName"] = role.Name });
-        await _dbContext.SaveChangesAsync(ct);
-
         return Created($"/api/v1/roles/{role.Id}", RoleGrantService.MapRole(role));
     }
 
@@ -156,7 +149,7 @@ public sealed class PermissionsController : ControllerBase
     public async Task<ActionResult<RoleSummaryDto>> UpdateRole(Guid id, [FromBody] UpdateRoleRequest request, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.RolesManage, ct);
+        _ = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.RolesManage, ct);
 
         var role = await _dbContext.Roles
             .AsSplitQuery()
@@ -182,8 +175,6 @@ public sealed class PermissionsController : ControllerBase
 
         role.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         role.RowVersion = Guid.NewGuid();
-        _auditWriter.Stage(userId, actor.DisplayName, "roles.update", "Role", role.Id.ToString(), "Success", HttpContext.TraceIdentifier,
-            new Dictionary<string, object?> { ["roleName"] = role.Name });
         await _dbContext.SaveChangesAsync(ct);
 
         var memberCount = await _dbContext.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == role.Id, ct);

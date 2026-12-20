@@ -59,7 +59,6 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             db,
             new AuthorizationScopeService(db),
             CreateValidator(),
-            new AuditWriter(db, timeProvider: clock),
             fileStorage: null,
             timeProvider: clock);
 
@@ -186,16 +185,14 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             db,
             new AuthorizationScopeService(db),
             CreateValidator(),
-            new AuditWriter(db, timeProvider: clock),
             storage,
             clock);
 
-        // 1. Save file1 as avatar -> linked, ExpiresAtUtc cleared, audit written
+        // 1. Save file1 as avatar -> linked, ExpiresAtUtc cleared
         var saved1 = await service.UpdateAvatarAsync(user.Id, new UpdateAvatarRequest(file1.Id, user.AvatarRowVersion), "trace-1", default);
         Assert.Equal(file1.Id, saved1.AvatarFileId);
         Assert.Single(await db.FileLinks.ToListAsync());
         Assert.Null((await db.Files.SingleAsync(f => f.Id == file1.Id)).ExpiresAtUtc);
-        Assert.Single(await db.AuditEvents.Where(a => a.Action == "me.avatar.update").ToListAsync());
 
         // 2. Stale rowVersion conflict keeps file1 intact and leaves file2 unlinked (F01-C)
         var conflict = await Assert.ThrowsAsync<ApiException>(() =>
@@ -244,7 +241,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new AuditWriter(db, timeProvider: clock), [], fileStorage: null, timeProvider: clock);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), [], fileStorage: null, timeProvider: clock);
         var purposes = fileCenter.GetPurposes();
         Assert.False(purposes.FileStorageEnabled);
 
@@ -254,7 +251,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         Assert.Equal("FILE_STORAGE_DISABLED", restoreEx.Code);
 
         // Profile preferences still work without IFileStorage
-        var profileService = new ProfileService(db, new AuthorizationScopeService(db), CreateValidator(), new AuditWriter(db, timeProvider: clock), fileStorage: null, timeProvider: clock);
+        var profileService = new ProfileService(db, new AuthorizationScopeService(db), CreateValidator(), fileStorage: null, timeProvider: clock);
         var profile = await profileService.GetProfileAsync(user.Id, default);
         Assert.False(profile.FileStorageEnabled);
         var patched = await profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupLocale, new PatchPreferenceGroupRequest(
@@ -302,7 +299,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         db.Files.Add(expiredDeleted);
         await db.SaveChangesAsync();
 
-        var profileService = new ProfileService(db, new AuthorizationScopeService(db), CreateValidator(), new AuditWriter(db, timeProvider: clock), storage, clock);
+        var profileService = new ProfileService(db, new AuthorizationScopeService(db), CreateValidator(), storage, clock);
 
         // Windows timezone ID must be rejected
         var tzEx = await Assert.ThrowsAsync<ApiException>(() =>
@@ -345,7 +342,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         Assert.Equal(400, capEx.StatusCode);
 
         // Restore rejects recycled file past its 24h retention window
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new AuditWriter(db, timeProvider: clock), [], storage, clock);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), [], storage, clock);
         var expEx = await Assert.ThrowsAsync<ApiException>(() =>
             fileCenter.RestoreMineAsync(user.Id, expiredDeleted.Id, "trace-expired-restore", default));
         Assert.Equal(409, expEx.StatusCode);

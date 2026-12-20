@@ -137,8 +137,7 @@ public sealed class Phase2AccountOpsUnitTests
         Assert.True((await userManager.AddToRoleAsync(deptAdmin, "DeptAdmin")).Succeeded);
 
         var authScope = new AuthorizationScopeService(db);
-        var auditWriter = new AuditWriter(db, timeProvider: clock);
-        var writeService = new UserWriteService(db, userManager, authScope, auditWriter, clock, realtime: realtime);
+        var writeService = new UserWriteService(db, userManager, authScope, clock, realtime: realtime);
         return (sp, db, userManager, writeService, realtime, deptA, deptB, sysAdmin, deptAdmin, target);
     }
 
@@ -208,11 +207,6 @@ public sealed class Phase2AccountOpsUnitTests
         Assert.Equal(sysAdmin.Id, revokedSession.RevokedByUserId);
         Assert.Equal("PasswordReset", revokedSession.RevokeReason);
 
-        var audit = await db.AuditEvents.SingleAsync(a => a.Action == "users.reset_password" && a.ResourceId == target.Id.ToString());
-        Assert.DoesNotContain("NewStrong9", audit.MetadataJson ?? string.Empty);
-        Assert.Contains("requirePasswordChange", audit.MetadataJson ?? string.Empty);
-        Assert.Contains("unlocked", audit.MetadataJson ?? string.Empty);
-
         var evt = Assert.Single(realtime.UserEvents);
         Assert.Equal(target.Id, evt.UserId);
         Assert.Equal(RealtimeChannels.Sessions, evt.Channel);
@@ -281,7 +275,7 @@ public sealed class Phase2AccountOpsUnitTests
 
         // Idempotent second call
         await writes.UnlockAsync(sysAdmin.Id, target.Id, "trace-unlock-2", CancellationToken.None);
-        Assert.Equal(2, await db.AuditEvents.CountAsync(a => a.Action == "users.unlock" && a.ResourceId == target.Id.ToString()));
+        Assert.Null((await userManager.FindByIdAsync(target.Id.ToString()))!.LockoutEnd);
 
         // Non-SystemAdmin cannot unlock SystemAdmin
         var sysEx = await Assert.ThrowsAsync<ApiException>(() =>

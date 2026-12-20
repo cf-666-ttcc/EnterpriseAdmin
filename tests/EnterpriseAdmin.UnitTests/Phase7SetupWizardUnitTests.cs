@@ -70,14 +70,12 @@ public sealed class Phase7SetupWizardUnitTests
         var roleManager = sp.GetRequiredService<RoleManager<ApplicationRole>>();
         var validator = sp.GetRequiredService<SystemSettingValidator>();
         var stateCache = new SetupStateCache();
-        var auditWriter = new AuditWriter(db, timeProvider: clock);
 
         var service = new SetupWizardService(
             db,
             userManager,
             roleManager,
             validator,
-            auditWriter,
             config,
             env,
             stateCache,
@@ -139,8 +137,6 @@ public sealed class Phase7SetupWizardUnitTests
 
         var monitoringState = await db.ModuleStates.SingleAsync(m => m.ModuleKey == "monitoring");
         Assert.Equal(ModuleRuntimeStatus.Disabled, monitoringState.Status);
-
-        Assert.Contains(await db.AuditEvents.ToListAsync(), a => a.Action == "setup.complete");
 
         // Status now permanently reports initialized with wizard disabled
         var statusAfter = await service.GetStatusAsync(CancellationToken.None);

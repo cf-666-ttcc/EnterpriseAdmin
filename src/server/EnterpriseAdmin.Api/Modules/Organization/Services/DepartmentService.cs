@@ -17,18 +17,15 @@ public sealed class DepartmentService
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public DepartmentService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -134,8 +131,6 @@ public sealed class DepartmentService
             };
 
             _dbContext.Departments.Add(dept);
-            _auditWriter.Stage(userId, actor.DisplayName, "departments.create", "Department", dept.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["departmentId"] = dept.Id });
             await _dbContext.SaveChangesAsync(token);
 
             return new DepartmentNodeDto(dept.Id, dept.Name, dept.Code, dept.ParentId, dept.IsActive, dept.SortOrder, [], dept.RowVersion.ToString());
@@ -261,8 +256,6 @@ public sealed class DepartmentService
         }
 
         dept.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(userId, actorDisplayName, "departments.update", "Department", dept.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["departmentId"] = dept.Id });
         await _dbContext.SaveChangesAsync(ct);
 
         return new DepartmentNodeDto(dept.Id, dept.Name, dept.Code, dept.ParentId, dept.IsActive, dept.SortOrder, [], dept.RowVersion.ToString());

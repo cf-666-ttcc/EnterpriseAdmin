@@ -15,18 +15,15 @@ public sealed class AssetService
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public AssetService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -155,15 +152,6 @@ public sealed class AssetService
         };
 
         _dbContext.Assets.Add(entity);
-        _auditWriter.Stage(
-            actor.UserId,
-            actor.DisplayName,
-            "asset.created",
-            "Asset",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?> { ["departmentId"] = entity.DepartmentId });
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -207,16 +195,6 @@ public sealed class AssetService
         entity.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
         entity.RowVersion = Guid.NewGuid();
         entity.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-
-        _auditWriter.Stage(
-            actor.UserId,
-            actor.DisplayName,
-            "asset.updated",
-            "Asset",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?> { ["departmentId"] = entity.DepartmentId });
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -274,20 +252,6 @@ public sealed class AssetService
         entity.RowVersion = Guid.NewGuid();
         entity.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
-        _auditWriter.Stage(
-            actor.UserId,
-            actor.DisplayName,
-            "asset.deactivated",
-            "Asset",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["departmentId"] = entity.DepartmentId,
-                ["reason"] = request.Reason
-            });
-
         await _dbContext.SaveChangesAsync(ct);
 
         return new AssetDetailDto(
@@ -328,20 +292,6 @@ public sealed class AssetService
         entity.DeletedByUserId = actor.UserId;
         entity.RowVersion = Guid.NewGuid();
         entity.UpdatedAtUtc = utcNow;
-
-        _auditWriter.Stage(
-            actor.UserId,
-            actor.DisplayName,
-            "asset.deleted",
-            "Asset",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["assetCode"] = entity.AssetCode,
-                ["departmentId"] = entity.DepartmentId
-            });
 
         await _dbContext.SaveChangesAsync(ct);
     }

@@ -29,8 +29,6 @@ public sealed class AuthController : ControllerBase
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IMenuAuthorizationService _menuAuth;
-    private readonly IAuditWriter _auditWriter;
-    private readonly AppDbContext _dbContext;
     private readonly IAntiforgery _antiforgery;
     private readonly IModuleStateProvider? _moduleStates;
     private readonly TimeProvider _timeProvider;
@@ -44,8 +42,6 @@ public sealed class AuthController : ControllerBase
         SignInManager<ApplicationUser> signInManager,
         IAuthorizationScopeService authScope,
         IMenuAuthorizationService menuAuth,
-        IAuditWriter auditWriter,
-        AppDbContext dbContext,
         IAntiforgery antiforgery,
         IModuleStateProvider? moduleStates = null,
         TimeProvider? timeProvider = null,
@@ -58,8 +54,6 @@ public sealed class AuthController : ControllerBase
         _signInManager = signInManager;
         _authScope = authScope;
         _menuAuth = menuAuth;
-        _auditWriter = auditWriter;
-        _dbContext = dbContext;
         _antiforgery = antiforgery;
         _moduleStates = moduleStates;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -89,8 +83,6 @@ public sealed class AuthController : ControllerBase
         if (user is null || !user.IsActive)
         {
             var failureCode = user is null ? "INVALID_CREDENTIALS" : "ACCOUNT_INACTIVE";
-            await _auditWriter.WriteImmediateAsync(user?.Id, trimmedUserName, "auth.login", "Session", user?.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = failureCode }, ct);
             if (_loginLogWriter is not null)
             {
                 await _loginLogWriter.WriteAsync(user?.Id, trimmedUserName, user?.DisplayName, LoginEventTypes.LoginFailure, failureCode, clientIp, userAgent, null, HttpContext.TraceIdentifier, ct);
@@ -109,8 +101,6 @@ public sealed class AuthController : ControllerBase
         var nowOffset = _timeProvider.GetUtcNow();
         if (user.LockoutEnabled && user.LockoutEnd.HasValue && user.LockoutEnd.Value > nowOffset)
         {
-            await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "ACCOUNT_LOCKED" }, ct);
             if (_loginLogWriter is not null)
             {
                 await _loginLogWriter.WriteAsync(user.Id, user.UserName ?? trimmedUserName, user.DisplayName, LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", clientIp, userAgent, null, HttpContext.TraceIdentifier, ct);
@@ -136,8 +126,6 @@ public sealed class AuthController : ControllerBase
 
             if (lockedNow || result.IsLockedOut)
             {
-                await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                    new Dictionary<string, object?> { ["failureCode"] = "ACCOUNT_LOCKED" }, ct);
                 if (_loginLogWriter is not null)
                 {
                     await _loginLogWriter.WriteAsync(user.Id, user.UserName ?? trimmedUserName, user.DisplayName, LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", clientIp, userAgent, null, HttpContext.TraceIdentifier, ct);
@@ -145,8 +133,6 @@ public sealed class AuthController : ControllerBase
                 throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
             }
 
-            await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.login", "Session", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "INVALID_CREDENTIALS" }, ct);
             if (_loginLogWriter is not null)
             {
                 await _loginLogWriter.WriteAsync(user.Id, user.UserName ?? trimmedUserName, user.DisplayName, LoginEventTypes.LoginFailure, "INVALID_CREDENTIALS", clientIp, userAgent, null, HttpContext.TraceIdentifier, ct);
@@ -182,9 +168,6 @@ public sealed class AuthController : ControllerBase
         {
             await _loginLogWriter.WriteAsync(user.Id, user.UserName ?? trimmedUserName, user.DisplayName, LoginEventTypes.LoginSuccess, null, clientIp, userAgent, sessionId, HttpContext.TraceIdentifier, ct);
         }
-
-        _auditWriter.Stage(user.Id, user.DisplayName, "auth.login", "Session", (sessionId ?? user.Id).ToString(), "Success", HttpContext.TraceIdentifier);
-        await _dbContext.SaveChangesAsync(ct);
 
         var ctx = await _authScope.GetCurrentUserContextAsync(user.Id, ct);
         var nav = await _menuAuth.GetUserNavigationAsync(ctx.RoleIds ?? [], ctx.PermissionCodes, ct);
@@ -245,8 +228,6 @@ public sealed class AuthController : ControllerBase
                 HttpContext.TraceIdentifier,
                 ct);
         }
-        _auditWriter.Stage(userId, actorName, "auth.logout", "Session", userId.ToString(), "Success", HttpContext.TraceIdentifier);
-        await _dbContext.SaveChangesAsync(ct);
         return NoContent();
     }
 
@@ -260,8 +241,6 @@ public sealed class AuthController : ControllerBase
 
         if (string.Equals(request.CurrentPassword, request.NewPassword, StringComparison.Ordinal))
         {
-            await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "PASSWORD_SAME_AS_CURRENT" }, ct);
             throw ApiException.BadRequest("PASSWORD_SAME_AS_CURRENT", "新密码不能与当前密码相同",
                 new Dictionary<string, string[]> { ["newPassword"] = ["新密码不能与当前密码相同"] });
         }
@@ -269,9 +248,6 @@ public sealed class AuthController : ControllerBase
         var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
         if (!result.Succeeded)
         {
-            await _auditWriter.WriteImmediateAsync(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Failure", HttpContext.TraceIdentifier,
-                new Dictionary<string, object?> { ["failureCode"] = "PASSWORD_CHANGE_FAILED" }, ct);
-
             var errors = new Dictionary<string, string[]>
             {
                 ["password"] = result.Errors.Select(e => e.Description).ToArray()
@@ -309,8 +285,6 @@ public sealed class AuthController : ControllerBase
             await _signInManager.RefreshSignInAsync(user);
         }
 
-        _auditWriter.Stage(user.Id, user.DisplayName, "auth.change_password", "User", user.Id.ToString(), "Success", HttpContext.TraceIdentifier);
-        await _dbContext.SaveChangesAsync(ct);
         return NoContent();
     }
 

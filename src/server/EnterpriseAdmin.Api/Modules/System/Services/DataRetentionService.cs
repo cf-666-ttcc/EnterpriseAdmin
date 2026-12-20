@@ -28,20 +28,17 @@ public sealed class DataRetentionService
     private readonly AppDbContext _dbContext;
     private readonly ISecurityPolicyProvider _policyProvider;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public DataRetentionService(
         AppDbContext dbContext,
         ISecurityPolicyProvider policyProvider,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _policyProvider = policyProvider;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -201,24 +198,10 @@ public sealed class DataRetentionService
         var sw = Stopwatch.StartNew();
         var policy = await _policyProvider.GetSnapshotAsync(ct);
 
+        _ = traceId;
         if (!policy.RetentionCleanupEnabled && !force)
         {
             sw.Stop();
-            await _auditWriter.WriteImmediateAsync(
-                null,
-                "System",
-                "system.retention_cleanup",
-                "DataRetention",
-                TemplateKey,
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["skipped"] = true,
-                    ["deletedTotal"] = 0L,
-                    ["durationMs"] = sw.ElapsedMilliseconds
-                },
-                ct);
             return new DataRetentionRunResult(true, 0, new Dictionary<string, long>(StringComparer.Ordinal), sw.ElapsedMilliseconds);
         }
 
@@ -333,23 +316,6 @@ public sealed class DataRetentionService
 
         var totalDeleted = counts.Values.Sum();
         sw.Stop();
-
-        await _auditWriter.WriteImmediateAsync(
-            null,
-            "System",
-            "system.retention_cleanup",
-            "DataRetention",
-            TemplateKey,
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["skipped"] = false,
-                ["deletedTotal"] = totalDeleted,
-                ["durationMs"] = sw.ElapsedMilliseconds,
-                ["retentionSummary"] = JsonSerializer.Serialize(counts)
-            },
-            ct);
 
         return new DataRetentionRunResult(false, totalDeleted, counts, sw.ElapsedMilliseconds);
     }

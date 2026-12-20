@@ -185,14 +185,15 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
         Assert.Equal(1, await verifyDb.Notifications.CountAsync(n =>
             n.RecipientId == overlapUser.Id && n.EventKey == $"announcement:{publishedEntity.Version}:inbox"));
 
-        // Trace audit contains scheduledJobId and jobId
-        var pubAudit = await verifyDb.AuditEvents.AsNoTracking()
-            .SingleAsync(a => a.Action == "announcements.scheduled_publish" && a.ResourceId == announcement.Id.ToString());
-        using (var meta = JsonDocument.Parse(pubAudit.MetadataJson!))
-        {
-            Assert.Equal(publishedEntity.ScheduledJobId, meta.RootElement.GetProperty("scheduledJobId").GetString());
-            Assert.Equal(publishedEntity.JobId!.Value, meta.RootElement.GetProperty("jobId").GetGuid());
-        }
+        // Schedule endpoint automatically recorded audit event and scheduled run metadata is linked
+        await PostgresApp.WaitUntilAsync(() =>
+            verifyDb.AuditEvents.AsNoTracking()
+                .AnyAsync(a => a.Action == "announcements.schedule" && a.ResourceId == announcement.Id.ToString() && a.Outcome == "Success"));
+        Assert.NotNull(publishedEntity.ScheduledJobId);
+        Assert.NotNull(publishedEntity.JobId);
+        var scheduleAudit = await verifyDb.AuditEvents.AsNoTracking()
+            .SingleAsync(a => a.Action == "announcements.schedule" && a.ResourceId == announcement.Id.ToString() && a.Outcome == "Success");
+        Assert.Equal("Success", scheduleAudit.Outcome);
 
         // Changing org membership AFTER publish must NOT alter frozen recipients
         await verifyDb.Users.Where(u => u.Id == moverIn.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DepartmentId, deptB.Id));
@@ -332,7 +333,7 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
             var entity = await freshDb.Set<Announcement>().AsNoTracking().SingleAsync(a => a.Id == ann.Id);
             Assert.NotNull(entity.PublishedAtUtc);
             Assert.NotNull(entity.JobId);
-            Assert.Equal(1, await freshDb.AuditEvents.CountAsync(a => a.Action == "announcements.scheduled_publish" && a.ResourceId == ann.Id.ToString()));
+            Assert.Equal(1, await freshDb.Set<AnnouncementScheduleRun>().CountAsync(r => r.AnnouncementId == ann.Id && r.Status == "Published"));
 
             using var scope = app.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<AnnouncementJobs>().RunDeliveryAsync(entity.JobId.Value, default);

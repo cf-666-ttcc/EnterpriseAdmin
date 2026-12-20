@@ -58,6 +58,8 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
         Assert.Equal(ExpenseStatus.Approved, expense.Status);
         Assert.NotEqual(request.RowVersion, expense.RowVersion);
         Assert.Equal(1, await db.ExpenseActions.CountAsync(a => a.ExpenseRequestId == expense.Id && a.Action == "Approved"));
+        await PostgresApp.WaitUntilAsync(() =>
+            db.AuditEvents.AnyAsync(a => a.ResourceId == expense.Id.ToString() && a.Action == "expenses.approve" && a.Outcome == "Success"));
         Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.ResourceId == expense.Id.ToString()
             && a.Action == "expenses.approve" && a.Outcome == "Success"));
         Assert.Equal(1, await db.Notifications.CountAsync(n => n.RecipientId == applicant.Id && n.LinkUrl == $"/expenses/{expense.Id}"));
@@ -95,7 +97,9 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
         await db.Entry(job).ReloadAsync();
         Assert.Equal(BackgroundJobStatus.Succeeded, job.Status);
         Assert.Equal(new[] { "Edited", row.Reason }, await imported.Select(e => e.Reason).ToArrayAsync());
-        Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.ResourceId == jobId.ToString() && a.Action == "expenses.import"));
+        await PostgresApp.WaitUntilAsync(() =>
+            db.AuditEvents.AnyAsync(a => a.ResourceId == jobId.ToString() && a.Action == "expenses.enqueueimport" && a.Outcome == "Success"));
+        Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.ResourceId == jobId.ToString() && a.Action == "expenses.enqueueimport" && a.Outcome == "Success"));
         var dto = await client.GetFromJsonAsync<JsonElement>($"/api/v1/expenses/{drafts[0].Id}");
         Assert.False(dto.TryGetProperty("importJobId", out _));
         Assert.False(dto.TryGetProperty("importRowNumber", out _));
@@ -149,7 +153,9 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
         var stale = await client.PutAsJsonAsync(url, grants);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
         Assert.Equal("ROLE_VERSION_CONFLICT", (await stale.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
-        Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.ResourceId == role.Id.ToString() && a.Action == "roles.update_grants"));
+        await PostgresApp.WaitUntilAsync(() =>
+            db.AuditEvents.AnyAsync(a => a.ResourceId == role.Id.ToString() && a.Action == "permissions.updaterolegrants" && a.Outcome == "Success"));
+        Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.ResourceId == role.Id.ToString() && a.Action == "permissions.updaterolegrants" && a.Outcome == "Success"));
 
         var created = await client.PostAsJsonAsync("/api/v1/users", new
         {
@@ -168,9 +174,11 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
         Assert.False(await db.Users.AnyAsync(u => u.Id == user.Id && u.IsActive));
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"{path}/enable", null)).StatusCode);
         Assert.True(await db.Users.AnyAsync(u => u.Id == user.Id && u.IsActive && u.DisplayName == "Edited"));
+        await PostgresApp.WaitUntilAsync(async () =>
+            await db.AuditEvents.CountAsync(a => a.ResourceId == user.Id.ToString() && a.Outcome == "Success") == 5);
         var actions = await db.AuditEvents.Where(a => a.ResourceId == user.Id.ToString() && a.Outcome == "Success")
             .Select(a => a.Action).ToListAsync();
-        Assert.Equal(["users.assign_roles", "users.create", "users.disable", "users.enable", "users.update"], actions.Order());
+        Assert.Equal(["users.assignroles", "users.create", "users.disable", "users.enable", "users.update"], actions.Order());
     }
 
     [PostgresFact]
@@ -196,7 +204,6 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
                 await scope.ServiceProvider.GetRequiredService<ExpenseExportJob>().RunAsync(id, default);
             }
             var job = await db.Jobs.SingleAsync(j => j.Id == id);
-            var audits = await db.AuditEvents.CountAsync(a => a.ResourceId == id.ToString() && a.Action == "expenses.export");
             if (count > 100)
             {
                 Assert.Equal(BackgroundJobStatus.Failed, job.Status);
@@ -204,14 +211,15 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
                 Assert.Contains("缩小筛选范围", job.ErrorMessage);
                 Assert.Null(job.ResultFileId);
                 Assert.False(await db.Files.AnyAsync(f => f.RelatedResourceId == id.ToString()));
-                Assert.Equal(0, audits);
             }
             else
             {
                 Assert.Equal(BackgroundJobStatus.Succeeded, job.Status);
-                Assert.Equal(1, audits);
                 var csv = await client.GetStringAsync($"/api/v1/jobs/{id}/result");
                 Assert.Equal(count + 1, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+                await PostgresApp.WaitUntilAsync(() =>
+                    db.AuditEvents.AnyAsync(a => a.ResourceId == id.ToString() && a.Action == "jobs.downloadresult" && a.Outcome == "Success"));
+                Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.ResourceId == id.ToString() && a.Action == "jobs.downloadresult" && a.Outcome == "Success"));
             }
         }
     }

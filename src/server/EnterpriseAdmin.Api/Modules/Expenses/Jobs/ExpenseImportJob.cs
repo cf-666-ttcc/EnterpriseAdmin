@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -24,7 +23,6 @@ internal sealed class ExpenseImportJob(
     AppDbContext db,
     JobExecutionHelper runner,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -55,7 +53,6 @@ internal sealed class ExpenseImportJob(
             .Select(e => e.ImportRowNumber!.Value)
             .ToHashSetAsync(ct);
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        var createdCount = 0;
 
         foreach (var row in rows)
         {
@@ -96,14 +93,6 @@ internal sealed class ExpenseImportJob(
                 Reason = "批量导入创建草稿",
                 CreatedAtUtc = utcNow
             });
-            createdCount++;
-        }
-
-        if (createdCount > 0)
-        {
-            var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
-            auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.import", "BackgroundJob", job.Id.ToString(), "Success", auditTraceId,
-                new Dictionary<string, object?> { ["jobType"] = job.JobType, ["departmentId"] = ctx.DepartmentId.Value });
         }
 
         return null;

@@ -19,18 +19,15 @@ public sealed class PositionService : IPositionOperations
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public PositionService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -268,6 +265,7 @@ public sealed class PositionService : IPositionOperations
 
     private Position StageCreation(Guid currentUserId, string actorName, string traceId, CreatePositionRequest request)
     {
+        _ = (currentUserId, actorName, traceId);
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var position = new Position
         {
@@ -284,20 +282,6 @@ public sealed class PositionService : IPositionOperations
         };
 
         _dbContext.Positions.Add(position);
-        _auditWriter.Stage(
-            currentUserId,
-            actorName,
-            "positions.create",
-            "Position",
-            position.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["positionId"] = position.Id,
-                ["positionCode"] = position.Code,
-                ["departmentId"] = position.DepartmentId
-            });
         return position;
     }
 
@@ -490,7 +474,6 @@ public sealed class PositionService : IPositionOperations
                 position.SortOrder = request.SortOrder.Value;
             }
 
-            var auditAction = "positions.update";
             if (request.IsActive == false && position.IsActive)
             {
                 if (activeUserCount > 0)
@@ -499,7 +482,6 @@ public sealed class PositionService : IPositionOperations
                 }
 
                 position.IsActive = false;
-                auditAction = "positions.disable";
             }
             else if (request.IsActive == true && !position.IsActive)
             {
@@ -514,25 +496,9 @@ public sealed class PositionService : IPositionOperations
                 }
 
                 position.IsActive = true;
-                auditAction = "positions.enable";
             }
 
             position.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-            _auditWriter.Stage(
-                currentUserId,
-                actor.DisplayName,
-                auditAction,
-                "Position",
-                position.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["positionId"] = position.Id,
-                    ["positionCode"] = position.Code,
-                    ["departmentId"] = position.DepartmentId
-                });
-
             await _dbContext.SaveChangesAsync(token);
 
             if (resolvedCategoryLabel is null && !string.IsNullOrWhiteSpace(position.Category))
