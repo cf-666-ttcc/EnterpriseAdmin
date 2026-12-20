@@ -12,13 +12,19 @@ using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Assets.Entities;
 using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Audit.Application;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Controllers;
+using EnterpriseAdmin.Api.Modules.Audit.Persistence;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
+using EnterpriseAdmin.Api.Modules.System.Services;
+using EnterpriseAdmin.Api.Modules.System.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Controllers;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -106,25 +112,26 @@ public sealed class Phase0UpgradeTests
         var writer = new AuditWriter(db);
 
         writer.Stage(
-            Guid.CreateVersion7(),
-            "管理员",
-            "menus.create",
-            "MenuItem",
-            "m-1",
-            "Success",
-            "trace-meta",
-            new Dictionary<string, object?>
-            {
-                ["code"] = "menu.custom",
-                ["type"] = "Menu",
-                ["isActive"] = true,
-                ["grantCount"] = 5,
-                ["menuCount"] = 12,
-                ["fileName"] = "report.pdf",
-                ["sizeBytes"] = 2048,
-                ["password"] = "SHOULD_BE_STRIPPED",
-                ["secretToken"] = "SHOULD_BE_STRIPPED"
-            });
+            new AuditEventCommand(
+                Guid.CreateVersion7(),
+                "管理员",
+                "menus.create",
+                "MenuItem",
+                "m-1",
+                "Success",
+                "trace-meta",
+                new Dictionary<string, object?>
+                {
+                    ["code"] = "menu.custom",
+                    ["type"] = "Menu",
+                    ["isActive"] = true,
+                    ["grantCount"] = 5,
+                    ["menuCount"] = 12,
+                    ["fileName"] = "report.pdf",
+                    ["sizeBytes"] = 2048,
+                    ["password"] = "SHOULD_BE_STRIPPED",
+                    ["secretToken"] = "SHOULD_BE_STRIPPED"
+                }));
 
         await db.SaveChangesAsync();
         var saved = await db.AuditEvents.SingleAsync();
@@ -166,14 +173,15 @@ public sealed class Phase0UpgradeTests
         });
 
         await writer.WriteImmediateAsync(
-            null,
-            "anonymous",
-            "security.csrf_rejected",
-            "HttpRequest",
-            "/api/v1/expenses",
-            "Denied",
-            "trace-csrf",
-            new Dictionary<string, object?> { ["failureCode"] = "CSRF_VALIDATION_FAILED" });
+            new AuditEventCommand(
+                null,
+                "anonymous",
+                "security.csrf_rejected",
+                "HttpRequest",
+                "/api/v1/expenses",
+                "Denied",
+                "trace-csrf",
+                new Dictionary<string, object?> { ["failureCode"] = "CSRF_VALIDATION_FAILED" }));
 
         await using var verifyDb = CreateDb(dbName);
         Assert.Empty(await verifyDb.Departments.ToListAsync());
@@ -285,6 +293,7 @@ public sealed class Phase0UpgradeTests
         services.AddDbContext<AppDbContext>(opt => opt.UseInMemoryDatabase(dbName));
         services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddSingleton(new SystemSettingValidator([]));
+        services.AddScoped<ISystemSettingsReader, EfSystemSettingsReader>();
         services.AddScoped<UserJobDispatcher>();
         services.AddScoped<JobExecutionHelper>();
 
@@ -313,13 +322,14 @@ public sealed class Phase0UpgradeTests
             await runner.RunAsync(jobId, (job, _) =>
             {
                 auditWriter.Stage(
-                    job.OwnerId,
-                    "worker",
-                    "jobs.trace_echo",
-                    "BackgroundJob",
-                    job.Id.ToString(),
-                    "Success",
-                    job.CorrelationId ?? job.Id.ToString());
+                    new AuditEventCommand(
+                        job.OwnerId,
+                        "worker",
+                        "jobs.trace_echo",
+                        "BackgroundJob",
+                        job.Id.ToString(),
+                        "Success",
+                        job.CorrelationId ?? job.Id.ToString()));
                 return Task.FromResult<JobFile?>(null);
             }, CancellationToken.None);
         }
@@ -353,19 +363,28 @@ public sealed class Phase0UpgradeTests
         });
         await db.SaveChangesAsync();
 
-        var controller = new AuditEventsController(db, new AuthorizationScopeService(db), fakeTime)
+        var authScope = new AuthorizationScopeService(db);
+        var controller = new AuditEventsController(
+            new AuditEventQueries(new EfAuditEventReader(db), authScope, fakeTime),
+            authScope,
+            new AuditTraceService(db, []),
+            null)
         {
             ControllerContext = CreateControllerContext(auditor.Id, "auditor")
         };
 
         var from89DaysAgo = fixedNow.UtcDateTime.AddDays(-89);
-        var okResult = await controller.List(1, 20, null, null, from89DaysAgo, null, CancellationToken.None);
+        var okResult = await controller.List(
+            new AuditEventListFilters(Page: 1, PageSize: 20, FromUtc: from89DaysAgo),
+            CancellationToken.None);
         Assert.IsType<OkObjectResult>(okResult.Result);
 
         // Advance FakeTimeProvider by 2 days -> from89DaysAgo is now 91 days old -> must fail deterministically
         fakeTime.Advance(TimeSpan.FromDays(2));
         var rangeEx = await Assert.ThrowsAsync<ApiException>(() =>
-            controller.List(1, 20, null, null, from89DaysAgo, null, CancellationToken.None));
+            controller.List(
+                new AuditEventListFilters(Page: 1, PageSize: 20, FromUtc: from89DaysAgo),
+                CancellationToken.None));
         Assert.Equal("AUDIT_RANGE_TOO_LARGE", rangeEx.Code);
     }
 
@@ -437,8 +456,8 @@ public sealed class Phase0UpgradeTests
         var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
         var storage = new CapturingFileStorage();
         var auditWriter = new AuditWriter(db, timeProvider: fakeTime);
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), auditWriter, [], storage, fakeTime);
-        var controller = new FilesController(db, auditWriter, fileCenter, storage, fakeTime)
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), auditWriter, [], storage, fakeTime);
+        var controller = new FilesController(fileCenter)
         {
             ControllerContext = CreateControllerContext(userId, "emp.a")
         };

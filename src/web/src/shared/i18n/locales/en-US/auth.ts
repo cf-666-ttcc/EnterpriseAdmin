@@ -2,13 +2,17 @@ import type { LocaleMessages } from '../../types';
 
 const messages: LocaleMessages = {
   'auth.loginSubtitle': 'Sign in with your enterprise account',
+  'auth.localeShortZh': '中文',
+  'auth.localeShortEn': 'EN',
   'auth.loginSubmit': 'Sign In',
+  'auth.rememberMe': 'Keep me signed in',
   'auth.userName': 'Username',
   'auth.userNamePlaceholder': 'Enter username',
   'auth.userNameRequired': 'Please enter your username',
   'auth.password': 'Password',
   'auth.passwordPlaceholder': 'Enter password',
   'auth.passwordRequired': 'Please enter your password',
+  'auth.capsLockOn': 'Caps Lock is on',
   'auth.loginInvalidCredentials': 'Invalid username or password',
   'auth.loginRateLimited': 'Too many login attempts. {wait}',
   'auth.waitSeconds': 'Please try again in {seconds} seconds',

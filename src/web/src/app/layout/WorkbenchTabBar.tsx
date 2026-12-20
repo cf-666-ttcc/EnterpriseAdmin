@@ -78,12 +78,19 @@ export const WorkbenchTabBar: React.FC<TabBarProps> = React.memo(({
   const { dirtyTabKeys, isTabDirty, clearTabDirty } = useDirtyGuardRegistry();
 
   const [tabs, setTabs] = useState<WorkbenchTabItem[]>(() => [createHomeTab(1)]);
-  const [seq, setSeq] = useState(2);
   const [evictPrompt, setEvictPrompt] = useState<{
     pendingTab: WorkbenchTabItem;
     selectedKey: string;
   } | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const tabsRef = useRef(tabs);
+  const sequenceRef = useRef(2);
+  const lastSyncSigRef = useRef('');
+  const lastDisallowedSigRef = useRef('');
+
+  useEffect(() => {
+    tabsRef.current = tabs;
+  }, [tabs]);
 
   const activeKey = useMemo(() => resolveTabKey(location.pathname), [location.pathname]);
 
@@ -92,17 +99,16 @@ export const WorkbenchTabBar: React.FC<TabBarProps> = React.memo(({
     activeEl?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
   }, [activeKey, tabs.length]);
   const fullPath = `${normalizePath(location.pathname)}${location.search}`;
-  const [prevSyncSig, setPrevSyncSig] = useState<string>('');
   const syncSig = `${activeKey}|${fullPath}|${currentMenuCode ?? ''}|${currentFallbackTitle}`;
 
-  // Sync active route into desktop tab list during render (avoids cascading setState in useEffect)
-  if (syncSig !== prevSyncSig) {
-    setPrevSyncSig(syncSig);
-    const now = seq + 1;
-    setSeq(now);
-    const existingIdx = tabs.findIndex((item) => item.key === activeKey);
+  useEffect(() => {
+    if (syncSig === lastSyncSigRef.current) return;
+    lastSyncSigRef.current = syncSig;
+    const now = ++sequenceRef.current;
+    const currentTabs = tabsRef.current;
+    const existingIdx = currentTabs.findIndex((item) => item.key === activeKey);
     if (existingIdx >= 0) {
-      const next = [...tabs];
+      const next = [...currentTabs];
       const existing = next[existingIdx]!;
       next[existingIdx] = {
         ...existing,
@@ -111,6 +117,7 @@ export const WorkbenchTabBar: React.FC<TabBarProps> = React.memo(({
         fallbackTitle: currentFallbackTitle || existing.fallbackTitle,
         lastUsedAt: now,
       };
+      tabsRef.current = next;
       setTabs(next);
     } else {
       const newTab: WorkbenchTabItem = {
@@ -122,25 +129,29 @@ export const WorkbenchTabBar: React.FC<TabBarProps> = React.memo(({
         lastUsedAt: now,
       };
 
-      if (tabs.length < MAX_WORKBENCH_TABS) {
-        setTabs([...tabs, newTab]);
+      if (currentTabs.length < MAX_WORKBENCH_TABS) {
+        const next = [...currentTabs, newTab];
+        tabsRef.current = next;
+        setTabs(next);
       } else {
-        const cleanCandidates = tabs
+        const cleanCandidates = currentTabs
           .filter((item) => !item.pinned && !isTabDirty(item.key))
           .sort((a, b) => a.lastUsedAt - b.lastUsedAt);
 
         if (cleanCandidates.length > 0) {
           const victimKey = cleanCandidates[0]!.key;
-          setTabs([...tabs.filter((item) => item.key !== victimKey), newTab]);
+          const next = [...currentTabs.filter((item) => item.key !== victimKey), newTab];
+          tabsRef.current = next;
+          setTabs(next);
         } else {
-          const closable = tabs.filter((item) => !item.pinned);
+          const closable = currentTabs.filter((item) => !item.pinned);
           if (closable.length > 0) {
             setEvictPrompt({ pendingTab: newTab, selectedKey: closable[0]!.key });
           }
         }
       }
     }
-  }
+  }, [activeKey, currentFallbackTitle, currentMenuCode, fullPath, isTabDirty, syncSig]);
 
   // Derive disallowed tabs cleanly and clear dirty guards + notify in effect
   const disallowedTabKeys = useMemo(() => {
@@ -151,12 +162,16 @@ export const WorkbenchTabBar: React.FC<TabBarProps> = React.memo(({
   }, [allowedPaths, isRouteAllowed, tabs]);
 
   const disallowedSig = disallowedTabKeys.join('|');
-  const [prevDisallowedSig, setPrevDisallowedSig] = useState('');
-  if (disallowedSig && disallowedSig !== prevDisallowedSig) {
-    setPrevDisallowedSig(disallowedSig);
+  useEffect(() => {
+    if (!disallowedSig || disallowedSig === lastDisallowedSigRef.current) return;
+    lastDisallowedSigRef.current = disallowedSig;
     const removeSet = new Set(disallowedTabKeys);
-    setTabs((prev) => prev.filter((item) => item.pinned || !removeSet.has(item.key)));
-  }
+    setTabs((prev) => {
+      const next = prev.filter((item) => item.pinned || !removeSet.has(item.key));
+      tabsRef.current = next;
+      return next;
+    });
+  }, [disallowedSig, disallowedTabKeys]);
 
   useEffect(() => {
     if (disallowedTabKeys.length === 0) return;

@@ -21,7 +21,7 @@ public sealed class CacheManagementService(
 
     public async Task<CacheOverviewDto> GetOverviewAsync(Guid userId, CancellationToken ct)
     {
-        await authScope.RequirePermissionWithContextAsync(userId, SystemModule.CacheRead, ct);
+        await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.CacheRead), ct);
 
         var stats = diagnostics.GetStats();
         var backendDto = new CacheBackendStatsDto(
@@ -70,9 +70,11 @@ public sealed class CacheManagementService(
         return new CacheOverviewDto(_timeProvider.GetUtcNow().UtcDateTime, backendDto, regions);
     }
 
-    public async Task<CacheRegionPreviewDto> PreviewRegionAsync(Guid userId, string regionKey, CancellationToken ct)
+    public async Task<CacheRegionPreviewDto> PreviewRegionAsync(CacheRegionCommand command, CancellationToken ct)
     {
-        await authScope.RequirePermissionWithContextAsync(userId, SystemModule.CacheRead, ct);
+        var userId = command.UserId;
+        var regionKey = command.RegionKey;
+        await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.CacheRead), ct);
 
         var region = ResolveRegionOrThrow(regionKey);
         if (!region.Descriptor.SupportsPreview)
@@ -94,12 +96,13 @@ public sealed class CacheManagementService(
     }
 
     public async Task<CacheOperationResultDto> EvictRegionAsync(
-        Guid userId,
-        string regionKey,
-        string traceId,
+        CacheRegionCommand command,
         CancellationToken ct)
     {
-        var (actor, _) = await authScope.RequirePermissionWithContextAsync(userId, SystemModule.CacheManage, ct);
+        var userId = command.UserId;
+        var regionKey = command.RegionKey;
+        var traceId = command.TraceId!;
+        var (actor, _) = await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.CacheManage), ct);
         var region = ResolveRegionOrThrow(regionKey);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
@@ -107,19 +110,23 @@ public sealed class CacheManagementService(
         telemetry.RecordManualEviction(region.Descriptor.Key, nowUtc, actor.UserName);
 
         await auditWriter.WriteImmediateAsync(
-            actor.UserId,
-            actor.UserName,
-            "cache.evict_region",
-            "CacheRegion",
-            region.Descriptor.Key,
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["cacheRegion"] = region.Descriptor.Key,
-                ["cacheEvictScope"] = "region"
-            },
-            ct);
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.UserName,
+                "cache.evict_region",
+                "CacheRegion",
+                region.Descriptor.Key,
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["cacheRegion"] = region.Descriptor.Key,
+                    ["cacheEvictScope"] = "region"
+                }
+            ),
+
+            ct
+        );
 
         return new CacheOperationResultDto(
             Operation: "evict_region",
@@ -130,13 +137,14 @@ public sealed class CacheManagementService(
     }
 
     public async Task<CacheOperationResultDto> EvictTargetAsync(
-        Guid userId,
-        string regionKey,
-        EvictCacheTargetRequest request,
-        string traceId,
+        EvictCacheTargetCommand command,
         CancellationToken ct)
     {
-        var (actor, _) = await authScope.RequirePermissionWithContextAsync(userId, SystemModule.CacheManage, ct);
+        var userId = command.UserId;
+        var regionKey = command.RegionKey;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, _) = await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.CacheManage), ct);
         var region = ResolveRegionOrThrow(regionKey);
         if (!region.Descriptor.SupportsTargetEviction)
         {
@@ -165,20 +173,24 @@ public sealed class CacheManagementService(
         telemetry.RecordManualEviction(region.Descriptor.Key, nowUtc, actor.UserName);
 
         await auditWriter.WriteImmediateAsync(
-            actor.UserId,
-            actor.UserName,
-            "cache.evict_target",
-            "CacheRegion",
-            region.Descriptor.Key,
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["cacheRegion"] = region.Descriptor.Key,
-                ["cacheTargetId"] = targetId,
-                ["cacheEvictScope"] = "target"
-            },
-            ct);
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.UserName,
+                "cache.evict_target",
+                "CacheRegion",
+                region.Descriptor.Key,
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["cacheRegion"] = region.Descriptor.Key,
+                    ["cacheTargetId"] = targetId,
+                    ["cacheEvictScope"] = "target"
+                }
+            ),
+
+            ct
+        );
 
         return new CacheOperationResultDto(
             Operation: "evict_target",
@@ -189,12 +201,13 @@ public sealed class CacheManagementService(
     }
 
     public async Task<CacheOperationResultDto> WarmupRegionAsync(
-        Guid userId,
-        string regionKey,
-        string traceId,
+        CacheRegionCommand command,
         CancellationToken ct)
     {
-        var (actor, _) = await authScope.RequirePermissionWithContextAsync(userId, SystemModule.CacheManage, ct);
+        var userId = command.UserId;
+        var regionKey = command.RegionKey;
+        var traceId = command.TraceId!;
+        var (actor, _) = await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.CacheManage), ct);
         var region = ResolveRegionOrThrow(regionKey);
         if (!region.Descriptor.SupportsWarmup)
         {
@@ -208,19 +221,23 @@ public sealed class CacheManagementService(
         telemetry.RecordWarmup(region.Descriptor.Key);
 
         await auditWriter.WriteImmediateAsync(
-            actor.UserId,
-            actor.UserName,
-            "cache.warmup_region",
-            "CacheRegion",
-            region.Descriptor.Key,
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["cacheRegion"] = region.Descriptor.Key,
-                ["cacheEvictScope"] = "warmup"
-            },
-            ct);
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.UserName,
+                "cache.warmup_region",
+                "CacheRegion",
+                region.Descriptor.Key,
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["cacheRegion"] = region.Descriptor.Key,
+                    ["cacheEvictScope"] = "warmup"
+                }
+            ),
+
+            ct
+        );
 
         return new CacheOperationResultDto(
             Operation: "warmup_region",
@@ -230,9 +247,11 @@ public sealed class CacheManagementService(
             Message: $"已完成缓存域「{region.Descriptor.DisplayName}」预热");
     }
 
-    public async Task<CacheOperationResultDto> EvictAllAsync(Guid userId, string traceId, CancellationToken ct)
+    public async Task<CacheOperationResultDto> EvictAllAsync(CacheOperationCommand command, CancellationToken ct)
     {
-        var (actor, _) = await authScope.RequirePermissionWithContextAsync(userId, SystemModule.CacheManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var (actor, _) = await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.CacheManage), ct);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var affected = new List<string>(registry.All.Count);
 
@@ -246,19 +265,23 @@ public sealed class CacheManagementService(
         await diagnostics.CompactAsync(ct);
 
         await auditWriter.WriteImmediateAsync(
-            actor.UserId,
-            actor.UserName,
-            "cache.evict_all",
-            "CacheRegion",
-            "*",
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["cacheEvictScope"] = "all",
-                ["cacheAffectedRegions"] = string.Join(',', affected)
-            },
-            ct);
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.UserName,
+                "cache.evict_all",
+                "CacheRegion",
+                "*",
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["cacheEvictScope"] = "all",
+                    ["cacheAffectedRegions"] = string.Join(',', affected)
+                }
+            ),
+
+            ct
+        );
 
         return new CacheOperationResultDto(
             Operation: "evict_all",
@@ -268,9 +291,11 @@ public sealed class CacheManagementService(
             Message: $"已清空全部 {affected.Count} 个受管缓存域");
     }
 
-    public async Task<CacheOperationResultDto> WarmupAllAsync(Guid userId, string traceId, CancellationToken ct)
+    public async Task<CacheOperationResultDto> WarmupAllAsync(CacheOperationCommand command, CancellationToken ct)
     {
-        var (actor, _) = await authScope.RequirePermissionWithContextAsync(userId, SystemModule.CacheManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var (actor, _) = await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.CacheManage), ct);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var warmed = new List<string>();
 
@@ -287,19 +312,23 @@ public sealed class CacheManagementService(
         }
 
         await auditWriter.WriteImmediateAsync(
-            actor.UserId,
-            actor.UserName,
-            "cache.warmup_all",
-            "CacheRegion",
-            "*",
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["cacheEvictScope"] = "warmup_all",
-                ["cacheAffectedRegions"] = string.Join(',', warmed)
-            },
-            ct);
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.UserName,
+                "cache.warmup_all",
+                "CacheRegion",
+                "*",
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["cacheEvictScope"] = "warmup_all",
+                    ["cacheAffectedRegions"] = string.Join(',', warmed)
+                }
+            ),
+
+            ct
+        );
 
         return new CacheOperationResultDto(
             Operation: "warmup_all",

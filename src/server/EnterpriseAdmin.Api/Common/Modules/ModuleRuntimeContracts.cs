@@ -1,5 +1,12 @@
 namespace EnterpriseAdmin.Api.Common.Modules;
 
+public enum MenuType
+{
+    Directory = 0,
+    Menu = 1,
+    Button = 2
+}
+
 public enum ModuleRuntimeStatus
 {
     Enabled = 0,
@@ -7,6 +14,14 @@ public enum ModuleRuntimeStatus
     Disabled = 2,
     PendingRestart = 3,
     ConfigError = 4
+}
+
+public readonly record struct ModuleRuntimeSnapshot(
+    ModuleRuntimeStatus Status,
+    ModuleRuntimeStatus DesiredStatus)
+{
+    public bool IsAvailable => Status is ModuleRuntimeStatus.Enabled or ModuleRuntimeStatus.Draining
+        || (Status == ModuleRuntimeStatus.PendingRestart && DesiredStatus == ModuleRuntimeStatus.Disabled);
 }
 
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
@@ -31,5 +46,6 @@ public interface IModuleStateProvider
 {
     Task<ModuleRuntimeStatus> GetStatusAsync(string moduleKey, CancellationToken ct);
     Task<IReadOnlyDictionary<string, ModuleRuntimeStatus>> GetAllStatusesAsync(CancellationToken ct);
+    Task<IReadOnlyDictionary<string, ModuleRuntimeSnapshot>> GetAllRuntimeSnapshotsAsync(CancellationToken ct);
     Task<bool> IsEnabledAsync(string moduleKey, CancellationToken ct);
 }

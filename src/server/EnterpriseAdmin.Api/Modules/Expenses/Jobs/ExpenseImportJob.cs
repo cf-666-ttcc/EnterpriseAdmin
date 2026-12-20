@@ -37,7 +37,7 @@ internal sealed class ExpenseImportJob(
     [AllowUnscopedQuery("Job-scoped import deduplication by ImportJobId for job owner")]
     internal async Task<JobFile?> ExecuteAsync(AppJob job, CancellationToken ct)
     {
-        var (ctx, _) = await authScope.RequirePermissionWithContextAsync(job.OwnerId, ExpensesModule.Create, ct);
+        var (ctx, _) = await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(job.OwnerId, ExpensesModule.Create), ct);
         if (!ctx.DepartmentId.HasValue)
         {
             throw new PermanentJobException("导入用户缺少主部门。");
@@ -102,8 +102,22 @@ internal sealed class ExpenseImportJob(
         if (createdCount > 0)
         {
             var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
-            auditWriter.Stage(job.OwnerId, ctx.DisplayName, "expenses.import", "BackgroundJob", job.Id.ToString(), "Success", auditTraceId,
-                new Dictionary<string, object?> { ["jobType"] = job.JobType, ["departmentId"] = ctx.DepartmentId.Value });
+            auditWriter.Stage(
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    job.OwnerId,
+                    ctx.DisplayName,
+                    "expenses.import",
+                    "BackgroundJob",
+                    job.Id.ToString(),
+                    "Success",
+                    auditTraceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["jobType"] = job.JobType,
+                        ["departmentId"] = ctx.DepartmentId.Value
+                    }
+                )
+            );
         }
 
         return null;

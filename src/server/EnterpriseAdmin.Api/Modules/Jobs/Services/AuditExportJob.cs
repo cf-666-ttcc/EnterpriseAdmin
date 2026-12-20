@@ -1,41 +1,28 @@
 using System.Text;
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Errors;
-using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Application;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
-using EnterpriseAdmin.Api.Modules.Jobs.Services;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Hangfire;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using AppJob = EnterpriseAdmin.Api.Modules.Jobs.Entities.BackgroundJob;
 
-namespace EnterpriseAdmin.Api.Modules.Audit.Jobs;
-
-public sealed record AuditExportJobPayload(
-    string? Action,
-    string? TraceId,
-    Guid? ActorId,
-    string? ActorName,
-    string? ResourceType,
-    string? ResourceId,
-    string? Outcome,
-    string? ClientIp,
-    DateTime? FromUtc,
-    DateTime? ToUtc);
+namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
 
 internal sealed class AuditExportJob(
-    AppDbContext db,
     JobExecutionHelper runner,
     UserJobDispatcher dispatcher,
     IAuthorizationScopeService authScope,
     IAuditWriter auditWriter,
+    AuditEventQueries queries,
     IOptions<ExportsOptions> options,
     TimeProvider? timeProvider = null) : IJobResultAccess, IJobRetryDispatcher
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-    public const string JobType = "audit.export";
+    public const string JobType = AuditExportContract.JobType;
 
     [Queue("heavy")]
     public Task RunAsync(Guid jobId, CancellationToken ct) =>
@@ -46,7 +33,8 @@ internal sealed class AuditExportJob(
     {
         try
         {
-            var (ctx, _) = await authScope.RequirePermissionWithContextAsync(ownerId, AuditModule.Read, ct);
+            var (ctx, _) = await authScope.RequirePermissionWithContextAsync(
+                new PermissionScopeQuery(ownerId, AuditExportContract.PermissionCode), ct);
             return results.ToDictionary(r => r.Id, _ => new JobResultDecision(ctx.DisplayName));
         }
         catch (ApiException)
@@ -57,7 +45,8 @@ internal sealed class AuditExportJob(
 
     public async Task<JobRetryDispatch> AuthorizeRetryAsync(AppJob job, Guid actorId, CancellationToken ct)
     {
-        var (ctx, _) = await authScope.RequirePermissionWithContextAsync(actorId, AuditModule.Read, ct);
+        var (ctx, _) = await authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(actorId, AuditExportContract.PermissionCode), ct);
         return new JobRetryDispatch(
             ctx.DisplayName,
             id => dispatcher.DispatchToHangfire<AuditExportJob>(id, (j, jid, token) => j.RunAsync(jid, token), "heavy"));
@@ -68,7 +57,8 @@ internal sealed class AuditExportJob(
         UserAuthContext ctx;
         try
         {
-            (ctx, _) = await authScope.RequirePermissionWithContextAsync(job.OwnerId, AuditModule.Read, ct);
+            (ctx, _) = await authScope.RequirePermissionWithContextAsync(
+                new PermissionScopeQuery(job.OwnerId, AuditExportContract.PermissionCode), ct);
         }
         catch (ApiException)
         {
@@ -80,44 +70,21 @@ internal sealed class AuditExportJob(
             : JsonSerializer.Deserialize<AuditExportJobPayload>(job.PayloadJson)
                 ?? new AuditExportJobPayload(null, null, null, null, null, null, null, null, null, null);
 
-        var (fromUtc, toUtc) = AuditQueryFilter.ValidateAndNormalizeRange(
-            payload.FromUtc,
-            payload.ToUtc,
-            _timeProvider.GetUtcNow().UtcDateTime,
-            defaultLast30DaysIfEmpty: true);
-
-        var filter = new AuditFilterCriteria(
-            payload.Action,
-            payload.TraceId,
-            payload.ActorId,
-            payload.ActorName,
-            payload.ResourceType,
-            payload.ResourceId,
-            payload.Outcome,
-            payload.ClientIp,
-            fromUtc,
-            toUtc);
-
         var maxRows = options.Value.MaxRows;
-        var query = AuditQueryFilter.Apply(db.AuditEvents.AsNoTracking(), filter, db.Database.IsRelational());
-        var rows = query
-            .OrderByDescending(a => a.CreatedAtUtc)
-            .ThenByDescending(a => a.Id)
-            .Take(maxRows + 1)
-            .Select(a => new
-            {
-                a.Id,
-                a.CreatedAtUtc,
-                a.ActorName,
-                a.Action,
-                a.ResourceType,
-                a.ResourceId,
-                a.Outcome,
-                a.ClientIp,
-                a.TraceId,
-                a.MetadataJson
-            })
-            .AsAsyncEnumerable();
+        var rows = await queries.StreamForExportAsync(new AuditEventExportQuery(
+            job.OwnerId,
+            new AuditEventExportFilters(
+                payload.Action,
+                payload.TraceId,
+                payload.ActorId,
+                payload.ActorName,
+                payload.ResourceType,
+                payload.ResourceId,
+                payload.Outcome,
+                payload.ClientIp,
+                payload.FromUtc,
+                payload.ToUtc),
+            maxRows), ct);
 
         var content = new FileStream(
             Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.tmp"),
@@ -159,7 +126,7 @@ internal sealed class AuditExportJob(
             content.Position = 0;
             var fileId = Guid.CreateVersion7();
             var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
-            auditWriter.Stage(
+            auditWriter.Stage(new AuditEventCommand(
                 job.OwnerId,
                 ctx.DisplayName,
                 "audit.export",
@@ -167,7 +134,7 @@ internal sealed class AuditExportJob(
                 job.Id.ToString(),
                 "Success",
                 auditTraceId,
-                new Dictionary<string, object?> { ["fileId"] = fileId, ["jobType"] = job.JobType });
+                new Dictionary<string, object?> { ["fileId"] = fileId, ["jobType"] = job.JobType }));
 
             return new JobFile(
                 fileId,
@@ -180,5 +147,36 @@ internal sealed class AuditExportJob(
             await content.DisposeAsync();
             throw;
         }
+    }
+}
+
+internal sealed class AuditExportEnqueuer(UserJobDispatcher dispatcher) : IAuditExportEnqueuer
+{
+    public Task<Guid> EnqueueAsync(
+        Guid ownerId,
+        AuditEventExportFilters filters,
+        string correlationId,
+        CancellationToken ct)
+    {
+        var payload = new AuditExportJobPayload(
+            filters.Action,
+            filters.TraceId,
+            filters.ActorId,
+            filters.ActorName,
+            filters.ResourceType,
+            filters.ResourceId,
+            filters.Outcome,
+            filters.ClientIp,
+            filters.FromUtc,
+            filters.ToUtc);
+        return dispatcher.EnqueueAsync<AuditExportJob>(
+            ownerId,
+            AuditExportContract.JobType,
+            payload,
+            dedupKey: null,
+            jobCall: (job, id, token) => job.RunAsync(id, token),
+            ct: ct,
+            correlationId: correlationId,
+            queue: "heavy");
     }
 }

@@ -133,8 +133,22 @@ internal sealed class ExpenseExportJob(
             content.Position = 0;
             var fileId = Guid.CreateVersion7();
             var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
-            auditWriter.Stage(job.OwnerId, ctx.DisplayName, ExpensesModule.Export, "BackgroundJob", job.Id.ToString(), "Success", auditTraceId,
-                new Dictionary<string, object?> { ["fileId"] = fileId, ["jobType"] = job.JobType });
+            auditWriter.Stage(
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    job.OwnerId,
+                    ctx.DisplayName,
+                    ExpensesModule.Export,
+                    "BackgroundJob",
+                    job.Id.ToString(),
+                    "Success",
+                    auditTraceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["fileId"] = fileId,
+                        ["jobType"] = job.JobType
+                    }
+                )
+            );
             return new JobFile(fileId, $"expenses-export-{_timeProvider.GetUtcNow().UtcDateTime:yyyyMMddHHmmss}.csv", "text/csv; charset=utf-8", content);
         }
         catch

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import i18next, { type i18n as I18nInstance } from 'i18next';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { resolveBuiltInMenuTitle, resolveBuiltInTitleFallback } from './menuDefaults';
@@ -12,7 +12,10 @@ const DEFAULT_NS = 'translation';
 const zhModules = import.meta.glob<{ default: LocaleMessages }>('./locales/zh-CN/*.ts', {
   eager: true,
 });
-const enModules = import.meta.glob<{ default: LocaleMessages }>('./locales/en-US/*.ts', {
+const enModules = import.meta.glob<{ default: LocaleMessages }>('./locales/en-US/*.ts');
+// Vitest needs deterministic synchronous translations for component tests. Vite replaces
+// MODE at build time, so the eager branch is removed from production bundles.
+const enTestModules = import.meta.glob<{ default: LocaleMessages }>('./locales/en-US/*.ts', {
   eager: true,
 });
 
@@ -27,9 +30,12 @@ function mergeBundles(modules: Record<string, { default: LocaleMessages }>): Loc
 }
 
 const zhInitial = mergeBundles(zhModules);
-const enInitial = mergeBundles(enModules);
+const enTestInitial = import.meta.env.MODE === 'test' ? mergeBundles(enTestModules) : undefined;
 
 export const i18nInstance: I18nInstance = i18next.createInstance();
+
+const loadedLocaleBundles = new Set<AppLocale>(['zh-CN']);
+const localeLoadPromises = new Map<AppLocale, Promise<void>>();
 
 void i18nInstance.use(initReactI18next).init({
   lng: 'zh-CN',
@@ -38,7 +44,7 @@ void i18nInstance.use(initReactI18next).init({
   ns: [DEFAULT_NS],
   resources: {
     'zh-CN': { [DEFAULT_NS]: zhInitial },
-    'en-US': { [DEFAULT_NS]: enInitial },
+    ...(enTestInitial ? { 'en-US': { [DEFAULT_NS]: enTestInitial } } : {}),
   },
   keySeparator: false,
   nsSeparator: false,
@@ -52,6 +58,8 @@ void i18nInstance.use(initReactI18next).init({
   returnNull: false,
   returnEmptyString: false,
 });
+
+if (enTestInitial) loadedLocaleBundles.add('en-US');
 
 const fieldMessages = new Map<string, string>();
 
@@ -67,6 +75,24 @@ indexFieldMessages(zhInitial);
 
 let activeLocale: AppLocale = 'zh-CN';
 const warnedMissingKeys = new Set<string>();
+
+/** Loads the non-default locale only when it is needed by the active user. */
+export function ensureLocaleLoaded(locale: AppLocale): Promise<void> {
+  if (loadedLocaleBundles.has(locale)) return Promise.resolve();
+  const existing = localeLoadPromises.get(locale);
+  if (existing) return existing;
+
+  const loaders = locale === 'en-US' ? Object.values(enModules) : [];
+  const promise = Promise.all(loaders.map((load) => load())).then((modules) => {
+    const bundle = mergeBundles(
+      Object.fromEntries(modules.map((mod, index) => [`${locale}-${index}`, mod])),
+    );
+    i18nInstance.addResourceBundle(locale, DEFAULT_NS, bundle, true, true);
+    loadedLocaleBundles.add(locale);
+  });
+  localeLoadPromises.set(locale, promise);
+  return promise;
+}
 
 export function registerFeatureMessages(zh: LocaleMessages, en: LocaleMessages): void {
   i18nInstance.addResourceBundle('zh-CN', DEFAULT_NS, zh, true, true);
@@ -93,6 +119,7 @@ export function getActiveLocale(): AppLocale {
 
 export function setActiveLocale(locale: AppLocale): void {
   activeLocale = locale;
+  void ensureLocaleLoaded(locale);
   if (i18nInstance.language !== locale) {
     void i18nInstance.changeLanguage(locale);
   }
@@ -123,7 +150,7 @@ export function translate(
   localeOverride?: AppLocale,
 ): string {
   const locale = localeOverride ?? activeLocale;
-  if (i18nInstance.getResource(locale, DEFAULT_NS, key) === undefined) {
+  if (loadedLocaleBundles.has(locale) && i18nInstance.getResource(locale, DEFAULT_NS, key) === undefined) {
     const warnId = `${locale}:${key}`;
     if (!warnedMissingKeys.has(warnId)) {
       warnedMissingKeys.add(warnId);
@@ -167,11 +194,17 @@ export const I18nProvider: React.FC<{
   locale: AppLocale;
   children: React.ReactNode;
 }> = ({ locale, children }) => {
-  // Keep imperative module state in sync synchronously during render for child helpers
-  setActiveLocale(locale);
+  const [, bumpLocaleVersion] = useState(0);
 
   useEffect(() => {
     setActiveLocale(locale);
+    let active = true;
+    void ensureLocaleLoaded(locale).then(() => {
+      if (active) bumpLocaleVersion((version) => version + 1);
+    });
+    return () => {
+      active = false;
+    };
   }, [locale]);
 
   const t = useCallback(

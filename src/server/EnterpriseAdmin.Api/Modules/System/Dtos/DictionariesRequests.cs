@@ -1,5 +1,5 @@
 using System.ComponentModel.DataAnnotations;
-using EnterpriseAdmin.Api.Modules.System.Contracts;
+using EnterpriseAdmin.Api.Common.Dictionaries;
 
 namespace EnterpriseAdmin.Api.Modules.System.Dtos;
 

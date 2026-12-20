@@ -41,22 +41,8 @@ public static class ExpensesModule
             new("btn.expenses.approve", MenuType.Button, "审批通过", "menu.expenses.pending", null, null, null, Approve, 10),
             new("btn.expenses.reject", MenuType.Button, "审批驳回", "menu.expenses.pending", null, null, null, Approve, 20),
         ],
-        RegisterServices: services =>
-        {
-            services.AddIntegrationEventHandler<ExpenseSubmittedHandler>();
-            services.AddScoped<IExpenseService, ExpenseService>();
-            services.AddScoped<ExpenseQueries>();
-            services.AddScoped<DashboardQuery>();
-            services.AddScoped<ExpenseExportJob>();
-            services.AddScoped<ExpenseImportJob>();
-            services.AddJobResultAccess<ExpenseExportJob>(ExpenseExportJob.JobType);
-        },
-        ConfigureModel: model =>
-        {
-            model.ApplyConfiguration(new ExpenseRequestConfiguration());
-            model.ApplyConfiguration(new ExpenseActionConfiguration());
-        },
-        BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
+
+BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["EMPLOYEE"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.delete", "btn.expenses.copy"],
             ["DEPTMANAGER"] = ["dir.expenses", "menu.expenses", "menu.expenses.detail", "btn.expenses.create", "btn.expenses.edit", "btn.expenses.submit", "btn.expenses.withdraw", "btn.expenses.delete", "btn.expenses.copy", "menu.expenses.pending", "btn.expenses.approve", "btn.expenses.reject"],
@@ -66,4 +52,20 @@ public static class ExpensesModule
         IsRequired: false,
         Dependencies: ["core", "organization", "permissions", "jobs", "system", "audit"],
         JobTypes: [ExpenseExportJob.JobType, ExpenseImportJob.JobType]);
+    public static void RegisterServices(IServiceCollection services)
+    {
+        services.AddIntegrationEventHandler<ExpenseSubmittedHandler>();
+        services.AddScoped<IExpenseService, ExpenseService>();
+        services.AddScoped<ExpenseQueries>();
+        services.AddScoped<DashboardQuery>();
+        services.AddScoped<ExpenseExportJob>();
+        services.AddScoped<ExpenseImportJob>();
+        services.AddJobResultAccess<ExpenseExportJob>(ExpenseExportJob.JobType);
+    }
+
+    public static void ConfigureModel(ModelBuilder model)
+    {
+        model.ApplyConfiguration(new ExpenseRequestConfiguration());
+        model.ApplyConfiguration(new ExpenseActionConfiguration());
+    }
 }

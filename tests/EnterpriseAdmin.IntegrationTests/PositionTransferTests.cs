@@ -249,7 +249,7 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         var job = await ConfirmAsync(client, queued);
         var pending = await PreviewAsync(client, rows);
         var grant = await db.RolePermissionGrants.SingleAsync(g => g.RoleId == opRoleId && g.PermissionCode == "positions.manage");
-        grant.ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Department;
+        grant.ScopeType = EnterpriseAdmin.Api.Common.Authorization.DataScopeType.Department;
         await db.SaveChangesAsync();
         var restricted = await PreviewAsync(client, rows);
         Assert.Equal((1, 1, 3L, "departmentCode"), (restricted.Valid, restricted.Invalid,
@@ -332,7 +332,7 @@ public sealed class PositionTransferTests(ITestOutputHelper output)
         var queued = await client.PostAsJsonAsync("/api/v1/exports", new { mode = "all", keyword = "other" });
         var beforeRevoke = (await queued.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<EnqueuedJobResponse>())!.JobId;
         var grant = await db.RolePermissionGrants.SingleAsync(g => g.RoleId == opRoleId && g.PermissionCode == "positions.export");
-        grant.ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Department;
+        grant.ScopeType = EnterpriseAdmin.Api.Common.Authorization.DataScopeType.Department;
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/api/v1/jobs/{fileJob}/result")).StatusCode);
         using (var scope = app.Services.CreateScope())

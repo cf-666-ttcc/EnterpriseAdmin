@@ -20,7 +20,7 @@ import {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { formatDateTime as formatDateTimeWithOptions } from '@/shared/utils/format';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
@@ -59,7 +59,7 @@ const STATUS_TAG_COLOR: Record<AnnouncementLifecycleStatus, string | undefined> 
 export function AnnouncementsPage() {
   const { message } = App.useApp();
   const { t } = useI18n();
-  const { hasPermission, hasButton, isModuleEnabled } = useAuth();
+  const { hasPermission, hasButton, isModuleEnabled } = useAuthAccess();
   const can = useCallback(
     (action: keyof typeof ANNOUNCEMENT_ACTIONS) => {
       const { permission, button } = ANNOUNCEMENT_ACTIONS[action];

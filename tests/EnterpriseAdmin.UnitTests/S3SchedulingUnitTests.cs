@@ -10,6 +10,7 @@ using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Organization.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 
@@ -112,41 +113,39 @@ public sealed class RecurringTaskServiceUnitTests
 
         var manager = new StubRecurringJobManager();
         var handler = new FakeHandler();
-        var service = new RecurringTaskService(db, manager, [handler], new AuditWriter(db), clock);
+        var service = new RecurringTaskService(db, manager, [handler], new AuditWriter(db), clock, new EfUserDirectoryReader(db));
 
         // 1. Validation checks
         await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(
-            new CreateRecurringTaskRequest("BadKey!", "Bad", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "{}"),
-            userId, "trace-1", default));
+            new CreateRecurringTaskCommand(new CreateRecurringTaskRequest("BadKey!", "Bad", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "{}"), userId, "trace-1"), default));
         await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(
-            new CreateRecurringTaskRequest("valid.key", "Bad Cron", null, handler.Descriptor.TemplateKey, "99 * * *", "UTC", "{}"),
-            userId, "trace-2", default));
+            new CreateRecurringTaskCommand(new CreateRecurringTaskRequest("valid.key", "Bad Cron", null, handler.Descriptor.TemplateKey, "99 * * *", "UTC", "{}"), userId, "trace-2"), default));
         await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(
-            new CreateRecurringTaskRequest("valid.key", "Bad JSON", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "[1,2]"),
-            userId, "trace-3", default));
+            new CreateRecurringTaskCommand(new CreateRecurringTaskRequest("valid.key", "Bad JSON", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "[1,2]"), userId, "trace-3"), default));
 
         // 2. Create -> synced to Hangfire
         var created = await service.CreateAsync(
-            new CreateRecurringTaskRequest("daily.export", "每日导出", "说明", handler.Descriptor.TemplateKey, "0 2 * * *", "Asia/Shanghai", """{"isActive":true}""", true),
-            userId, "trace-4", default);
+            new CreateRecurringTaskCommand(
+                new CreateRecurringTaskRequest("daily.export", "每日导出", "说明", handler.Descriptor.TemplateKey, "0 2 * * *", "Asia/Shanghai", """{"isActive":true}""", true),
+                userId, "trace-4"), default);
         Assert.True(manager.Registered.ContainsKey("daily.export"));
         Assert.Equal("0 2 * * *", manager.Registered["daily.export"].Cron);
 
         // Duplicate key -> 409
         var dupEx = await Assert.ThrowsAsync<ApiException>(() => service.CreateAsync(
-            new CreateRecurringTaskRequest("daily.export", "重复", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "{}"),
-            userId, "trace-5", default));
+            new CreateRecurringTaskCommand(new CreateRecurringTaskRequest("daily.export", "重复", null, handler.Descriptor.TemplateKey, "0 2 * * *", "UTC", "{}"), userId, "trace-5"), default));
         Assert.Equal(409, dupEx.StatusCode);
 
         // 3. Toggle off -> removes from Hangfire & blocks trigger
-        await service.ToggleAsync(created.Id, false, userId, "trace-6", default);
+        await service.ToggleAsync(new ToggleRecurringTaskCommand(created.Id, false, userId, "trace-6"), default);
         Assert.False(manager.Registered.ContainsKey("daily.export"));
-        var disabledTrigger = await Assert.ThrowsAsync<ApiException>(() => service.TriggerAsync(created.Id, userId, "trace-7", default));
+        var disabledTrigger = await Assert.ThrowsAsync<ApiException>(() => service.TriggerAsync(
+            new RecurringTaskActionCommand(created.Id, userId, "trace-7"), default));
         Assert.Equal("RECURRING_TASK_DISABLED", disabledTrigger.Code);
 
         // 4. Toggle on + trigger -> triggers Hangfire & updates timestamp
-        await service.ToggleAsync(created.Id, true, userId, "trace-8", default);
-        await service.TriggerAsync(created.Id, userId, "trace-9", default);
+        await service.ToggleAsync(new ToggleRecurringTaskCommand(created.Id, true, userId, "trace-8"), default);
+        await service.TriggerAsync(new RecurringTaskActionCommand(created.Id, userId, "trace-9"), default);
         Assert.Single(manager.Triggered, "daily.export");
 
         // 5. Built-in task cannot be deleted; custom task can be deleted cleanly
@@ -166,10 +165,11 @@ public sealed class RecurringTaskServiceUnitTests
         db.RecurringTasks.Add(builtIn);
         await db.SaveChangesAsync();
 
-        var builtInDel = await Assert.ThrowsAsync<ApiException>(() => service.DeleteAsync(builtIn.Id, userId, "trace-10", default));
+        var builtInDel = await Assert.ThrowsAsync<ApiException>(() => service.DeleteAsync(
+            new RecurringTaskActionCommand(builtIn.Id, userId, "trace-10"), default));
         Assert.Equal("BUILTIN_TASK_PROTECTED", builtInDel.Code);
 
-        await service.DeleteAsync(created.Id, userId, "trace-11", default);
+        await service.DeleteAsync(new RecurringTaskActionCommand(created.Id, userId, "trace-11"), default);
         Assert.False(await db.RecurringTasks.AnyAsync(x => x.Id == created.Id));
         Assert.Contains("daily.export", manager.Removed);
     }

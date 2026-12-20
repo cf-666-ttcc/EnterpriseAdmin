@@ -2,6 +2,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -10,30 +11,13 @@ public interface IAuditWriter
 {
     bool HasRecordedDenial { get; }
 
-    void Stage(
-        Guid? actorId,
-        string actorName,
-        string action,
-        string resourceType,
-        string? resourceId,
-        string outcome,
-        string traceId,
-        IDictionary<string, object?>? metadata = null);
+    void Stage(AuditEventCommand command);
 
     /// <summary>
     /// Persists an audit event (e.g. authorization denial, CSRF rejection, auth failure)
     /// via an isolated scope/connection so it survives caller transaction rollback or exception throwing.
     /// </summary>
-    Task WriteImmediateAsync(
-        Guid? actorId,
-        string actorName,
-        string action,
-        string resourceType,
-        string? resourceId,
-        string outcome,
-        string traceId,
-        IDictionary<string, object?>? metadata = null,
-        CancellationToken ct = default);
+    Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -69,31 +53,11 @@ public sealed class AuditWriter : IAuditWriter
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public void Stage(
-        Guid? actorId,
-        string actorName,
-        string action,
-        string resourceType,
-        string? resourceId,
-        string outcome,
-        string traceId,
-        IDictionary<string, object?>? metadata = null)
-    {
-        _dbContext.AuditEvents.Add(BuildEvent(actorId, actorName, action, resourceType, resourceId, outcome, traceId, metadata));
-    }
+    public void Stage(AuditEventCommand command) => _dbContext.AuditEvents.Add(BuildEvent(command));
 
-    public async Task WriteImmediateAsync(
-        Guid? actorId,
-        string actorName,
-        string action,
-        string resourceType,
-        string? resourceId,
-        string outcome,
-        string traceId,
-        IDictionary<string, object?>? metadata = null,
-        CancellationToken ct = default)
+    public async Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default)
     {
-        var auditEvent = BuildEvent(actorId, actorName, action, resourceType, resourceId, outcome, traceId, metadata);
+        var auditEvent = BuildEvent(command);
 
         if (_scopeFactory is not null)
         {
@@ -108,23 +72,15 @@ public sealed class AuditWriter : IAuditWriter
             await _dbContext.SaveChangesAsync(ct);
         }
 
-        HasRecordedDenial |= outcome == "Denied";
+        HasRecordedDenial |= command.Outcome == "Denied";
     }
 
-    private AuditEvent BuildEvent(
-        Guid? actorId,
-        string actorName,
-        string action,
-        string resourceType,
-        string? resourceId,
-        string outcome,
-        string traceId,
-        IDictionary<string, object?>? metadata)
+    private AuditEvent BuildEvent(AuditEventCommand command)
     {
         string? sanitizedJson = null;
-        if (metadata is { Count: > 0 })
+        if (command.Metadata is { Count: > 0 })
         {
-            var filtered = metadata
+            var filtered = command.Metadata
                 .Where(kv => AllowedMetadataKeys.Contains(kv.Key) && kv.Value is not null)
                 .ToDictionary(kv => kv.Key, kv => kv.Value);
 
@@ -137,13 +93,13 @@ public sealed class AuditWriter : IAuditWriter
         return new AuditEvent
         {
             Id = Guid.CreateVersion7(),
-            ActorId = actorId,
-            ActorName = Truncate(actorName, 100) ?? string.Empty,
-            Action = Truncate(action, 100) ?? string.Empty,
-            ResourceType = Truncate(resourceType, 100) ?? string.Empty,
-            ResourceId = Truncate(resourceId, 100),
-            Outcome = Truncate(outcome, 32) ?? string.Empty,
-            TraceId = Truncate(traceId, 128) ?? string.Empty,
+            ActorId = command.ActorId,
+            ActorName = Truncate(command.ActorName, 100) ?? string.Empty,
+            Action = Truncate(command.Action, 100) ?? string.Empty,
+            ResourceType = Truncate(command.ResourceType, 100) ?? string.Empty,
+            ResourceId = Truncate(command.ResourceId, 100),
+            Outcome = Truncate(command.Outcome, 32) ?? string.Empty,
+            TraceId = Truncate(command.TraceId, 128) ?? string.Empty,
             ClientIp = ClientNetworkHelper.GetClientIp(_httpContextAccessor?.HttpContext),
             MetadataJson = sanitizedJson,
             CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime

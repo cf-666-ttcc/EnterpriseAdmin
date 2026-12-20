@@ -20,6 +20,14 @@ public sealed record RoleSummaryDto(
     IReadOnlyList<Guid> MenuIds,
     int MemberCount = 0);
 
+public sealed record CreateRoleRequest(
+    [Required(ErrorMessage = "角色名称不能为空")][MaxLength(64)] string Name,
+    [MaxLength(300)] string? Description);
+
+public sealed record UpdateRoleRequest(
+    [MaxLength(300)] string? Description,
+    [Required] string RowVersion);
+
 public sealed record CloneRoleRequest(
     [Required(ErrorMessage = "角色名称不能为空")] [MaxLength(64)] string Name,
     [MaxLength(300)] string? Description = null,
@@ -49,6 +57,13 @@ public sealed record RoleMembersPagedDto(
     int PageSize,
     int TotalInScope,
     int TotalAllMembers);
+
+public sealed record RoleMembersFilters(
+    int? Page = null,
+    int? PageSize = null,
+    string? Keyword = null,
+    Guid? DepartmentId = null,
+    bool? IsActive = null);
 
 public sealed record EffectiveUserInfoDto(
     Guid UserId,

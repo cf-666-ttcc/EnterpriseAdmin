@@ -13,12 +13,13 @@ internal sealed class AnnouncementJobs(
         runner.RunAsync(jobId, async (job, token) =>
         {
             var id = JsonSerializer.Deserialize<Guid>(job.PayloadJson!);
-            await delivery.DeliverAsync(id, job.Id, job.OwnerId, token);
+            await delivery.DeliverAsync(new AnnouncementDeliveryCommand(id, job.Id, job.OwnerId), token);
             return null;
         }, ct);
 
     public Task RunScheduledPublishAsync(Guid announcementId, Guid scheduledVersion, CancellationToken ct) =>
-        announcements.ExecuteScheduledPublishAsync(announcementId, scheduledVersion, ct);
+        announcements.ExecuteScheduledPublishAsync(
+            new ExecuteScheduledAnnouncementCommand(announcementId, scheduledVersion), ct);
 }
 
 internal sealed class AnnouncementDeliveryRetryDispatcher(
@@ -31,7 +32,8 @@ internal sealed class AnnouncementDeliveryRetryDispatcher(
         CancellationToken ct)
     {
         var announcementId = JsonSerializer.Deserialize<Guid>(job.PayloadJson!);
-        var actorName = await announcements.AuthorizeDeliveryRetryAsync(actorId, announcementId, ct);
+        var actorName = await announcements.AuthorizeDeliveryRetryAsync(
+            new AuthorizeAnnouncementDeliveryRetryQuery(actorId, announcementId), ct);
         return new JobRetryDispatch(actorName, jobId =>
             queue.DispatchToHangfire<AnnouncementJobs>(
                 jobId,

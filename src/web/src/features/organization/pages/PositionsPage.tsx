@@ -29,7 +29,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { AdminTable } from '@/shared/components/AdminTable';
 import { DictSelect, DictTag } from '@/shared/components/DictComponents';
@@ -67,7 +67,7 @@ const EMPTY_KEYS: React.Key[] = [];
 export const PositionsPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { t } = useI18n();
-  const { hasPermission, hasButton, isModuleEnabled } = useAuth();
+  const { hasPermission, hasButton, isModuleEnabled } = useAuthAccess();
   const { formatDateTime, toUtcDateRange, displayConfig } = useDisplayFormat();
   const navigate = useNavigate();
   const qc = useQueryClient();

@@ -1,4 +1,4 @@
-namespace EnterpriseAdmin.Api.Modules.Jobs.Dtos;
+namespace EnterpriseAdmin.Api.Common.Models;
 
 public sealed record EnqueuedJobResponse(Guid JobId, string StatusUrl)
 {

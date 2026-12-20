@@ -1,12 +1,16 @@
 using System.Net;
 using System.Security.Claims;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Audit.Application;
 using EnterpriseAdmin.Api.Modules.Audit.Controllers;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Jobs;
+using EnterpriseAdmin.Api.Modules.Audit.Persistence;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Audit.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -37,9 +41,9 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         public Task<UserAuthContext> GetCurrentUserContextAsync(Guid id, CancellationToken ct) =>
             Task.FromResult(_ctx);
 
-        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid id, string permissionCode, CancellationToken ct)
+        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(PermissionScopeQuery query, CancellationToken ct)
         {
-            if (permissionCode == AuditModule.Read && !AllowAuditRead)
+            if (query.PermissionCode == AuditModule.Read && !AllowAuditRead)
             {
                 throw ApiException.Forbidden("PERMISSION_DENIED", "缺少审计查看权限");
             }
@@ -47,19 +51,26 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         }
 
         public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(
-            Guid id, string permissionCode, CancellationToken ct)
+            PermissionScopeQuery query, CancellationToken ct)
         {
-            var scope = await RequirePermissionAndScopeAsync(id, permissionCode, ct);
+            var scope = await RequirePermissionAndScopeAsync(query, ct);
             return (_ctx, scope);
         }
 
-        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(Guid id, IReadOnlyCollection<string> permissionCodes, CancellationToken ct) =>
+        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(AnyPermissionQuery query, CancellationToken ct) =>
             Task.FromResult(_ctx);
 
-        public IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope) => query;
+        public Task EnsureCanDelegateRolesAsync(UserAuthContext actor, IReadOnlyCollection<string> targetRoleNames, CancellationToken ct) =>
+            Task.CompletedTask;
 
-        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(string permissionCode, Guid ownerId, Guid departmentId,
-            IReadOnlyList<EnterpriseAdmin.Api.Modules.Permissions.DepartmentLink> departments, CancellationToken ct) =>
+        public IQueryable<T> ApplyUserScope<T>(
+            IQueryable<T> query,
+            Guid currentUserId,
+            EffectiveDataScope scope,
+            System.Linq.Expressions.Expression<Func<T, Guid>> userIdSelector,
+            System.Linq.Expressions.Expression<Func<T, Guid?>> departmentIdSelector) => query;
+
+        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(AuthorizedUsersQuery query, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<Guid>>([]);
     }
 
@@ -82,15 +93,16 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         var actor1 = Guid.CreateVersion7();
         var actor2 = Guid.CreateVersion7();
         var writer = new AuditWriter(db, timeProvider: clock, httpContextAccessor: accessor);
-        writer.Stage(actor1, "张三", "users.reset_password", "User", "u-100", "Success", "trace-match");
-        writer.Stage(actor2, "李四", "roles.delete", "Role", "r-200", "Denied", "trace-other");
+        writer.Stage(new AuditEventCommand(actor1, "张三", "users.reset_password", "User", "u-100", "Success", "trace-match"));
+        writer.Stage(new AuditEventCommand(actor2, "李四", "roles.delete", "Role", "r-200", "Denied", "trace-other"));
         await db.SaveChangesAsync();
 
         var stored = await db.AuditEvents.OrderBy(a => a.Action).ToListAsync();
         Assert.All(stored, e => Assert.Equal("192.168.10.25", e.ClientIp));
 
         var auth = new TogglePermissionAuthScope(actor1, allowAuditRead: true);
-        var controller = new AuditEventsController(db, auth, clock)
+        var queries = new AuditEventQueries(new EfAuditEventReader(db), auth, clock);
+        var controller = new AuditEventsController(queries, auth, new AuditTraceService(db, []))
         {
             ControllerContext = new ControllerContext
             {
@@ -101,12 +113,19 @@ public sealed class Phase4AuditAndLoginLogUnitTests
             }
         };
 
-        var result = await controller.List(
-            page: 1, pageSize: 20, action: "reset_password", traceId: "trace-match",
-            fromUtc: now.UtcDateTime.AddDays(-1), toUtc: now.UtcDateTime.AddDays(1),
-            ct: CancellationToken.None, cursor: null,
-            actorId: actor1, actorName: "张", resourceType: "user", resourceId: "u-100",
-            outcome: "Success", clientIp: "192.168.10");
+        var result = await controller.List(new AuditEventListFilters(
+            Page: 1,
+            PageSize: 20,
+            Action: "reset_password",
+            TraceId: "trace-match",
+            FromUtc: now.UtcDateTime.AddDays(-1),
+            ToUtc: now.UtcDateTime.AddDays(1),
+            ActorId: actor1,
+            ActorName: "张",
+            ResourceType: "User",
+            ResourceId: "u-100",
+            Outcome: "Success",
+            ClientIp: "192.168.10"), CancellationToken.None);
 
         var ok = Assert.IsType<OkObjectResult>(result.Result);
         var paged = Assert.IsType<EnterpriseAdmin.Api.Common.Models.PagedResult<AuditEventDto>>(ok.Value);
@@ -115,13 +134,15 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         Assert.Equal("users.reset_password", item.Action);
 
         // > 90 day range rejected
-        var rangeErr = await Assert.ThrowsAsync<ApiException>(() => controller.List(
-            1, 20, null, null, now.UtcDateTime.AddDays(-91), now.UtcDateTime, CancellationToken.None));
+        var rangeErr = await Assert.ThrowsAsync<ApiException>(() => queries.ListAsync(
+            new AuditEventListQuery(new AuditEventListFilters(
+                Page: 1, PageSize: 20, FromUtc: now.UtcDateTime.AddDays(-91), ToUtc: now.UtcDateTime), actor1),
+            CancellationToken.None));
         Assert.Equal("AUDIT_RANGE_TOO_LARGE", rangeErr.Code);
 
         // Invalid outcome rejected
-        var outcomeErr = await Assert.ThrowsAsync<ApiException>(() => controller.List(
-            1, 20, null, null, null, null, CancellationToken.None, outcome: "Bogus"));
+        var outcomeErr = await Assert.ThrowsAsync<ApiException>(() => queries.ListAsync(
+            new AuditEventListQuery(new AuditEventListFilters(Outcome: "Bogus"), actor1), CancellationToken.None));
         Assert.Equal("AUDIT_INVALID_OUTCOME", outcomeErr.Code);
     }
 
@@ -151,12 +172,13 @@ public sealed class Phase4AuditAndLoginLogUnitTests
 
         var auth = new TogglePermissionAuthScope(ownerId, allowAuditRead: true);
         var auditWriter = new AuditWriter(db, timeProvider: clock);
+        var queries = new AuditEventQueries(new EfAuditEventReader(db), auth, clock);
         var exportJob = new AuditExportJob(
-            db,
             runner: null!,
             dispatcher: null!,
             authScope: auth,
             auditWriter: auditWriter,
+            queries: queries,
             options: Options.Create(new ExportsOptions { MaxRows = 100 }),
             timeProvider: clock);
 
@@ -207,7 +229,8 @@ public sealed class Phase4AuditAndLoginLogUnitTests
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/131.0", null, "tr-3");
 
         var auth = new TogglePermissionAuthScope(userId, allowAuditRead: true);
-        var controller = new LoginLogsController(db, auth, clock)
+        var queries = new LoginLogQueries(new EfLoginLogReader(db), auth, clock);
+        var controller = new LoginLogsController(queries)
         {
             ControllerContext = new ControllerContext
             {
@@ -228,7 +251,7 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         Assert.Equal("10.1.1.9", Assert.Single(summary.TopFailedIps).Key);
         Assert.Equal(2, Assert.Single(summary.TopFailedIps).Count);
 
-        var mineResult = await controller.ListMine(1, 20, CancellationToken.None);
+        var mineResult = await controller.ListMine(new LoginLogPageFilters(1, 20), CancellationToken.None);
         var mineOk = Assert.IsType<OkObjectResult>(mineResult.Result);
         var mine = Assert.IsType<EnterpriseAdmin.Api.Common.Models.PagedResult<EnterpriseAdmin.Api.Modules.Audit.Dtos.LoginLogDto>>(mineOk.Value);
         Assert.Equal(3, mine.Total);

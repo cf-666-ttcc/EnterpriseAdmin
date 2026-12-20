@@ -147,7 +147,7 @@ export const NotificationsPopover: React.FC = React.memo(() => {
   const remindersEnabled = !isLoading && preferences?.notifications.effective.inAppEnabled !== false;
 
   useNotificationsRealtime({
-    enabled: true,
+    enabled: remindersEnabled,
     inAppAlertsEnabled: remindersEnabled,
   });
 

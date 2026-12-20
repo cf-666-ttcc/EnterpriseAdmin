@@ -2,6 +2,18 @@ using EnterpriseAdmin.Api.Common.OpenApi;
 
 namespace EnterpriseAdmin.Api.Modules.System.Dtos;
 
+public sealed record SystemSettingDto(
+    string Key,
+    string Value,
+    string ValueType,
+    string Description,
+    DateTime? UpdatedAtUtc,
+    string? RowVersion);
+
+public sealed record UpdateSettingsRequest(
+    IDictionary<string, string>? Settings,
+    IDictionary<string, string?>? RowVersions = null);
+
 public sealed record GroupedSettingItemDto(
     string Key,
     string DisplayName,
@@ -48,6 +60,11 @@ public sealed record SettingRevisionDto(
 public sealed record RestoreSettingRevisionRequest(
     int ExpectedVersion,
     string Reason);
+
+public sealed record SettingHistoryFilters(
+    string? Group = null,
+    int? Page = null,
+    int? PageSize = null);
 
 public sealed record ClientIpInfoDto(
     string? ClientIp);

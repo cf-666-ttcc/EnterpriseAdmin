@@ -92,6 +92,7 @@ export const ModulesPage: React.FC = () => {
     queryKey: modulesKeys.all,
     queryFn: ({ signal }) => modulesApi.list(signal),
     refetchInterval: (q) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
       const hasDraining = q.state.data?.some((m) => m.status === 'Draining');
       return hasDraining ? 3_000 : false;
     },

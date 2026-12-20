@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Reflection;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Contracts;
@@ -10,7 +11,7 @@ using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Monitoring.Dtos;
 using EnterpriseAdmin.Api.Modules.Monitoring.Entities;
-using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -22,8 +23,9 @@ public sealed class MonitoringQueryAndAlertService(
     HealthCheckService healthChecks,
     MonitoringSnapshotStore snapshotStore,
     MonitoringSamplerService sampler,
-    SystemSettingValidator settings,
+    ISystemSettingsReader settings,
     IAuditWriter auditWriter,
+    IUserDirectoryReader userDirectory,
     IOptions<ObservabilityOptions> observabilityOptions,
     IOptions<StorageOptions> storageOptions,
     IOptions<HangfireOptions> hangfireOptions,
@@ -208,51 +210,43 @@ public sealed class MonitoringQueryAndAlertService(
         return await GetOverviewAsync(ct);
     }
 
-    public async Task<PagedResult<AlertIncidentDto>> ListAlertsAsync(
-        int? page,
-        int? pageSize,
-        string? status,
-        string? severity,
-        string? ruleKey,
-        string? scope,
-        string? keyword,
-        CancellationToken ct)
+    public async Task<PagedResult<AlertIncidentDto>> ListAlertsAsync(AlertListQuery filter, CancellationToken ct)
     {
         await sampler.EnsureDefaultRulesExistAsync(clock.GetUtcNow().UtcDateTime, ct);
 
-        var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+        var (p, ps) = PaginationHelper.Normalize(filter.Page, filter.PageSize);
         var query = db.AlertIncidents
             .AsNoTracking()
             .Include(i => i.Rule)
             .AsQueryable();
 
-        if (!string.IsNullOrWhiteSpace(status)
-            && Enum.TryParse<AlertIncidentStatus>(status.Trim(), ignoreCase: true, out var parsedStatus))
+        if (!string.IsNullOrWhiteSpace(filter.Status)
+            && Enum.TryParse<AlertIncidentStatus>(filter.Status.Trim(), ignoreCase: true, out var parsedStatus))
         {
             query = query.Where(i => i.Status == parsedStatus);
         }
 
-        if (!string.IsNullOrWhiteSpace(severity))
+        if (!string.IsNullOrWhiteSpace(filter.Severity))
         {
-            var sev = severity.Trim();
+            var sev = filter.Severity.Trim();
             query = query.Where(i => i.Severity == sev);
         }
 
-        if (!string.IsNullOrWhiteSpace(ruleKey))
+        if (!string.IsNullOrWhiteSpace(filter.RuleKey))
         {
-            var rk = ruleKey.Trim();
+            var rk = filter.RuleKey.Trim();
             query = query.Where(i => i.RuleKey == rk);
         }
 
-        if (!string.IsNullOrWhiteSpace(scope))
+        if (!string.IsNullOrWhiteSpace(filter.Scope))
         {
-            var sc = scope.Trim();
+            var sc = filter.Scope.Trim();
             query = query.Where(i => i.Scope == sc);
         }
 
-        if (!string.IsNullOrWhiteSpace(keyword))
+        if (!string.IsNullOrWhiteSpace(filter.Keyword))
         {
-            var kw = keyword.Trim();
+            var kw = filter.Keyword.Trim();
             query = query.Where(i => i.RuleName.Contains(kw)
                 || i.RuleKey.Contains(kw)
                 || i.Scope.Contains(kw)
@@ -286,12 +280,13 @@ public sealed class MonitoringQueryAndAlertService(
     }
 
     public async Task<AlertIncidentDetailDto> AcknowledgeAlertAsync(
-        Guid id,
-        AcknowledgeAlertRequest request,
-        Guid actorId,
-        string traceId,
+        AcknowledgeAlertCommand command,
         CancellationToken ct)
     {
+        var id = command.AlertId;
+        var request = command.Request;
+        var actorId = command.ActorId;
+        var traceId = command.TraceId;
         var note = request.Note?.Trim();
         if (note is { Length: > 500 })
         {
@@ -332,20 +327,23 @@ public sealed class MonitoringQueryAndAlertService(
         incident.UpdatedAtUtc = nowUtc;
 
         auditWriter.Stage(
-            actorId,
-            actorName,
-            "alerts.acknowledge",
-            "AlertIncident",
-            incident.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["alertIncidentId"] = incident.Id,
-                ["alertRuleKey"] = incident.RuleKey,
-                ["alertScope"] = incident.Scope,
-                ["alertStatus"] = incident.Status.ToString()
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actorId,
+                actorName,
+                "alerts.acknowledge",
+                "AlertIncident",
+                incident.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["alertIncidentId"] = incident.Id,
+                    ["alertRuleKey"] = incident.RuleKey,
+                    ["alertScope"] = incident.Scope,
+                    ["alertStatus"] = incident.Status.ToString()
+                }
+            )
+        );
 
         await db.SaveChangesAsync(ct);
         return await MapIncidentDetailAsync(incident, ct);
@@ -364,12 +362,13 @@ public sealed class MonitoringQueryAndAlertService(
     }
 
     public async Task<AlertRuleDto> UpdateRuleAsync(
-        Guid id,
-        UpdateAlertRuleRequest request,
-        Guid actorId,
-        string traceId,
+        UpdateAlertRuleCommand command,
         CancellationToken ct)
     {
+        var id = command.RuleId;
+        var request = command.Request;
+        var actorId = command.ActorId;
+        var traceId = command.TraceId;
         var rule = await db.AlertRules
             .FirstOrDefaultAsync(r => r.Id == id, ct)
             ?? throw ApiException.NotFound("ALERT_RULE_NOT_FOUND", "告警规则不存在");
@@ -444,20 +443,23 @@ public sealed class MonitoringQueryAndAlertService(
 
         var actorName = await ResolveActorNameAsync(actorId, ct);
         auditWriter.Stage(
-            actorId,
-            actorName,
-            "alert_rules.update",
-            "AlertRule",
-            rule.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["alertRuleKey"] = rule.RuleKey,
-                ["alertScope"] = rule.Scope,
-                ["alertRuleEnabled"] = rule.IsEnabled,
-                ["alertThreshold"] = rule.Threshold.ToString(CultureInfo.InvariantCulture)
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actorId,
+                actorName,
+                "alert_rules.update",
+                "AlertRule",
+                rule.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["alertRuleKey"] = rule.RuleKey,
+                    ["alertScope"] = rule.Scope,
+                    ["alertRuleEnabled"] = rule.IsEnabled,
+                    ["alertThreshold"] = rule.Threshold.ToString(CultureInfo.InvariantCulture)
+                }
+            )
+        );
 
         await db.SaveChangesAsync(ct);
         return MapRule(rule);
@@ -471,9 +473,9 @@ public sealed class MonitoringQueryAndAlertService(
 
         try
         {
-            var staleRaw = await settings.GetValueAsync(db, MonitoringModule.SettingSampleStaleSeconds, ct);
-            var winRaw = await settings.GetValueAsync(db, MonitoringModule.SettingHttpWindowSeconds, ct);
-            var minRaw = await settings.GetValueAsync(db, MonitoringModule.SettingLowTrafficMinSamples, ct);
+            var staleRaw = await settings.GetValueAsync(MonitoringModule.SettingSampleStaleSeconds, ct);
+            var winRaw = await settings.GetValueAsync(MonitoringModule.SettingHttpWindowSeconds, ct);
+            var minRaw = await settings.GetValueAsync(MonitoringModule.SettingLowTrafficMinSamples, ct);
             return (
                 int.Parse(staleRaw, CultureInfo.InvariantCulture),
                 int.Parse(winRaw, CultureInfo.InvariantCulture),
@@ -514,11 +516,8 @@ public sealed class MonitoringQueryAndAlertService(
         }
     }
 
-    private async Task<string> ResolveActorNameAsync(Guid actorId, CancellationToken ct) =>
-        await db.Users.AsNoTracking()
-            .Where(u => u.Id == actorId)
-            .Select(u => u.DisplayName)
-            .FirstOrDefaultAsync(ct) ?? actorId.ToString();
+    private Task<string> ResolveActorNameAsync(Guid actorId, CancellationToken ct) =>
+        userDirectory.GetDisplayNameAsync(actorId, ct);
 
     private static AlertIncidentDto MapIncidentSummary(AlertIncident i) => new(
         Id: i.Id,

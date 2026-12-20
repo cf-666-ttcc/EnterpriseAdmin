@@ -56,6 +56,13 @@ public sealed record UpdateRecurringTaskRequest(
 
 public sealed record ToggleRecurringTaskRequest(bool IsEnabled);
 
+public sealed record RecurringTaskListQuery(
+    int? Page = null,
+    int? PageSize = null,
+    string? Keyword = null,
+    string? TemplateKey = null,
+    bool? IsEnabled = null);
+
 [ApiController]
 [Asp.Versioning.ApiVersion(1.0)]
 [Route("api/v{version:apiVersion}/recurring-tasks")]
@@ -73,13 +80,9 @@ public sealed class RecurringTasksController(RecurringTaskService service) : Con
     [RequirePermission(JobsModule.RecurringManage)]
     [ProducesResponseType(typeof(PagedResult<RecurringTaskDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<RecurringTaskDto>>> List(
-        [FromQuery] int? page,
-        [FromQuery] int? pageSize,
-        [FromQuery] string? keyword,
-        [FromQuery] string? templateKey,
-        [FromQuery] bool? isEnabled,
+        [FromQuery] RecurringTaskListQuery query,
         CancellationToken ct) =>
-        Ok(await service.ListAsync(page, pageSize, keyword, templateKey, isEnabled, ct));
+        Ok(await service.ListAsync(query, ct));
 
     [HttpPost]
     [RequirePermission(JobsModule.RecurringManage)]
@@ -88,11 +91,8 @@ public sealed class RecurringTasksController(RecurringTaskService service) : Con
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<RecurringTaskDto>> Create([FromBody] CreateRecurringTaskRequest request, CancellationToken ct)
     {
-        var created = await service.CreateAsync(
-            request,
-            User.GetRequiredUserId(),
-            HttpContext.TraceIdentifier,
-            ct);
+        var created = await service.CreateAsync(new CreateRecurringTaskCommand(
+            request, User.GetRequiredUserId(), HttpContext.TraceIdentifier), ct);
         return StatusCode(StatusCodes.Status201Created, created);
     }
 
@@ -102,12 +102,8 @@ public sealed class RecurringTasksController(RecurringTaskService service) : Con
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<RecurringTaskDto>> Update(Guid id, [FromBody] UpdateRecurringTaskRequest request, CancellationToken ct) =>
-        Ok(await service.UpdateAsync(
-            id,
-            request,
-            User.GetRequiredUserId(),
-            HttpContext.TraceIdentifier,
-            ct));
+        Ok(await service.UpdateAsync(new UpdateRecurringTaskCommand(
+            id, request, User.GetRequiredUserId(), HttpContext.TraceIdentifier), ct));
 
     [HttpPost("{id:guid}/toggle")]
     [RequirePermission(JobsModule.RecurringManage)]
@@ -115,12 +111,8 @@ public sealed class RecurringTasksController(RecurringTaskService service) : Con
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<RecurringTaskDto>> Toggle(Guid id, [FromBody] ToggleRecurringTaskRequest request, CancellationToken ct) =>
-        Ok(await service.ToggleAsync(
-            id,
-            request.IsEnabled,
-            User.GetRequiredUserId(),
-            HttpContext.TraceIdentifier,
-            ct));
+        Ok(await service.ToggleAsync(new ToggleRecurringTaskCommand(
+            id, request.IsEnabled, User.GetRequiredUserId(), HttpContext.TraceIdentifier), ct));
 
     [HttpPost("{id:guid}/trigger")]
     [RequirePermission(JobsModule.RecurringManage)]
@@ -129,11 +121,8 @@ public sealed class RecurringTasksController(RecurringTaskService service) : Con
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Trigger(Guid id, CancellationToken ct)
     {
-        await service.TriggerAsync(
-            id,
-            User.GetRequiredUserId(),
-            HttpContext.TraceIdentifier,
-            ct);
+        await service.TriggerAsync(new RecurringTaskActionCommand(
+            id, User.GetRequiredUserId(), HttpContext.TraceIdentifier), ct);
         return Accepted();
     }
 
@@ -144,11 +133,8 @@ public sealed class RecurringTasksController(RecurringTaskService service) : Con
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        await service.DeleteAsync(
-            id,
-            User.GetRequiredUserId(),
-            HttpContext.TraceIdentifier,
-            ct);
+        await service.DeleteAsync(new RecurringTaskActionCommand(
+            id, User.GetRequiredUserId(), HttpContext.TraceIdentifier), ct);
         return NoContent();
     }
 }

@@ -1,14 +1,19 @@
 using System.Security.Claims;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Models;
+using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Announcements.Entities;
 using EnterpriseAdmin.Api.Modules.Announcements.Services;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules.Organization.Persistence;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Application;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Controllers;
+using EnterpriseAdmin.Api.Modules.System.Dtos;
+using EnterpriseAdmin.Api.Modules.System.Persistence;
 using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -31,15 +36,26 @@ public sealed class NotificationTests
         var owner = Guid.NewGuid();
         var now = DateTime.UtcNow;
         var inbox = new NotificationWriter(db, []);
-        var literal = inbox.Stage(owner, title, "/notifications", "announcement:ordinary:inbox", now);
+        var literal = inbox.Stage(new StageNotificationCommand(
+            owner, title, null, "/notifications", "announcement:ordinary:inbox", now));
         var parameters = new Dictionary<string, string> { ["name"] = "Original" };
-        var system = inbox.Stage(owner, new NotificationMessage("announcement.expired", parameters),
-            "/system/announcements", "announcement-expired:private", now);
+        var system = inbox.Stage(new StageNotificationCommand(
+            owner,
+            string.Empty,
+            new NotificationMessage("announcement.expired", parameters),
+            "/system/announcements",
+            "announcement-expired:private",
+            now));
         parameters["name"] = "Changed";
-        inbox.Stage(Guid.NewGuid(), "Private", "/notifications", "announcement:ordinary:inbox", now);
+        inbox.Stage(new StageNotificationCommand(
+            Guid.NewGuid(), "Private", null, "/notifications", "announcement:ordinary:inbox", now));
         await db.SaveChangesAsync();
 
-        var controller = new NotificationsController(db, [])
+        var controller = new NotificationsController(
+            new NotificationService(
+                new EfNotificationStore(db, []),
+                TimeProvider.System,
+                NullRealtimePublisher.Instance))
         {
             ControllerContext = new ControllerContext
             {
@@ -49,7 +65,7 @@ public sealed class NotificationTests
                 }
             }
         };
-        var result = await controller.List(1, 10, true, default);
+        var result = await controller.List(new NotificationListQuery(1, 10, true), default);
         var page = Assert.IsType<PagedResult<NotificationDto>>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(2, page.Total);
         var plain = Assert.Single(page.Items, n => n.Id == literal);
@@ -103,12 +119,15 @@ public sealed class NotificationTests
             clock,
             new FileReferences(db, clock),
             inbox,
-            new AnnouncementQueries(db, auth, inbox));
+            new AnnouncementQueries(db, auth, inbox),
+            new EfAudienceDirectory(db),
+            new EfUserDirectoryReader(db),
+            new EfUserDirectoryReader(db));
 
-        await service.ExecuteScheduledPublishAsync(item.Id, scheduledVersion, default);
+        await service.ExecuteScheduledPublishAsync(new ExecuteScheduledAnnouncementCommand(item.Id, scheduledVersion), default);
         item.Title = "Edited";
         await db.SaveChangesAsync();
-        await service.ExecuteScheduledPublishAsync(item.Id, scheduledVersion, default);
+        await service.ExecuteScheduledPublishAsync(new ExecuteScheduledAnnouncementCommand(item.Id, scheduledVersion), default);
 
         var row = await db.Notifications.SingleAsync();
         Assert.Equal(item.ScheduledById, row.RecipientId);

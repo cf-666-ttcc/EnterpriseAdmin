@@ -44,15 +44,22 @@ public sealed class CsrfValidationMiddleware
                 var actorName = context.User.Identity?.Name ?? "anonymous";
 
                 await auditWriter.WriteImmediateAsync(
-                    actorId,
-                    actorName,
-                    "security.csrf_rejected",
-                    "HttpRequest",
-                    context.Request.Path.Value,
-                    "Denied",
-                    context.TraceIdentifier,
-                    new Dictionary<string, object?> { ["failureCode"] = "CSRF_VALIDATION_FAILED" },
-                    context.RequestAborted);
+                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                        actorId,
+                        actorName,
+                        "security.csrf_rejected",
+                        "HttpRequest",
+                        context.Request.Path.Value,
+                        "Denied",
+                        context.TraceIdentifier,
+                        new Dictionary<string, object?>
+                        {
+                            ["failureCode"] = "CSRF_VALIDATION_FAILED"
+                        }
+                    ),
+
+                    context.RequestAborted
+                );
 
                 var problem = GlobalExceptionHandler.CreateProblem(
                     StatusCodes.Status400BadRequest,

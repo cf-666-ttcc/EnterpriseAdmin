@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using EnterpriseAdmin.Api.Common.Caching;
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Configuration;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.IntegrationEvents;
@@ -23,12 +24,14 @@ using FluentValidation;
 using System.Text.Json.Nodes;
 using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.Auth.Services;
+using EnterpriseAdmin.Api.Modules.Auth.Persistence;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Filters;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Services;
+using EnterpriseAdmin.Api.Modules.Auth.Application;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.OpenApi;
 using Microsoft.AspNetCore.RateLimiting;
@@ -53,7 +56,32 @@ public static class ServiceCollectionExtensions
         IHostEnvironment environment)
     {
         services.AddSingleton(TimeProvider.System);
+        AddApplicationOptions(services);
 
+        var connectionString = configuration.GetConnectionString("DefaultConnection")
+            ?? (environment.IsDevelopment()
+                ? "Host=localhost;Port=5432;Database=enterprise_admin_dev;Username=ea_dev_user;Password=CHANGE_ME_LOCAL_DEV_ONLY"
+                : null);
+
+        ConfigureDataProtection(services, configuration, environment, connectionString);
+        AddCachingAndPersistence(services, configuration, connectionString);
+
+        AddIdentityAndAuth(services, configuration, environment);
+        AddControllersAndValidation(services);
+        AddRateLimitingPolicies(services, configuration);
+        AddForwardedHeadersConfig(services, configuration);
+        AddRequestTimeoutsPolicy(services, configuration);
+        services.AddEnterpriseAdminEventBus(configuration, connectionString);
+        AddEnterpriseAdminHangfire(services, configuration, connectionString);
+        services.AddEnterpriseAdminObservability(configuration);
+
+        AddApiContractAndHealthChecks(services);
+
+        return services;
+    }
+
+    private static void AddApplicationOptions(IServiceCollection services)
+    {
         services.AddOptions<AuthOptions>()
             .BindConfiguration(AuthOptions.SectionName)
             .ValidateDataAnnotations()
@@ -87,12 +115,14 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(CacheOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+    }
 
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? (environment.IsDevelopment()
-                ? "Host=localhost;Port=5432;Database=enterprise_admin_dev;Username=ea_dev_user;Password=CHANGE_ME_LOCAL_DEV_ONLY"
-                : null);
-
+    private static void ConfigureDataProtection(
+        IServiceCollection services,
+        IConfiguration configuration,
+        IHostEnvironment environment,
+        string? connectionString)
+    {
         var dataProtectionKeysDir = configuration["DataProtection:KeysDirectory"]
             ?? configuration["DataProtection:KeysPath"]
             ?? configuration["DATA_PROTECTION_KEYS_DIR"];
@@ -112,7 +142,13 @@ public static class ServiceCollectionExtensions
                 .SetApplicationName(dataProtectionAppName)
                 .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysDir));
         }
+    }
 
+    private static void AddCachingAndPersistence(
+        IServiceCollection services,
+        IConfiguration configuration,
+        string? connectionString)
+    {
         var cacheOptions = configuration.GetSection(CacheOptions.SectionName).Get<CacheOptions>() ?? new CacheOptions();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cacheOptions.MemorySizeLimitMb);
         var defaultExpiration = TimeSpan.FromMinutes(Math.Clamp(cacheOptions.DefaultExpirationMinutes, 1, 1440));
@@ -143,16 +179,12 @@ public static class ServiceCollectionExtensions
                     sp.GetRequiredService<AuthCommitInterceptor>(),
                     sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(),
                     sp.GetRequiredService<NotificationCommitInterceptor>()));
+        services.AddScoped<IAppUnitOfWork, EfAppUnitOfWork>();
+        services.AddScoped<IAudienceDirectory, EfAudienceDirectory>();
+    }
 
-        AddIdentityAndAuth(services, configuration, environment);
-        AddControllersAndValidation(services);
-        AddRateLimitingPolicies(services, configuration);
-        AddForwardedHeadersConfig(services, configuration);
-        AddRequestTimeoutsPolicy(services, configuration);
-        services.AddEnterpriseAdminEventBus(configuration, connectionString);
-        AddEnterpriseAdminHangfire(services, configuration, connectionString);
-        services.AddEnterpriseAdminObservability(configuration);
-
+    private static void AddApiContractAndHealthChecks(IServiceCollection services)
+    {
         services.AddProblemDetails();
         services.AddResponseCompression(options =>
         {
@@ -231,8 +263,6 @@ public static class ServiceCollectionExtensions
             .AddCheck("self", () => HealthCheckResult.Healthy(), tags: ["live"])
             .AddCheck<DatabaseReadinessHealthCheck>("postgres", tags: ["ready"])
             .AddCheck<FileStorageHealthCheck>("file_storage", tags: ["ready"]);
-
-        return services;
     }
 
     public static IServiceCollection AddEnterpriseAdminModules(this IServiceCollection services)
@@ -247,7 +277,7 @@ public static class ServiceCollectionExtensions
 
         foreach (var module in ModuleCatalog.All)
         {
-            module.RegisterServices?.Invoke(services);
+            ModuleRegistrationCatalog.RegisterServices(module.Key, services);
         }
 
         return services;
@@ -307,6 +337,8 @@ public static class ServiceCollectionExtensions
         IConfiguration configuration,
         IHostEnvironment environment)
     {
+        services.AddScoped<AuthService>();
+        services.AddScoped<IDataRetentionStore, EfSessionDataRetentionStore>();
         var authOptions = configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
         var maxFailedAttempts = Math.Clamp(authOptions.MaxFailedAccessAttempts, 3, 20);
         var lockoutMinutes = Math.Clamp(authOptions.LockoutMinutes, 1, 1440);

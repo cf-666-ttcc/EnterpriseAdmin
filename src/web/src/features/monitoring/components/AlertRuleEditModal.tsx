@@ -118,11 +118,11 @@ export const AlertRuleEditModal: React.FC<AlertRuleEditModalProps> = ({
       onCancel={handleClose}
       onOk={() => void handleSubmit()}
       confirmLoading={mutation.isPending}
-      destroyOnClose
+      destroyOnHidden
       width={560}
     >
       {rule && (
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           <div>
             <Typography.Text code>{rule.ruleKey}</Typography.Text>{' '}
             <Typography.Text type="secondary">
@@ -131,10 +131,10 @@ export const AlertRuleEditModal: React.FC<AlertRuleEditModalProps> = ({
           </div>
 
           {rule.statusRangeNote && (
-            <Alert type="info" showIcon message={rule.statusRangeNote} />
+            <Alert type="info" showIcon title={rule.statusRangeNote} />
           )}
 
-          {conflictMsg && <Alert type="warning" showIcon message={conflictMsg} />}
+          {conflictMsg && <Alert type="warning" showIcon title={conflictMsg} />}
 
           <Form form={form} layout="vertical">
             <Form.Item
@@ -192,7 +192,7 @@ export const AlertRuleEditModal: React.FC<AlertRuleEditModalProps> = ({
                 type="warning"
                 showIcon
                 style={{ marginBottom: 16 }}
-                message={t('monitoring.ruleDisableWarning')}
+                title={t('monitoring.ruleDisableWarning')}
               />
             )}
 

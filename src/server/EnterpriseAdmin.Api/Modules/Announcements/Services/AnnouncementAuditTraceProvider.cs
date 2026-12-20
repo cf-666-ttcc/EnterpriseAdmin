@@ -5,8 +5,6 @@ using EnterpriseAdmin.Api.Modules.Announcements.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -125,7 +123,7 @@ internal sealed class AnnouncementAuditTraceProvider(
         if (item is null)
         {
             JobTraceDto? fallbackDeliveryJob = hintJobId.HasValue
-                ? await jobTraceReader.GetJobTraceAsync(hintJobId.Value, context.ViewerUserId, ct)
+                ? await jobTraceReader.GetJobTraceAsync(new JobTraceQuery(hintJobId.Value, context.ViewerUserId), ct)
                 : null;
 
             var missing = new AnnouncementTraceDto(
@@ -299,7 +297,7 @@ internal sealed class AnnouncementAuditTraceProvider(
             ?? rawRuns.LastOrDefault(r => r.DeliveryJobId.HasValue)?.DeliveryJobId
             ?? hintJobId;
         JobTraceDto? deliveryJob = deliveryJobId.HasValue
-            ? await jobTraceReader.GetJobTraceAsync(deliveryJobId.Value, context.ViewerUserId, ct)
+            ? await jobTraceReader.GetJobTraceAsync(new JobTraceQuery(deliveryJobId.Value, context.ViewerUserId), ct)
             : null;
 
         var lifecycleStatus = ResolveLifecycleStatus(item);
@@ -347,16 +345,16 @@ internal sealed class AnnouncementAuditTraceProvider(
             Announcement: trace);
     }
 
-    public async Task<AuditEvent?> TryFindAnchorEventAsync(string refType, string refId, CancellationToken ct)
+    public async Task<AuditEvent?> TryFindAnchorEventAsync(AuditResourceKey reference, CancellationToken ct)
     {
-        if (string.Equals(refType, AuditReferenceTypes.Announcement, StringComparison.Ordinal)
-            && Guid.TryParse(refId, out var announcementId))
+        if (string.Equals(reference.ResourceType, AuditReferenceTypes.Announcement, StringComparison.Ordinal)
+            && Guid.TryParse(reference.ResourceId, out var announcementId))
         {
             return await FindAnchorForAnnouncementAsync(announcementId, null, ct);
         }
 
-        if (string.Equals(refType, AuditReferenceTypes.AnnouncementScheduleRun, StringComparison.Ordinal)
-            && Guid.TryParse(refId, out var runId))
+        if (string.Equals(reference.ResourceType, AuditReferenceTypes.AnnouncementScheduleRun, StringComparison.Ordinal)
+            && Guid.TryParse(reference.ResourceId, out var runId))
         {
             var run = await db.Set<AnnouncementScheduleRun>()
                 .AsNoTracking()
@@ -370,8 +368,8 @@ internal sealed class AnnouncementAuditTraceProvider(
             }
         }
 
-        if (string.Equals(refType, AuditReferenceTypes.BackgroundJob, StringComparison.Ordinal)
-            && Guid.TryParse(refId, out var jobId))
+        if (string.Equals(reference.ResourceType, AuditReferenceTypes.BackgroundJob, StringComparison.Ordinal)
+            && Guid.TryParse(reference.ResourceId, out var jobId))
         {
             var annId = await db.Set<Announcement>()
                 .AsNoTracking()

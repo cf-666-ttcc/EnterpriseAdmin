@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { PageContainer } from '@ant-design/pro-components/layout';
 import {
   Alert,
@@ -16,6 +16,7 @@ import {
   Table,
   Tag,
   Typography,
+  type TableColumnsType,
 } from 'antd';
 import {
   AlertOutlined,
@@ -97,22 +98,7 @@ export const MonitoringOverviewPage: React.FC = () => {
     },
   });
 
-  const err = overviewQuery.error;
-  if (err instanceof ApiError && err.category === 'forbidden') {
-    return (
-      <PageContainer title={t('monitoring.overviewTitle')}>
-        <Result
-          status="403"
-          title={t('monitoring.forbiddenTitle')}
-          subTitle={t('monitoring.forbiddenDesc')}
-        />
-      </PageContainer>
-    );
-  }
-
-  const data = overviewQuery.data;
-
-  const routeColumns = [
+  const routeColumns = useMemo<TableColumnsType<RoutePerformanceDto>>(() => [
     {
       title: t('monitoring.colMethod'),
       dataIndex: 'method',
@@ -153,9 +139,9 @@ export const MonitoringOverviewPage: React.FC = () => {
       width: 110,
       render: (val: number | null) => (val !== null ? `${val}` : '—'),
     },
-  ];
+  ], [t]);
 
-  const jobTypeColumns = [
+  const jobTypeColumns = useMemo<TableColumnsType<JobTypeSummaryDto>>(() => [
     {
       title: t('monitoring.colJobType'),
       dataIndex: 'jobType',
@@ -178,7 +164,22 @@ export const MonitoringOverviewPage: React.FC = () => {
       render: (val: number) =>
         val > 0 ? <Tag color="error">{val}</Tag> : <Typography.Text>{val}</Typography.Text>,
     },
-  ];
+  ], [t]);
+
+  const err = overviewQuery.error;
+  if (err instanceof ApiError && err.category === 'forbidden') {
+    return (
+      <PageContainer title={t('monitoring.overviewTitle')}>
+        <Result
+          status="403"
+          title={t('monitoring.forbiddenTitle')}
+          subTitle={t('monitoring.forbiddenDesc')}
+        />
+      </PageContainer>
+    );
+  }
+
+  const data = overviewQuery.data;
 
   const renderSampleFooter = (
     dataSource: string,
@@ -187,7 +188,7 @@ export const MonitoringOverviewPage: React.FC = () => {
     isStale: boolean,
     errorSummary: string | null,
   ) => (
-    <Space direction="vertical" size={4} style={{ width: '100%', marginTop: 12 }}>
+    <Space orientation="vertical" size={4} style={{ width: '100%', marginTop: 12 }}>
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         {t('monitoring.dataSource')}：<Typography.Text code style={{ fontSize: 12 }}>{dataSource}</Typography.Text>
       </Typography.Text>
@@ -197,9 +198,9 @@ export const MonitoringOverviewPage: React.FC = () => {
         {lastAttemptAtUtc ? ` · ${t('monitoring.lastAttemptAt')}：${formatDateTime(lastAttemptAtUtc)}` : ''}
       </Typography.Text>
       {isStale && (
-        <Alert type="warning" showIcon message={t('monitoring.staleRetentionTip')} />
+        <Alert type="warning" showIcon title={t('monitoring.staleRetentionTip')} />
       )}
-      {errorSummary && <Alert type="error" showIcon message={errorSummary} />}
+      {errorSummary && <Alert type="error" showIcon title={errorSummary} />}
     </Space>
   );
 
@@ -242,7 +243,7 @@ export const MonitoringOverviewPage: React.FC = () => {
         <Alert
           type="error"
           showIcon
-          message={t('monitoring.loadError')}
+          title={t('monitoring.loadError')}
           description={err instanceof ApiError ? err.localizedMessage : undefined}
           action={
             <Button size="small" onClick={() => void overviewQuery.refetch()}>
@@ -251,11 +252,11 @@ export const MonitoringOverviewPage: React.FC = () => {
           }
         />
       ) : data ? (
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           <Alert
             type="info"
             showIcon
-            message={data.service.inAppLimitationNote}
+            title={data.service.inAppLimitationNote}
             description={t('monitoring.overviewGeneratedHint', {
               time: formatDateTime(data.generatedAtUtc),
             })}
@@ -269,8 +270,10 @@ export const MonitoringOverviewPage: React.FC = () => {
                   <Statistic
                     title={t('monitoring.alertActiveCount')}
                     value={data.alertSummary.activeCount ?? 0}
-                    valueStyle={{
-                      color: (data.alertSummary.activeCount ?? 0) > 0 ? '#cf1322' : undefined,
+                    styles={{
+                      content: {
+                        color: (data.alertSummary.activeCount ?? 0) > 0 ? '#cf1322' : undefined,
+                      },
                     }}
                   />
                 </Col>
@@ -278,8 +281,11 @@ export const MonitoringOverviewPage: React.FC = () => {
                   <Statistic
                     title={t('monitoring.alertAckCount')}
                     value={data.alertSummary.acknowledgedCount ?? 0}
-                    valueStyle={{
-                      color: (data.alertSummary.acknowledgedCount ?? 0) > 0 ? '#d46b08' : undefined,
+                    styles={{
+                      content: {
+                        color:
+                          (data.alertSummary.acknowledgedCount ?? 0) > 0 ? '#d46b08' : undefined,
+                      },
                     }}
                   />
                 </Col>
@@ -299,7 +305,7 @@ export const MonitoringOverviewPage: React.FC = () => {
               <Alert
                 type="warning"
                 showIcon
-                message={data.alertSummary.errorSummary ?? t('monitoring.alertsLoadError')}
+                title={data.alertSummary.errorSummary ?? t('monitoring.alertsLoadError')}
               />
             )}
           </Card>
@@ -364,14 +370,16 @@ export const MonitoringOverviewPage: React.FC = () => {
                           ? t('monitoring.stateNotReady')
                           : t('monitoring.stateUnknown')
                     }
-                    valueStyle={{
-                      fontSize: 20,
-                      color:
-                        data.database.ready === true
-                          ? '#3f8600'
-                          : data.database.ready === false
-                            ? '#cf1322'
-                            : undefined,
+                    styles={{
+                      content: {
+                        fontSize: 20,
+                        color:
+                          data.database.ready === true
+                            ? '#3f8600'
+                            : data.database.ready === false
+                              ? '#cf1322'
+                              : undefined,
+                      },
                     }}
                   />
                   {data.database.durationMs !== null && (
@@ -384,7 +392,7 @@ export const MonitoringOverviewPage: React.FC = () => {
                       style={{ marginTop: 8 }}
                       type="error"
                       showIcon
-                      message={t('monitoring.pendingDbOutage', {
+                      title={t('monitoring.pendingDbOutage', {
                         time: formatDateTime(data.database.pendingOutageStartedAtUtc),
                       })}
                     />
@@ -425,14 +433,16 @@ export const MonitoringOverviewPage: React.FC = () => {
                             ? t('monitoring.stateNotReady')
                             : t('monitoring.stateUnknown')
                     }
-                    valueStyle={{
-                      fontSize: 20,
-                      color:
-                        data.fileStorage.ready === true
-                          ? '#3f8600'
-                          : data.fileStorage.ready === false
-                            ? '#cf1322'
-                            : undefined,
+                    styles={{
+                      content: {
+                        fontSize: 20,
+                        color:
+                          data.fileStorage.ready === true
+                            ? '#3f8600'
+                            : data.fileStorage.ready === false
+                              ? '#cf1322'
+                              : undefined,
+                      },
                     }}
                   />
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -469,16 +479,18 @@ export const MonitoringOverviewPage: React.FC = () => {
                 >
                   <Statistic
                     value={t(`monitoring.worker.${data.backgroundProcessing.workerState}`)}
-                    valueStyle={{
-                      fontSize: 18,
-                      color:
-                        data.backgroundProcessing.workerState === 'Active'
-                          ? '#3f8600'
-                          : data.backgroundProcessing.workerState === 'HeartbeatStale' ||
-                              data.backgroundProcessing.workerState === 'NoActiveServer' ||
-                              data.backgroundProcessing.workerState === 'Unavailable'
-                            ? '#cf1322'
-                            : undefined,
+                    styles={{
+                      content: {
+                        fontSize: 18,
+                        color:
+                          data.backgroundProcessing.workerState === 'Active'
+                            ? '#3f8600'
+                            : data.backgroundProcessing.workerState === 'HeartbeatStale' ||
+                                data.backgroundProcessing.workerState === 'NoActiveServer' ||
+                                data.backgroundProcessing.workerState === 'Unavailable'
+                              ? '#cf1322'
+                              : undefined,
+                      },
                     }}
                   />
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -523,7 +535,7 @@ export const MonitoringOverviewPage: React.FC = () => {
               </Space>
             }
           >
-            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
               <Typography.Text type="secondary">
                 {t('monitoring.apiWindowMeta', {
                   avail: data.apiPerformance.availabilityStatusRange,
@@ -554,11 +566,13 @@ export const MonitoringOverviewPage: React.FC = () => {
                               ? data.apiPerformance.serverErrorCount
                               : '—'
                           }
-                          valueStyle={{
-                            color:
-                              (data.apiPerformance.serverErrorCount ?? 0) > 0
-                                ? '#cf1322'
-                                : undefined,
+                          styles={{
+                            content: {
+                              color:
+                                (data.apiPerformance.serverErrorCount ?? 0) > 0
+                                  ? '#cf1322'
+                                  : undefined,
+                            },
                           }}
                         />
                       </Col>
@@ -696,7 +710,7 @@ export const MonitoringOverviewPage: React.FC = () => {
               </Space>
             }
           >
-            <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
               <Row gutter={[16, 16]}>
                 <Col xs={12} sm={8} lg={4}>
                   <Statistic
@@ -746,11 +760,13 @@ export const MonitoringOverviewPage: React.FC = () => {
                         ? data.backgroundProcessing.failedJobCount
                         : '—'
                     }
-                    valueStyle={{
-                      color:
-                        (data.backgroundProcessing.failedJobCount ?? 0) > 0
-                          ? '#cf1322'
-                          : undefined,
+                    styles={{
+                      content: {
+                        color:
+                          (data.backgroundProcessing.failedJobCount ?? 0) > 0
+                            ? '#cf1322'
+                            : undefined,
+                      },
                     }}
                   />
                 </Col>
@@ -762,7 +778,7 @@ export const MonitoringOverviewPage: React.FC = () => {
                         ? (data.backgroundProcessing.leaseExpiredCount ?? 0)
                         : t('monitoring.jobsLeaseUnavailable')
                     }
-                    valueStyle={{ fontSize: 16 }}
+                    styles={{ content: { fontSize: 16 } }}
                   />
                 </Col>
               </Row>
@@ -770,7 +786,7 @@ export const MonitoringOverviewPage: React.FC = () => {
               <Alert
                 type="info"
                 showIcon
-                message={data.backgroundProcessing.leaseExpiredNote}
+                title={data.backgroundProcessing.leaseExpiredNote}
               />
 
               <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small" bordered>
@@ -797,7 +813,7 @@ export const MonitoringOverviewPage: React.FC = () => {
                     type="warning"
                     showIcon
                     style={{ marginBottom: 12 }}
-                    message={data.backgroundProcessing.appJobStatsNote}
+                    title={data.backgroundProcessing.appJobStatsNote}
                   />
                 )}
                 {data.backgroundProcessing.appJobsByType.length > 0 ? (
@@ -851,7 +867,7 @@ export const MonitoringOverviewPage: React.FC = () => {
                 type="warning"
                 showIcon
                 style={{ marginBottom: 12 }}
-                message={data.fileStorage.aggregateStatsNote}
+                title={data.fileStorage.aggregateStatsNote}
               />
             )}
             <Row gutter={[16, 16]}>
@@ -905,11 +921,13 @@ export const MonitoringOverviewPage: React.FC = () => {
                       ? data.fileStorage.aggregateStats.missingCount
                       : '—'
                   }
-                  valueStyle={{
-                    color:
-                      (data.fileStorage.aggregateStats?.missingCount ?? 0) > 0
-                        ? '#cf1322'
-                        : undefined,
+                  styles={{
+                    content: {
+                      color:
+                        (data.fileStorage.aggregateStats?.missingCount ?? 0) > 0
+                          ? '#cf1322'
+                          : undefined,
+                    },
                   }}
                 />
               </Col>

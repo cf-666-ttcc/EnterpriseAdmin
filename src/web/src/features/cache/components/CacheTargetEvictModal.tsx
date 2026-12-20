@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { App as AntdApp, Button, Form, Input, Modal, Select, Space, Typography } from 'antd';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { organizationApi } from '@/features/organization/api';
 import { usersKeys } from '@/features/organization/api/queryKeys';
 import { permissionsApi } from '@/features/permissions/api';
@@ -29,7 +29,7 @@ export const CacheTargetEvictModal: React.FC<CacheTargetEvictModalProps> = ({
 }) => {
   const { message } = AntdApp.useApp();
   const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { hasPermission } = useAuthAccess();
   const [form] = Form.useForm<{ targetId: string }>();
   const [userKeyword, setUserKeyword] = useState('');
   const [manualInput, setManualInput] = useState(false);

@@ -9,6 +9,7 @@ using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.System.Controllers;
+using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -95,9 +96,9 @@ public sealed class PostgresIntegrationTests
     [PostgresFact]
     public async Task Database_CanConnectAndHasNoPendingMigrations()
     {
-        // Check the CI migration step itself, not the fixture's automatically migrated schema.
-        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-            .UseNpgsql(PostgresApp.TestConnection).Options);
+        // Use the fixture's isolated schema so local development databases are never mutated.
+        await using var app = PostgresApp.CreateUnseeded();
+        await using var db = app.CreateDb();
         Assert.True(await db.Database.CanConnectAsync());
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }
@@ -171,7 +172,7 @@ public sealed class PostgresIntegrationTests
                 Id = Guid.NewGuid(),
                 RoleId = roleId,
                 PermissionCode = "assets.manage",
-                ScopeType = EnterpriseAdmin.Api.Modules.Permissions.Entities.DataScopeType.Company
+                ScopeType = EnterpriseAdmin.Api.Common.Authorization.DataScopeType.Company
             });
             await db.SaveChangesAsync();
         }

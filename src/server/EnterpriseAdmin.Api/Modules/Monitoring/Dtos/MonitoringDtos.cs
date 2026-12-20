@@ -265,3 +265,12 @@ public sealed record UpdateAlertRuleRequest(
     bool? IsEnabled,
     bool? IsThresholdConfirmed,
     string RowVersion);
+
+public sealed record AlertListQuery(
+    int? Page = null,
+    int? PageSize = null,
+    string? Status = null,
+    string? Severity = null,
+    string? RuleKey = null,
+    string? Scope = null,
+    string? Keyword = null);

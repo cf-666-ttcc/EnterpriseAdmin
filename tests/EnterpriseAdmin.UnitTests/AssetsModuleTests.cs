@@ -31,7 +31,7 @@ public sealed class AssetsModuleTests
 
     private static AssetsController CreateController(AppDbContext db, Guid userId)
     {
-        var controller = new AssetsController(new AssetService(db, new AuthorizationScopeService(db), new AuditWriter(db)));
+        var controller = new AssetsController(new AssetService(db, new AuthorizationScopeService(db), new AuditWriter(db), new EfDepartmentDirectoryReader(db)));
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "Test");
         controller.ControllerContext = new ControllerContext
         {
@@ -99,7 +99,7 @@ public sealed class AssetsModuleTests
 
         // 1. Missing permission -> 403
         var noPermController = CreateController(db, userNoPerm.Id);
-        var ex403 = await Assert.ThrowsAsync<ApiException>(() => noPermController.List(null, null));
+        var ex403 = await Assert.ThrowsAsync<ApiException>(() => noPermController.List(new AssetListFilters(), default));
         Assert.Equal(StatusCodes.Status403Forbidden, ex403.StatusCode);
 
         // 2. User A can READ Dept B asset (assets.read = Company)
@@ -167,7 +167,7 @@ public sealed class AssetsModuleTests
         var deleteResult = await mgrAController.Delete(assetA.Id, assetADeactivated.RowVersion, CancellationToken.None);
         Assert.IsType<NoContentResult>(deleteResult);
 
-        var listAfterDelete = await mgrAController.List(null, null);
+        var listAfterDelete = await mgrAController.List(new AssetListFilters(), default);
         var okList = Assert.IsType<OkObjectResult>(listAfterDelete.Result);
         var paged = Assert.IsType<EnterpriseAdmin.Api.Common.Models.PagedResult<AssetSummaryDto>>(okList.Value);
         Assert.DoesNotContain(paged.Items, i => i.Id == assetA.Id);

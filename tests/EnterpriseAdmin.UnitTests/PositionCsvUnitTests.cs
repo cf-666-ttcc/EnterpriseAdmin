@@ -3,6 +3,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
+using EnterpriseAdmin.Api.Modules.Organization.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.Transfers.Services;
@@ -22,16 +23,13 @@ public sealed class PositionCsvUnitTests
         private readonly HashSet<string> _usedCodes = usedCodes ?? [];
 
         public Task<(Dictionary<string, Guid> Departments, HashSet<string> UsedCodes)> ResolveCodesAsync(
-            string[] departments, string[] codes, EffectiveDataScope scope, CancellationToken ct) =>
+            PositionCodeResolutionQuery query, CancellationToken ct) =>
             Task.FromResult((_departments, _usedCodes));
 
-        public IQueryable<PositionExportRow> QueryForExport(
-            UserAuthContext actor, EffectiveDataScope scope, Guid? departmentId, bool? isActive,
-            string? keyword, string? sortBy, string? sortDir, string? category = null,
-            DateTime? createdFromUtc = null, DateTime? createdToUtc = null) =>
+        public IQueryable<PositionExportRow> QueryForExport(PositionExportQuery query) =>
             Array.Empty<PositionExportRow>().AsQueryable();
 
-        public Guid StageCreation(Guid owner, string actorName, string trace, CreatePositionRequest request) => Guid.NewGuid();
+        public Guid StageCreation(StagePositionCreationCommand command) => Guid.NewGuid();
     }
 
     [Fact]

@@ -36,29 +36,40 @@
 
 | 权限码 | 所属模块 | 说明 | 是否支持数据范围 |
 | :--- | :--- | :--- | :--- |
-| `expenses.read` | Expenses | 查看费用申请列表、详情、时间线与首页汇总 | 是 |
-| `expenses.create` | Expenses | 创建与编辑本人草稿、提交/撤回本人申请、上传导入本人草稿 | 是（固定 `Self`） |
-| `expenses.approve` | Expenses | 审批通过或驳回他人待审批的费用申请（禁止自审） | 是 |
-| `expenses.export` | Expenses | 发起费用导出任务并下载导出结果（与 `expenses.read` 取交集） | 是 |
-| `departments.read` | Organization | 查看部门树 | 否 |
-| `departments.manage` | Organization | 新增、编辑、移动、停用部门 | 否 |
-| `users.read` | Organization | 查看用户列表与详情 | 是 |
-| `users.manage` | Organization | 创建、编辑、启停用户与分配可委派角色 | 是 |
+| `expenses.read` | Expenses（仅 Full） | 查看费用申请列表、详情、时间线与首页汇总 | 是 |
+| `expenses.create` | Expenses（仅 Full） | 创建与编辑本人草稿、提交/撤回/删除本人申请、上传导入本人草稿 | 是（固定 `Self`） |
+| `expenses.approve` | Expenses（仅 Full） | 审批通过或驳回他人待审批的费用申请（禁止自审） | 是 |
+| `expenses.export` | Expenses（仅 Full） | 发起费用导出任务并下载导出结果（与 `expenses.read` 取交集） | 是 |
+| `assets.read` | Assets（仅 Full） | 查看资产台账列表与详情 | 是 |
+| `assets.manage` | Assets（仅 Full） | 新建、编辑、停用与删除资产台账 | 是 |
+| `departments.read` | Organization | 查看部门树 | 是 |
+| `departments.manage` | Organization | 新增、编辑、移动、停用部门 | 是 |
 | `positions.read` | Organization | 查询岗位列表和详情 | 是 |
 | `positions.manage` | Organization | 新增、编辑和停用岗位 | 是 |
+| `users.read` | Organization | 查看用户列表、详情与调岗历史 | 是 |
+| `users.manage` | Organization | 创建、编辑、批量调岗、启停用户与分配可委派角色 | 是 |
 | `positions.import` | Transfers | 下载模板、预检、确认导入和查看错误报告 | 是 |
 | `positions.export` | Transfers | 导出岗位 CSV 和下载结果 | 是 |
 | `announcements.manage` | Announcements | 管理本人草稿及附件 | 是 |
-| `announcements.publish` | Announcements | 预览受众、发布和申请投递重试 | 是 |
-| `announcements.withdraw` | Announcements | 撤回已发布公告 | 是 |
+| `announcements.publish` | Announcements | 预览受众、发布、预约发布与取消预约 | 是 |
+| `announcements.withdraw` | Announcements | 撤回已发布公告（亦可取消预约） | 是 |
 | `announcements.receipts` | Announcements | 查看授权范围内的回执与统计 | 是 |
 | `roles.read` | Permissions | 查看角色列表、详情与权限目录 | 否 |
 | `roles.manage` | Permissions | 创建/编辑角色、配置权限与数据范围（受保护系统角色受限） | 否 |
-| `audit.read` | Audit | 只读查询审计事件列表与详情（独立审计角色 `Auditor` 持有；超级管理员 `SystemAdmin` 默认亦具备全量菜单与权限） | 否 |
-| `dictionaries.manage` | SystemConfig | 维护数据字典类型与字典项启停、排序 | 否 |
-| `settings.manage` | SystemConfig | 维护非敏感系统参数白名单 | 否 |
-| `cache.read` | SystemConfig | 查看缓存运行态指标、分域命中统计与非敏感公共域摘要 | 否 |
-| `cache.manage` | SystemConfig | 执行缓存预热、按目标精准失效与受控清空操作 | 否 |
+| `menus.read` | Permissions | 查看菜单与按钮树配置及权限目录 | 否 |
+| `menus.manage` | Permissions | 创建、编辑、删除菜单与按钮配置 | 否 |
+| `audit.read` | Audit | 只读查询审计事件列表、导出、登录日志、跨模块追踪详情与关联查找（`Auditor` 与 `SystemAdmin` 持有） | 否 |
+| `files.manage` | Files | 查看文件存储容量与清理统计 | 否 |
+| `jobs.recurring.manage` | Jobs | 管理 Hangfire 定时任务（模板、CRUD、启停、手动触发及 Hangfire 仪表盘） | 否 |
+| `monitoring.read` | Monitoring | 查看运行概况、采样触发与告警摘要 | 否 |
+| `alerts.handle` | Monitoring | 确认与处置站内告警事件 | 否 |
+| `alerts.manage` | Monitoring | 管理站内告警规则与阈值 | 否 |
+| `dictionaries.manage` | System | 维护数据字典类型与字典项启停、排序与引用检查 | 否 |
+| `settings.manage` | System | 维护非敏感系统参数白名单、分组版本与历史恢复 | 否 |
+| `modules.read` | System | 查看运行态模块列表与状态 | 否 |
+| `modules.manage` | System | 预览依赖/在途任务并提交运行态模块启停 | 否 |
+| `cache.read` | System | 查看缓存运行态指标、分域命中统计与非敏感公共域摘要 | 否 |
+| `cache.manage` | System | 执行缓存预热、按目标精准失效与受控清空操作 | 否 |
 | `sessions.read` | System | 查看数据范围内的在线会话列表与概览统计 | 是 |
 | `sessions.manage` | System | 强制踢下线数据范围内的单条或整账号活跃会话 | 是 |
 | `assets.read` | Assets | 查看资产列表与详情 | 是 |
@@ -127,15 +138,15 @@
 | 方法与路径 | 所需权限 | 数据范围 | 字段脱敏 / 安全约束 | 状态与业务条件 |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET /api/v1/audit-events` | `audit.read` | 只读（`Auditor` 与 `SystemAdmin` 可查） | 字段允许清单过滤，绝不含密码、Cookie、令牌、MFA 密钥；严禁修改或删除 | 支持 `action`/`traceId`/时间范围过滤，**最大时间跨度 90 天**；强制分页 |
-| `GET /api/v1/audit-events/{id}` | `audit.read` | 只读 | 同上 | 不存在返回 `404` |
+| `GET /api/v1/audit-events/{id}` / `/detail` / `/lookup` | `audit.read` | 只读 | 同上；`/detail` 按关联资源聚合业务与任务执行上下文 | 不存在返回 `404` |
+| `GET /api/v1/files/stats` | `files.manage` | 全局只读 | 仅返回存储容量、分类统计与清理摘要，不返回他人文件内容 | 无 |
 | `POST /api/v1/files` | 已认证（绑定业务上传场景） | `OwnerId = CurrentUserId` | 私有目录存储，禁止使用原始文件名作物理路径；校验扩展名、大小上限与文件头/内容 | 返回 `201` + `Location`（不暴露公开直链） |
 | `GET /api/v1/files/{id}/download` | 绑定文件拥有者或关联业务权限 | 拥有者本人或关联资源授权范围 | 响应保持原始 `Content-Type`（不套 JSON 信封），设置安全下载头 | 下载时实时复核授权；无权或超范围返回 `403`/`404` |
 | `GET /api/v1/jobs` / `GET /api/v1/jobs/{id}` | 已认证 | 仅限任务发起人本人（`OwnerId == CurrentUserId`） | 低权限用户不可读取他人任务元数据与错误信息 | 他人任务返回 `404` |
-| `POST /api/v1/jobs/{id}/retry` | 已认证 | 仅限任务发起人本人（`Self`） | 重试遵循去重键与幂等语义，避免重复导入 | 仅 `Failed` 允许手动重试，处理器复核当前权限后重置次数。未注册类型返回 `409` |
+| `POST /api/v1/jobs/{id}/retry` | 已认证 | 仅限任务发起人本人（`Self`） | 重试遵循去重键与幂等语义，避免重复导入 | 仅 `Failed` 允许手动重试，由 `IJobRetryDispatcher` 复核当前权限后重新投递 Hangfire |
 | `GET /api/v1/jobs/{id}/result` | 已认证 + 对应导出权限（如 `expenses.read` + `expenses.export`） | 仅限任务发起人本人，且实时复核导出授权 | 若导出权限已被收回或范围缩小且无法确认旧文件仍在范围内，**拒绝下载（403）**并提示重新生成 | 结果必须存在、有效且未过期，缺失访问策略时拒绝下载 |
-| `GET /api/v1/dictionaries/{code}` | 已认证 | 全局只读 | 停用字典项不可用于新表单选择，但历史单据仍可正常反显名称 | 无 |
-| `GET /api/v1/dictionaries` / `POST /api/v1/dictionaries` | `dictionaries.manage` | 全局 | 字典编码唯一；状态机与权限码不由字典动态改写 | 写审计 |
-| `POST /api/v1/dictionaries/{code}/items` / `PATCH /api/v1/dictionaries/{code}/items` | `dictionaries.manage` | 全局 | 支持排序与启停，停用不物理删除 | 写审计 |
+| `GET /api/v1/dictionaries` / `GET /api/v1/dictionaries/{code}` | 已认证 | 全局只读 | 停用字典项不可用于新表单选择，但历史单据仍可正常反显名称 | 无 |
+| `POST /api/v1/dictionaries` / `POST/PATCH .../items` / `GET .../references` | `dictionaries.manage` | 全局 | 字典编码唯一；支持排序、启停与引用检查，停用不物理删除 | 写审计 |
 | `GET /api/v1/settings` / `PATCH /api/v1/settings` | GET 需登录，PATCH 需 `settings.manage` | 全局 | 仅开放非敏感白名单参数（如 `SiteName`、`ExportRetentionDays`），严禁保存凭据 | 严格校验参数类型与取值范围，修改写入 `audit_events` |
 | `GET /api/v1/notifications` / `GET /api/v1/notifications/unread-count` | 已认证 | 仅限收件人本人（`RecipientId == CurrentUserId`） | 通知标题避免泄露金额等敏感明细；链接跳转后由目标 API 继续鉴权 | 费用提交/审批在同事务中写入通知 |
 | `POST /api/v1/notifications/{id}/read` | 已认证 | 仅限收件人本人（`Self`） | 非收件人返回 `404` | 幂等标记已读，返回 `204` |
@@ -152,6 +163,7 @@
 | `POST /api/v1/assets` | `assets.manage` | `btn.assets.create` |
 | `PUT /api/v1/assets/{id}` | `assets.manage` | `btn.assets.edit` |
 | `POST /api/v1/assets/{id}/deactivate` | `assets.manage` | `btn.assets.deactivate`，仅在用资产显示 |
+| `DELETE /api/v1/assets/{id}` | `assets.manage` | `btn.assets.delete` |
 
 ### 4.7 岗位批处理与站内公告
 
@@ -170,20 +182,23 @@
 | F04-B　`GET /announcements/{id}/receipts` | `announcements.receipts`，先限制公告，再按发布时的收件人和部门快照应用当前范围 | 汇总与明细同范围，跨页总数一致。只读回执权限不授予编辑详情 |
 | F03-C、F04-B　`/me/announcements/{id}`、确认及附件 | 已登录且为该版本已送达的收件人 | 已读与确认分别记录。确认限需确认的有效版本并保留首次时间。读取附件同时验证精确引用及可见性，撤回后详情和原链接均为 `404` |
 
-### S3 调度与平台管理
+### 4.8 S3 / S4 平台管理、定时任务、缓存与监控
 
-| 能力 | 所需权限 |
-| --- | --- |
-| 公告预约与取消 | 预约需要 `announcements.publish`。取消接受该权限或 `announcements.withdraw`。查看回执需要 `announcements.receipts` |
-| 查看计划、目录和执行历史 | `schedules.read`。预览接受 `schedules.read` 或 `schedules.manage` |
-| 新建、编辑、暂停、恢复、移交计划 | `schedules.manage` |
-| 手动触发、失败重试 | `schedules.run`。下载仍由任务结果策略单独授权 |
-| 读取设置分组、写入、查看历史及恢复 | `settings.manage`。`GET /api/v1/settings/public` 只对外提供品牌和默认值 |
-| 查看模块、预览及提交状态变更 | 查看需要 `modules.read`，预览和提交需要 `modules.manage`。重新启用不会为角色自动增加授权 |
-| 查看缓存总览与公共域诊断预览 | `cache.read`（敏感认证域禁止预览，返回 `400 CACHE_PREVIEW_NOT_SUPPORTED`） |
-| 缓存域清理、按目标精准失效、预热与全量清空 | `cache.manage`（全部操作写入 `audit_events` 审计日志，并经过同源 Cookie + CSRF + 限流校验） |
+| 能力 | 接口 / 端点 | 所需权限 |
+| :--- | :--- | :--- |
+| 菜单与按钮配置 | `GET /api/v1/menus/tree`；`POST`/`PATCH`/`DELETE /api/v1/menus` | 查看需 `menus.read` 或 `roles.read`；增改删需 `menus.manage` |
+| 公告预约与取消 | `POST /api/v1/announcements/{id}/schedule`、`/cancel-schedule` | 预约需 `announcements.publish`；取消接受 `announcements.publish` 或 `announcements.withdraw` |
+| Hangfire 定时任务管理 | `/api/v1/recurring-tasks/*`（模板、列表、CRUD、`toggle`、`trigger`）及 `/hangfire` | `jobs.recurring.manage`（写操作均校验 CSRF 并写入审计） |
+| 文件容量与清理统计 | `GET /api/v1/files/stats` | `files.manage` |
+| 设置分组、历史与恢复 | `GET /api/v1/settings/groups`、`PATCH .../groups/{group}`、`GET .../history`、`POST .../revisions/{id}/restore` | `settings.manage`；`GET /api/v1/settings/public` 与 `GET /api/v1/settings/brand-logo` 公开 |
+| 模块运行态与启停 | `GET /api/v1/modules`、`POST .../preview`、`PUT .../state` | 查看需 `modules.read`；预览与提交需 `modules.manage`（重新启用不自动扩权） |
+| 缓存总览与诊断预览 | `GET /api/v1/cache/overview`、`GET /api/v1/cache/regions/{regionKey}/preview` | `cache.read`（敏感认证域禁止预览，返回 `400 CACHE_PREVIEW_NOT_SUPPORTED`） |
+| 缓存失效与预热 | `POST /api/v1/cache/regions/{regionKey}/evict`、`/evict-target`、`/warmup`、`/evict-all`、`/warmup-all` | `cache.manage`（全部操作写入 `audit_events`，受 Cookie + CSRF + 限流保护） |
+| 运行概况与采样 | `GET /api/v1/operations/overview`、`POST /api/v1/operations/monitoring/sample` | 概况需 `monitoring.read`；手动采样接受 `monitoring.read` 或 `alerts.manage` |
+| 站内告警与规则管理 | `GET /api/v1/alerts`、`GET /api/v1/alerts/{id}`、`POST /api/v1/alerts/{id}/acknowledge`、`GET/PATCH /api/v1/alert-rules` | 列表/详情/规则读取接受 `monitoring.read`/`alerts.handle`/`alerts.manage`；确认处置需 `alerts.handle`；规则修改需 `alerts.manage` |
+| 实时推送连接 | SignalR `/hubs/realtime` | 已认证同源会话，按登录用户 ID 投递本人通知与公告事件 |
 
-### 4.8 核心安全、角色运维、系统控制与首装向导（admin-core-ops）
+### 4.9 核心安全、角色运维、系统控制与首装向导（admin-core-ops）
 
 | 能力与端点 | 所需权限与数据范围 | 服务端关键护栏 |
 | --- | --- | --- |
@@ -199,16 +214,17 @@
 
 ## 5. 跨模块验收账号矩阵（Acceptance Accounts）
 
-测试环境通过显式开发种子命令（`dotnet run -- --seed`）幂等生成以下 6 个标准验收账号与 2 个部门（`Dept A`、`Dept B`）及示例待审批申请（`A1` 属于 Dept A，`B1` 属于 Dept B）。**严禁将生产账号或密码写入源码，生产环境禁止运行开发种子命令。**
+测试环境通过显式开发种子命令（`dotnet run --project src/server/EnterpriseAdmin.Api -- --seed`）幂等生成以下 7 个标准验收账号、业务部门（`Dept A`、`Dept B`、总部/财务部）及示例待审批申请（Full 版含 `A1`、`B1`）。**严禁将生产账号或密码写入源码，生产环境禁止运行开发种子命令。**
 
-| 验收账号（Username） | 角色（Role） | 主部门 | 费用查看（`expenses.read`） | 费用创建（`expenses.create`） | 费用审批（`expenses.approve`） | 费用导出（`expenses.export`） | 审计查看（`audit.read`） | 组织与权限管理 |
+| 验收账号（Username） | 角色（Role） | 主部门 | 费用查看（`expenses.read`） | 费用创建（`expenses.create`） | 费用审批（`expenses.approve`） | 费用导出（`expenses.export`） | 审计查看（`audit.read`） | 组织与平台管理 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `sysadmin` (`SystemAdmin`) | `SystemAdmin` | 总部 / 管理部 | **全部已启用模块（`Company` 范围）** | **全部** | **全部（仍禁止自审）** | **全部** | **全部** | **全部系统管理/组织/权限/监控/缓存/审计权限与菜单** |
-| `emp_a` (`DeptAEmployee`) | `Employee` | Dept A | `Self`（仅本人） | `Self` | 否 | 否 | 否 | 否 |
-| `emp_b` (`DeptBEmployee`) | `Employee` | Dept B | `Self`（仅本人） | `Self` | 否 | 否 | 否 | 否 |
-| `mgr_a` (`DeptAManager`) | `DepartmentManager` | Dept A | `Department`（Dept A） | `Self` | `Department`（Dept A，且非本人） | 否 | 否 | `departments.read` |
-| `mgr_b` (`DeptBManager`) | `DepartmentManager` | Dept B | `Department`（Dept B） | `Self` | `Department`（Dept B，且非本人） | 否 | 否 | `departments.read` |
-| `finance` (`Finance`) | `Finance` | 财务部 | `Company`（或显式授予的 `SpecificDepartments`） | 否 | 否 | `Company`（与 `read` 取交集） | 否（按需由独立审计员角色持有） | `departments.read` |
+| `sysadmin` | `SystemAdmin` | 总部 | **全部已启用模块（`Company` 范围）** | **全部** | **全部（仍禁止自审）** | **全部** | **全部** | **全部系统管理/组织/权限/监控/缓存/审计权限与菜单** |
+| `emp.a` | `Employee` | Dept A | `Self`（仅本人） | `Self` | 否 | 否 | 否 | 否 |
+| `emp.b` | `Employee` | Dept B | `Self`（仅本人） | `Self` | 否 | 否 | 否 | 否 |
+| `mgr.a` | `DeptManager` | Dept A | `Department`（Dept A） | `Self` | `Department`（Dept A，且非本人） | 否 | 否 | `departments.read` |
+| `mgr.b` | `DeptManager` | Dept B | `Department`（Dept B） | `Self` | `Department`（Dept B，且非本人） | 否 | 否 | `departments.read` |
+| `finance` | `Finance` | 财务部 | `Company`（或显式授予的 `SpecificDepartments`） | 否 | 否 | `Company`（与 `read` 取交集） | 否 | `departments.read` |
+| `auditor` | `Auditor` | 总部 | 否 | 否 | 否 | 否 | **是（`Company` 只读）** | 否 |
 
 > **超级管理员与普通角色隔离说明**：`SystemAdmin` 为内置超级管理员，默认拥有全部已启用模块的菜单、按钮与 `Company` 级操作权限（仍受模块启停开关及“禁止自审”等业务约束限制）；`Auditor`（审计员）、`Employee`、`DeptManager`、`Finance` 及自定义角色仍严格按最小权限原则与各自授权矩阵隔离，互不越权。
 

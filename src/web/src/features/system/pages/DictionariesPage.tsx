@@ -12,7 +12,7 @@ import {
 } from 'antd';
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
 import { useI18n } from '@/shared/i18n';
 import { systemApi } from '../api';
@@ -24,7 +24,7 @@ import type { DictionaryItemDto, DictionaryTypeDto } from '../types';
 
 export const DictionariesPage: React.FC = () => {
   const { t } = useI18n();
-  const { hasPermission, hasButton } = useAuth();
+  const { hasPermission, hasButton } = useAuthAccess();
   const canManage =
     hasPermission('dictionaries.manage') && hasButton(BUTTON_CODES.DICTIONARIES_MANAGE);
 

@@ -2,7 +2,6 @@ using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Controllers;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,8 +18,10 @@ public sealed class AuditTraceService(
         .OrderBy(p => p.Order)
         .ToArray();
 
-    public async Task<AuditEventDetailDto> GetDetailAsync(Guid id, Guid viewerUserId, CancellationToken ct)
+    public async Task<AuditEventDetailDto> GetDetailAsync(AuditEventDetailQuery query, CancellationToken ct)
     {
+        var id = query.EventId;
+        var viewerUserId = query.ViewerUserId;
         var ev = await db.AuditEvents
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id, ct)
@@ -29,12 +30,11 @@ public sealed class AuditTraceService(
         return await BuildDetailAsync(ev, viewerUserId, ct);
     }
 
-    public async Task<AuditEventDetailDto> LookupByReferenceAsync(
-        string? refType,
-        string? refId,
-        Guid viewerUserId,
-        CancellationToken ct)
+    public async Task<AuditEventDetailDto> LookupByReferenceAsync(AuditReferenceQuery query, CancellationToken ct)
     {
+        var refType = query.ReferenceType;
+        var refId = query.ReferenceId;
+        var viewerUserId = query.ViewerUserId;
         var normalizedType = refType?.Trim() ?? string.Empty;
         var normalizedId = refId?.Trim() ?? string.Empty;
 
@@ -76,7 +76,7 @@ public sealed class AuditTraceService(
 
             foreach (var provider in _orderedProviders)
             {
-                anchor = await provider.TryFindAnchorEventAsync(normalizedType, normalizedId, ct);
+                anchor = await provider.TryFindAnchorEventAsync(new AuditResourceKey(normalizedType, normalizedId), ct);
                 if (anchor is not null)
                 {
                     break;

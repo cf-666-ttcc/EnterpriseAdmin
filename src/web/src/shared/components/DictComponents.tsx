@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Select, Tag } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
+import { dictionariesKeys } from '@/api/queryKeys';
 import { useI18n } from '@/shared/i18n';
 
 interface DictionaryItemOption {
@@ -50,7 +51,7 @@ function getIndexedDictionaries(
 
 function useDictionaryGroup(typeCode: string) {
   const query = useQuery({
-    queryKey: ['dictionaries'] as const,
+    queryKey: dictionariesKeys.all,
     queryFn: ({ signal }) =>
       unwrapOpenApi<DictionaryTypeGroup[]>(
         openapiClient.GET('/api/v1/dictionaries', { signal }),

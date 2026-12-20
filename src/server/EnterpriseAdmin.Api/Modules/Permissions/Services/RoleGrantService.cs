@@ -2,6 +2,7 @@ using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Permissions.Application;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -16,10 +17,13 @@ public sealed class RoleGrantService(
     TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
-    public async Task<RoleSummaryDto> UpdateAsync(
-        Guid userId, Guid id, UpdateRoleGrantsRequest request, string traceId, CancellationToken ct)
+    public async Task<RoleSummaryDto> UpdateAsync(UpdateRoleGrantsCommand command, CancellationToken ct)
     {
-        var (actor, _) = await authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.RolesManage, ct);
+        var userId = command.UserId;
+        var id = command.RoleId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, _) = await authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, PermissionsModule.RolesManage), ct);
 
         var role = await dbContext.Roles
             .AsSplitQuery()
@@ -147,17 +151,27 @@ public sealed class RoleGrantService(
 
         role.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         role.RowVersion = Guid.NewGuid();
-        auditWriter.Stage(userId, actor.DisplayName, "roles.update_grants", "Role", role.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?>
-            {
-                ["roleName"] = role.Name,
-                ["grantCount"] = request.Grants.Count,
-                ["menuCount"] = distinctMenuIds?.Count ?? role.RoleMenus.Count
-            });
+        auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                userId,
+                actor.DisplayName,
+                "roles.update_grants",
+                "Role",
+                role.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["roleName"] = role.Name,
+                    ["grantCount"] = request.Grants.Count,
+                    ["menuCount"] = distinctMenuIds?.Count ?? role.RoleMenus.Count
+                }
+            )
+        );
         await dbContext.SaveChangesAsync(ct);
 
         var memberCount = await dbContext.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == role.Id, ct);
-        return MapRole(role, memberCount);
+        return RoleSummaryMapper.Map(role, memberCount);
     }
 
     public static void ValidateGrantInputs(IReadOnlyList<RoleGrantInput> grants)
@@ -194,25 +208,4 @@ public sealed class RoleGrantService(
         }
     }
 
-    internal static RoleSummaryDto MapRole(ApplicationRole r, int memberCount = 0) => new(
-        r.Id,
-        r.Name ?? string.Empty,
-        r.Description,
-        r.IsSystemProtected,
-        r.RowVersion.ToString(),
-        r.PermissionGrants
-            .Where(g => PermissionCatalog.AllCodes.Contains(g.PermissionCode))
-            .OrderBy(g => g.PermissionCode)
-            .Select(g => new RoleGrantDto(
-                g.PermissionCode,
-                g.ScopeType.ToString(),
-                g.IncludeSubDepartments,
-                ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson)))
-            .ToList(),
-        r.RoleMenus
-            .Select(rm => rm.MenuItemId)
-            .Distinct()
-            .OrderBy(id => id)
-            .ToList(),
-        memberCount);
 }

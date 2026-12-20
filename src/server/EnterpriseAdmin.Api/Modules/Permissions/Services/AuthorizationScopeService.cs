@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Linq.Expressions;
+using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -6,36 +8,6 @@ using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
-
-public sealed record UserAuthContext(
-    Guid UserId,
-    string UserName,
-    string DisplayName,
-    Guid? DepartmentId,
-    string? DepartmentName,
-    IReadOnlyList<string> Roles,
-    IReadOnlyList<GrantRule> Grants,
-    IReadOnlyList<DepartmentLink> AllDepartments,
-    string? Email = null,
-    IReadOnlyList<Guid>? RoleIds = null,
-    string? SecurityStamp = null,
-    Guid? AvatarFileId = null,
-    bool MustChangePassword = false)
-{
-    public IReadOnlyList<string> PermissionCodes =>
-        Grants.Select(g => g.PermissionCode).Distinct(StringComparer.Ordinal).OrderBy(x => x).ToList();
-}
-
-public interface IAuthorizationScopeService
-{
-    Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct);
-    Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct);
-    Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(Guid userId, string permissionCode, CancellationToken ct);
-    Task<UserAuthContext> RequireAnyPermissionWithContextAsync(Guid userId, IReadOnlyCollection<string> permissionCodes, CancellationToken ct);
-    IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope);
-    Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(string permissionCode, Guid ownerId, Guid departmentId,
-        IReadOnlyList<DepartmentLink> departments, CancellationToken ct);
-}
 
 public sealed class AuthorizationScopeService : IAuthorizationScopeService
 {
@@ -182,58 +154,80 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
         string.Equals(normalizedName, Data.ProductionAdminBootstrap.SystemAdminNormalizedRoleName, StringComparison.Ordinal)
         || string.Equals(name, Data.ProductionAdminBootstrap.SystemAdminRoleName, StringComparison.OrdinalIgnoreCase);
 
-    public async Task<EffectiveDataScope> RequirePermissionAndScopeAsync(
-        Guid userId,
-        string permissionCode,
-        CancellationToken ct)
+    public async Task<EffectiveDataScope> RequirePermissionAndScopeAsync(PermissionScopeQuery query, CancellationToken ct)
     {
-        var (_, scope) = await RequirePermissionWithContextAsync(userId, permissionCode, ct);
+        var (_, scope) = await RequirePermissionWithContextAsync(query, ct);
         return scope;
     }
 
     public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(
-        Guid userId,
-        string permissionCode,
+        PermissionScopeQuery query,
         CancellationToken ct)
     {
-        var context = await GetCurrentUserContextAsync(userId, ct);
+        var context = await GetCurrentUserContextAsync(query.UserId, ct);
         var scope = ScopeEvaluator.EvaluateForOperation(
-            permissionCode,
+            query.PermissionCode,
             context.DepartmentId,
             context.Grants,
             context.AllDepartments);
 
         if (!scope.HasPermission)
         {
-            throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{permissionCode}");
+            throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{query.PermissionCode}");
         }
 
         return (context, scope);
     }
 
     public async Task<UserAuthContext> RequireAnyPermissionWithContextAsync(
-        Guid userId,
-        IReadOnlyCollection<string> permissionCodes,
+        AnyPermissionQuery query,
         CancellationToken ct)
     {
-        var context = await GetCurrentUserContextAsync(userId, ct);
+        var context = await GetCurrentUserContextAsync(query.UserId, ct);
         var held = new HashSet<string>(context.PermissionCodes, StringComparer.Ordinal);
-        if (!permissionCodes.Any(held.Contains))
+        if (!query.PermissionCodes.Any(held.Contains))
         {
-            throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{string.Join(" 或 ", permissionCodes)}");
+            throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{string.Join(" 或 ", query.PermissionCodes)}");
         }
 
         return context;
     }
 
-    public async Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(
-        string permissionCode, Guid ownerId, Guid departmentId, IReadOnlyList<DepartmentLink> departments, CancellationToken ct)
+    public async Task EnsureCanDelegateRolesAsync(
+        UserAuthContext actor,
+        IReadOnlyCollection<string> targetRoleNames,
+        CancellationToken ct)
     {
+        if (actor.Roles.Contains("SystemAdmin", StringComparer.OrdinalIgnoreCase) || targetRoleNames.Count == 0)
+        {
+            return;
+        }
+
+        var normalizedNames = targetRoleNames.Select(name => name.ToUpperInvariant()).ToList();
+        var targetPermissionCodes = await (
+            from role in _dbContext.Roles.AsNoTracking()
+            join grant in _dbContext.RolePermissionGrants.AsNoTracking() on role.Id equals grant.RoleId
+            where role.NormalizedName != null && normalizedNames.Contains(role.NormalizedName)
+            select grant.PermissionCode
+        ).Distinct().ToListAsync(ct);
+
+        var actorPermissionCodes = actor.PermissionCodes.ToHashSet(StringComparer.Ordinal);
+        if (targetPermissionCodes.Any(code => !actorPermissionCodes.Contains(code)))
+        {
+            throw ApiException.Forbidden("ROLE_DELEGATION_FORBIDDEN", "无权授予包含超出自身权限范围的角色");
+        }
+    }
+
+    public async Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(AuthorizedUsersQuery query, CancellationToken ct)
+    {
+        var departments = query.Departments.Count == 0
+            ? (await LoadDepartmentTreeAsync(ct)).Links
+            : query.Departments;
         var candidates = await (
             from grant in _dbContext.RolePermissionGrants.AsNoTracking()
             join membership in _dbContext.UserRoles on grant.RoleId equals membership.RoleId
             join user in _dbContext.Users on membership.UserId equals user.Id
-            where grant.PermissionCode == permissionCode && user.IsActive
+            where grant.PermissionCode == query.PermissionCode && user.IsActive
             select new { user.Id, user.DepartmentId, grant.ScopeType, grant.IncludeSubDepartments, grant.SpecificDepartmentIdsJson }
         ).ToListAsync(ct);
 
@@ -241,10 +235,10 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
         var authorized = new List<Guid>();
         foreach (var user in candidates.GroupBy(x => new { x.Id, x.DepartmentId }))
         {
-            var grants = user.Select(g => new GrantRule(permissionCode, g.ScopeType, g.IncludeSubDepartments,
+            var grants = user.Select(g => new GrantRule(query.PermissionCode, g.ScopeType, g.IncludeSubDepartments,
                 ScopeEvaluator.ParseSpecificDepartmentIds(g.SpecificDepartmentIdsJson))).ToList();
-            var scope = ScopeEvaluator.EvaluateForOperation(permissionCode, user.Key.DepartmentId, grants, departments, children);
-            if (scope.CanAccess(user.Key.Id, ownerId, departmentId))
+            var scope = ScopeEvaluator.EvaluateForOperation(query.PermissionCode, user.Key.DepartmentId, grants, departments, children);
+            if (scope.CanAccess(user.Key.Id, query.OwnerId, query.DepartmentId))
             {
                 authorized.Add(user.Key.Id);
             }
@@ -252,9 +246,11 @@ public sealed class AuthorizationScopeService : IAuthorizationScopeService
         return authorized;
     }
 
-    public IQueryable<ApplicationUser> ApplyUserScope(
-        IQueryable<ApplicationUser> query,
+    public IQueryable<T> ApplyUserScope<T>(
+        IQueryable<T> query,
         Guid currentUserId,
-        EffectiveDataScope scope) =>
-        query.ApplyDataScope(currentUserId, scope, u => u.Id, u => u.DepartmentId);
+        EffectiveDataScope scope,
+        Expression<Func<T, Guid>> userIdSelector,
+        Expression<Func<T, Guid?>> departmentIdSelector) =>
+        query.ApplyDataScope(currentUserId, scope, userIdSelector, departmentIdSelector);
 }

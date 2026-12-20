@@ -35,17 +35,20 @@ public sealed class MenuService
     public async Task<IReadOnlyList<MenuTreeNodeDto>> GetTreeAsync(Guid userId, CancellationToken ct)
     {
         await _authScope.RequireAnyPermissionWithContextAsync(
-            userId,
-            [PermissionsModule.MenusRead, PermissionsModule.RolesRead],
+            new AnyPermissionQuery(userId,
+            [PermissionsModule.MenusRead, PermissionsModule.RolesRead]),
             ct);
 
         var allItems = await _menuAuth.GetAllMenusAsync(ct);
         return MenuTreeBuilder.BuildAdminTree(allItems);
     }
 
-    public async Task<MenuTreeNodeDto> CreateAsync(Guid userId, string traceId, CreateMenuRequest request, CancellationToken ct)
+    public async Task<MenuTreeNodeDto> CreateAsync(CreateMenuCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var request = command.Request;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, PermissionsModule.MenusManage), ct);
 
         var type = MenuTreeBuilder.ParseMenuType(request.Type);
         var code = MenuTreeBuilder.NormalizeAndValidateCode(request.Code);
@@ -97,16 +100,34 @@ public sealed class MenuService
         };
 
         _dbContext.MenuItems.Add(item);
-        _auditWriter.Stage(userId, actor.DisplayName, "menus.create", "MenuItem", item.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["code"] = item.Code, ["type"] = item.Type.ToString() });
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                userId,
+                actor.DisplayName,
+                "menus.create",
+                "MenuItem",
+                item.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["code"] = item.Code,
+                    ["type"] = item.Type.ToString()
+                }
+            )
+        );
         await _dbContext.SaveChangesAsync(ct);
 
         return MapSingleNode(item);
     }
 
-    public async Task<MenuTreeNodeDto> UpdateAsync(Guid userId, string traceId, Guid id, UpdateMenuRequest request, CancellationToken ct)
+    public async Task<MenuTreeNodeDto> UpdateAsync(UpdateMenuCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var id = command.MenuId;
+        var request = command.Request;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, PermissionsModule.MenusManage), ct);
 
         var item = await _dbContext.MenuItems
             .Include(m => m.Children)
@@ -257,16 +278,33 @@ public sealed class MenuService
 
         item.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         item.RowVersion = Guid.NewGuid();
-        _auditWriter.Stage(userId, actor.DisplayName, "menus.update", "MenuItem", item.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["code"] = item.Code, ["isActive"] = item.IsActive });
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                userId,
+                actor.DisplayName,
+                "menus.update",
+                "MenuItem",
+                item.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["code"] = item.Code,
+                    ["isActive"] = item.IsActive
+                }
+            )
+        );
         await _dbContext.SaveChangesAsync(ct);
 
         return MapSingleNode(item);
     }
 
-    public async Task DeleteAsync(Guid userId, string traceId, Guid id, CancellationToken ct)
+    public async Task DeleteAsync(DeleteMenuCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, PermissionsModule.MenusManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var id = command.MenuId;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, PermissionsModule.MenusManage), ct);
 
         var item = await _dbContext.MenuItems.FirstOrDefaultAsync(m => m.Id == id, ct)
             ?? throw ApiException.NotFound("MENU_NOT_FOUND", "菜单或按钮节点不存在");
@@ -283,8 +321,21 @@ public sealed class MenuService
         }
 
         _dbContext.MenuItems.Remove(item);
-        _auditWriter.Stage(userId, actor.DisplayName, "menus.delete", "MenuItem", item.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["code"] = item.Code });
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                userId,
+                actor.DisplayName,
+                "menus.delete",
+                "MenuItem",
+                item.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["code"] = item.Code
+                }
+            )
+        );
         await _dbContext.SaveChangesAsync(ct);
 
     }

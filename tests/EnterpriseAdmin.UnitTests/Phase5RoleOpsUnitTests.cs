@@ -1,4 +1,5 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
@@ -31,6 +32,10 @@ public sealed class Phase5RoleOpsUnitTests
 
         public Task<IReadOnlyDictionary<string, ModuleRuntimeStatus>> GetAllStatusesAsync(CancellationToken ct) =>
             Task.FromResult(statuses);
+
+        public Task<IReadOnlyDictionary<string, ModuleRuntimeSnapshot>> GetAllRuntimeSnapshotsAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyDictionary<string, ModuleRuntimeSnapshot>>(
+                statuses.ToDictionary(pair => pair.Key, pair => new ModuleRuntimeSnapshot(pair.Value, pair.Value), StringComparer.Ordinal));
 
         public Task<bool> IsEnabledAsync(string moduleKey, CancellationToken ct) =>
             Task.FromResult(statuses.GetValueOrDefault(moduleKey, ModuleRuntimeStatus.Enabled) != ModuleRuntimeStatus.Disabled);
@@ -180,32 +185,32 @@ public sealed class Phase5RoleOpsUnitTests
 
         // 1. Protected system role cannot be deleted
         var exProtected = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.DeleteRoleAsync(f.SysAdmin.Id, f.SysAdminRole.Id, f.SysAdminRole.RowVersion.ToString(), "t1", CancellationToken.None));
+            f.RoleManagement.DeleteRoleAsync(new DeleteRoleCommand(f.SysAdmin.Id, f.SysAdminRole.Id, f.SysAdminRole.RowVersion.ToString(), "t1"), CancellationToken.None));
         Assert.Equal(403, exProtected.StatusCode);
         Assert.Equal("SYSTEM_ROLE_PROTECTED", exProtected.Code);
 
         // 2. Self-held role cannot be deleted
         var exSelf = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.DeleteRoleAsync(f.DeptAdmin.Id, f.DeptAdminRole.Id, f.DeptAdminRole.RowVersion.ToString(), "t2", CancellationToken.None));
+            f.RoleManagement.DeleteRoleAsync(new DeleteRoleCommand(f.DeptAdmin.Id, f.DeptAdminRole.Id, f.DeptAdminRole.RowVersion.ToString(), "t2"), CancellationToken.None));
         Assert.Equal(403, exSelf.StatusCode);
         Assert.Equal("SELF_ROLE_MODIFICATION_FORBIDDEN", exSelf.Code);
 
         // 3. Stale rowVersion rejected
         var exVersion = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.DeleteRoleAsync(f.SysAdmin.Id, f.CustomRole.Id, Guid.NewGuid().ToString(), "t3", CancellationToken.None));
+            f.RoleManagement.DeleteRoleAsync(new DeleteRoleCommand(f.SysAdmin.Id, f.CustomRole.Id, Guid.NewGuid().ToString(), "t3"), CancellationToken.None));
         Assert.Equal(409, exVersion.StatusCode);
         Assert.Equal("ROLE_VERSION_CONFLICT", exVersion.Code);
 
         // 4. Role with assigned members rejected with ROLE_IN_USE
         Assert.True((await f.UserManager.AddToRoleAsync(f.UserA, f.CustomRole.Name!)).Succeeded);
         var exInUse = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.DeleteRoleAsync(f.SysAdmin.Id, f.CustomRole.Id, f.CustomRole.RowVersion.ToString(), "t4", CancellationToken.None));
+            f.RoleManagement.DeleteRoleAsync(new DeleteRoleCommand(f.SysAdmin.Id, f.CustomRole.Id, f.CustomRole.RowVersion.ToString(), "t4"), CancellationToken.None));
         Assert.Equal(409, exInUse.StatusCode);
         Assert.Equal("ROLE_IN_USE", exInUse.Code);
 
         // 5. After removing members, role + grants + menus deleted and audit recorded
         Assert.True((await f.UserManager.RemoveFromRoleAsync(f.UserA, f.CustomRole.Name!)).Succeeded);
-        await f.RoleManagement.DeleteRoleAsync(f.SysAdmin.Id, f.CustomRole.Id, f.CustomRole.RowVersion.ToString(), "t5", CancellationToken.None);
+        await f.RoleManagement.DeleteRoleAsync(new DeleteRoleCommand(f.SysAdmin.Id, f.CustomRole.Id, f.CustomRole.RowVersion.ToString(), "t5"), CancellationToken.None);
 
         Assert.Null(await f.Db.Roles.FirstOrDefaultAsync(r => r.Id == f.CustomRole.Id));
         Assert.Empty(await f.Db.RolePermissionGrants.Where(g => g.RoleId == f.CustomRole.Id).ToListAsync());
@@ -220,10 +225,8 @@ public sealed class Phase5RoleOpsUnitTests
 
         // SystemAdmin clones with menus
         var cloned = await f.RoleManagement.CloneRoleAsync(
-            f.SysAdmin.Id,
-            f.CustomRole.Id,
-            new CloneRoleRequest("CustomViewerCopy", "克隆副本", IncludeMenus: true),
-            "clone-1",
+            new CloneRoleCommand(f.SysAdmin.Id, f.CustomRole.Id,
+                new CloneRoleRequest("CustomViewerCopy", "克隆副本", IncludeMenus: true), "clone-1"),
             CancellationToken.None);
 
         Assert.Equal("CustomViewerCopy", cloned.Name);
@@ -236,23 +239,23 @@ public sealed class Phase5RoleOpsUnitTests
 
         // Duplicate name conflict
         var exDup = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.CloneRoleAsync(f.SysAdmin.Id, f.CustomRole.Id, new CloneRoleRequest("CustomViewerCopy"), "clone-dup", CancellationToken.None));
+            f.RoleManagement.CloneRoleAsync(new CloneRoleCommand(f.SysAdmin.Id, f.CustomRole.Id,
+                new CloneRoleRequest("CustomViewerCopy"), "clone-dup"), CancellationToken.None));
         Assert.Equal(409, exDup.StatusCode);
         Assert.Equal("ROLE_ALREADY_EXISTS", exDup.Code);
 
         // Clone without menus succeeds for DeptAdmin since CustomRole's UsersRead(Department) is within DeptAdmin's UsersRead(Department+Sub)
         var clonedByDept = await f.RoleManagement.CloneRoleAsync(
-            f.DeptAdmin.Id,
-            f.CustomRole.Id,
-            new CloneRoleRequest("DeptCustomCopy", null, IncludeMenus: false),
-            "clone-2",
+            new CloneRoleCommand(f.DeptAdmin.Id, f.CustomRole.Id,
+                new CloneRoleRequest("DeptCustomCopy", null, IncludeMenus: false), "clone-2"),
             CancellationToken.None);
         Assert.Empty(clonedByDept.MenuIds);
         Assert.Single(clonedByDept.Grants);
 
         // DeptAdmin cannot clone SystemAdmin
         var exSys = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.CloneRoleAsync(f.DeptAdmin.Id, f.SysAdminRole.Id, new CloneRoleRequest("FakeAdmin"), "clone-3", CancellationToken.None));
+            f.RoleManagement.CloneRoleAsync(new CloneRoleCommand(f.DeptAdmin.Id, f.SysAdminRole.Id,
+                new CloneRoleRequest("FakeAdmin"), "clone-3"), CancellationToken.None));
         Assert.Equal(403, exSys.StatusCode);
         Assert.Equal("ROLE_CLONE_ESCALATION_FORBIDDEN", exSys.Code);
 
@@ -263,7 +266,8 @@ public sealed class Phase5RoleOpsUnitTests
         await f.Db.SaveChangesAsync();
 
         var exEsc = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.CloneRoleAsync(f.DeptAdmin.Id, wideRole.Id, new CloneRoleRequest("EscalatedRole"), "clone-4", CancellationToken.None));
+            f.RoleManagement.CloneRoleAsync(new CloneRoleCommand(f.DeptAdmin.Id, wideRole.Id,
+                new CloneRoleRequest("EscalatedRole"), "clone-4"), CancellationToken.None));
         Assert.Equal(403, exEsc.StatusCode);
         Assert.Equal("ROLE_CLONE_ESCALATION_FORBIDDEN", exEsc.Code);
     }
@@ -276,10 +280,8 @@ public sealed class Phase5RoleOpsUnitTests
         // SystemAdmin adds UserA (DeptA1) and UserB (DeptB) to CustomRole
         var stampBefore = f.UserA.SecurityStamp;
         var addResult = await f.RoleManagement.AddMembersAsync(
-            f.SysAdmin.Id,
-            f.CustomRole.Id,
-            new AddRoleMembersRequest([f.UserA.Id, f.UserB.Id]),
-            "add-1",
+            new AddRoleMembersCommand(f.SysAdmin.Id, f.CustomRole.Id,
+                new AddRoleMembersRequest([f.UserA.Id, f.UserB.Id]), "add-1"),
             CancellationToken.None);
         Assert.Equal(2, addResult.AddedCount);
         Assert.Equal(0, addResult.SkippedCount);
@@ -287,17 +289,16 @@ public sealed class Phase5RoleOpsUnitTests
 
         // Re-adding skips existing members
         var addAgain = await f.RoleManagement.AddMembersAsync(
-            f.SysAdmin.Id,
-            f.CustomRole.Id,
-            new AddRoleMembersRequest([f.UserA.Id]),
-            "add-2",
+            new AddRoleMembersCommand(f.SysAdmin.Id, f.CustomRole.Id,
+                new AddRoleMembersRequest([f.UserA.Id]), "add-2"),
             CancellationToken.None);
         Assert.Equal(0, addAgain.AddedCount);
         Assert.Equal(1, addAgain.SkippedCount);
 
         // DeptAdmin lists members: sees only UserA (TotalInScope=1), while TotalAllMembers=2
         var deptView = await f.RoleManagement.ListMembersAsync(
-            f.DeptAdmin.Id, f.CustomRole.Id, 1, 20, null, null, null, CancellationToken.None);
+            new ListRoleMembersQuery(f.DeptAdmin.Id, f.CustomRole.Id,
+                new RoleMembersFilters(Page: 1, PageSize: 20)), CancellationToken.None);
         Assert.Equal(1, deptView.TotalInScope);
         Assert.Equal(2, deptView.TotalAllMembers);
         Assert.Single(deptView.Items);
@@ -305,24 +306,28 @@ public sealed class Phase5RoleOpsUnitTests
 
         // DeptAdmin cannot add out-of-scope UserB
         var exOutScope = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.AddMembersAsync(f.DeptAdmin.Id, f.CustomRole.Id, new AddRoleMembersRequest([f.UserB.Id]), "add-3", CancellationToken.None));
+            f.RoleManagement.AddMembersAsync(new AddRoleMembersCommand(f.DeptAdmin.Id, f.CustomRole.Id,
+                new AddRoleMembersRequest([f.UserB.Id]), "add-3"), CancellationToken.None));
         Assert.Equal(404, exOutScope.StatusCode);
 
         // Self-modification forbidden
         var exSelf = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.AddMembersAsync(f.SysAdmin.Id, f.CustomRole.Id, new AddRoleMembersRequest([f.SysAdmin.Id]), "add-4", CancellationToken.None));
+            f.RoleManagement.AddMembersAsync(new AddRoleMembersCommand(f.SysAdmin.Id, f.CustomRole.Id,
+                new AddRoleMembersRequest([f.SysAdmin.Id]), "add-4"), CancellationToken.None));
         Assert.Equal(403, exSelf.StatusCode);
         Assert.Equal("SELF_ROLE_ASSIGNMENT_FORBIDDEN", exSelf.Code);
 
         // Removing member works cleanly and rotates security stamp
         var stampBeforeRemove = (await f.Db.Users.FirstAsync(u => u.Id == f.UserA.Id)).SecurityStamp;
-        await f.RoleManagement.RemoveMemberAsync(f.SysAdmin.Id, f.CustomRole.Id, f.UserA.Id, "rem-1", CancellationToken.None);
+        await f.RoleManagement.RemoveMemberAsync(new RemoveRoleMemberCommand(
+            f.SysAdmin.Id, f.CustomRole.Id, f.UserA.Id, "rem-1"), CancellationToken.None);
         Assert.False(await f.UserManager.IsInRoleAsync(f.UserA, f.CustomRole.Name!));
         Assert.NotEqual(stampBeforeRemove, (await f.Db.Users.FirstAsync(u => u.Id == f.UserA.Id)).SecurityStamp);
 
         // Removing self is forbidden
         var exRemSelf = await Assert.ThrowsAsync<ApiException>(() =>
-            f.RoleManagement.RemoveMemberAsync(f.SysAdmin.Id, f.SysAdminRole.Id, f.SysAdmin.Id, "rem-self", CancellationToken.None));
+            f.RoleManagement.RemoveMemberAsync(new RemoveRoleMemberCommand(
+                f.SysAdmin.Id, f.SysAdminRole.Id, f.SysAdmin.Id, "rem-self"), CancellationToken.None));
         Assert.Equal(403, exRemSelf.StatusCode);
 
         // Last active SystemAdmin cannot be removed even by another SystemAdmin-privileged actor
@@ -331,7 +336,8 @@ public sealed class Phase5RoleOpsUnitTests
         var auditWriter = new AuditWriter(f.Db);
         var svcWithStub = new RoleManagementService(f.Db, f.RoleManager, f.UserManager, stubScope, auditWriter);
         var exLastAdmin = await Assert.ThrowsAsync<ApiException>(() =>
-            svcWithStub.RemoveMemberAsync(externalActorId, f.SysAdminRole.Id, f.SysAdmin.Id, "rem-last", CancellationToken.None));
+            svcWithStub.RemoveMemberAsync(new RemoveRoleMemberCommand(
+                externalActorId, f.SysAdminRole.Id, f.SysAdmin.Id, "rem-last"), CancellationToken.None));
         Assert.Equal(409, exLastAdmin.StatusCode);
         Assert.Equal("LAST_SYSADMIN_PROTECTED", exLastAdmin.Code);
     }
@@ -341,19 +347,27 @@ public sealed class Phase5RoleOpsUnitTests
         public Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct) =>
             Task.FromResult(new UserAuthContext(actorId, "ext", "ExtAdmin", null, null, ["SystemAdmin"], [], []));
 
-        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct) =>
+        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(PermissionScopeQuery query, CancellationToken ct) =>
             Task.FromResult(new EffectiveDataScope(true, true, true, new HashSet<Guid>()));
 
-        public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(Guid userId, string permissionCode, CancellationToken ct) =>
-            (await GetCurrentUserContextAsync(userId, ct), await RequirePermissionAndScopeAsync(userId, permissionCode, ct));
+        public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(PermissionScopeQuery query, CancellationToken ct) =>
+            (await GetCurrentUserContextAsync(query.UserId, ct), await RequirePermissionAndScopeAsync(query, ct));
 
-        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(Guid userId, IReadOnlyCollection<string> permissionCodes, CancellationToken ct) =>
-            GetCurrentUserContextAsync(userId, ct);
+        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(AnyPermissionQuery query, CancellationToken ct) =>
+            GetCurrentUserContextAsync(query.UserId, ct);
 
-        public IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope) =>
+        public Task EnsureCanDelegateRolesAsync(UserAuthContext actor, IReadOnlyCollection<string> targetRoleNames, CancellationToken ct) =>
+            Task.CompletedTask;
+
+        public IQueryable<T> ApplyUserScope<T>(
+            IQueryable<T> query,
+            Guid currentUserId,
+            EffectiveDataScope scope,
+            System.Linq.Expressions.Expression<Func<T, Guid>> userIdSelector,
+            System.Linq.Expressions.Expression<Func<T, Guid?>> departmentIdSelector) =>
             query;
 
-        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(string permissionCode, Guid ownerId, Guid departmentId, IReadOnlyList<DepartmentLink> departments, CancellationToken ct) =>
+        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(AuthorizedUsersQuery query, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<Guid>>([]);
     }
 
@@ -402,7 +416,7 @@ public sealed class Phase5RoleOpsUnitTests
         Assert.True((await f.UserManager.AddToRoleAsync(f.UserA, "ScopeA")).Succeeded);
         Assert.True((await f.UserManager.AddToRoleAsync(f.UserA, "ScopeB")).Succeeded);
 
-        var result = await f.EffectivePermissions.InspectAsync(f.SysAdmin.Id, f.UserA.Id, CancellationToken.None);
+        var result = await f.EffectivePermissions.InspectAsync(new EffectivePermissionsQuery(f.SysAdmin.Id, f.UserA.Id), CancellationToken.None);
 
         Assert.Equal(f.UserA.Id, result.User.UserId);
         Assert.False(result.User.IsSystemAdmin);
@@ -425,11 +439,11 @@ public sealed class Phase5RoleOpsUnitTests
 
         // Out-of-scope target user returns 404 for DeptAdmin
         var exNotFound = await Assert.ThrowsAsync<ApiException>(() =>
-            f.EffectivePermissions.InspectAsync(f.DeptAdmin.Id, f.UserB.Id, CancellationToken.None));
+            f.EffectivePermissions.InspectAsync(new EffectivePermissionsQuery(f.DeptAdmin.Id, f.UserB.Id), CancellationToken.None));
         Assert.Equal(404, exNotFound.StatusCode);
 
         // Inspecting SystemAdmin gives Company scope across all catalog permissions
-        var sysResult = await f.EffectivePermissions.InspectAsync(f.SysAdmin.Id, f.SysAdmin.Id, CancellationToken.None);
+        var sysResult = await f.EffectivePermissions.InspectAsync(new EffectivePermissionsQuery(f.SysAdmin.Id, f.SysAdmin.Id), CancellationToken.None);
         Assert.True(sysResult.User.IsSystemAdmin);
         Assert.Equal(PermissionCatalog.AllCodes.Count, sysResult.EffectivePermissions.Count);
         Assert.All(sysResult.EffectivePermissions, p => Assert.True(p.IsCompanyWide));

@@ -8,14 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
 
-public interface IFileStorage
-{
-    long MaxUploadSizeBytes { get; }
-    string CreateKey(string extension);
-    Task WriteAsync(string storageKey, Stream content, CancellationToken ct);
-    Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct);
-    Task DeleteAsync(string storageKey, CancellationToken ct);
-}
+public sealed record FileUploadValidation(string FileName, long SizeBytes, long MaxBytes);
 
 /// <summary>
 /// Private local-directory file storage. Never uses user-supplied filenames as physical paths,
@@ -109,8 +102,11 @@ public sealed class LocalFileStorage : IFileStorage
         return safeName;
     }
 
-    public static string ValidateUpload(string fileName, long sizeBytes, long maxBytes = MaxUploadBytes)
+    public static string ValidateUpload(FileUploadValidation input)
     {
+        var fileName = input.FileName;
+        var sizeBytes = input.SizeBytes;
+        var maxBytes = input.MaxBytes;
         ValidateFileNameLength(fileName);
 
         if (sizeBytes <= 0)

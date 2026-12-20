@@ -11,18 +11,17 @@ namespace EnterpriseAdmin.Api.Modules.Expenses.Services;
 
 public sealed class ExpenseQueries(AppDbContext db, IAuthorizationScopeService authScope)
 {
-    public async Task<PagedResult<ExpenseRequestDto>> ListAsync(
-        Guid currentUserId,
-        ExpenseListQuery queryParams,
-        CancellationToken ct)
+    public async Task<PagedResult<ExpenseRequestDto>> ListAsync(ExpenseListCommand command, CancellationToken ct)
     {
+        var currentUserId = command.CurrentUserId;
+        var queryParams = command.Query;
         var (page, pageSize) = PaginationHelper.Normalize(queryParams.Page, queryParams.PageSize);
 
         var requiredPermission = queryParams.PendingApproval == true
             ? ExpensesModule.Approve
             : ExpensesModule.Read;
 
-        var scope = await authScope.RequirePermissionAndScopeAsync(currentUserId, requiredPermission, ct);
+        var scope = await authScope.RequirePermissionAndScopeAsync(new PermissionScopeQuery(currentUserId, requiredPermission), ct);
 
         var query = ExpenseScope.Query(
             db,
@@ -115,9 +114,11 @@ public sealed class ExpenseQueries(AppDbContext db, IAuthorizationScopeService a
         return new PagedResult<ExpenseRequestDto>(items, page, pageSize, total);
     }
 
-    public async Task<ExpenseRequestDto> GetByIdAsync(Guid currentUserId, Guid expenseId, CancellationToken ct)
+    public async Task<ExpenseRequestDto> GetByIdAsync(ExpenseLookupQuery query, CancellationToken ct)
     {
-        var scope = await authScope.RequirePermissionAndScopeAsync(currentUserId, ExpensesModule.Read, ct);
+        var currentUserId = query.CurrentUserId;
+        var expenseId = query.ExpenseId;
+        var scope = await authScope.RequirePermissionAndScopeAsync(new PermissionScopeQuery(currentUserId, ExpensesModule.Read), ct);
 
         var expense = await db.ExpenseRequests
             .AsNoTracking()
@@ -161,9 +162,11 @@ public sealed class ExpenseQueries(AppDbContext db, IAuthorizationScopeService a
             expense.SubmittedAtUtc);
     }
 
-    public async Task<IReadOnlyList<ExpenseActionDto>> GetTimelineAsync(Guid currentUserId, Guid expenseId, CancellationToken ct)
+    public async Task<IReadOnlyList<ExpenseActionDto>> GetTimelineAsync(ExpenseLookupQuery query, CancellationToken ct)
     {
-        var scope = await authScope.RequirePermissionAndScopeAsync(currentUserId, ExpensesModule.Read, ct);
+        var currentUserId = query.CurrentUserId;
+        var expenseId = query.ExpenseId;
+        var scope = await authScope.RequirePermissionAndScopeAsync(new PermissionScopeQuery(currentUserId, ExpensesModule.Read), ct);
 
         var expense = await db.ExpenseRequests
             .AsNoTracking()

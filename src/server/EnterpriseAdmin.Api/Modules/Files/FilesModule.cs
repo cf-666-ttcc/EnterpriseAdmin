@@ -1,6 +1,5 @@
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
-using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Files;
 
@@ -19,11 +18,12 @@ public static class FilesModule
         [
             new("menu.files", MenuType.Menu, "我的文件", null, "/files", "FilesPage", "FolderOpenOutlined", null, 32, IsVisible: true, IsPublic: true),
         ],
-        RegisterServices: services =>
-        {
-            services.AddScoped<IModulePreconditionCheck, FilesModulePreconditionCheck>();
-        },
+        
         AuditMetadataKeys: ["fileId", "fileName", "sizeBytes"],
         IsRequired: false,
         Dependencies: ["core", "system", "audit"]);
+    public static void RegisterServices(IServiceCollection services)
+    {
+        services.AddScoped<IModulePreconditionCheck, FilesModulePreconditionCheck>();
+    }
 }

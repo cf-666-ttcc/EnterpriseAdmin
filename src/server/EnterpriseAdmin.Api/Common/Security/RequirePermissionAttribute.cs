@@ -12,6 +12,6 @@ public sealed class RequirePermissionAttribute(params string[] codes) : Attribut
     {
         var http = context.HttpContext;
         var scope = http.RequestServices.GetRequiredService<IAuthorizationScopeService>();
-        await scope.RequireAnyPermissionWithContextAsync(http.User.GetRequiredUserId(), Codes, http.RequestAborted);
+        await scope.RequireAnyPermissionWithContextAsync(new AnyPermissionQuery(http.User.GetRequiredUserId(), Codes), http.RequestAborted);
     }
 }

@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
@@ -102,6 +102,7 @@ public sealed partial class RecurringTaskService(
     IEnumerable<IRecurringTaskHandler> handlers,
     IAuditWriter audit,
     TimeProvider clock,
+    IUserDirectoryReader userDirectory,
     IModuleStateProvider? moduleStates = null)
 {
     private static readonly Regex TaskKeyRegex = GeneratedTaskKeyRegex();
@@ -128,31 +129,27 @@ public sealed partial class RecurringTaskService(
     }
 
     public async Task<PagedResult<RecurringTaskDto>> ListAsync(
-        int? page,
-        int? pageSize,
-        string? keyword,
-        string? templateKey,
-        bool? isEnabled,
+        RecurringTaskListQuery filters,
         CancellationToken ct)
     {
-        var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+        var (p, ps) = PaginationHelper.Normalize(filters.Page, filters.PageSize);
         IQueryable<RecurringTask> query = db.RecurringTasks.AsNoTracking();
 
-        if (!string.IsNullOrWhiteSpace(keyword))
+        if (!string.IsNullOrWhiteSpace(filters.Keyword))
         {
-            var trimmed = keyword.Trim();
+            var trimmed = filters.Keyword.Trim();
             query = query.Where(x => x.Name.Contains(trimmed) || x.TaskKey.Contains(trimmed));
         }
 
-        if (!string.IsNullOrWhiteSpace(templateKey))
+        if (!string.IsNullOrWhiteSpace(filters.TemplateKey))
         {
-            var tk = templateKey.Trim();
+            var tk = filters.TemplateKey.Trim();
             query = query.Where(x => x.TemplateKey == tk);
         }
 
-        if (isEnabled.HasValue)
+        if (filters.IsEnabled.HasValue)
         {
-            query = query.Where(x => x.IsEnabled == isEnabled.Value);
+            query = query.Where(x => x.IsEnabled == filters.IsEnabled.Value);
         }
 
         var ordered = query.OrderByDescending(x => x.IsBuiltIn).ThenBy(x => x.TaskKey);
@@ -176,11 +173,12 @@ public sealed partial class RecurringTaskService(
     }
 
     public async Task<RecurringTaskDto> CreateAsync(
-        CreateRecurringTaskRequest request,
-        Guid actorId,
-        string traceId,
+        CreateRecurringTaskCommand command,
         CancellationToken ct)
     {
+        var request = command.Request;
+        var actorId = command.ActorId;
+        var traceId = command.TraceId;
         var taskKey = ValidateTaskKey(request.TaskKey);
         var descriptor = await RequireAvailableTemplateAsync(request.TemplateKey, ct);
         var cron = ValidateCron(request.CronExpression);
@@ -214,8 +212,22 @@ public sealed partial class RecurringTaskService(
         };
 
         db.RecurringTasks.Add(entity);
-        audit.Stage(actorId, actorName, "jobs.recurring.create", "RecurringTask", entity.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["taskKey"] = entity.TaskKey, ["templateKey"] = entity.TemplateKey });
+        audit.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actorId,
+                actorName,
+                "jobs.recurring.create",
+                "RecurringTask",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["taskKey"] = entity.TaskKey,
+                    ["templateKey"] = entity.TemplateKey
+                }
+            )
+        );
 
         try
         {
@@ -231,12 +243,13 @@ public sealed partial class RecurringTaskService(
     }
 
     public async Task<RecurringTaskDto> UpdateAsync(
-        Guid id,
-        UpdateRecurringTaskRequest request,
-        Guid actorId,
-        string traceId,
+        UpdateRecurringTaskCommand command,
         CancellationToken ct)
     {
+        var id = command.TaskId;
+        var request = command.Request;
+        var actorId = command.ActorId;
+        var traceId = command.TraceId;
         var entity = await db.RecurringTasks.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("RECURRING_TASK_NOT_FOUND", "定时任务配置不存在");
 
@@ -256,8 +269,22 @@ public sealed partial class RecurringTaskService(
         entity.IsEnabled = request.IsEnabled;
         entity.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
 
-        audit.Stage(actorId, actorName, "jobs.recurring.update", "RecurringTask", entity.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["taskKey"] = entity.TaskKey, ["templateKey"] = descriptor.TemplateKey });
+        audit.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actorId,
+                actorName,
+                "jobs.recurring.update",
+                "RecurringTask",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["taskKey"] = entity.TaskKey,
+                    ["templateKey"] = descriptor.TemplateKey
+                }
+            )
+        );
 
         await db.SaveChangesAsync(ct);
         SyncHangfire(recurringJobs, entity);
@@ -265,12 +292,13 @@ public sealed partial class RecurringTaskService(
     }
 
     public async Task<RecurringTaskDto> ToggleAsync(
-        Guid id,
-        bool isEnabled,
-        Guid actorId,
-        string traceId,
+        ToggleRecurringTaskCommand command,
         CancellationToken ct)
     {
+        var id = command.TaskId;
+        var isEnabled = command.IsEnabled;
+        var actorId = command.ActorId;
+        var traceId = command.TraceId;
         var entity = await db.RecurringTasks.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("RECURRING_TASK_NOT_FOUND", "定时任务配置不存在");
 
@@ -283,20 +311,33 @@ public sealed partial class RecurringTaskService(
         entity.IsEnabled = isEnabled;
         entity.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
 
-        audit.Stage(actorId, actorName, "jobs.recurring.toggle", "RecurringTask", entity.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["taskKey"] = entity.TaskKey, ["templateKey"] = entity.TemplateKey });
+        audit.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actorId,
+                actorName,
+                "jobs.recurring.toggle",
+                "RecurringTask",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["taskKey"] = entity.TaskKey,
+                    ["templateKey"] = entity.TemplateKey
+                }
+            )
+        );
 
         await db.SaveChangesAsync(ct);
         SyncHangfire(recurringJobs, entity);
         return await BuildSingleDtoAsync(entity, ct);
     }
 
-    public async Task TriggerAsync(
-        Guid id,
-        Guid actorId,
-        string traceId,
-        CancellationToken ct)
+    public async Task TriggerAsync(RecurringTaskActionCommand command, CancellationToken ct)
     {
+        var id = command.TaskId;
+        var actorId = command.ActorId;
+        var traceId = command.TraceId;
         var entity = await db.RecurringTasks.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("RECURRING_TASK_NOT_FOUND", "定时任务配置不存在");
 
@@ -311,20 +352,33 @@ public sealed partial class RecurringTaskService(
         entity.LastTriggeredAtUtc = clock.GetUtcNow().UtcDateTime;
         entity.UpdatedAtUtc = entity.LastTriggeredAtUtc.Value;
 
-        audit.Stage(actorId, actorName, "jobs.recurring.trigger", "RecurringTask", entity.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["taskKey"] = entity.TaskKey, ["templateKey"] = entity.TemplateKey });
+        audit.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actorId,
+                actorName,
+                "jobs.recurring.trigger",
+                "RecurringTask",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["taskKey"] = entity.TaskKey,
+                    ["templateKey"] = entity.TemplateKey
+                }
+            )
+        );
 
         await db.SaveChangesAsync(ct);
         SyncHangfire(recurringJobs, entity);
         recurringJobs.Trigger(entity.TaskKey);
     }
 
-    public async Task DeleteAsync(
-        Guid id,
-        Guid actorId,
-        string traceId,
-        CancellationToken ct)
+    public async Task DeleteAsync(RecurringTaskActionCommand command, CancellationToken ct)
     {
+        var id = command.TaskId;
+        var actorId = command.ActorId;
+        var traceId = command.TraceId;
         var entity = await db.RecurringTasks.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("RECURRING_TASK_NOT_FOUND", "定时任务配置不存在");
 
@@ -335,18 +389,29 @@ public sealed partial class RecurringTaskService(
 
         var actorName = await ResolveActorNameAsync(actorId, ct);
         db.RecurringTasks.Remove(entity);
-        audit.Stage(actorId, actorName, "jobs.recurring.delete", "RecurringTask", entity.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["taskKey"] = entity.TaskKey, ["templateKey"] = entity.TemplateKey });
+        audit.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actorId,
+                actorName,
+                "jobs.recurring.delete",
+                "RecurringTask",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["taskKey"] = entity.TaskKey,
+                    ["templateKey"] = entity.TemplateKey
+                }
+            )
+        );
 
         await db.SaveChangesAsync(ct);
         recurringJobs.RemoveIfExists(entity.TaskKey);
     }
 
-    private async Task<string> ResolveActorNameAsync(Guid actorId, CancellationToken ct) =>
-        await db.Users.AsNoTracking()
-            .Where(u => u.Id == actorId)
-            .Select(u => u.DisplayName)
-            .FirstOrDefaultAsync(ct) ?? actorId.ToString();
+    private Task<string> ResolveActorNameAsync(Guid actorId, CancellationToken ct) =>
+        userDirectory.GetDisplayNameAsync(actorId, ct);
 
     internal static void SyncHangfire(IRecurringJobManager manager, RecurringTask task)
     {
@@ -508,264 +573,5 @@ public sealed partial class RecurringTaskService(
                 new Dictionary<string, string[]> { ["description"] = [$"备注说明不能超过 {maxLength} 个字符"] });
         }
         return trimmed;
-    }
-}
-
-public sealed class RecurringJobsRegistrar(
-    IServiceScopeFactory scopeFactory,
-    IOptions<HangfireOptions> hangfireOptions) : IHostedService
-{
-    public async Task StartAsync(CancellationToken cancellationToken)
-    {
-        if (!hangfireOptions.Value.EnableServer)
-        {
-            return;
-        }
-
-        await ReconcileAsync(cancellationToken);
-    }
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public async Task ReconcileAsync(CancellationToken ct = default)
-    {
-        using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (db.Database.IsRelational())
-        {
-            if (!await db.Database.CanConnectAsync(ct))
-            {
-                return;
-            }
-
-            if ((await db.Database.GetPendingMigrationsAsync(ct)).Any())
-            {
-                return;
-            }
-        }
-
-        var recurringJobs = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
-        var handlers = scope.ServiceProvider.GetServices<IRecurringTaskHandler>().ToList();
-        var moduleStates = scope.ServiceProvider.GetService<IModuleStateProvider>();
-        var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
-
-        var existing = await db.RecurringTasks.ToDictionaryAsync(x => x.TaskKey, StringComparer.Ordinal, ct);
-        var now = clock.GetUtcNow().UtcDateTime;
-        var added = false;
-
-        foreach (var descriptor in handlers.Select(h => h.Descriptor).Where(d => d.IsBuiltInDefault))
-        {
-            var key = descriptor.DefaultTaskKey ?? descriptor.TemplateKey;
-            if (existing.ContainsKey(key))
-            {
-                continue;
-            }
-
-            var entity = new RecurringTask
-            {
-                Id = Guid.CreateVersion7(),
-                TaskKey = key,
-                Name = descriptor.DefaultTaskName ?? descriptor.DisplayName,
-                Description = descriptor.Description,
-                TemplateKey = descriptor.TemplateKey,
-                CronExpression = descriptor.DefaultCron,
-                Timezone = "UTC",
-                PayloadJson = descriptor.DefaultPayloadJson,
-                IsEnabled = true,
-                IsBuiltIn = true,
-                CreatedAtUtc = now,
-                UpdatedAtUtc = now
-            };
-            db.RecurringTasks.Add(entity);
-            existing[key] = entity;
-            added = true;
-        }
-
-        if (added)
-        {
-            await db.SaveChangesAsync(ct);
-        }
-
-        var descriptorMap = handlers.Select(h => h.Descriptor)
-            .ToDictionary(d => d.TemplateKey, StringComparer.Ordinal);
-        foreach (var task in existing.Values)
-        {
-            if (!task.IsEnabled
-                || !descriptorMap.TryGetValue(task.TemplateKey, out var descriptor)
-                || (moduleStates is not null && !await moduleStates.IsEnabledAsync(descriptor.OwnerModuleKey, ct)))
-            {
-                recurringJobs.RemoveIfExists(task.TaskKey);
-                continue;
-            }
-
-            RecurringTaskService.SyncHangfire(recurringJobs, task);
-        }
-    }
-}
-
-internal static class CronHelper
-{
-    public static bool TryValidate(string cron, out string? error)
-    {
-        if (!TryParse(cron, out _, out error))
-        {
-            return false;
-        }
-        error = null;
-        return true;
-    }
-
-    public static DateTime? TryGetNextOccurrenceUtc(string cron, string timezoneId, DateTime fromUtc)
-    {
-        if (!TryParse(cron, out var schedule, out _))
-        {
-            return null;
-        }
-
-        TimeZoneInfo tz;
-        try
-        {
-            tz = TimeZoneInfo.FindSystemTimeZoneById(timezoneId);
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return null;
-        }
-
-        var utcStart = new DateTime(fromUtc.Year, fromUtc.Month, fromUtc.Day, fromUtc.Hour, fromUtc.Minute, 0, DateTimeKind.Utc)
-            .AddMinutes(1);
-        var limit = utcStart.AddYears(1);
-
-        var cursorUtc = utcStart;
-        while (cursorUtc <= limit)
-        {
-            var local = TimeZoneInfo.ConvertTimeFromUtc(cursorUtc, tz);
-            if (schedule.Matches(local))
-            {
-                return cursorUtc;
-            }
-
-            cursorUtc = cursorUtc.AddMinutes(1);
-        }
-
-        return null;
-    }
-
-    private sealed record ParsedCron(
-        bool[] Minutes,
-        bool[] Hours,
-        bool[] DaysOfMonth,
-        bool[] Months,
-        bool[] DaysOfWeek,
-        bool DayOfMonthRestricted,
-        bool DayOfWeekRestricted)
-    {
-        public bool Matches(DateTime local)
-        {
-            if (!Months[local.Month] || !Hours[local.Hour] || !Minutes[local.Minute])
-            {
-                return false;
-            }
-
-            var dow = (int)local.DayOfWeek;
-            if (DayOfMonthRestricted && DayOfWeekRestricted)
-            {
-                return DaysOfMonth[local.Day] || DaysOfWeek[dow];
-            }
-
-            return DaysOfMonth[local.Day] && DaysOfWeek[dow];
-        }
-    }
-
-    private static bool TryParse(string cron, out ParsedCron parsed, out string? error)
-    {
-        parsed = null!;
-        if (string.IsNullOrWhiteSpace(cron))
-        {
-            error = "Cron 表达式不能为空";
-            return false;
-        }
-
-        var parts = cron.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length != 5)
-        {
-            error = "仅支持标准 5 段 Cron 表达式（分 时 日 月 周）";
-            return false;
-        }
-
-        if (!TryParseField(parts[0], 0, 59, false, out var minutes, out var _) ||
-            !TryParseField(parts[1], 0, 23, false, out var hours, out var _) ||
-            !TryParseField(parts[2], 1, 31, false, out var doms, out var domRestricted) ||
-            !TryParseField(parts[3], 1, 12, false, out var months, out var _) ||
-            !TryParseField(parts[4], 0, 7, true, out var dows, out var dowRestricted))
-        {
-            error = "Cron 表达式格式无效，请检查各字段取值范围";
-            return false;
-        }
-
-        parsed = new ParsedCron(minutes, hours, doms, months, dows, domRestricted, dowRestricted);
-        error = null;
-        return true;
-    }
-
-    private static bool TryParseField(
-        string field,
-        int min,
-        int max,
-        bool wrapSunday,
-        out bool[] values,
-        out bool restricted)
-    {
-        values = new bool[max + 1];
-        restricted = field != "*";
-
-        foreach (var token in field.Split(',', StringSplitOptions.TrimEntries))
-        {
-            if (string.IsNullOrEmpty(token)) return false;
-
-            var slashParts = token.Split('/');
-            if (slashParts.Length > 2) return false;
-
-            var step = 1;
-            if (slashParts.Length == 2 && (!int.TryParse(slashParts[1], CultureInfo.InvariantCulture, out step) || step <= 0))
-            {
-                return false;
-            }
-
-            int start;
-            int end;
-            var rangeExpr = slashParts[0];
-            if (rangeExpr == "*")
-            {
-                start = min;
-                end = max;
-            }
-            else if (rangeExpr.Contains('-', StringComparison.Ordinal))
-            {
-                var bounds = rangeExpr.Split('-');
-                if (bounds.Length != 2 ||
-                    !int.TryParse(bounds[0], CultureInfo.InvariantCulture, out start) ||
-                    !int.TryParse(bounds[1], CultureInfo.InvariantCulture, out end) ||
-                    start < min || end > max || start > end)
-                {
-                    return false;
-                }
-            }
-            else
-            {
-                if (!int.TryParse(rangeExpr, CultureInfo.InvariantCulture, out start) || start < min || start > max)
-                {
-                    return false;
-                }
-                end = slashParts.Length == 2 ? max : start;
-            }
-
-            for (var v = start; v <= end; v += step)
-            {
-                values[wrapSunday && v == 7 ? 0 : v] = true;
-            }
-        }
-
-        return values.Any(v => v);
     }
 }

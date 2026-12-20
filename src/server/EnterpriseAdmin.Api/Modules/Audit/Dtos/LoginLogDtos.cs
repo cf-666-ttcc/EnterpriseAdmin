@@ -37,3 +37,15 @@ public sealed record LoginLogSummaryDto(
     int UniqueFailedIpCount,
     IReadOnlyList<LoginLogTopItemDto> TopFailedIps,
     IReadOnlyList<LoginLogTopItemDto> TopFailedUsers);
+
+public sealed record LoginLogFilters(
+    int? Page = null,
+    int? PageSize = null,
+    string? UserName = null,
+    Guid? UserId = null,
+    string? EventType = null,
+    string? ClientIp = null,
+    DateTime? FromUtc = null,
+    DateTime? ToUtc = null);
+
+public sealed record LoginLogPageFilters(int? Page = null, int? PageSize = null);

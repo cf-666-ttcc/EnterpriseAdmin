@@ -163,13 +163,10 @@ export const AdminLayout: React.FC = () => {
   );
 
   const [userOpenKeys, setUserOpenKeys] = useState<string[]>(openKeys);
-  const [prevPathname, setPrevPathname] = useState(location.pathname);
-  if (location.pathname !== prevPathname) {
-    setPrevPathname(location.pathname);
-    if (openKeys.some((k) => !userOpenKeys.includes(k))) {
-      setUserOpenKeys(Array.from(new Set([...userOpenKeys, ...openKeys])));
-    }
-  }
+  const effectiveUserOpenKeys = useMemo(
+    () => Array.from(new Set([...userOpenKeys, ...openKeys])),
+    [openKeys, userOpenKeys],
+  );
 
   const effectiveSelectedKeys = useMemo(() => {
     if (settings.layout === 'mix' && settings.splitMenus && openKeys.length > 0) {
@@ -382,10 +379,10 @@ export const AdminLayout: React.FC = () => {
 
   const menuProps = useMemo(
     () => ({
-      openKeys: settings.layout === 'top' ? undefined : userOpenKeys,
+      openKeys: settings.layout === 'top' ? undefined : effectiveUserOpenKeys,
       onOpenChange: handleOpenChange,
     }),
-    [handleOpenChange, settings.layout, userOpenKeys],
+    [effectiveUserOpenKeys, handleOpenChange, settings.layout],
   );
 
   const menuItemRender = useCallback(

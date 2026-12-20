@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Select, TreeSelect } from 'antd';
 import { useQuery } from '@tanstack/react-query';
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
+import { departmentsKeys, positionsKeys, rolesKeys, usersKeys } from '@/api/queryKeys';
 import type { PagedResult } from '@/api/types';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useI18n } from '@/shared/i18n';
 
 interface DepartmentOptionNode {
@@ -77,11 +78,11 @@ export const DepartmentTreeSelect: React.FC<DepartmentTreeSelectProps> = ({
   style,
 }) => {
   const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { hasPermission } = useAuthAccess();
   const canRead = hasPermission('departments.read');
   const disabledSuffix = t('common.disabledSuffix');
   const query = useQuery({
-    queryKey: ['departments', 'tree'] as const,
+    queryKey: departmentsKeys.tree,
     queryFn: ({ signal }) =>
       unwrapOpenApi<DepartmentOptionNode[]>(
         openapiClient.GET('/api/v1/departments/tree', { signal }),
@@ -138,7 +139,7 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
   style,
 }) => {
   const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { hasPermission } = useAuthAccess();
   const canRead = hasPermission('positions.read');
   const disabledSuffix = t('common.disabledSuffix');
   const historicalSuffix = t('common.historicalDisabledSuffix');
@@ -153,7 +154,7 @@ export const PositionSelect: React.FC<PositionSelectProps> = ({
   );
 
   const query = useQuery({
-    queryKey: ['positions', 'list', params] as const,
+    queryKey: positionsKeys.list(params),
     queryFn: ({ signal }) =>
       unwrapOpenApi<PagedResult<PositionOptionItem>>(
         openapiClient.GET('/api/v1/positions', { params: { query: params }, signal }),
@@ -222,7 +223,7 @@ export const UserSelect: React.FC<UserSelectProps> = ({
   style,
 }) => {
   const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { hasPermission } = useAuthAccess();
   const canRead = hasPermission('users.read');
   const disabledSuffix = t('common.disabledSuffix');
   const [inputKeyword, setInputKeyword] = useState('');
@@ -239,7 +240,7 @@ export const UserSelect: React.FC<UserSelectProps> = ({
   );
 
   const query = useQuery({
-    queryKey: ['users', 'list', params] as const,
+    queryKey: usersKeys.list(params),
     queryFn: ({ signal }) =>
       unwrapOpenApi<PagedResult<UserOptionItem>>(
         openapiClient.GET('/api/v1/users', { params: { query: params }, signal }),
@@ -292,11 +293,11 @@ export const RoleSelect: React.FC<RoleSelectProps> = ({
   style,
 }) => {
   const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { hasPermission } = useAuthAccess();
   const canRead = hasPermission('roles.read');
 
   const query = useQuery({
-    queryKey: ['roles'] as const,
+    queryKey: rolesKeys.all,
     queryFn: ({ signal }) =>
       unwrapOpenApi<RoleOptionItem[]>(
         openapiClient.GET('/api/v1/roles', { signal }),

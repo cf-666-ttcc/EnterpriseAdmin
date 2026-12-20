@@ -34,6 +34,15 @@ public sealed partial class ModuleStateProvider(
         return snapshots.ToDictionary(kv => kv.Key, kv => kv.Value.Status, StringComparer.Ordinal);
     }
 
+    public async Task<IReadOnlyDictionary<string, ModuleRuntimeSnapshot>> GetAllRuntimeSnapshotsAsync(CancellationToken ct)
+    {
+        var snapshots = await GetAllSnapshotsAsync(ct);
+        return snapshots.ToDictionary(
+            kv => kv.Key,
+            kv => new ModuleRuntimeSnapshot(kv.Value.Status, kv.Value.DesiredStatus),
+            StringComparer.Ordinal);
+    }
+
     public async Task<bool> IsEnabledAsync(string moduleKey, CancellationToken ct) =>
         await GetStatusAsync(moduleKey, ct) == ModuleRuntimeStatus.Enabled;
 

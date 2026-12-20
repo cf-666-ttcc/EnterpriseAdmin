@@ -25,7 +25,7 @@ import { AssetFormModal } from '../components/AssetFormModal';
 import { assetsKeys } from '../api/queryKeys';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { ApiError } from '@/api/client';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
 import { TableRowActions } from '@/shared/components/TableRowActions';
 
@@ -37,7 +37,7 @@ export const AssetListPage: React.FC = () => {
     ),
     [t],
   );
-  const { hasPermission, hasButton } = useAuth();
+  const { hasPermission, hasButton } = useAuthAccess();
   const { message } = AntdApp.useApp();
   const screens = Grid.useBreakpoint();
   const queryClient = useQueryClient();

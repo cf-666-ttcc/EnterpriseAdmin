@@ -67,6 +67,25 @@ export function collectSubtreeIds(node: MenuTreeNodeDto): string[] {
   return ids;
 }
 
+/** Builds all-menu and subtree indexes in one post-order traversal. */
+export function indexMenuSubtrees(
+  nodes: readonly MenuTreeNodeDto[],
+): { allIds: string[]; subtreeIdsById: Map<string, string[]> } {
+  const allIds: string[] = [];
+  const subtreeIdsById = new Map<string, string[]>();
+
+  const visit = (node: MenuTreeNodeDto): string[] => {
+    allIds.push(node.id);
+    const ids = [node.id];
+    for (const child of node.children) ids.push(...visit(child));
+    subtreeIdsById.set(node.id, ids);
+    return ids;
+  };
+
+  for (const node of nodes) visit(node);
+  return { allIds, subtreeIdsById };
+}
+
 /**
  * Collects all IDs across the entire tree.
  */

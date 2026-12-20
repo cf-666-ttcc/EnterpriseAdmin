@@ -11,14 +11,14 @@ import {
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { formatCurrency } from '@/shared/utils/format';
 import { useI18n } from '@/shared/i18n';
 import { dashboardKeys, expenseDashboardApi } from '../api/dashboard';
 
 export const ExpenseDashboardWidget: React.FC = () => {
   const { t } = useI18n();
-  const { hasPermission, accessibleRoutes, hasMenuPath } = useAuth();
+  const { hasPermission, accessibleRoutes, hasMenuPath } = useAuthAccess();
   const canRead = hasPermission('expenses.read');
   const canApprove = hasPermission('expenses.approve');
   const showSummary = canRead || canApprove;

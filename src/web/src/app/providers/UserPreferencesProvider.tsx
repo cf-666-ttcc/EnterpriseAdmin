@@ -14,6 +14,7 @@ import { setDisplayFormatConfig, type DisplayFormatConfig } from '@/shared/utils
 import { normalizeLocale, type AppLocale } from '@/shared/i18n';
 import {
   DEFAULT_DISPLAY,
+  DisplayFormatContext,
   EMPTY_HOME_PREF,
   EMPTY_TABLE_PREF,
   UserPreferencesContext,
@@ -473,8 +474,8 @@ export const UserPreferencesProvider: React.FC<{
   );
 
   return (
-    <UserPreferencesContext.Provider value={value}>
-      {children}
-    </UserPreferencesContext.Provider>
+    <DisplayFormatContext.Provider value={displayConfig}>
+      <UserPreferencesContext.Provider value={value}>{children}</UserPreferencesContext.Provider>
+    </DisplayFormatContext.Provider>
   );
 };

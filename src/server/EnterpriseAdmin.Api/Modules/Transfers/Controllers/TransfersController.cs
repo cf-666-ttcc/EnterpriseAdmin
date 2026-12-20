@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
@@ -20,7 +21,7 @@ public sealed class TransfersController(PositionTransfers service) : ControllerB
     [RequirePermission(TransfersModule.PositionsImport)]
     public async Task<IActionResult> Template(CancellationToken ct)
     {
-        await service.AccessAsync(User.GetRequiredUserId(), false, ct);
+        await service.AccessAsync(new TransferAccessQuery(User.GetRequiredUserId(), Export: false), ct);
         return File(CsvSecurityHelper.BuildUtf8Csv([PositionCsv.Header, "001,平台维护员,DEPT-A,20"]),
             "text/csv; charset=utf-8", $"{PositionCsv.Version}.csv");
     }
@@ -28,19 +29,21 @@ public sealed class TransfersController(PositionTransfers service) : ControllerB
     [HttpPost("imports/preview")]
     [RequirePermission(TransfersModule.PositionsImport)]
     public Task<ImportPreview> Preview(ImportRequest input, CancellationToken ct) =>
-        service.PreviewAsync(User.GetRequiredUserId(), input, HttpContext.TraceIdentifier, ct);
+        service.PreviewAsync(new PreviewPositionImportCommand(
+            User.GetRequiredUserId(), input, HttpContext.TraceIdentifier), ct);
 
     [HttpGet("imports/{id:guid}")]
     [RequirePermission(TransfersModule.PositionsImport)]
     public Task<ImportPreview> Get(Guid id, CancellationToken ct) =>
-        service.GetAsync(User.GetRequiredUserId(), id, ct);
+        service.GetAsync(new PositionBatchQuery(User.GetRequiredUserId(), id), ct);
 
     [HttpPost("imports/{id:guid}/confirm")]
     [RequirePermission(TransfersModule.PositionsImport)]
     [ProducesResponseType<EnqueuedJobResponse>(StatusCodes.Status202Accepted)]
     public async Task<ActionResult<EnqueuedJobResponse>> Confirm(Guid id, ConfirmImport input, CancellationToken ct)
     {
-        var response = EnqueuedJobResponse.For(await service.ConfirmAsync(User.GetRequiredUserId(), id, input, HttpContext.TraceIdentifier, ct));
+        var response = EnqueuedJobResponse.For(await service.ConfirmAsync(new ConfirmPositionImportCommand(
+            User.GetRequiredUserId(), id, input, HttpContext.TraceIdentifier), ct));
         return Accepted(response.StatusUrl, response);
     }
 
@@ -49,7 +52,8 @@ public sealed class TransfersController(PositionTransfers service) : ControllerB
     [ProducesResponseType<EnqueuedJobResponse>(StatusCodes.Status202Accepted)]
     public async Task<ActionResult<EnqueuedJobResponse>> Errors(Guid id, CancellationToken ct)
     {
-        var response = EnqueuedJobResponse.For(await service.ReportAsync(User.GetRequiredUserId(), id, ct, HttpContext.TraceIdentifier));
+        var response = EnqueuedJobResponse.For(await service.ReportAsync(new PositionImportReportCommand(
+            User.GetRequiredUserId(), id, HttpContext.TraceIdentifier), ct));
         return Accepted(response.StatusUrl, response);
     }
 
@@ -58,7 +62,8 @@ public sealed class TransfersController(PositionTransfers service) : ControllerB
     [ProducesResponseType<EnqueuedJobResponse>(StatusCodes.Status202Accepted)]
     public async Task<ActionResult<EnqueuedJobResponse>> Export(PositionExport input, CancellationToken ct)
     {
-        var response = EnqueuedJobResponse.For(await service.ExportAsync(User.GetRequiredUserId(), input, ct, HttpContext.TraceIdentifier));
+        var response = EnqueuedJobResponse.For(await service.ExportAsync(new ExportPositionsCommand(
+            User.GetRequiredUserId(), input, HttpContext.TraceIdentifier), ct));
         return Accepted(response.StatusUrl, response);
     }
 }

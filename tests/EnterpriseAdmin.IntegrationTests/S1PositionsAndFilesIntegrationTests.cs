@@ -58,6 +58,8 @@ public sealed class S1PositionsAndFilesIntegrationTests
         var usersPage = await admin.GetFromJsonAsync<PagedResult<UserSummaryDto>>("/api/v1/users?keyword=emp.a");
         var empSummary = usersPage!.Items.Single(u => u.UserName == "emp.a");
         var initialRoles = empSummary.Roles.ToList();
+        var employeeDetails = await admin.GetFromJsonAsync<UserSummaryDto>($"/api/v1/users/{empSummary.Id}");
+        Assert.Equal(initialRoles, employeeDetails!.Roles);
 
         // Assign emp.a to posA1 inside Dept A
         var assignA1 = await admin.PatchAsJsonAsync($"/api/v1/users/{empSummary.Id}", new

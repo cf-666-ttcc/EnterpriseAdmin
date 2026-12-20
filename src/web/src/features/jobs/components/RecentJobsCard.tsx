@@ -11,7 +11,7 @@ import {
 } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { jobLabels } from '@/app/router/features';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
@@ -28,7 +28,7 @@ const STATUS_STYLE: Record<JobStatus, { color: string; icon: React.ReactNode }> 
 
 export const RecentJobsCard: React.FC = () => {
   const { t } = useI18n();
-  const { isModuleEnabled } = useAuth();
+  const { isModuleEnabled } = useAuthAccess();
   const { formatDateTime } = useDisplayFormat();
   const enabled = isModuleEnabled('jobs');
 

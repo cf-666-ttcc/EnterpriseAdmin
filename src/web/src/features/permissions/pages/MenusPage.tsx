@@ -6,7 +6,6 @@ import {
   Button,
   Empty,
   Input,
-  Popconfirm,
   Space,
   Switch,
   Tag,
@@ -33,6 +32,7 @@ import {
 } from '../utils/menuTreeUtils';
 import { menusKeys } from '../api/queryKeys';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { TableRowActions } from '@/shared/components/TableRowActions';
 import { MenuNodeModal } from '../components/MenuNodeModal';
 
 import { useI18n } from '@/shared/i18n';
@@ -50,7 +50,7 @@ export const MenusPage: React.FC = () => {
 
   const [keyword, setKeyword] = useState('');
   const deferredKeyword = useDeferredValue(keyword);
-  const [expandedKeys, setExpandedKeys] = useState<React.Key[] | null>(null);
+  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingNode, setEditingNode] = useState<MenuTreeNodeDto | null>(null);
   const [createParentNode, setCreateParentNode] = useState<MenuTreeNodeDto | null>(null);
@@ -68,7 +68,7 @@ export const MenusPage: React.FC = () => {
     [allNodes, deferredKeyword, translateMenuTitle],
   );
 
-  const effectiveExpandedKeys = deferredKeyword.trim() ? allIds : expandedKeys ?? allIds;
+  const effectiveExpandedKeys = deferredKeyword.trim() ? allIds : expandedKeys;
 
   const syncAfterMutation = useCallback(async () => {
     await Promise.all([
@@ -225,50 +225,42 @@ export const MenusPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
+        width: 140,
         fixed: 'right',
         render: (_, record) => (
-          <Space className="table-row-actions" size={2}>
-            {canCreate && record.type !== 'Button' && (
-              <Button
-                type="link"
-                size="small"
-                icon={<PlusOutlined />}
-                onClick={() => openCreateModal(record)}
-              >
-                {record.type === 'Menu' ? t('permissions.addButton') : t('permissions.addChild')}
-              </Button>
-            )}
-            {canEdit && (
-              <Button
-                type="link"
-                size="small"
-                icon={<EditOutlined />}
-                onClick={() => openEditModal(record)}
-              >
-                {t('common.edit')}
-              </Button>
-            )}
-            {canDelete && (
-              <Popconfirm
-                title={t('permissions.deleteTitle', { name: translateMenuTitle(record.code, record.title) })}
-                description={t('permissions.deleteDescription')}
-                okText={t('permissions.confirmDelete')}
-                cancelText={t('common.cancel')}
-                disabled={record.isSystemProtected || record.children.length > 0}
-                onConfirm={() => deleteMenu(record.id)}
-              >
-                <Button
-                  type="link"
-                  size="small"
-                  danger
-                  icon={<DeleteOutlined />}
-                  disabled={record.isSystemProtected || record.children.length > 0}
-                >
-                  {t('common.delete')}
-                </Button>
-              </Popconfirm>
-            )}
-          </Space>
+          <TableRowActions
+            maxInline={0}
+            items={[
+              canCreate && record.type !== 'Button' && {
+                key: 'create',
+                icon: <PlusOutlined />,
+                label: record.type === 'Menu' ? t('permissions.addButton') : t('permissions.addChild'),
+                onClick: () => openCreateModal(record),
+              },
+              canEdit && {
+                key: 'edit',
+                icon: <EditOutlined />,
+                label: t('common.edit'),
+                onClick: () => openEditModal(record),
+              },
+              canDelete && {
+                key: 'delete',
+                icon: <DeleteOutlined />,
+                label: t('common.delete'),
+                danger: true,
+                disabled: record.isSystemProtected || record.children.length > 0,
+                confirm: {
+                  title: t('permissions.deleteTitle', {
+                    name: translateMenuTitle(record.code, record.title),
+                  }),
+                  description: t('permissions.deleteDescription'),
+                  okText: t('permissions.confirmDelete'),
+                  cancelText: t('common.cancel'),
+                  onConfirm: () => deleteMenu(record.id),
+                },
+              },
+            ]}
+          />
         ),
       },
     ],

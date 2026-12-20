@@ -31,8 +31,8 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { downloadProtectedFile } from '@/api/client';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { TableRowActions } from '@/shared/components/TableRowActions';
-import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { AdminTable } from '@/shared/components/AdminTable';
 import { DetailDrawer } from '@/shared/components/EditDrawer';
@@ -60,7 +60,7 @@ const EMPTY_FILES: FileListItemDto[] = [];
 export const FilesPage: React.FC = () => {
   const { message } = AntdApp.useApp();
   const { t } = useI18n();
-  const { hasPermission } = useAuth();
+  const { hasPermission } = useAuthAccess();
   const statusMeta = useMemo<Record<string, { color: string; label: string }>>(
     () => ({
       Active: { color: 'success', label: t('files.statusActive') },

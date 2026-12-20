@@ -11,6 +11,7 @@ using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Controllers;
+using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.Transfers.Jobs;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -51,11 +52,17 @@ public sealed class ModuleCompositionTests(ITestOutputHelper output)
         Assert.Equal(announcements, services.GetService<AnnouncementJobs>() != null);
 
         var inbox = services.GetRequiredService<IInbox>();
-        var id = inbox.Stage(actor.Id, "合成通知", "/jobs", "ordinary-test", DateTime.UtcNow);
+        var id = inbox.Stage(new StageNotificationCommand(
+            actor.Id, "合成通知", null, "/jobs", "ordinary-test", DateTime.UtcNow));
         var historical = new StoredFile
         {
-            Id = Guid.CreateVersion7(), OwnerId = actor.Id, Purpose = announcements ? "unregistered" : "announcement",
-            OriginalFileName = "history.png", StorageKey = $"{Guid.NewGuid():N}.png", ContentType = "image/png", CreatedAtUtc = DateTime.UtcNow
+            Id = Guid.CreateVersion7(),
+            OwnerId = actor.Id,
+            Purpose = announcements ? "unregistered" : "announcement",
+            OriginalFileName = "history.png",
+            StorageKey = $"{Guid.NewGuid():N}.png",
+            ContentType = "image/png",
+            CreatedAtUtc = DateTime.UtcNow
         };
         db.Files.Add(historical);
         await db.SaveChangesAsync();

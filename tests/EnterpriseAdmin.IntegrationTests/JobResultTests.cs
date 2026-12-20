@@ -4,7 +4,7 @@ using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
-using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +19,7 @@ public sealed class JobResultTests
     {
         await using var app = new PostgresApp();
         await using var db = app.CreateDb();
+        using var scope = app.Services.CreateScope();
         var storage = new TestStorage(app.Services.GetRequiredService<IFileStorage>());
         var owner = await db.Users.Select(u => u.Id).FirstAsync();
 
@@ -38,7 +39,7 @@ public sealed class JobResultTests
             db,
             app.Services.GetRequiredService<AppMetrics>(),
             TimeProvider.System,
-            app.Services.GetRequiredService<SystemSettingValidator>(),
+            scope.ServiceProvider.GetRequiredService<ISystemSettingsReader>(),
             NullLogger<JobExecutionHelper>.Instance,
             storage);
 

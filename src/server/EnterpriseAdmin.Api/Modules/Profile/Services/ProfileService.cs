@@ -1,17 +1,15 @@
 using System.Text;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Files;
+using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
-using EnterpriseAdmin.Api.Modules.Jobs.Entities;
-using EnterpriseAdmin.Api.Modules.Jobs.Services;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.Profile.Domain;
 using EnterpriseAdmin.Api.Modules.Profile.Dtos;
 using EnterpriseAdmin.Api.Modules.Profile.Entities;
-using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Profile.Services;
@@ -37,23 +35,29 @@ public sealed class ProfileService
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly SystemSettingValidator _settings;
+    private readonly ISystemSettingsReader _settingsReader;
     private readonly IAuditWriter _auditWriter;
+    private readonly IAvatarFileManager _avatarFiles;
+    private readonly IProfileAccountAccess _accountAccess;
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
 
     public ProfileService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        SystemSettingValidator settings,
+        ISystemSettingsReader settingsReader,
         IAuditWriter auditWriter,
+        IAvatarFileManager avatarFiles,
+        IProfileAccountAccess accountAccess,
         IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _settings = settings;
+        _settingsReader = settingsReader;
         _auditWriter = auditWriter;
+        _avatarFiles = avatarFiles;
+        _accountAccess = accountAccess;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -61,17 +65,7 @@ public sealed class ProfileService
     public async Task<UserProfileDto> GetProfileAsync(Guid userId, CancellationToken ct)
     {
         var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
-        var user = await _dbContext.Users
-            .AsNoTracking()
-            .Where(u => u.Id == userId)
-            .Select(u => new
-            {
-                u.AvatarFileId,
-                u.AvatarRowVersion,
-                u.CreatedAtUtc,
-                PositionName = u.Position != null ? u.Position.Name : null
-            })
-            .SingleOrDefaultAsync(ct)
+        var user = await _accountAccess.GetProfileAsync(userId, ct)
             ?? throw ApiException.Unauthorized("ACCOUNT_INACTIVE", "账号已停用或会话已失效");
 
         return new UserProfileDto(
@@ -90,8 +84,11 @@ public sealed class ProfileService
             user.CreatedAtUtc);
     }
 
-    public async Task<UserProfileDto> UpdateAvatarAsync(Guid userId, UpdateAvatarRequest request, string traceId, CancellationToken ct)
+    public async Task<UserProfileDto> UpdateAvatarAsync(UpdateAvatarCommand command, CancellationToken ct)
     {
+        var userId = command.UserId;
+        var request = command.Request;
+        var traceId = command.TraceId;
         if (_fileStorage is null)
         {
             throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法上传头像");
@@ -102,7 +99,7 @@ public sealed class ProfileService
         return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-            var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, token)
+            var user = await _accountAccess.GetAvatarForUpdateAsync(userId, token)
                 ?? throw ApiException.Unauthorized("ACCOUNT_INACTIVE", "账号已停用或会话已失效");
 
             if (user.AvatarRowVersion != request.RowVersion)
@@ -110,78 +107,45 @@ public sealed class ProfileService
                 throw ApiException.Conflict("AVATAR_VERSION_CONFLICT", "头像已在其他会话中更新，请刷新后再保存");
             }
 
-            var file = await _dbContext.Files.FirstOrDefaultAsync(f => f.Id == request.FileId, token);
-            if (file is null
-                || file.OwnerId != userId
-                || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
-                || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= utcNow))
+            var file = await _avatarFiles.FindActiveSourceAsync(userId, request.FileId, utcNow, token);
+            if (file is null)
             {
                 throw ApiException.BadRequest("AVATAR_FILE_INVALID", "头像文件不存在、不属于当前用户或已过期，请重新上传");
             }
 
-            if (!string.Equals(file.Purpose, AvatarPurpose, StringComparison.OrdinalIgnoreCase)
-                || !ValidAvatarContentTypes.Contains(file.ContentType))
+            if (!ValidAvatarContentTypes.Contains(file.ContentType))
             {
                 throw ApiException.BadRequest("AVATAR_FILE_TYPE_INVALID", "所选文件不是有效的头像图片");
             }
 
             var previousAvatarId = user.AvatarFileId;
-            var resourceId = userId.ToString();
-            var existingLinks = await _dbContext.FileLinks
-                .Where(l => l.ResourceType == AvatarResourceType && l.ResourceId == resourceId && l.Purpose == AvatarPurpose)
-                .ToListAsync(token);
-
-            var alreadyLinked = existingLinks.Any(l => l.FileId == file.Id);
-            var obsoleteLinks = existingLinks.Where(l => l.FileId != file.Id).ToList();
-            if (obsoleteLinks.Count > 0)
+            var linkChange = await _avatarFiles.ReplaceAsync(
+                userId, userId, file.Id, utcNow, UnreferencedAvatarRetention, token);
+            if (!linkChange.SourceValid)
             {
-                _dbContext.FileLinks.RemoveRange(obsoleteLinks);
+                throw ApiException.BadRequest("AVATAR_FILE_INVALID", "头像文件不存在、不属于当前用户或已过期，请重新上传");
             }
-
-            if (!alreadyLinked)
-            {
-                _dbContext.FileLinks.Add(new FileLink
-                {
-                    Id = Guid.CreateVersion7(),
-                    FileId = file.Id,
-                    ResourceType = AvatarResourceType,
-                    ResourceId = resourceId,
-                    Purpose = AvatarPurpose,
-                    CreatedById = userId,
-                    CreatedAtUtc = utcNow
-                });
-            }
-
-            // Referenced avatars remain active until replaced or removed.
-            file.ExpiresAtUtc = null;
-            user.AvatarFileId = file.Id;
-            user.AvatarRowVersion = Guid.NewGuid();
-            user.UpdatedAtUtc = utcNow;
-
-            await ScheduleUnlinkedFilesForCleanupAsync(obsoleteLinks.Select(l => l.FileId), utcNow, token);
+            var updatedRowVersion = await _accountAccess.SetAvatarAsync(userId, file.Id, request.RowVersion, utcNow, token)
+                ?? throw ApiException.Conflict("AVATAR_VERSION_CONFLICT", "头像已在其他会话中更新，请刷新后再保存");
 
             _auditWriter.Stage(
-                userId,
-                ctx.DisplayName,
-                "me.avatar.update",
-                "User",
-                userId.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["avatarFileId"] = file.Id,
-                    ["previousAvatarFileId"] = previousAvatarId
-                });
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    userId,
+                    ctx.DisplayName,
+                    "me.avatar.update",
+                    "User",
+                    userId.ToString(),
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["avatarFileId"] = file.Id,
+                        ["previousAvatarFileId"] = previousAvatarId
+                    }
+                )
+            );
 
             await _dbContext.SaveChangesAsync(token);
-
-            var positionName = user.PositionId.HasValue
-                ? await _dbContext.Positions.AsNoTracking()
-                    .Where(p => p.Id == user.PositionId.Value)
-                    .Select(p => p.Name)
-                    .FirstOrDefaultAsync(token)
-                : null;
 
             return new UserProfileDto(
                 ctx.UserId,
@@ -190,24 +154,27 @@ public sealed class ProfileService
                 ctx.Email,
                 ctx.DepartmentId,
                 ctx.DepartmentName,
-                positionName,
+                user.PositionName,
                 ctx.Roles,
-                user.AvatarFileId,
-                FormatAvatarUrl(user.AvatarFileId),
-                user.AvatarRowVersion,
+                file.Id,
+                FormatAvatarUrl(file.Id),
+                updatedRowVersion,
                 FileStorageEnabled: true,
                 user.CreatedAtUtc);
         }, ct);
     }
 
-    public async Task<UserProfileDto> DeleteAvatarAsync(Guid userId, Guid rowVersion, string traceId, CancellationToken ct)
+    public async Task<UserProfileDto> DeleteAvatarAsync(DeleteAvatarCommand command, CancellationToken ct)
     {
+        var userId = command.UserId;
+        var rowVersion = command.RowVersion;
+        var traceId = command.TraceId;
         var ctx = await _authScope.GetCurrentUserContextAsync(userId, ct);
 
         return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-            var user = await _dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, token)
+            var user = await _accountAccess.GetAvatarForUpdateAsync(userId, token)
                 ?? throw ApiException.Unauthorized("ACCOUNT_INACTIVE", "账号已停用或会话已失效");
 
             if (user.AvatarRowVersion != rowVersion)
@@ -216,45 +183,33 @@ public sealed class ProfileService
             }
 
             var previousAvatarId = user.AvatarFileId;
-            var resourceId = userId.ToString();
-            var existingLinks = await _dbContext.FileLinks
-                .Where(l => l.ResourceType == AvatarResourceType && l.ResourceId == resourceId && l.Purpose == AvatarPurpose)
-                .ToListAsync(token);
+            var linkChange = await _avatarFiles.ReplaceAsync(
+                userId, userId, fileId: null, utcNow, UnreferencedAvatarRetention, token);
+            var updatedRowVersion = user.AvatarRowVersion;
 
-            if (existingLinks.Count > 0)
+            if (previousAvatarId.HasValue || linkChange.RemovedLinks > 0)
             {
-                _dbContext.FileLinks.RemoveRange(existingLinks);
-                await ScheduleUnlinkedFilesForCleanupAsync(existingLinks.Select(l => l.FileId), utcNow, token);
-            }
-
-            if (previousAvatarId.HasValue || existingLinks.Count > 0)
-            {
-                user.AvatarFileId = null;
-                user.AvatarRowVersion = Guid.NewGuid();
-                user.UpdatedAtUtc = utcNow;
+                updatedRowVersion = await _accountAccess.SetAvatarAsync(userId, null, rowVersion, utcNow, token)
+                    ?? throw ApiException.Conflict("AVATAR_VERSION_CONFLICT", "头像已在其他会话中更新，请刷新后再保存");
 
                 _auditWriter.Stage(
-                    userId,
-                    ctx.DisplayName,
-                    "me.avatar.delete",
-                    "User",
-                    userId.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["previousAvatarFileId"] = previousAvatarId
-                    });
+                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                        userId,
+                        ctx.DisplayName,
+                        "me.avatar.delete",
+                        "User",
+                        userId.ToString(),
+                        "Success",
+                        traceId,
+                        new Dictionary<string, object?>
+                        {
+                            ["previousAvatarFileId"] = previousAvatarId
+                        }
+                    )
+                );
 
                 await _dbContext.SaveChangesAsync(token);
             }
-
-            var positionName = user.PositionId.HasValue
-                ? await _dbContext.Positions.AsNoTracking()
-                    .Where(p => p.Id == user.PositionId.Value)
-                    .Select(p => p.Name)
-                    .FirstOrDefaultAsync(token)
-                : null;
 
             return new UserProfileDto(
                 ctx.UserId,
@@ -263,11 +218,11 @@ public sealed class ProfileService
                 ctx.Email,
                 ctx.DepartmentId,
                 ctx.DepartmentName,
-                positionName,
+                user.PositionName,
                 ctx.Roles,
-                user.AvatarFileId,
-                FormatAvatarUrl(user.AvatarFileId),
-                user.AvatarRowVersion,
+                null,
+                null,
+                updatedRowVersion,
                 FileStorageEnabled: _fileStorage is not null,
                 user.CreatedAtUtc);
         }, ct);
@@ -276,7 +231,7 @@ public sealed class ProfileService
     public async Task<UserPreferencesDto> GetPreferencesAsync(Guid userId, CancellationToken ct)
     {
         await _authScope.GetCurrentUserContextAsync(userId, ct);
-        var (siteDefaults, brandPrimaryColor) = await _settings.GetSiteDefaultsWithBrandAsync(_dbContext, ct);
+        var (siteDefaults, brandPrimaryColor) = await _settingsReader.GetSiteDefaultsWithBrandAsync(ct);
         var rows = await _dbContext.UserPreferences
             .AsNoTracking()
             .Where(p => p.UserId == userId)
@@ -292,11 +247,12 @@ public sealed class ProfileService
     }
 
     public async Task<PreferenceGroupDto> PatchPreferenceGroupAsync(
-        Guid userId,
-        string group,
-        PatchPreferenceGroupRequest request,
+        PatchPreferenceGroupCommand command,
         CancellationToken ct)
     {
+        var userId = command.UserId;
+        var group = command.Group;
+        var request = command.Request;
         await _authScope.GetCurrentUserContextAsync(userId, ct);
         var normalizedGroup = group.Trim().ToLowerInvariant();
         if (!PreferenceSchemaValidator.IsValidGroup(normalizedGroup))
@@ -391,49 +347,8 @@ public sealed class ProfileService
 
         await _dbContext.SaveChangesAsync(ct);
 
-        var (siteDefaults, brandPrimaryColor) = await _settings.GetSiteDefaultsWithBrandAsync(_dbContext, ct);
+        var (siteDefaults, brandPrimaryColor) = await _settingsReader.GetSiteDefaultsWithBrandAsync(ct);
         return PreferenceSchemaValidator.BuildGroupDto(normalizedGroup, existing, siteDefaults, brandPrimaryColor);
-    }
-
-    private async Task ScheduleUnlinkedFilesForCleanupAsync(
-        IEnumerable<Guid> candidateFileIds,
-        DateTime utcNow,
-        CancellationToken ct)
-    {
-        var ids = candidateFileIds.Distinct().ToList();
-        if (ids.Count == 0)
-        {
-            return;
-        }
-
-        // Only schedule files that have no other active links remaining.
-        var removedIds = _dbContext.ChangeTracker.Entries<FileLink>()
-            .Where(e => e.State == EntityState.Deleted)
-            .Select(e => e.Entity.Id)
-            .ToHashSet();
-
-        var remainingLinked = await _dbContext.FileLinks
-            .AsNoTracking()
-            .Where(l => ids.Contains(l.FileId) && !removedIds.Contains(l.Id))
-            .Select(l => l.FileId)
-            .Distinct()
-            .ToHashSetAsync(ct);
-
-        var unlinkedIds = ids.Where(id => !remainingLinked.Contains(id)).ToList();
-        if (unlinkedIds.Count == 0)
-        {
-            return;
-        }
-
-        var files = await _dbContext.Files.Where(f => unlinkedIds.Contains(f.Id)).ToListAsync(ct);
-        var expiresAt = utcNow.Add(UnreferencedAvatarRetention);
-        foreach (var file in files)
-        {
-            if (file.ExpiresAtUtc is null || file.ExpiresAtUtc > expiresAt)
-            {
-                file.ExpiresAtUtc = expiresAt;
-            }
-        }
     }
 
     private static string? FormatAvatarUrl(Guid? avatarFileId) =>

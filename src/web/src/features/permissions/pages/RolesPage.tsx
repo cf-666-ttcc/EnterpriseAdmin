@@ -20,7 +20,7 @@ import {
 } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { permissionsApi } from '../api';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuth, useAuthAccess } from '@/app/providers/AuthContext';
 import type { RoleDto } from '../types';
 import { useI18n } from '@/shared/i18n';
 import { formatApiErrorDescription } from '@/shared/utils/formErrors';
@@ -36,9 +36,10 @@ import { EffectivePermissionsDrawer } from '../components/EffectivePermissionsDr
 
 export const RolesPage: React.FC = () => {
   const { t } = useI18n();
+  const { hasPermission, hasButton } = useAuthAccess();
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
-  const { hasPermission, hasButton, user: currentUser } = useAuth();
+  const { user: currentUser } = useAuth();
   const canManage = hasPermission('roles.manage');
   const canReadUsers = hasPermission('users.read');
   const canManageUsers = hasPermission('users.manage');

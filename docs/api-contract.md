@@ -6,7 +6,7 @@
 
 ## 1. 路由前缀与 HTTP 响应规范（任务 00.1）
 
-1. **统一前缀**：所有业务接口统一以 `/api/v1` 为前缀；健康探针（`/health/live`、`/health/ready`）与开发期 OpenAPI 文档（`/openapi/v1.json`）不归属业务版本前缀。
+1. **统一前缀**：所有业务接口统一以 `/api/v1` 为前缀；健康探针（`/health/live`、`/health/ready`）、开发期 OpenAPI/Scalar（`/openapi/v1.json`、`/scalar`）、Hangfire 仪表盘（`/hangfire`）与 SignalR Hub（`/hubs/realtime`）不归属业务版本前缀。
 2. **无全局成功信封**：接口直接返回强类型 DTO，**不**在全局中间件包裹 `{ success, data }` 信封，不改写 HTTP 状态码。
 3. **标准状态码语义**：
 
@@ -48,17 +48,28 @@
 - **F04-A/B**　`GET /announcements` 仅返回摘要和 `canEdit`，正文、受众及文件按管理权限从详情读取。`POST /announcements/{id}/preview` 返回当前版本的标题、正文、人数、样本和摘要，发布携带 `version` 与 `digest`。列表及 `GET /announcements/{id}/receipts` 使用 `page/pageSize/items/total`，回执明细由候选版的 `rows` 改为 `items`。`delivered/read/acknowledged` 为全授权范围统计，翻页不变。
 - **F03-C**　`GET /files/purposes` 返回当前注册的文件用途。文件列表中的 `canDownload` 和 `canPreview` 分别控制通用下载与预览。公告附件由 `GET /me/announcements/{id}/files/{fileId}` 校验当前可见性，撤回后原地址返回 `404`。
 
-### 1.2 平台配置与调度（S3）
+### 1.2 平台配置、定时任务与模块生命周期（S3）
 
-以下路径省略 `/api/v1`。请求体和响应字段见 [Framework OpenAPI](../src/web/openapi.framework.json) 和 [Full OpenAPI](../src/web/openapi.json)。
+以下路径省略 `/api/v1`。完整请求体和响应字段以 [Framework OpenAPI](../src/web/openapi.framework.json) 和 [Full OpenAPI](../src/web/openapi.json) 为准。
 
 | 操作 | 接口 | 调用方处理 |
-| --- | --- | --- |
-| 预约和取消公告 | `POST /announcements/{id}/schedule`、`POST /announcements/{id}/cancel-schedule` | 发布时确定实际受众。若已经发布，取消返回 409，需重新加载状态 |
-| 调度 | `POST /schedules/preview`、`POST /schedules/{id}/run`、`GET /schedules/{id}/runs`、`POST /schedules/{id}/runs/{runId}/retry` | 手动触发不推迟下一次计划。使用同一个 `requestKey` 重试同一次手动触发 |
-| 设置 | `GET /settings/public`、`GET /settings/groups`、`PATCH /settings/groups/{group}`、`GET /settings/history`、`POST /settings/revisions/{id}/restore`、`GET /settings/client-ip` | 公开接口返回品牌、默认值、维护态与全站横幅配置。分组写入冲突返回 `409 SETTING_VERSION_CONFLICT`，保存 IP 白名单触发防自锁保护返回 `400 SECURITY_POLICY_SELF_LOCKOUT` |
-| 模块 | `GET /modules`、`POST /modules/{key}/preview`、`PUT /modules/{key}/state` | 预览后携带 `rowVersion` 提交。`409 MODULE_VERSION_CONFLICT` 需要重新预览。停用模块的受限接口返回 `403 MODULE_DISABLED` |
-| 账号/会话/审计/角色/数据保留/首装 | `POST /users/{id}/reset-password`、`POST /users/{id}/unlock`、`GET /sessions`、`POST /sessions/{id}/revoke`、`POST /audit-events/exports`、`GET /login-logs`、`DELETE /roles/{id}`、`POST /roles/{id}/clone`、`GET /permissions/effective`、`POST /system/retention/preview`、`GET /setup/status`、`GET /setup/preflight`、`POST /setup/complete` | 完整契约见双版本 OpenAPI 快照与 [docs/permissions.md](permissions.md) 第 4.8 节 |
+| :--- | :--- | :--- |
+| 预约和取消公告 | `POST /announcements/{id}/schedule`、`POST /announcements/{id}/cancel-schedule` | 发布时确定实际受众。若已经发布，取消返回 `409`，需重新加载状态 |
+| Hangfire 定时任务 | `GET /recurring-tasks/templates`、`GET/POST /recurring-tasks`、`PUT/DELETE /recurring-tasks/{id}`、`POST /recurring-tasks/{id}/toggle`、`POST /recurring-tasks/{id}/trigger` | 统一由 Hangfire 持久化调度（取代早期自定义 `/schedules` 表）；修改/启停/触发均需 `jobs.recurring.manage` 与 CSRF 校验 |
+| 系统设置与版本恢复 | `GET /settings/public`、`GET /settings/brand-logo`、`GET /settings/groups`、`PATCH /settings/groups/{group}`、`GET /settings/history`、`POST /settings/revisions/{id}/restore` | 公开接口仅返回品牌与默认值；分组写入冲突返回 `409 SETTING_VERSION_CONFLICT`，保留草稿并重读版本 |
+| 模块生命周期 | `GET /modules`、`POST /modules/{key}/preview`、`PUT /modules/{key}/state` | 预览后携带 `rowVersion` 提交；`409 MODULE_VERSION_CONFLICT` 需重新预览；停用模块的受限接口返回 `403 MODULE_DISABLED` |
+| 个人中心与菜单管理 | `GET /me/profile`、`PUT/DELETE /me/avatar`、`GET /me/preferences`、`PATCH /me/preferences/{group}`；`GET /menus/tree`、`POST/PATCH/DELETE /menus` | 头像变更带并发版本；动态菜单变更同步刷新缓存与前端路由守卫 |
+
+### 1.3 审计追踪、缓存治理、运行监控与实时推送（S4）
+
+| 能力 | 接口 / 通道 | 调用方处理 |
+| :--- | :--- | :--- |
+| 跨模块审计追踪 | `GET /audit-events/{id}/detail`、`GET /audit-events/lookup` | 返回审计基础事件与按资源类型聚合的脱敏业务/任务执行历史（详见 [audit-detail-integration.md](audit-detail-integration.md)） |
+| 缓存治理 | `GET /cache/overview`、`GET /cache/regions/{regionKey}/preview`、`POST /cache/regions/{regionKey}/evict`（含 `/evict-target`、`/warmup`）、`POST /cache/evict-all`、`POST /cache/warmup-all` | 敏感认证域禁止预览（`400 CACHE_PREVIEW_NOT_SUPPORTED`）；所有变更操作受 CSRF 与限流保护并写入审计 |
+| 运行监控与站内告警 | `GET /operations/overview`、`POST /operations/monitoring/sample`、`GET /alerts`、`GET /alerts/{id}`、`POST /alerts/{id}/acknowledge`、`GET /alert-rules`、`PATCH /alert-rules/{id}` | 低基数运行指标汇总；告警规则修改带并发版本检查，确认处置写入审计 |
+| SignalR 实时推送 | `/hubs/realtime`（服务端推送事件 `realtime:event`，通道 `notifications` / `announcements`） | 复用同源 `HttpOnly` Cookie 认证；前端收到事件后失效对应 TanStack Query 缓存并更新未读角标 |
+| 管理员账号、会话、审计、角色、数据保留与首装 | `POST /users/{id}/reset-password`、`POST /users/{id}/unlock`、`GET /sessions`、`POST /sessions/{id}/revoke`、`POST /audit-events/exports`、`GET /login-logs`、`DELETE /roles/{id}`、`POST /roles/{id}/clone`、`GET /permissions/effective`、`POST /system/retention/preview`、`GET /setup/status`、`GET /setup/preflight`、`POST /setup/complete` | 完整契约见双版本 OpenAPI 快照与 [权限文档](permissions.md) |
+| 当前客户端 IP | `GET /settings/client-ip` | 仅具备 `settings.manage` 权限的管理员可读取；IP 白名单更新会阻止将当前客户端锁出 |
 
 ## 2. 错误响应契约（`application/problem+json`，任务 00.2）
 
@@ -167,9 +178,9 @@
 
 ## 5. OpenAPI 与破坏性变更版本策略
 
-1. **OpenAPI 契约导出**：
-   - 从仓库根目录执行 `npm --prefix src/web run api:generate -- http://localhost:5010/openapi/v1.json`。脚本去除环境相关的根级 `servers`，同时更新 `src/web/openapi.json` 和 `src/web/src/api/openapi.generated.ts`。CI 使用同源 E2E API 重新生成、执行 `typecheck` 并校验两份文件的 Git 差异；仅从快照生成不能验证后端是否发生变化。
-   - 开发环境访问 `GET /openapi/v1.json` 获取完整 OpenAPI 3.x 文档（包含 DTO Schema、分页结构、枚举及标准错误响应）；生产环境默认关闭（`OpenApi__Enabled=false`）或仅限受权内部访问。
+1. **OpenAPI 契约导出与双版本校验**：
+   - **构建期离线生成（CI 默认方式）**：使用 `dotnet build src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj -c Release -p:OpenApiGenerateDocumentsOnBuild=true` 生成 OpenAPI JSON，再执行 `npm --prefix src/web run api:generate -- <path>`（Full 版，更新 `openapi.json` 与 `src/api/openapi.generated.ts`）或 `npm --prefix src/web run api:generate:framework -- <path>`（Framework 版，更新 `openapi.framework.json` 与 `src/api/openapi.framework.generated.ts`）。CI 通过 `git diff --exit-code` 校验无契约漂移。
+   - **本地运行期查看**：开发环境（或 `OpenApi__Enabled=true`）访问 `GET /openapi/v1.json` 获取 OpenAPI 3.x 文档，访问 `GET /scalar` 打开交互式 Scalar 文档界面；生产环境默认关闭。
    - 前端 TypeScript 契约类型（`src/web/src/api/types.ts`）必须与 OpenAPI 定义保持严格同步，禁止返回未经裁剪的 EF Core 实体。
 2. **非破坏性变更（可留在 `/api/v1`）**：
    - 新增接口、新增可选请求字段、新增响应字段（前端需忽略未知字段）、新增错误码（前端有默认兜底处理）。

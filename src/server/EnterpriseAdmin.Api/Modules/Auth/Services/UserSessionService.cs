@@ -3,6 +3,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
 using EnterpriseAdmin.Api.Modules.Auth.Entities;
@@ -248,11 +249,13 @@ public sealed class UserSessionService
         Guid? currentSessionId,
         CancellationToken ct)
     {
-        var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, SystemModule.SessionsRead, ct);
+        var scope = await _authScope.RequirePermissionAndScopeAsync(
+            new PermissionScopeQuery(currentUserId, SystemModule.SessionsRead), ct);
         var (p, ps) = PaginationHelper.Normalize(filter.Page, filter.PageSize);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
-        var scopedUsers = _authScope.ApplyUserScope(_dbContext.Users.AsNoTracking(), currentUserId, scope);
+        var scopedUsers = _authScope.ApplyUserScope(
+            _dbContext.Users.AsNoTracking(), currentUserId, scope, user => user.Id, user => user.DepartmentId);
         var query =
             from s in _dbContext.UserSessions.AsNoTracking()
             join u in scopedUsers on s.UserId equals u.Id
@@ -331,10 +334,12 @@ public sealed class UserSessionService
 
     public async Task<SessionSummaryDto> GetAdminSummaryAsync(Guid currentUserId, CancellationToken ct)
     {
-        var scope = await _authScope.RequirePermissionAndScopeAsync(currentUserId, SystemModule.SessionsRead, ct);
+        var scope = await _authScope.RequirePermissionAndScopeAsync(
+            new PermissionScopeQuery(currentUserId, SystemModule.SessionsRead), ct);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
-        var scopedUsers = _authScope.ApplyUserScope(_dbContext.Users.AsNoTracking(), currentUserId, scope);
+        var scopedUsers = _authScope.ApplyUserScope(
+            _dbContext.Users.AsNoTracking(), currentUserId, scope, user => user.Id, user => user.DepartmentId);
         var activeQuery =
             from s in _dbContext.UserSessions.AsNoTracking()
             join u in scopedUsers on s.UserId equals u.Id
@@ -353,7 +358,8 @@ public sealed class UserSessionService
         string traceId,
         CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, SystemModule.SessionsManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(currentUserId, SystemModule.SessionsManage), ct);
 
         if (currentSessionId.HasValue && sessionId == currentSessionId.Value)
         {
@@ -379,7 +385,7 @@ public sealed class UserSessionService
             row.RevokeReason = "AdminRevoked";
         }
 
-        _auditWriter.Stage(
+        _auditWriter.Stage(new AuditEventCommand(
             currentUserId,
             actor.DisplayName,
             "sessions.revoke",
@@ -392,7 +398,7 @@ public sealed class UserSessionService
                 ["sessionId"] = row.Id,
                 ["targetUserId"] = row.UserId,
                 ["revokeReason"] = "AdminRevoked"
-            });
+            }));
         await _dbContext.SaveChangesAsync(ct);
 
         await InvalidateSessionsAsync(row.UserId, [row.Id], ct);
@@ -425,7 +431,8 @@ public sealed class UserSessionService
         string traceId,
         CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, SystemModule.SessionsManage, ct);
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(currentUserId, SystemModule.SessionsManage), ct);
 
         var targetUser = await _dbContext.Users
             .AsNoTracking()
@@ -458,7 +465,7 @@ public sealed class UserSessionService
             revokedIds.Add(s.Id);
         }
 
-        _auditWriter.Stage(
+        _auditWriter.Stage(new AuditEventCommand(
             currentUserId,
             actor.DisplayName,
             "sessions.revoke_all",
@@ -471,7 +478,7 @@ public sealed class UserSessionService
                 ["targetUserId"] = targetUserId,
                 ["revokedCount"] = revokedIds.Count,
                 ["revokeReason"] = "AdminRevoked"
-            });
+            }));
         await _dbContext.SaveChangesAsync(ct);
 
         if (revokedIds.Count > 0)
@@ -559,7 +566,7 @@ public sealed class UserSessionService
             row.RevokeReason = "SelfRevoked";
         }
 
-        _auditWriter.Stage(
+        _auditWriter.Stage(new AuditEventCommand(
             currentUserId,
             actor.DisplayName,
             "sessions.self_revoke",
@@ -571,7 +578,7 @@ public sealed class UserSessionService
             {
                 ["sessionId"] = row.Id,
                 ["revokeReason"] = "SelfRevoked"
-            });
+            }));
         await _dbContext.SaveChangesAsync(ct);
 
         await InvalidateSessionsAsync(currentUserId, [row.Id], ct);
@@ -607,7 +614,7 @@ public sealed class UserSessionService
             revokedIds.Add(s.Id);
         }
 
-        _auditWriter.Stage(
+        _auditWriter.Stage(new AuditEventCommand(
             currentUserId,
             actor.DisplayName,
             "sessions.self_revoke_others",
@@ -619,7 +626,7 @@ public sealed class UserSessionService
             {
                 ["revokedCount"] = revokedIds.Count,
                 ["revokeReason"] = "SelfRevoked"
-            });
+            }));
         await _dbContext.SaveChangesAsync(ct);
 
         if (revokedIds.Count > 0)

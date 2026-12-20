@@ -1,15 +1,15 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Organization;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -18,13 +18,17 @@ public sealed class FileCenterService
 {
     public const int RecycleRetentionHours = 24;
     public const int GeneralRetentionHours = 30 * 24;
-    public const int StagingRetentionHours = 24;
+    public const int StagingRetentionHours = FileStorageRetention.StagingHours;
 
     private static readonly HashSet<string> PreviewableContentTypes =
         new(["image/png", "image/jpeg", "application/pdf"], StringComparer.OrdinalIgnoreCase);
 
+    private static readonly HashSet<string> AvatarExtensions =
+        new([".png", ".jpg", ".jpeg"], StringComparer.OrdinalIgnoreCase);
+
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
+    private readonly IUserDirectoryReader _users;
     private readonly IAuditWriter _auditWriter;
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
@@ -34,6 +38,7 @@ public sealed class FileCenterService
     public FileCenterService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
+        IUserDirectoryReader users,
         IAuditWriter auditWriter,
         IEnumerable<FilePurpose> purposes,
         IFileStorage? fileStorage = null,
@@ -45,10 +50,12 @@ public sealed class FileCenterService
         ]).ToDictionary(p => p.Code, StringComparer.Ordinal);
         _dbContext = dbContext;
         _authScope = authScope;
+        _users = users;
         _auditWriter = auditWriter;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
+
 
     public static bool IsPreviewableContentType(string contentType) =>
         PreviewableContentTypes.Contains(contentType);
@@ -72,9 +79,188 @@ public sealed class FileCenterService
     public async Task<string> GetActorDisplayNameAsync(Guid userId, CancellationToken ct) =>
         (await _authScope.GetCurrentUserContextAsync(userId, ct)).DisplayName;
 
-    [AllowUnscopedQuery("Previewing another user's active avatar checks target user's department against the viewer's users.read EffectiveDataScope.")]
-    public async Task<bool> CanPreviewAvatarAsync(Guid viewerUserId, Guid fileId, CancellationToken ct)
+    public async Task<StoredFileDto> UploadAsync(
+        FileUploadCommand command,
+        Stream content,
+        CancellationToken ct)
     {
+        if (_fileStorage is null)
+        {
+            throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法上传文件");
+        }
+
+        var normalizedPurpose = string.IsNullOrWhiteSpace(command.Purpose)
+            ? FilePurpose.General
+            : command.Purpose.Trim().ToLowerInvariant();
+        var spec = GetPurpose(normalizedPurpose);
+        var originalFileName = LocalFileStorage.ValidateFileNameLength(command.FileName);
+        var extension = Path.GetExtension(originalFileName);
+        if (spec.Extensions is not null
+            && spec.ExtensionError is not null
+            && !spec.Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            throw ApiException.BadRequest(spec.ExtensionError, spec.ExtensionMessage!);
+        }
+
+        string safeContentType;
+        if (normalizedPurpose == FilePurpose.Avatar)
+        {
+            if (command.SizeBytes <= 0)
+            {
+                throw ApiException.BadRequest("FILE_EMPTY", "上传文件不能为空");
+            }
+
+            var avatarLimit = Math.Min(_fileStorage.MaxUploadSizeBytes, FilePurpose.MaxAvatarBytes);
+            if (command.SizeBytes > avatarLimit)
+            {
+                throw new ApiException(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "FILE_TOO_LARGE",
+                    $"头像文件超过 {LocalFileStorage.FormatLimitText(avatarLimit)} 上限");
+            }
+            if (string.IsNullOrWhiteSpace(extension) || !AvatarExtensions.Contains(extension))
+            {
+                throw new ApiException(
+                    StatusCodes.Status415UnsupportedMediaType,
+                    "UNSUPPORTED_MEDIA_TYPE",
+                    "头像仅支持 PNG、JPG、JPEG 图片格式");
+            }
+
+            safeContentType = LocalFileStorage.AllowedExtensionsWithContentType[extension];
+        }
+        else
+        {
+            safeContentType = LocalFileStorage.ValidateUpload(
+                new FileUploadValidation(originalFileName, command.SizeBytes, _fileStorage.MaxUploadSizeBytes));
+        }
+
+        await LocalFileStorage.ValidateUploadContentAsync(content, extension, ct);
+        var storageKey = _fileStorage.CreateKey(extension);
+        await _fileStorage.WriteAsync(storageKey, content, ct);
+
+        try
+        {
+            var now = _timeProvider.GetUtcNow().UtcDateTime;
+            var entity = new StoredFile
+            {
+                Id = Guid.CreateVersion7(),
+                StorageKey = storageKey,
+                OriginalFileName = originalFileName,
+                ContentType = safeContentType,
+                SizeBytes = command.SizeBytes,
+                OwnerId = command.UserId,
+                Purpose = normalizedPurpose,
+                Status = "Active",
+                CreatedAtUtc = now,
+                ExpiresAtUtc = now.AddHours(spec.RetentionHours)
+            };
+
+            _dbContext.Files.Add(entity);
+            _auditWriter.Stage(new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                command.UserId,
+                await GetActorDisplayNameAsync(command.UserId, ct),
+                "files.upload",
+                "StoredFile",
+                entity.Id.ToString(),
+                "Success",
+                command.TraceId,
+                new Dictionary<string, object?>
+                {
+                    ["fileId"] = entity.Id,
+                    ["fileName"] = originalFileName,
+                    ["sizeBytes"] = entity.SizeBytes
+                }));
+            await _dbContext.SaveChangesAsync(ct);
+
+            return new StoredFileDto(
+                entity.Id,
+                entity.OriginalFileName,
+                entity.ContentType,
+                entity.SizeBytes,
+                entity.CreatedAtUtc,
+                entity.Purpose);
+        }
+        catch
+        {
+            try
+            {
+                await _fileStorage.DeleteAsync(storageKey, CancellationToken.None);
+            }
+            catch
+            {
+                // Best-effort cleanup to avoid orphan files on database failure.
+            }
+            throw;
+        }
+    }
+
+    public async Task<OpenedFileContent> OpenPreviewAsync(FileAccessQuery query, CancellationToken ct)
+    {
+        if (_fileStorage is null)
+        {
+            throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法预览文件");
+        }
+
+        var file = await _dbContext.Files.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == query.FileId, ct);
+        if (file is null
+            || !AllowsOwnerDownload(file.Purpose)
+            || string.Equals(file.RelatedResourceType, "Job", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
+            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= _timeProvider.GetUtcNow().UtcDateTime))
+        {
+            throw ApiException.NotFound("FILE_NOT_FOUND", "文件不存在或已过期");
+        }
+
+        var isOwner = file.OwnerId == query.UserId;
+        var canPreviewAvatar = !isOwner && await CanPreviewAvatarAsync(
+            new AvatarPreviewQuery(query.UserId, file.Id), ct);
+        if (!isOwner && !canPreviewAvatar)
+        {
+            throw ApiException.NotFound("FILE_NOT_FOUND", "文件不存在或无权预览");
+        }
+        if (!IsPreviewableContentType(file.ContentType))
+        {
+            throw new ApiException(
+                StatusCodes.Status415UnsupportedMediaType,
+                "FILE_PREVIEW_UNSUPPORTED",
+                "该文件格式不支持在线预览，请下载查看");
+        }
+
+        var stream = await _fileStorage.OpenReadAsync(file.StorageKey, ct)
+            ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "文件内容已过期或不存在");
+        return new OpenedFileContent(stream, file.ContentType);
+    }
+
+    public async Task<OpenedFileContent> OpenDownloadAsync(FileAccessQuery query, CancellationToken ct)
+    {
+        if (_fileStorage is null)
+        {
+            throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法下载文件");
+        }
+
+        var file = await _dbContext.Files.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == query.FileId, ct);
+        if (file is null
+            || file.OwnerId != query.UserId
+            || !AllowsOwnerDownload(file.Purpose)
+            || string.Equals(file.RelatedResourceType, "Job", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
+            || (file.ExpiresAtUtc.HasValue && file.ExpiresAtUtc.Value <= _timeProvider.GetUtcNow().UtcDateTime))
+        {
+            throw ApiException.NotFound("FILE_NOT_FOUND", "文件不存在或无权下载");
+        }
+
+        var stream = await _fileStorage.OpenReadAsync(file.StorageKey, ct)
+            ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "文件内容已过期或不存在");
+        return new OpenedFileContent(stream, file.ContentType, file.OriginalFileName);
+    }
+
+    [AllowUnscopedQuery("Previewing another user's active avatar checks target user's department against the viewer's users.read EffectiveDataScope.")]
+    public async Task<bool> CanPreviewAvatarAsync(AvatarPreviewQuery query, CancellationToken ct)
+    {
+        var viewerUserId = query.ViewerUserId;
+        var fileId = query.FileId;
         var resourceId = await _dbContext.FileLinks
             .AsNoTracking()
             .Where(l => l.FileId == fileId && l.ResourceType == "UserAvatar" && l.Purpose == FilePurpose.Avatar)
@@ -107,11 +293,7 @@ public sealed class FileCenterService
             return false;
         }
 
-        var target = await _dbContext.Users
-            .AsNoTracking()
-            .Where(u => u.Id == targetUserId)
-            .Select(u => new { u.Id, u.DepartmentId })
-            .FirstOrDefaultAsync(ct);
+        var target = await _users.FindAsync(targetUserId, ct);
 
         return target is not null && scope.CanAccess(viewerUserId, target.Id, target.DepartmentId ?? Guid.Empty);
     }
@@ -133,60 +315,52 @@ public sealed class FileCenterService
     };
 
     public async Task<PagedResult<FileListItemDto>> ListMineAsync(
-        Guid userId,
-        int? page,
-        int? pageSize,
-        string? keyword,
-        string? purpose,
-        string? contentType,
-        string? status,
-        long? minSizeBytes,
-        long? maxSizeBytes,
-        DateTime? fromUtc,
-        DateTime? toUtc,
+        FileListCommand command,
         CancellationToken ct)
     {
-        var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+        var userId = command.UserId;
+        var filters = command.Filters;
+        var (p, ps) = PaginationHelper.Normalize(filters.Page, filters.PageSize);
         var query = _dbContext.Files
             .AsNoTracking()
             .Where(f => f.OwnerId == userId && (f.RelatedResourceType == null || f.RelatedResourceType != "Job"));
 
-        if (!string.IsNullOrWhiteSpace(keyword))
+        if (!string.IsNullOrWhiteSpace(filters.Keyword))
         {
-            var kw = SearchPattern.ContainsLiteral(keyword.Trim());
+            var kw = SearchPattern.ContainsLiteral(filters.Keyword.Trim());
             query = query.Where(f => EF.Functions.ILike(f.OriginalFileName, kw, "!"));
         }
 
-        if (!string.IsNullOrWhiteSpace(purpose))
+        if (!string.IsNullOrWhiteSpace(filters.Purpose))
         {
-            var normalized = purpose.Trim().ToLowerInvariant();
+            var normalized = filters.Purpose.Trim().ToLowerInvariant();
             query = query.Where(f => f.Purpose == normalized);
         }
 
-        if (!string.IsNullOrWhiteSpace(contentType))
+        if (!string.IsNullOrWhiteSpace(filters.ContentType))
         {
-            var ctFilter = SearchPattern.ContainsLiteral(contentType.Trim());
+            var ctFilter = SearchPattern.ContainsLiteral(filters.ContentType.Trim());
             query = query.Where(f => EF.Functions.ILike(f.ContentType, ctFilter, "!"));
         }
 
-        if (!string.IsNullOrWhiteSpace(status))
+        if (!string.IsNullOrWhiteSpace(filters.Status))
         {
-            var normalizedStatus = NormalizeStatusFilter(status);
+            var normalizedStatus = NormalizeStatusFilter(filters.Status);
             query = query.Where(f => f.Status == normalizedStatus);
         }
 
-        if (minSizeBytes.HasValue)
+        if (filters.MinSizeBytes.HasValue)
         {
-            query = query.Where(f => f.SizeBytes >= minSizeBytes.Value);
+            query = query.Where(f => f.SizeBytes >= filters.MinSizeBytes.Value);
         }
 
-        if (maxSizeBytes.HasValue)
+        if (filters.MaxSizeBytes.HasValue)
         {
-            query = query.Where(f => f.SizeBytes <= maxSizeBytes.Value);
+            query = query.Where(f => f.SizeBytes <= filters.MaxSizeBytes.Value);
         }
 
-        DateTime? fromNormalized = fromUtc.HasValue ? NormalizeToUtc(fromUtc.Value) : null;
-        DateTime? toNormalized = toUtc.HasValue ? NormalizeToUtc(toUtc.Value) : null;
+        DateTime? fromNormalized = filters.FromUtc.HasValue ? NormalizeToUtc(filters.FromUtc.Value) : null;
+        DateTime? toNormalized = filters.ToUtc.HasValue ? NormalizeToUtc(filters.ToUtc.Value) : null;
         if (fromNormalized.HasValue && toNormalized.HasValue && fromNormalized.Value > toNormalized.Value)
         {
             throw ApiException.BadRequest("INVALID_DATE_RANGE", "开始时间不能晚于结束时间");
@@ -234,8 +408,11 @@ public sealed class FileCenterService
         return new PagedResult<FileListItemDto>(items, p, ps, total);
     }
 
-    public async Task DeleteMineAsync(Guid userId, Guid id, string traceId, CancellationToken ct)
+    public async Task DeleteMineAsync(UserFileCommand command, CancellationToken ct)
     {
+        var userId = command.UserId;
+        var id = command.FileId;
+        var traceId = command.TraceId;
         var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
 
         await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
@@ -271,26 +448,32 @@ public sealed class FileCenterService
             file.ExpiresAtUtc = utcNow.AddHours(RecycleRetentionHours);
 
             _auditWriter.Stage(
-                userId,
-                actor.DisplayName,
-                "files.delete",
-                "StoredFile",
-                file.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fileId"] = file.Id,
-                    ["fileName"] = file.OriginalFileName,
-                    ["sizeBytes"] = file.SizeBytes
-                });
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    userId,
+                    actor.DisplayName,
+                    "files.delete",
+                    "StoredFile",
+                    file.Id.ToString(),
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["fileId"] = file.Id,
+                        ["fileName"] = file.OriginalFileName,
+                        ["sizeBytes"] = file.SizeBytes
+                    }
+                )
+            );
 
             await _dbContext.SaveChangesAsync(token);
         }, ct);
     }
 
-    public async Task<FileListItemDto> RestoreMineAsync(Guid userId, Guid id, string traceId, CancellationToken ct)
+    public async Task<FileListItemDto> RestoreMineAsync(UserFileCommand command, CancellationToken ct)
     {
+        var userId = command.UserId;
+        var id = command.FileId;
+        var traceId = command.TraceId;
         if (_fileStorage is null)
         {
             throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法恢复文件");
@@ -329,19 +512,22 @@ public sealed class FileCenterService
             {
                 file.Status = "Missing";
                 _auditWriter.Stage(
-                    userId,
-                    actor.DisplayName,
-                    "files.restore",
-                    "StoredFile",
-                    file.Id.ToString(),
-                    "Failed",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["fileId"] = file.Id,
-                        ["fileName"] = file.OriginalFileName,
-                        ["sizeBytes"] = file.SizeBytes
-                    });
+                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                        userId,
+                        actor.DisplayName,
+                        "files.restore",
+                        "StoredFile",
+                        file.Id.ToString(),
+                        "Failed",
+                        traceId,
+                        new Dictionary<string, object?>
+                        {
+                            ["fileId"] = file.Id,
+                            ["fileName"] = file.OriginalFileName,
+                            ["sizeBytes"] = file.SizeBytes
+                        }
+                    )
+                );
                 await _dbContext.SaveChangesAsync(token);
                 // Return null so the serializable transaction commits the Missing status and failed audit before throwing 409.
                 return null;
@@ -353,19 +539,22 @@ public sealed class FileCenterService
             file.ExpiresAtUtc = utcNow.AddHours(GetPurpose(file.Purpose).RetentionHours);
 
             _auditWriter.Stage(
-                userId,
-                actor.DisplayName,
-                "files.restore",
-                "StoredFile",
-                file.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fileId"] = file.Id,
-                    ["fileName"] = file.OriginalFileName,
-                    ["sizeBytes"] = file.SizeBytes
-                });
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    userId,
+                    actor.DisplayName,
+                    "files.restore",
+                    "StoredFile",
+                    file.Id.ToString(),
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["fileId"] = file.Id,
+                        ["fileName"] = file.OriginalFileName,
+                        ["sizeBytes"] = file.SizeBytes
+                    }
+                )
+            );
 
             await _dbContext.SaveChangesAsync(token);
 
@@ -383,7 +572,7 @@ public sealed class FileCenterService
 
     public async Task<FileStorageStatsDto> GetStatsAsync(Guid userId, CancellationToken ct)
     {
-        await _authScope.RequirePermissionWithContextAsync(userId, JobsModule.FilesManage, ct);
+        await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, JobsModule.FilesManage), ct);
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
 
         var grouped = await _dbContext.Files

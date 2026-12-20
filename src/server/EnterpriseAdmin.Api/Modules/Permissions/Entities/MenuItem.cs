@@ -1,16 +1,7 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Modules;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Entities;
-
-/// <summary>
-/// Classification of a database-configured navigation/permission resource node.
-/// </summary>
-public enum MenuType
-{
-    Directory = 0,
-    Menu = 1,
-    Button = 2
-}
 
 /// <summary>
 /// Database-configured menu, directory, or page button resource forming a hierarchical tree.

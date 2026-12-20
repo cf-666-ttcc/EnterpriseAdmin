@@ -38,6 +38,10 @@ vi.mock('@/app/providers/AuthContext', () => ({
     hasButton: (code: string) => grantedButtons.has(code),
     refreshUser: () => mockRefreshUser(),
   }),
+  useAuthAccess: () => ({
+    hasPermission: (code: string) => grantedPermissions.has(code),
+    hasButton: (code: string) => grantedButtons.has(code),
+  }),
 }));
 
 vi.mock('@/app/providers/UserPreferencesContext', () => ({

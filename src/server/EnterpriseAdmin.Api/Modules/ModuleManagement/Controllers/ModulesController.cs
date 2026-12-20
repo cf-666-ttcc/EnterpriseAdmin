@@ -26,7 +26,7 @@ public sealed class ModulesController(ModuleStateService service) : ControllerBa
         string key,
         [FromBody] PreviewModuleStateRequest? request,
         CancellationToken ct) =>
-        Ok(await service.PreviewAsync(User.GetRequiredUserId(), key, request, ct));
+        Ok(await service.PreviewAsync(new PreviewModuleStateCommand(User.GetRequiredUserId(), key, request), ct));
 
     [HttpPut("{key}/state")]
     [RequirePermission(SystemModule.ModulesManage)]
@@ -34,5 +34,6 @@ public sealed class ModulesController(ModuleStateService service) : ControllerBa
         string key,
         [FromBody] UpdateModuleStateRequest? request,
         CancellationToken ct) =>
-        Ok(await service.UpdateStateAsync(User.GetRequiredUserId(), key, request, HttpContext.TraceIdentifier, ct));
+        Ok(await service.UpdateStateAsync(new UpdateModuleStateCommand(
+            User.GetRequiredUserId(), key, request, HttpContext.TraceIdentifier), ct));
 }

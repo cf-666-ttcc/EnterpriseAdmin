@@ -1,5 +1,5 @@
 import React from 'react';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 
 export interface PermissionGuardProps {
   /** Required backend API permission code(s). */
@@ -22,7 +22,7 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
   fallback = null,
   children,
 }) => {
-  const { hasPermission, hasAnyPermission, hasButton, hasAnyButton } = useAuth();
+  const { hasPermission, hasAnyPermission, hasButton, hasAnyButton } = useAuthAccess();
 
   let permAllowed = true;
   if (permission !== undefined) {

@@ -71,9 +71,15 @@ public sealed class RealtimeTests
         var user2 = Guid.NewGuid();
         var now = new DateTime(2026, 12, 18, 4, 0, 0, DateTimeKind.Utc);
 
-        inbox.Stage(user1, "全员公告", "/notifications?announcement=1", "announcement:v1:inbox", now);
-        inbox.Stage(user2, "全员公告", "/notifications?announcement=1", "announcement:v1:inbox", now);
-        inbox.Stage(user1, new NotificationMessage("expense.submitted", new() { ["amount"] = "100" }), "/expenses/9", "exp:9", now);
+        inbox.Stage(new StageNotificationCommand(user1, "全员公告", null, "/notifications?announcement=1", "announcement:v1:inbox", now));
+        inbox.Stage(new StageNotificationCommand(user2, "全员公告", null, "/notifications?announcement=1", "announcement:v1:inbox", now));
+        inbox.Stage(new StageNotificationCommand(
+            user1,
+            string.Empty,
+            new NotificationMessage("expense.submitted", new() { ["amount"] = "100" }),
+            "/expenses/9",
+            "exp:9",
+            now));
 
         Assert.Empty(spy.Published);
         await db.SaveChangesAsync();

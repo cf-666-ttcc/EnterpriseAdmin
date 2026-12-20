@@ -17,23 +17,21 @@ internal sealed class AuditJobTraceReader(
 {
     public int Order => 100;
 
-    public async Task<Guid?> FindLatestJobIdByDedupKeyAsync(
-        Guid ownerId,
-        string jobType,
-        string deduplicationKey,
-        CancellationToken ct)
+    public async Task<Guid?> FindLatestJobIdByDedupKeyAsync(JobDeduplicationQuery query, CancellationToken ct)
     {
         return await db.Jobs
             .AsNoTracking()
-            .Where(j => j.OwnerId == ownerId && j.JobType == jobType && j.DeduplicationKey == deduplicationKey)
+            .Where(j => j.OwnerId == query.OwnerId && j.JobType == query.JobType && j.DeduplicationKey == query.DeduplicationKey)
             .OrderByDescending(j => j.CreatedAtUtc)
             .ThenByDescending(j => j.Id)
             .Select(j => (Guid?)j.Id)
             .FirstOrDefaultAsync(ct);
     }
 
-    public async Task<JobTraceDto?> GetJobTraceAsync(Guid jobId, Guid viewerUserId, CancellationToken ct)
+    public async Task<JobTraceDto?> GetJobTraceAsync(JobTraceQuery query, CancellationToken ct)
     {
+        var jobId = query.JobId;
+        var viewerUserId = query.ViewerUserId;
         var job = await db.Jobs
             .AsNoTracking()
             .FirstOrDefaultAsync(j => j.Id == jobId, ct);
@@ -102,7 +100,7 @@ internal sealed class AuditJobTraceReader(
             return null;
         }
 
-        var jobTrace = await GetJobTraceAsync(jobId.Value, context.ViewerUserId, ct);
+        var jobTrace = await GetJobTraceAsync(new JobTraceQuery(jobId.Value, context.ViewerUserId), ct);
         var keys = new List<AuditResourceKey>
         {
             new("BackgroundJob", jobId.Value.ToString())
@@ -119,10 +117,10 @@ internal sealed class AuditJobTraceReader(
             BackgroundJob: jobTrace);
     }
 
-    public async Task<AuditEvent?> TryFindAnchorEventAsync(string refType, string refId, CancellationToken ct)
+    public async Task<AuditEvent?> TryFindAnchorEventAsync(AuditResourceKey reference, CancellationToken ct)
     {
-        if (!string.Equals(refType, AuditReferenceTypes.BackgroundJob, StringComparison.Ordinal)
-            || !Guid.TryParse(refId, out var jobId))
+        if (!string.Equals(reference.ResourceType, AuditReferenceTypes.BackgroundJob, StringComparison.Ordinal)
+            || !Guid.TryParse(reference.ResourceId, out var jobId))
         {
             return null;
         }

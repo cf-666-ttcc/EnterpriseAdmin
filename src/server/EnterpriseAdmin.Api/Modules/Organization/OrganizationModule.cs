@@ -1,8 +1,7 @@
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
-using EnterpriseAdmin.Api.Modules.Permissions.Entities;
-using EnterpriseAdmin.Api.Modules.System.Contracts;
+using EnterpriseAdmin.Api.Common.Dictionaries;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Organization;
@@ -47,22 +46,8 @@ public static class OrganizationModule
             new("btn.users.reset_password", MenuType.Button, "重置密码", "menu.users", null, null, null, UsersManage, 50),
             new("btn.users.unlock", MenuType.Button, "解锁账号", "menu.users", null, null, null, UsersManage, 60),
         ],
-        RegisterServices: services =>
-        {
-            services.AddScoped<UserWriteService>();
-            services.AddScoped<DepartmentService>();
-            services.AddScoped<PositionService>();
-            services.AddScoped<IPositionOperations>(sp => sp.GetRequiredService<PositionService>());
-            services.AddScoped<IDictionaryReferenceChecker, PositionCategoryReferenceChecker>();
-        },
-        ConfigureModel: model =>
-        {
-            model.ApplyConfiguration(new DepartmentConfiguration());
-            model.ApplyConfiguration(new PositionConfiguration());
-            model.ApplyConfiguration(new UserAssignmentHistoryConfiguration());
-            model.ApplyConfiguration(new UserBatchConfiguration());
-        },
-        BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
+
+BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["SYSTEMADMIN"] = ["dir.organization", "menu.departments", "btn.departments.create", "btn.departments.edit", "btn.departments.toggle", "menu.positions", "btn.positions.create", "btn.positions.edit", "btn.positions.toggle", "menu.users", "btn.users.create", "btn.users.edit", "btn.users.assign_roles", "btn.users.toggle", "btn.users.reset_password", "btn.users.unlock"],
             ["DEPTMANAGER"] = ["dir.organization", "menu.departments"],
@@ -72,4 +57,26 @@ public static class OrganizationModule
         IsRequired: true,
         Dependencies: ["core", "audit"]);
 
+    public static void RegisterServices(IServiceCollection services)
+    {
+        services.AddScoped<UserQueries>();
+        services.AddScoped<UserWriteService>();
+        services.AddScoped<DepartmentService>();
+        services.AddScoped<PositionService>();
+        services.AddScoped<IPositionOperations>(sp => sp.GetRequiredService<PositionService>());
+        services.AddScoped<EfUserDirectoryReader>();
+        services.AddScoped<IDepartmentDirectoryReader, EfDepartmentDirectoryReader>();
+        services.AddScoped<IUserDirectoryReader, EfUserDirectoryReader>();
+        services.AddScoped<IUserAccountStatusReader>(sp => sp.GetRequiredService<EfUserDirectoryReader>());
+            services.AddScoped<IProfileAccountAccess, EfProfileAccountAccess>();
+        services.AddScoped<IDictionaryReferenceChecker, PositionCategoryReferenceChecker>();
+    }
+
+    public static void ConfigureModel(ModelBuilder model)
+    {
+        model.ApplyConfiguration(new DepartmentConfiguration());
+        model.ApplyConfiguration(new PositionConfiguration());
+        model.ApplyConfiguration(new UserAssignmentHistoryConfiguration());
+        model.ApplyConfiguration(new UserBatchConfiguration());
+    }
 }

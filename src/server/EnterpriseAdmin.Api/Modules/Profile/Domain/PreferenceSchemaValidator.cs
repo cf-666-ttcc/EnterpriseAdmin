@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using EnterpriseAdmin.Api.Modules.Profile.Dtos;
 using EnterpriseAdmin.Api.Modules.Profile.Entities;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 
 namespace EnterpriseAdmin.Api.Modules.Profile.Domain;

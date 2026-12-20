@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Realtime;
@@ -13,8 +14,6 @@ using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using Hangfire;
@@ -33,6 +32,9 @@ public sealed class AnnouncementService(
     IFileReferences references,
     IInbox inbox,
     AnnouncementQueries queries,
+    IAudienceDirectory audienceDirectory,
+    IUserDirectoryReader userDirectory,
+    IUserAccountStatusReader accountStatus,
     IModuleStateProvider? moduleStates = null,
     IRealtimePublisher? realtime = null)
 {
@@ -63,7 +65,18 @@ public sealed class AnnouncementService(
                 meta[k] = v;
             }
         }
-        audit.Stage(actor.UserId, actor.DisplayName, action, "Announcement", item.Id.ToString(), "Success", trace, meta);
+        audit.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.DisplayName,
+                action,
+                "Announcement",
+                item.Id.ToString(),
+                "Success",
+                trace,
+                meta
+            )
+        );
     }
 
     private static FileResource Resource(Guid id) => new(AnnouncementsModule.Purpose, "Announcement", id);
@@ -75,18 +88,24 @@ public sealed class AnnouncementService(
         {
             throw ApiException.Forbidden("MODULE_DISABLED", "文件中心模块已停用，请移除附件后保存纯文本公告");
         }
-        await references.ReplaceAttachmentsAsync(item.AuthorId, Resource(item.Id), files, ct);
+        await references.ReplaceAttachmentsAsync(
+            new ReplaceFileAttachmentsCommand(item.AuthorId, Resource(item.Id), files), ct);
         item.Files = files;
     }
 
-    public Task<AnnouncementDto> SaveAsync(Guid owner, Guid? id, Draft draft, string trace, CancellationToken ct) =>
-        PostgresRetry.ExecuteSerializableAsync(db, async token =>
+    public Task<AnnouncementDto> SaveAsync(SaveAnnouncementCommand command, CancellationToken ct)
+    {
+        var owner = command.Owner;
+        var id = command.AnnouncementId;
+        var draft = command.Draft;
+        var trace = command.TraceId;
+        return PostgresRetry.ExecuteSerializableAsync(db, async token =>
         {
-            var (actor, scope) = await auth.RequirePermissionWithContextAsync(owner, AnnouncementsModule.Manage, token);
+            var (actor, scope) = await auth.RequirePermissionWithContextAsync(new PermissionScopeQuery(owner, AnnouncementsModule.Manage), token);
             Announcement item;
             if (id is Guid existing)
             {
-                item = await queries.FindAsync(owner, scope, existing, token);
+                item = await queries.FindAsync(new FindAnnouncementQuery(owner, scope, existing), token);
                 if (item.AuthorId != owner || item.Version != draft.Version || item.PublishedAtUtc != null)
                     throw ApiException.Conflict("DRAFT_CHANGED", "只能编辑本人未发布且版本一致的草稿");
                 if (AnnouncementQueries.IsScheduled(item))
@@ -119,6 +138,7 @@ public sealed class AnnouncementService(
             await db.SaveChangesAsync(token);
             return AnnouncementQueries.View(item);
         }, ct);
+    }
 
     [AllowUnscopedQuery("Reject the entire selection if any active member falls outside the publisher's department scope.")]
     private async Task<(AudiencePreview Preview, List<Recipient> Members)> ResolveAsync(
@@ -129,24 +149,29 @@ public sealed class AnnouncementService(
         if (rule.All && !scope.IsCompanyWide) throw ApiException.Forbidden("AUDIENCE_SCOPE", "无权全员发布");
         if (!rule.All && rule.Departments.Length + rule.Roles.Length + rule.Users.Length == 0)
             throw ApiException.BadRequest("EMPTY_AUDIENCE", "请明确选择受众");
-        if (rule.Departments.Any(d => !scope.IsCompanyWide && !scope.AllowedDepartmentIds.Contains(d)) ||
-            await db.Departments.CountAsync(d => d.IsActive && rule.Departments.Contains(d.Id), ct) != rule.Departments.Distinct().Count() ||
-            await db.Roles.CountAsync(r => rule.Roles.Contains(r.Id), ct) != rule.Roles.Distinct().Count())
+        if (rule.Departments.Any(d => !scope.IsCompanyWide && !scope.AllowedDepartmentIds.Contains(d)))
             throw ApiException.BadRequest("INVALID_AUDIENCE", "受众条件无效或越界");
-        var people = await db.Users.AsNoTracking().Where(u => u.IsActive && (rule.All ||
-                rule.Users.Contains(u.Id) || (u.DepartmentId.HasValue && rule.Departments.Contains(u.DepartmentId.Value)) ||
-                db.UserRoles.Any(r => r.UserId == u.Id && rule.Roles.Contains(r.RoleId))))
-            .OrderBy(u => u.Id).Select(u => new Recipient
+        var audience = await audienceDirectory.ResolveAsync(
+            new AudienceSelection(rule.All, rule.Departments, rule.Roles, rule.Users), ct);
+        if (audience.MissingDepartmentIds.Count > 0 || audience.MissingRoleIds.Count > 0)
+            throw ApiException.BadRequest("INVALID_AUDIENCE", "受众条件无效或越界");
+        var people = audience.Members.Select(member => new Recipient
             {
-                AnnouncementId = item.Id, Version = item.Version, UserId = u.Id, Name = u.DisplayName, DepartmentId = u.DepartmentId
-            }).ToListAsync(ct);
+                AnnouncementId = item.Id,
+                Version = item.Version,
+                UserId = member.UserId,
+                Name = member.Name,
+                DepartmentId = member.DepartmentId
+            }).ToList();
         if (people.Count == 0 || rule.Users.Except(people.Select(u => u.UserId)).Any())
             throw ApiException.BadRequest("NO_RECIPIENTS", "没有有效收件人或指定用户不可用");
         if (people.Any(u => !scope.CanAccess(owner, u.UserId, u.DepartmentId ?? Guid.Empty)))
             throw ApiException.Forbidden("AUDIENCE_SCOPE", "所选受众超出发布范围，请调整条件");
         var digest = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
         {
-            owner, item.Version, Users = people.Select(u => u.UserId)
+            owner,
+            item.Version,
+            Users = people.Select(u => u.UserId)
         })));
         var ruleSummary = BuildAudienceRuleSummary(rule);
         var preview = new AudiencePreview(
@@ -187,18 +212,24 @@ public sealed class AnnouncementService(
         return $"受众规则：{string.Join(" ∪ ", parts)}（多维度取并集且按用户去重{emptyNote}；预约发布将在到点时动态重算并固化最终收件人）。";
     }
 
-    public async Task<AudiencePreview> PreviewAsync(Guid owner, Guid id, CancellationToken ct)
+    public async Task<AudiencePreview> PreviewAsync(AnnouncementLookupQuery query, CancellationToken ct)
     {
-        var scope = await auth.RequirePermissionAndScopeAsync(owner, AnnouncementsModule.Publish, ct);
-        return (await ResolveAsync(owner, await queries.FindAsync(owner, scope, id, ct), scope, ct)).Preview;
+        var owner = query.UserId;
+        var id = query.AnnouncementId;
+        var scope = await auth.RequirePermissionAndScopeAsync(new PermissionScopeQuery(owner, AnnouncementsModule.Publish), ct);
+        return (await ResolveAsync(owner, await queries.FindAsync(new FindAnnouncementQuery(owner, scope, id), ct), scope, ct)).Preview;
     }
 
-    public async Task<Guid> PublishAsync(Guid owner, Guid id, PublishInput input, string trace, CancellationToken ct)
+    public async Task<Guid> PublishAsync(PublishAnnouncementCommand command, CancellationToken ct)
     {
+        var owner = command.Owner;
+        var id = command.AnnouncementId;
+        var input = command.Input;
+        var trace = command.TraceId;
         var stagedJob = await PostgresRetry.ExecuteSerializableAsync(db, async token =>
         {
-            var (actor, scope) = await auth.RequirePermissionWithContextAsync(owner, AnnouncementsModule.Publish, token);
-            var item = await queries.FindAsync(owner, scope, id, token);
+            var (actor, scope) = await auth.RequirePermissionWithContextAsync(new PermissionScopeQuery(owner, AnnouncementsModule.Publish), token);
+            var item = await queries.FindAsync(new FindAnnouncementQuery(owner, scope, id), token);
             if (AnnouncementQueries.IsScheduled(item))
                 throw ApiException.Conflict("ANNOUNCEMENT_SCHEDULED", "公告已预约发布，请先取消预约后再立即发布");
             var (preview, people) = await ResolveAsync(owner, item, scope, token);
@@ -215,7 +246,8 @@ public sealed class AnnouncementService(
             item.PublishFailedReason = null;
             item.PublishFailedAtUtc = null;
             db.AddRange(people);
-            var job = queue.Stage(owner, AnnouncementsModule.Delivery, id, item.Version.ToString(), trace);
+            var job = queue.Stage(new StageJobCommand<Guid>(
+                owner, AnnouncementsModule.Delivery, id, item.Version.ToString(), trace));
             item.JobId = job.Id;
             Stage(actor, item, AnnouncementsModule.Publish, trace, people.Count, new Dictionary<string, object?>
             {
@@ -233,12 +265,13 @@ public sealed class AnnouncementService(
     }
 
     public async Task<AnnouncementSummary> ScheduleAsync(
-        Guid owner,
-        Guid id,
-        ScheduleAnnouncementInput input,
-        string trace,
+        ScheduleAnnouncementCommand command,
         CancellationToken ct)
     {
+        var owner = command.Owner;
+        var id = command.AnnouncementId;
+        var input = command.Input;
+        var trace = command.TraceId;
         if (!SystemSettingValidator.TryNormalizeIanaTimezone(input.Timezone, out var normalizedTz))
         {
             throw ApiException.BadRequest("VALIDATION_ERROR", "无效的 IANA 时区标识",
@@ -262,8 +295,8 @@ public sealed class AnnouncementService(
 
         var (scheduledItem, scheduleRun) = await PostgresRetry.ExecuteSerializableAsync(db, async token =>
         {
-            var (actor, scope) = await auth.RequirePermissionWithContextAsync(owner, AnnouncementsModule.Publish, token);
-            var item = await queries.FindAsync(owner, scope, id, token);
+            var (actor, scope) = await auth.RequirePermissionWithContextAsync(new PermissionScopeQuery(owner, AnnouncementsModule.Publish), token);
+            var item = await queries.FindAsync(new FindAnnouncementQuery(owner, scope, id), token);
             if (item.PublishedAtUtc.HasValue)
             {
                 throw ApiException.Conflict("ANNOUNCEMENT_ALREADY_PUBLISHED", "该公告已完成发布，无法再预约");
@@ -326,17 +359,18 @@ public sealed class AnnouncementService(
         scheduleRun.HangfireJobId = scheduledJobId;
         await db.SaveChangesAsync(ct);
 
-        return AnnouncementQueries.Summary(scheduledItem, canEdit: false);
+        return AnnouncementQueries.Summary(new AnnouncementSummaryQuery(scheduledItem, CanEdit: false));
     }
 
     public async Task<AnnouncementSummary> CancelScheduleAsync(
-        Guid owner,
-        Guid id,
-        Guid versionId,
-        string trace,
+        CancelAnnouncementScheduleCommand command,
         CancellationToken ct)
     {
-        var actor = await auth.RequireAnyPermissionWithContextAsync(owner, [AnnouncementsModule.Publish, AnnouncementsModule.Withdraw], ct);
+        var owner = command.Owner;
+        var id = command.AnnouncementId;
+        var versionId = command.VersionId;
+        var trace = command.TraceId;
+        var actor = await auth.RequireAnyPermissionWithContextAsync(new AnyPermissionQuery(owner, [AnnouncementsModule.Publish, AnnouncementsModule.Withdraw]), ct);
         var publishScope = ScopeEvaluator.EvaluateForOperation(AnnouncementsModule.Publish, actor.DepartmentId, actor.Grants, actor.AllDepartments);
         var withdrawScope = ScopeEvaluator.EvaluateForOperation(AnnouncementsModule.Withdraw, actor.DepartmentId, actor.Grants, actor.AllDepartments);
 
@@ -414,12 +448,14 @@ public sealed class AnnouncementService(
         var canEdit = manageScope.HasPermission
             && item.AuthorId == owner
             && manageScope.CanAccess(owner, item.AuthorId, item.DepartmentId ?? Guid.Empty);
-        return AnnouncementQueries.Summary(item, canEdit);
+        return AnnouncementQueries.Summary(new AnnouncementSummaryQuery(item, canEdit));
     }
 
     [AllowUnscopedQuery("Scheduled publish job verifies publisher active status and display name by primary key")]
-    internal async Task ExecuteScheduledPublishAsync(Guid announcementId, Guid scheduledVersion, CancellationToken ct)
+    internal async Task ExecuteScheduledPublishAsync(ExecuteScheduledAnnouncementCommand command, CancellationToken ct)
     {
+        var announcementId = command.AnnouncementId;
+        var scheduledVersion = command.ScheduledVersion;
         if (announcementId == Guid.Empty)
         {
             return;
@@ -484,34 +520,35 @@ public sealed class AnnouncementService(
                 var message = isExpired
                     ? new NotificationMessage("announcement.expired", new() { ["title"] = item.Title })
                     : new NotificationMessage("announcement.publishFailed", new() { ["title"] = item.Title, ["reasonCode"] = reasonCode });
-                inbox.Stage(
+                inbox.Stage(new StageNotificationCommand(
                     publisherId,
+                    string.Empty,
                     message,
                     "/system/announcements",
                     $"announcement-sched-fail:{item.Id:N}:{scheduledVersion:N}",
-                    now);
+                    now));
 
-                var publisherName = await db.Users.AsNoTracking()
-                    .Where(u => u.Id == publisherId)
-                    .Select(u => u.DisplayName)
-                    .FirstOrDefaultAsync(ct) ?? "System";
+                var publisherName = await userDirectory.GetDisplayNameAsync(publisherId, ct);
 
                 audit.Stage(
-                    publisherId,
-                    publisherName,
-                    isExpired ? "announcements.scheduled_publish_expired" : "announcements.scheduled_publish_failed",
-                    "Announcement",
-                    item.Id.ToString(),
-                    "Failure",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["announcementVersion"] = item.Version,
-                        ["scheduleRunId"] = scheduleRun?.Id,
-                        ["scheduledJobId"] = scheduledJobId,
-                        ["failureCode"] = reasonCode,
-                        ["reason"] = safeReason
-                    });
+                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                        publisherId,
+                        publisherName,
+                        isExpired ? "announcements.scheduled_publish_expired" : "announcements.scheduled_publish_failed",
+                        "Announcement",
+                        item.Id.ToString(),
+                        "Failure",
+                        traceId,
+                        new Dictionary<string, object?>
+                        {
+                            ["announcementVersion"] = item.Version,
+                            ["scheduleRunId"] = scheduleRun?.Id,
+                            ["scheduledJobId"] = scheduledJobId,
+                            ["failureCode"] = reasonCode,
+                            ["reason"] = safeReason
+                        }
+                    )
+                );
 
                 await db.SaveChangesAsync(ct);
                 if (tx is not null) await tx.CommitAsync(ct);
@@ -523,8 +560,7 @@ public sealed class AnnouncementService(
             }
             else
             {
-                var publisherActive = await db.Users.AsNoTracking()
-                    .AnyAsync(u => u.Id == publisherId && u.IsActive, ct);
+                var publisherActive = await accountStatus.IsActiveAsync(publisherId, ct);
                 if (!publisherActive)
                 {
                     await RecordTerminalFailureAsync("原预约发布人账号已停用或不存在，无法自动发布", "PUBLISHER_INACTIVE");
@@ -579,12 +615,12 @@ public sealed class AnnouncementService(
                             item.PublishFailedAtUtc = null;
                             db.AddRange(people);
 
-                            deliveryJob = queue.Stage(
+                            deliveryJob = queue.Stage(new StageJobCommand<Guid>(
                                 publisherId,
                                 AnnouncementsModule.Delivery,
                                 item.Id,
                                 item.Version.ToString(),
-                                traceId);
+                                traceId));
                             item.JobId = deliveryJob.Id;
 
                             if (scheduleRun is not null)
@@ -622,9 +658,13 @@ public sealed class AnnouncementService(
         }
     }
 
-    public async Task WithdrawAsync(Guid owner, Guid id, Guid version, string trace, CancellationToken ct)
+    public async Task WithdrawAsync(WithdrawAnnouncementCommand command, CancellationToken ct)
     {
-        var (actor, scope) = await auth.RequirePermissionWithContextAsync(owner, AnnouncementsModule.Withdraw, ct);
+        var owner = command.Owner;
+        var id = command.AnnouncementId;
+        var version = command.VersionId;
+        var trace = command.TraceId;
+        var (actor, scope) = await auth.RequirePermissionWithContextAsync(new PermissionScopeQuery(owner, AnnouncementsModule.Withdraw), ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var item = await db.Set<Announcement>().FromSqlInterpolated($"SELECT * FROM announcements WHERE \"Id\" = {id} FOR UPDATE")
             .SingleOrDefaultAsync(ct) ?? throw ApiException.NotFound();
@@ -639,7 +679,9 @@ public sealed class AnnouncementService(
             .Select(r => r.UserId)
             .Distinct()
             .ToListAsync(ct);
-        await inbox.WithdrawAsync(delivered, new NotificationMessage("announcement.withdrawn", []), ct);
+        await inbox.WithdrawAsync(
+            new WithdrawNotificationsCommand(delivered, new NotificationMessage("announcement.withdrawn", [])),
+            ct);
         Stage(actor, item, AnnouncementsModule.Withdraw, trace);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -662,13 +704,15 @@ public sealed class AnnouncementService(
         db.Set<Recipient>().Where(r => r.AnnouncementId == id && r.UserId == user && r.DeliveredAtUtc != null &&
             r.Announcement.WithdrawnAtUtc == null && r.Announcement.PublishedAtUtc != null && r.Announcement.Version == r.Version);
 
-    public async Task<PersonalAnnouncement> OpenAsync(Guid user, Guid id, CancellationToken ct)
+    public async Task<PersonalAnnouncement> OpenAsync(AnnouncementLookupQuery query, CancellationToken ct)
     {
+        var user = query.UserId;
+        var id = query.AnnouncementId;
         var row = await Visible(user, id).Include(r => r.Announcement).SingleOrDefaultAsync(ct)
             ?? throw ApiException.NotFound("ANNOUNCEMENT_UNAVAILABLE", "公告已撤回或无权访问");
         var item = row.Announcement;
         var now = Now;
-        await inbox.MarkReadAsync(user, row.NotificationId!.Value, now, ct);
+        await inbox.MarkReadAsync(new MarkNotificationReadCommand(user, row.NotificationId!.Value, now), ct);
         await _realtime.PublishToUserAsync(
             user,
             RealtimeChannels.Notifications,
@@ -682,8 +726,12 @@ public sealed class AnnouncementService(
         return new(id, row.Version, item.Title, item.Body, item.RequireAcknowledgement, row.AcknowledgedAtUtc, files);
     }
 
-    public async Task<DateTime> AcknowledgeAsync(Guid user, Guid id, Guid version, string trace, CancellationToken ct)
+    public async Task<DateTime> AcknowledgeAsync(AcknowledgeAnnouncementCommand command, CancellationToken ct)
     {
+        var user = command.UserId;
+        var id = command.AnnouncementId;
+        var version = command.VersionId;
+        var trace = command.TraceId;
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var receipt = Visible(user, id).Where(r => r.Version == version && r.Announcement.RequireAcknowledgement);
         var now = Now;
@@ -695,8 +743,21 @@ public sealed class AnnouncementService(
         if (first == 1)
         {
             var actor = await auth.GetCurrentUserContextAsync(user, ct);
-            audit.Stage(user, actor.DisplayName, "announcements.acknowledge", "Announcement", id.ToString(), "Success",
-                trace, new Dictionary<string, object?> { ["announcementVersion"] = version });
+            audit.Stage(
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    user,
+                    actor.DisplayName,
+                    "announcements.acknowledge",
+                    "Announcement",
+                    id.ToString(),
+                    "Success",
+                    trace,
+                    new Dictionary<string, object?>
+                    {
+                        ["announcementVersion"] = version
+                    }
+                )
+            );
             var ownerInfo = await db.Set<Announcement>().AsNoTracking()
                 .Where(a => a.Id == id)
                 .Select(a => new { a.AuthorId, a.PublisherId })
@@ -728,19 +789,25 @@ public sealed class AnnouncementService(
         return acknowledged;
     }
 
-    public async Task<(Stream Stream, ReferencedFile File)> AttachmentAsync(Guid user, Guid id, Guid fileId, CancellationToken ct)
+    public async Task<(Stream Stream, ReferencedFile File)> AttachmentAsync(AnnouncementAttachmentQuery query, CancellationToken ct)
     {
+        var user = query.UserId;
+        var id = query.AnnouncementId;
+        var fileId = query.FileId;
         if (moduleStates is not null && !await moduleStates.IsEnabledAsync("files", ct))
         {
             throw ApiException.Forbidden("MODULE_DISABLED", "文件中心模块已停用，暂不可下载附件");
         }
-        return await references.OpenAttachmentAsync(Resource(id), fileId, Visible(user, id).Select(r => r.AnnouncementId), ct);
+        return await references.OpenAttachmentAsync(new OpenFileAttachmentQuery(
+            Resource(id), fileId, Visible(user, id).Select(r => r.AnnouncementId)), ct);
     }
 
-    internal async Task<string> AuthorizeDeliveryRetryAsync(Guid actorId, Guid announcementId, CancellationToken ct)
+    internal async Task<string> AuthorizeDeliveryRetryAsync(AuthorizeAnnouncementDeliveryRetryQuery query, CancellationToken ct)
     {
-        var (actor, scope) = await auth.RequirePermissionWithContextAsync(actorId, AnnouncementsModule.Publish, ct);
-        var item = await queries.FindAsync(actorId, scope, announcementId, ct);
+        var actorId = query.ActorId;
+        var announcementId = query.AnnouncementId;
+        var (actor, scope) = await auth.RequirePermissionWithContextAsync(new PermissionScopeQuery(actorId, AnnouncementsModule.Publish), ct);
+        var item = await queries.FindAsync(new FindAnnouncementQuery(actorId, scope, announcementId), ct);
         if (!item.PublishedAtUtc.HasValue || item.WithdrawnAtUtc.HasValue)
         {
             throw ApiException.Conflict("ANNOUNCEMENT_DELIVERY_NOT_RETRYABLE", "公告未发布或已撤回，无法重试投递");

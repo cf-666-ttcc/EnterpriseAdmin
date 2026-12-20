@@ -16,7 +16,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { expenseApi } from '../api';
 import { ApiError } from '@/api/client';
 import type { ExpenseRequestDto } from '../types';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/utils/format';
 import { useI18n } from '@/shared/i18n';
@@ -29,7 +29,7 @@ import { StatusTag } from '../components/StatusTag';
 export const PendingApprovalPage: React.FC = () => {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { hasPermission, hasButton } = useAuth();
+  const { hasPermission, hasButton } = useAuthAccess();
   const { message } = AntdApp.useApp();
   const qc = useQueryClient();
 

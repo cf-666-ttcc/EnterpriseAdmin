@@ -1,22 +1,27 @@
+using System.Linq.Expressions;
 using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Validation;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 #if INCLUDE_EXAMPLE_MODULES
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Validators;
 #endif
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.Jobs.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Validators;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using EnterpriseAdmin.Api.Modules.System.Services;
+using EnterpriseAdmin.Api.Modules.System.Persistence;
 using EnterpriseAdmin.Api.Modules.System.Validators;
 using FluentValidation;
 using Microsoft.AspNetCore.Http;
@@ -57,34 +62,43 @@ public sealed class BackendOptimizationTests
         public Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct) =>
             Task.FromResult(_user);
 
-        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct) =>
+        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(
+            PermissionScopeQuery query,
+            CancellationToken ct) =>
             Task.FromResult(AllScope);
 
         public Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(
-            Guid userId, string permissionCode, CancellationToken ct) =>
+            PermissionScopeQuery query,
+            CancellationToken ct) =>
             Task.FromResult((_user, AllScope));
 
         public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(
-            Guid userId, IReadOnlyCollection<string> permissionCodes, CancellationToken ct) =>
+            AnyPermissionQuery query,
+            CancellationToken ct) =>
             Task.FromResult(_user);
 
-        public IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope) =>
+        public IQueryable<T> ApplyUserScope<T>(
+            IQueryable<T> query,
+            Guid currentUserId,
+            EffectiveDataScope scope,
+            Expression<Func<T, Guid>> userIdSelector,
+            Expression<Func<T, Guid?>> departmentIdSelector) =>
             query;
 
+        public Task EnsureCanDelegateRolesAsync(UserAuthContext actor, IReadOnlyCollection<string> targetRoleNames, CancellationToken ct) =>
+            Task.CompletedTask;
+
         public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(
-            string permissionCode, Guid ownerId, Guid departmentId,
-            IReadOnlyList<DepartmentLink> departments, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<Guid>>([ownerId]);
+            AuthorizedUsersQuery query,
+            CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<Guid>>([query.OwnerId]);
     }
 
     private sealed class NoopAuditWriter : IAuditWriter
     {
         public bool HasRecordedDenial => false;
-        public void Stage(Guid? actorId, string actorName, string action, string resourceType, string? resourceId,
-            string outcome, string traceId, IDictionary<string, object?>? metadata = null) { }
-        public Task WriteImmediateAsync(Guid? actorId, string actorName, string action, string resourceType,
-            string? resourceId, string outcome, string traceId, IDictionary<string, object?>? metadata = null,
-            CancellationToken ct = default) => Task.CompletedTask;
+        public void Stage(AuditEventCommand command) { }
+        public Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     [Fact]
@@ -124,7 +138,8 @@ public sealed class BackendOptimizationTests
         Assert.Single(cached);
 
         // Create via service invalidates cache tag
-        await service.CreateAsync(Guid.NewGuid(), "trace-1", new CreateDictionaryRequest("via_svc", "ViaSvc", null), CancellationToken.None);
+        await service.CreateAsync(new CreateDictionaryCommand(
+            Guid.NewGuid(), "trace-1", new CreateDictionaryRequest("via_svc", "ViaSvc", null)), CancellationToken.None);
         var refreshed = await service.ListAsync(CancellationToken.None);
         Assert.Equal(3, refreshed.Count);
     }
@@ -170,6 +185,109 @@ public sealed class BackendOptimizationTests
     }
 
     [Fact]
+    public async Task SystemBrandFileAccess_UsesTheJobsAdapterForActiveLinksAndContent()
+    {
+        await using var db = CreateInMemoryDb();
+        var now = new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc);
+        var ownerId = Guid.NewGuid();
+        var fileId = Guid.NewGuid();
+        var logo = new StoredFile
+        {
+            Id = fileId,
+            StorageKey = "brand/logo.png",
+            OriginalFileName = "logo.png",
+            ContentType = "image/png",
+            SizeBytes = 12,
+            OwnerId = ownerId,
+            Purpose = SystemSettingValidator.BrandLogoPurpose,
+            Status = "Active",
+            CreatedAtUtc = now
+        };
+        db.Files.Add(logo);
+        db.FileLinks.Add(new FileLink
+        {
+            Id = Guid.NewGuid(),
+            FileId = fileId,
+            ResourceType = SystemSettingValidator.BrandLogoResourceType,
+            ResourceId = SystemSettingValidator.BrandLogoResourceId.ToString(),
+            Purpose = SystemSettingValidator.BrandLogoPurpose,
+            CreatedById = ownerId,
+            CreatedAtUtc = now
+        });
+        db.SystemSettings.Add(new SystemSetting
+        {
+            Key = SystemSettingValidator.SiteLogoFileId,
+            Value = fileId.ToString(),
+            Description = "Brand logo",
+            UpdatedAtUtc = now,
+            UpdatedById = ownerId,
+            RowVersion = Guid.NewGuid()
+        });
+        await db.SaveChangesAsync();
+
+        var storage = new InMemoryBrandFileStorage([1, 2, 3, 4]);
+        var validator = new SystemSettingValidator([]);
+        var access = new EfSystemBrandFileAccess(db, storage);
+        var settings = new SystemSettingsService(
+            db,
+            new AllowAllAuthScope(),
+            new NoopAuditWriter(),
+            validator,
+            fileStorage: storage,
+            brandFileAccess: access);
+
+        var brand = await settings.GetPublicBrandAsync(CancellationToken.None);
+        Assert.True(brand.HasCustomLogo);
+        Assert.Equal($"/api/v1/settings/brand-logo?v={db.SystemSettings.Single().RowVersion:N}", brand.LogoUrl);
+
+        var (stream, contentType) = await settings.OpenPublishedBrandLogoAsync(CancellationToken.None);
+        await using (stream)
+        {
+            Assert.Equal("image/png", contentType);
+            Assert.Equal(4, stream.Length);
+        }
+    }
+
+    [Fact]
+    public async Task SystemSettingAdminService_UpdatesRegisteredValuesAndReturnsResolvedSettings()
+    {
+        await using var db = CreateInMemoryDb();
+        var validator = new SystemSettingValidator([
+            new SettingDefinition(
+                SystemSettingValidator.SiteName,
+                "Default name",
+                "string",
+                "Site name",
+                value => value.Trim(),
+                "Invalid",
+                SystemSettingValidator.GroupBrand,
+                IsPublic: true)
+        ]);
+        var publicSettings = new SystemSettingsService(db, new AllowAllAuthScope(), new NoopAuditWriter(), validator);
+        var admin = new SystemSettingAdminService(
+            db,
+            new AllowAllAuthScope(),
+            new NoopAuditWriter(),
+            validator,
+            publicSettings,
+            TimeProvider.System,
+            new EfSystemSettingsReader(db, validator));
+        var userId = Guid.NewGuid();
+
+        var updated = await admin.UpdateAsync(new UpdateSettingsCommand(
+            userId,
+            new UpdateSettingsRequest(
+                new Dictionary<string, string> { [SystemSettingValidator.SiteName] = "  Updated name  " },
+                new Dictionary<string, string?> { [SystemSettingValidator.SiteName] = null }),
+            "trace-settings"), CancellationToken.None);
+
+        var setting = Assert.Single(updated);
+        Assert.Equal("Updated name", setting.Value);
+        Assert.NotNull(setting.RowVersion);
+        Assert.Equal(userId, (await db.SystemSettings.SingleAsync()).UpdatedById);
+    }
+
+    [Fact]
     public void RequestValidators_EnforceCrossFieldAndTrimmedRules()
     {
         var createDict = new CreateDictionaryRequestValidator();
@@ -197,5 +315,15 @@ public sealed class BackendOptimizationTests
 
         var fromLiterals = new OpenApiStringEnumAttribute("CNY", "USD", "EUR");
         Assert.Equal(["CNY", "USD", "EUR"], fromLiterals.Values);
+    }
+
+    private sealed class InMemoryBrandFileStorage(byte[] content) : IFileStorage
+    {
+        public long MaxUploadSizeBytes => 1024 * 1024;
+        public string CreateKey(string extension) => $"brand/{Guid.NewGuid():N}{extension}";
+        public Task WriteAsync(string storageKey, Stream stream, CancellationToken ct) => Task.CompletedTask;
+        public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken ct) =>
+            Task.FromResult<Stream?>(new MemoryStream(content, writable: false));
+        public Task DeleteAsync(string storageKey, CancellationToken ct) => Task.CompletedTask;
     }
 }

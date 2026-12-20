@@ -1,4 +1,3 @@
-import { handleApiErrorResponse, handleApiNetworkError } from '@/api/client';
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
 import type { EnqueuedJobResponse } from '@/features/jobs/types';
 import type {
@@ -12,26 +11,6 @@ import type {
   LoginLogSummaryDto,
 } from '../types';
 import type { PagedResult } from '@/api/types';
-
-async function fetchAuditDetailJson(url: string, signal?: AbortSignal): Promise<AuditEventDetailDto> {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: 'GET',
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-      signal,
-    });
-  } catch (err) {
-    handleApiNetworkError(err, { suppressGlobalError: true });
-  }
-
-  if (!response.ok) {
-    await handleApiErrorResponse(response, 'GET', { suppressGlobalError: true });
-  }
-
-  return (await response.json()) as AuditEventDetailDto;
-}
 
 export const auditApi = {
   list: (params: AuditEventListParams, signal?: AbortSignal) =>
@@ -78,11 +57,24 @@ export const auditApi = {
     ),
 
   getDetail: (id: string, signal?: AbortSignal) =>
-    fetchAuditDetailJson(`/api/v1/audit-events/${encodeURIComponent(id)}/detail`, signal),
+    unwrapOpenApi<AuditEventDetailDto>(
+      openapiClient.GET('/api/v1/audit-events/{id}/detail', {
+        params: { path: { id } },
+        signal,
+      }),
+      'GET',
+      { suppressGlobalError: true },
+    ),
 
   lookup: (refType: AuditReferenceType, refId: string, signal?: AbortSignal) => {
-    const query = new URLSearchParams({ refType, refId });
-    return fetchAuditDetailJson(`/api/v1/audit-events/lookup?${query.toString()}`, signal);
+    return unwrapOpenApi<AuditEventDetailDto>(
+      openapiClient.GET('/api/v1/audit-events/lookup', {
+        params: { query: { refType, refId } },
+        signal,
+      }),
+      'GET',
+      { suppressGlobalError: true },
+    );
   },
 
   listLoginLogs: (params: LoginLogListParams, signal?: AbortSignal) =>

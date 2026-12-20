@@ -38,6 +38,11 @@ vi.mock('@/app/providers/AuthContext', () => ({
     hasButton: () => true,
     isModuleEnabled: () => true,
   }),
+  useAuthAccess: () => ({
+    hasPermission: () => true,
+    hasButton: () => true,
+    isModuleEnabled: () => true,
+  }),
 }));
 
 vi.mock('@/app/providers/UserPreferencesContext', () => ({

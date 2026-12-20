@@ -34,14 +34,11 @@ internal sealed class ExpenseSubmittedHandler(
             return;
         }
 
-        var departments = await db.Departments.AsNoTracking()
-            .Select(d => new DepartmentLink(d.Id, d.ParentId))
-            .ToListAsync(ct);
         var recipients = await authorization.FindAuthorizedUsersAsync(
-            ExpensesModule.Approve,
+            new AuthorizedUsersQuery(ExpensesModule.Approve,
             submitted.ApplicantId,
             submitted.DepartmentId,
-            departments,
+            []),
             ct);
 
         var key = $"expense-submitted-{submitted.ExpenseId}-{submitted.Version:N}";
@@ -57,7 +54,13 @@ internal sealed class ExpenseSubmittedHandler(
         var staged = false;
         foreach (var id in recipients.Except(notified).Where(id => id != submitted.ApplicantId))
         {
-            notifications.Stage(id, message, $"/expenses/{submitted.ExpenseId}", key, createdAtUtc);
+            notifications.Stage(new StageNotificationCommand(
+                id,
+                string.Empty,
+                message,
+                $"/expenses/{submitted.ExpenseId}",
+                key,
+                createdAtUtc));
             staged = true;
         }
 

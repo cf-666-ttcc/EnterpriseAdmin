@@ -25,7 +25,8 @@ public sealed class DepartmentsController(DepartmentService service) : Controlle
     [RequirePermission(OrganizationModule.DepartmentsManage)]
     public async Task<ActionResult<DepartmentNodeDto>> Create([FromBody] CreateDepartmentRequest request, CancellationToken ct)
     {
-        var dto = await service.CreateAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, request, ct);
+        var dto = await service.CreateAsync(
+            new CreateDepartmentCommand(User.GetRequiredUserId(), HttpContext.TraceIdentifier, request), ct);
         return Created($"/api/v1/departments/{dto.Id}", dto);
     }
 
@@ -33,6 +34,7 @@ public sealed class DepartmentsController(DepartmentService service) : Controlle
     [RequirePermission(OrganizationModule.DepartmentsManage)]
     public async Task<ActionResult<DepartmentNodeDto>> Update(Guid id, [FromBody] UpdateDepartmentRequest request, CancellationToken ct)
     {
-        return Ok(await service.UpdateAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, id, request, ct));
+        return Ok(await service.UpdateAsync(
+            new UpdateDepartmentCommand(User.GetRequiredUserId(), HttpContext.TraceIdentifier, id, request), ct));
     }
 }

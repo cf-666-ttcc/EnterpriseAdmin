@@ -3,7 +3,7 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using Microsoft.EntityFrameworkCore;
 
-namespace EnterpriseAdmin.Api.Modules.Audit.Services;
+namespace EnterpriseAdmin.Api.Modules.Audit.Persistence;
 
 public sealed record AuditFilterCriteria(
     string? Action,

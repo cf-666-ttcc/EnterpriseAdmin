@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Observability;
+using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Jobs;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -12,10 +11,7 @@ namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
 public interface IMenuAuthorizationService
 {
     Task<IReadOnlyList<MenuItem>> GetAllMenusAsync(CancellationToken ct);
-    Task<UserNavigationResult> GetUserNavigationAsync(
-        IReadOnlyList<Guid> roleIds,
-        IReadOnlyList<string> userPermissionCodes,
-        CancellationToken ct);
+    Task<UserNavigationResult> GetUserNavigationAsync(UserNavigationQuery query, CancellationToken ct);
 }
 
 /// <summary>
@@ -43,10 +39,11 @@ public sealed class MenuAuthorizationService(
     private sealed record RoleNavigationAccess(bool IsSystemAdmin, IReadOnlyList<Guid> MenuIds);
 
     public async Task<UserNavigationResult> GetUserNavigationAsync(
-        IReadOnlyList<Guid> roleIds,
-        IReadOnlyList<string> userPermissionCodes,
+        UserNavigationQuery query,
         CancellationToken ct)
     {
+        var roleIds = query.RoleIds;
+        var userPermissionCodes = query.PermissionCodes;
         var allMenus = await GetAllMenusAsync(ct);
         if (allMenus.Count == 0)
         {
@@ -80,20 +77,11 @@ public sealed class MenuAuthorizationService(
             AuthCache.RolesRegionKey);
 
         HashSet<string>? enabledModuleSet = null;
-        if (moduleStates is ModuleStateProvider concrete)
+        if (moduleStates is not null)
         {
-            var snapshots = await concrete.GetAllSnapshotsAsync(ct);
+            var snapshots = await moduleStates.GetAllRuntimeSnapshotsAsync(ct);
             enabledModuleSet = snapshots
-                .Where(kv => kv.Value.Status is ModuleRuntimeStatus.Enabled or ModuleRuntimeStatus.Draining
-                    || (kv.Value.Status == ModuleRuntimeStatus.PendingRestart && kv.Value.DesiredStatus == ModuleRuntimeStatus.Disabled))
-                .Select(kv => kv.Key)
-                .ToHashSet(StringComparer.Ordinal);
-        }
-        else if (moduleStates is not null)
-        {
-            var statuses = await moduleStates.GetAllStatusesAsync(ct);
-            enabledModuleSet = statuses
-                .Where(kv => kv.Value is ModuleRuntimeStatus.Enabled or ModuleRuntimeStatus.Draining)
+                .Where(kv => kv.Value.IsAvailable)
                 .Select(kv => kv.Key)
                 .ToHashSet(StringComparer.Ordinal);
         }

@@ -2,15 +2,21 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Middleware;
+using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
+using EnterpriseAdmin.Api.Modules.Audit.Persistence;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Entities;
+using EnterpriseAdmin.Api.Modules.Auth.Persistence;
 using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.Jobs.Persistence;
 using EnterpriseAdmin.Api.Modules.Monitoring.Entities;
+using EnterpriseAdmin.Api.Modules.Monitoring.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -18,6 +24,7 @@ using EnterpriseAdmin.Api.Modules.System;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
+using EnterpriseAdmin.Api.Modules.System.Persistence;
 using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -45,25 +52,33 @@ public sealed class Phase6OpsControlUnitTests
         public Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct) =>
             Task.FromResult(new UserAuthContext(userId, "admin", "Admin", null, null, ["SystemAdmin"], [], []));
 
-        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct) =>
+        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(PermissionScopeQuery query, CancellationToken ct) =>
             Task.FromResult(new EffectiveDataScope(true, true, true, new HashSet<Guid>()));
 
-        public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(Guid userId, string permissionCode, CancellationToken ct) =>
-            (await GetCurrentUserContextAsync(userId, ct), await RequirePermissionAndScopeAsync(userId, permissionCode, ct));
+        public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(PermissionScopeQuery query, CancellationToken ct) =>
+            (await GetCurrentUserContextAsync(query.UserId, ct), await RequirePermissionAndScopeAsync(query, ct));
 
-        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(Guid userId, IReadOnlyCollection<string> permissionCodes, CancellationToken ct) =>
-            GetCurrentUserContextAsync(userId, ct);
+        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(AnyPermissionQuery query, CancellationToken ct) =>
+            GetCurrentUserContextAsync(query.UserId, ct);
 
-        public IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope) => query;
+        public Task EnsureCanDelegateRolesAsync(UserAuthContext actor, IReadOnlyCollection<string> targetRoleNames, CancellationToken ct) =>
+            Task.CompletedTask;
 
-        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(string permissionCode, Guid ownerId, Guid departmentId, IReadOnlyList<DepartmentLink> departments, CancellationToken ct) =>
+        public IQueryable<T> ApplyUserScope<T>(
+            IQueryable<T> query,
+            Guid currentUserId,
+            EffectiveDataScope scope,
+            System.Linq.Expressions.Expression<Func<T, Guid>> userIdSelector,
+            System.Linq.Expressions.Expression<Func<T, Guid?>> departmentIdSelector) => query;
+
+        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(AuthorizedUsersQuery query, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<Guid>>([]);
     }
 
     private static SystemSettingValidator BuildSystemValidator()
     {
         var services = new ServiceCollection();
-        SystemModule.Manifest.RegisterServices!(services);
+        SystemModule.RegisterServices(services);
         using var sp = services.BuildServiceProvider();
         return sp.GetRequiredService<SystemSettingValidator>();
     }
@@ -219,27 +234,27 @@ public sealed class Phase6OpsControlUnitTests
             httpContextAccessor: httpAccessor);
 
         var exLockout = await Assert.ThrowsAsync<ApiException>(() =>
-            settingsService.PatchGroupAsync(
+            settingsService.PatchGroupAsync(new PatchSettingGroupCommand(
                 Guid.NewGuid(),
                 SystemSettingValidator.GroupSecurity,
                 new PatchSettingGroupRequest(0, "Restrict IPs", new Dictionary<string, string?>
                 {
                     [SystemSettingValidator.AdminIpAllowlist] = "10.0.0.0/24"
                 }),
-                "trace-lockout",
-                CancellationToken.None));
+                "trace-lockout"), CancellationToken.None));
         Assert.Equal(400, exLockout.StatusCode);
         Assert.Equal("SECURITY_POLICY_SELF_LOCKOUT", exLockout.Code);
 
         // Including current IP succeeds
         var savedGroup = await settingsService.PatchGroupAsync(
+            new PatchSettingGroupCommand(
             Guid.NewGuid(),
             SystemSettingValidator.GroupSecurity,
             new PatchSettingGroupRequest(0, "Allow own CIDR", new Dictionary<string, string?>
             {
                 [SystemSettingValidator.AdminIpAllowlist] = "10.0.0.0/24,203.0.113.0/24"
             }),
-            "trace-ok",
+            "trace-ok"),
             CancellationToken.None);
         Assert.Equal(1, savedGroup.VersionNumber);
     }
@@ -290,7 +305,16 @@ public sealed class Phase6OpsControlUnitTests
         await db.SaveChangesAsync();
 
         var policyProvider = new StaticPolicyProvider(SecurityPolicySnapshot.Default with { RetentionCleanupEnabled = false });
-        var svc = new DataRetentionService(db, policyProvider, new AllowAllAuthScope(), new AuditWriter(db, timeProvider: clock), clock);
+        var svc = new DataRetentionService(policyProvider, new AllowAllAuthScope(),
+            new AuditWriter(db, timeProvider: clock),
+            [
+                new EfAuditDataRetentionStore(db),
+                new EfSessionDataRetentionStore(db),
+                new EfSystemDataRetentionStore(db),
+                new EfJobDataRetentionStore(db),
+                new EfMonitoringDataRetentionStore(db)
+            ],
+            clock);
 
         // Preview shows 1 eligible row in each of the 6 tables
         var preview = await svc.PreviewAsync(Guid.NewGuid(), CancellationToken.None);

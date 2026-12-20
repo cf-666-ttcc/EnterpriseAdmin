@@ -7,8 +7,6 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Organization.Services;
@@ -20,39 +18,34 @@ public sealed class PositionService : IPositionOperations
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
+    private readonly IPositionCategoryReader _categoryReader;
     private readonly TimeProvider _timeProvider;
 
     public PositionService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
+        IPositionCategoryReader categoryReader,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
+        _categoryReader = categoryReader;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     [AllowUnscopedQuery("Counts active users per position for positions already filtered by PositionsRead data scope")]
     public async Task<PagedResult<PositionDto>> ListAsync(
-        Guid currentUserId,
-        int? page,
-        int? pageSize,
-        Guid? departmentId,
-        bool? isActive,
-        string? keyword,
-        string? sortBy,
-        string? sortDir,
-        CancellationToken ct,
-        string? category = null,
-        DateTime? createdFromUtc = null,
-        DateTime? createdToUtc = null)
+        PositionListCommand command,
+        CancellationToken ct)
     {
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.PositionsRead, ct);
-        var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+        var currentUserId = command.CurrentUserId;
+        var filters = command.Filters;
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.PositionsRead), ct);
+        var (p, ps) = PaginationHelper.Normalize(filters.Page, filters.PageSize);
 
-        var ordered = Query(actor, scope, departmentId, isActive, keyword, sortBy, sortDir, category, createdFromUtc, createdToUtc);
+        var ordered = Query(new PositionQueryContext(actor, scope, filters));
         var total = await ordered.CountAsync(ct);
 
         var rows = await ordered
@@ -115,9 +108,11 @@ public sealed class PositionService : IPositionOperations
     }
 
     [AllowUnscopedQuery("Counts active users in target position after PositionsRead scope check")]
-    public async Task<PositionDto> GetByIdAsync(Guid currentUserId, Guid id, CancellationToken ct)
+    public async Task<PositionDto> GetByIdAsync(PositionLookupQuery lookup, CancellationToken ct)
     {
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.PositionsRead, ct);
+        var currentUserId = lookup.CurrentUserId;
+        var id = lookup.PositionId;
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.PositionsRead), ct);
 
         var row = await ApplyPositionReadScope(_dbContext.Positions.AsNoTracking(), actor, scope)
             .Where(p => p.Id == id)
@@ -168,51 +163,45 @@ public sealed class PositionService : IPositionOperations
     }
 
     public async Task<(Dictionary<string, Guid> Departments, HashSet<string> UsedCodes)> ResolveCodesAsync(
-        string[] departments, string[] codes, EffectiveDataScope scope, CancellationToken ct)
+        PositionCodeResolutionQuery query, CancellationToken ct)
     {
-        var active = _dbContext.Departments.AsNoTracking().Where(d => d.IsActive && departments.Contains(d.Code));
-        if (!scope.IsCompanyWide)
+        var active = _dbContext.Departments.AsNoTracking().Where(d => d.IsActive && query.Departments.Contains(d.Code));
+        if (!query.Scope.IsCompanyWide)
         {
-            var allowed = scope.AllowedDepartmentIds.ToArray();
+            var allowed = query.Scope.AllowedDepartmentIds.ToArray();
             active = active.Where(d => allowed.Contains(d.Id));
         }
         var map = await active.ToDictionaryAsync(d => d.Code, d => d.Id, ct);
-        var used = await _dbContext.Positions.Where(p => codes.Contains(p.Code)).Select(p => p.Code).ToHashSetAsync(ct);
+        var used = await _dbContext.Positions.Where(p => query.Codes.Contains(p.Code)).Select(p => p.Code).ToHashSetAsync(ct);
         return (map, used);
     }
 
-    public IQueryable<PositionExportRow> QueryForExport(
-        UserAuthContext actor,
-        EffectiveDataScope scope,
-        Guid? departmentId,
-        bool? isActive,
-        string? keyword,
-        string? sortBy,
-        string? sortDir,
-        string? category = null,
-        DateTime? createdFromUtc = null,
-        DateTime? createdToUtc = null) =>
-        Query(actor, scope, departmentId, isActive, keyword, sortBy, sortDir, category, createdFromUtc, createdToUtc)
+    public IQueryable<PositionExportRow> QueryForExport(PositionExportQuery query) =>
+        Query(query.Context)
             .Select(p => new PositionExportRow
             {
-                Id = p.Id, Code = p.Code, Name = p.Name, Department = p.Department!.Code, SortOrder = p.SortOrder
+                Id = p.Id,
+                Code = p.Code,
+                Name = p.Name,
+                Department = p.Department!.Code,
+                SortOrder = p.SortOrder
             });
 
-    Guid IPositionOperations.StageCreation(Guid owner, string actorName, string trace, CreatePositionRequest request) =>
-        StageCreation(owner, actorName, trace, request).Id;
+    Guid IPositionOperations.StageCreation(StagePositionCreationCommand command) =>
+        StageCreation(command).Id;
 
-    private IQueryable<Position> Query(
-        UserAuthContext actor,
-        EffectiveDataScope scope,
-        Guid? departmentId,
-        bool? isActive,
-        string? keyword,
-        string? sortBy,
-        string? sortDir,
-        string? category = null,
-        DateTime? createdFromUtc = null,
-        DateTime? createdToUtc = null)
+    private IQueryable<Position> Query(PositionQueryContext context)
     {
+        var actor = context.Actor;
+        var scope = context.Scope;
+        var departmentId = context.Filters.DepartmentId;
+        var isActive = context.Filters.IsActive;
+        var keyword = context.Filters.Keyword;
+        var sortBy = context.Filters.SortBy;
+        var sortDir = context.Filters.SortDir;
+        var category = context.Filters.Category;
+        var createdFromUtc = context.Filters.CreatedFromUtc;
+        var createdToUtc = context.Filters.CreatedToUtc;
         var query = ApplyPositionReadScope(_dbContext.Positions.AsNoTracking(), actor, scope);
 
         if (departmentId.HasValue)
@@ -266,8 +255,12 @@ public sealed class PositionService : IPositionOperations
         };
     }
 
-    private Position StageCreation(Guid currentUserId, string actorName, string traceId, CreatePositionRequest request)
+    private Position StageCreation(StagePositionCreationCommand command)
     {
+        var currentUserId = command.Owner;
+        var actorName = command.ActorName;
+        var traceId = command.TraceId;
+        var request = command.Request;
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         var position = new Position
         {
@@ -285,25 +278,31 @@ public sealed class PositionService : IPositionOperations
 
         _dbContext.Positions.Add(position);
         _auditWriter.Stage(
-            currentUserId,
-            actorName,
-            "positions.create",
-            "Position",
-            position.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["positionId"] = position.Id,
-                ["positionCode"] = position.Code,
-                ["departmentId"] = position.DepartmentId
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                actorName,
+                "positions.create",
+                "Position",
+                position.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["positionId"] = position.Id,
+                    ["positionCode"] = position.Code,
+                    ["departmentId"] = position.DepartmentId
+                }
+            )
+        );
         return position;
     }
 
-    public async Task<PositionDto> CreateAsync(Guid currentUserId, string traceId, CreatePositionRequest request, CancellationToken ct)
+    public async Task<PositionDto> CreateAsync(CreatePositionCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.PositionsManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var traceId = command.TraceId;
+        var request = command.Request;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.PositionsManage), ct);
 
         if (!manageScope.IsCompanyWide && !manageScope.AllowedDepartmentIds.Contains(request.DepartmentId))
         {
@@ -351,7 +350,8 @@ public sealed class PositionService : IPositionOperations
                 categoryLabel = await RequireActiveCategoryLabelAsync(normalizedCategory, token);
             }
 
-            var position = StageCreation(currentUserId, actor.DisplayName, traceId, request with { Category = normalizedCategory });
+            var position = StageCreation(new StagePositionCreationCommand(
+                currentUserId, actor.DisplayName, traceId, request with { Category = normalizedCategory }));
 
             await _dbContext.SaveChangesAsync(token);
 
@@ -374,9 +374,13 @@ public sealed class PositionService : IPositionOperations
     }
 
     [AllowUnscopedQuery("Checks global active user count in target position after PositionsManage scope validation")]
-    public async Task<PositionDto> UpdateAsync(Guid currentUserId, string traceId, Guid id, UpdatePositionRequest request, CancellationToken ct)
+    public async Task<PositionDto> UpdateAsync(UpdatePositionCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.PositionsManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var traceId = command.TraceId;
+        var id = command.PositionId;
+        var request = command.Request;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.PositionsManage), ct);
 
         return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
@@ -519,19 +523,22 @@ public sealed class PositionService : IPositionOperations
 
             position.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
             _auditWriter.Stage(
-                currentUserId,
-                actor.DisplayName,
-                auditAction,
-                "Position",
-                position.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["positionId"] = position.Id,
-                    ["positionCode"] = position.Code,
-                    ["departmentId"] = position.DepartmentId
-                });
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    currentUserId,
+                    actor.DisplayName,
+                    auditAction,
+                    "Position",
+                    position.Id.ToString(),
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["positionId"] = position.Id,
+                        ["positionCode"] = position.Code,
+                        ["departmentId"] = position.DepartmentId
+                    }
+                )
+            );
 
             await _dbContext.SaveChangesAsync(token);
 
@@ -561,14 +568,7 @@ public sealed class PositionService : IPositionOperations
 
     private async Task<string> RequireActiveCategoryLabelAsync(string categoryValue, CancellationToken ct)
     {
-        var label = await _dbContext.DictionaryItems
-            .AsNoTracking()
-            .Where(i => i.DictionaryType.Code == CategoryDictionaryCode
-                && i.DictionaryType.IsActive
-                && i.Value == categoryValue
-                && i.IsActive)
-            .Select(i => i.Label)
-            .FirstOrDefaultAsync(ct);
+        var label = await _categoryReader.GetActiveLabelAsync(CategoryDictionaryCode, categoryValue, ct);
 
         if (label is null)
         {
@@ -581,20 +581,8 @@ public sealed class PositionService : IPositionOperations
         return label;
     }
 
-    private async Task<Dictionary<string, string>> LoadCategoryLabelsAsync(string[] values, CancellationToken ct)
-    {
-        if (values.Length == 0)
-        {
-            return new Dictionary<string, string>(StringComparer.Ordinal);
-        }
-
-        // Include deactivated dictionary items so historical positions keep readable category labels.
-        return await _dbContext.DictionaryItems
-            .AsNoTracking()
-            .Where(i => i.DictionaryType.Code == CategoryDictionaryCode && values.Contains(i.Value))
-            .Select(i => new { i.Value, i.Label })
-            .ToDictionaryAsync(x => x.Value, x => x.Label, StringComparer.Ordinal, ct);
-    }
+    private Task<IReadOnlyDictionary<string, string>> LoadCategoryLabelsAsync(string[] values, CancellationToken ct) =>
+        _categoryReader.GetLabelsAsync(CategoryDictionaryCode, values, ct);
 
     private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
     {

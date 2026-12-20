@@ -10,7 +10,6 @@ using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
-using EnterpriseAdmin.Api.Modules.System.Domain;
 using Hangfire;
 using Hangfire.Dashboard;
 using Hangfire.States;
@@ -82,33 +81,28 @@ public sealed class UserJobDispatcher(
     IBackgroundJobClient hangfire,
     TimeProvider timeProvider)
 {
-    public Task<Guid?> FindExistingAsync(Guid ownerId, string jobType, string dedupKey, CancellationToken ct) =>
-        db.Jobs.Where(j => j.OwnerId == ownerId
-                && j.JobType == jobType
-                && j.DeduplicationKey == dedupKey
+    public Task<Guid?> FindExistingAsync(ExistingJobQuery query, CancellationToken ct) =>
+        db.Jobs.Where(j => j.OwnerId == query.OwnerId
+                && j.JobType == query.JobType
+                && j.DeduplicationKey == query.DeduplicationKey
                 && j.Status != BackgroundJobStatus.Failed)
             .Select(j => (Guid?)j.Id)
             .SingleOrDefaultAsync(ct);
 
-    public AppJob Stage<T>(
-        Guid ownerId,
-        string jobType,
-        T payload,
-        string? dedupKey = null,
-        string? correlationId = null)
+    public AppJob Stage<T>(StageJobCommand<T> command)
     {
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-        var resolvedCorrelationId = !string.IsNullOrWhiteSpace(correlationId)
-            ? correlationId
+        var resolvedCorrelationId = !string.IsNullOrWhiteSpace(command.CorrelationId)
+            ? command.CorrelationId
             : Activity.Current?.TraceId.ToString();
 
         var job = new AppJob
         {
             Id = Guid.CreateVersion7(),
-            JobType = jobType,
-            OwnerId = ownerId,
-            DeduplicationKey = dedupKey,
-            PayloadJson = payload is null ? null : JsonSerializer.Serialize(payload),
+            JobType = command.JobType,
+            OwnerId = command.OwnerId,
+            DeduplicationKey = command.DeduplicationKey,
+            PayloadJson = command.Payload is null ? null : JsonSerializer.Serialize(command.Payload),
             CorrelationId = resolvedCorrelationId is { Length: > 128 } ? resolvedCorrelationId[..128] : resolvedCorrelationId,
             CreatedAtUtc = utcNow,
             UpdatedAtUtc = utcNow
@@ -127,12 +121,12 @@ public sealed class UserJobDispatcher(
         string? correlationId = null,
         string queue = "default")
     {
-        if (dedupKey is not null && await FindExistingAsync(ownerId, jobType, dedupKey, ct) is Guid priorId)
+        if (dedupKey is not null && await FindExistingAsync(new ExistingJobQuery(ownerId, jobType, dedupKey), ct) is Guid priorId)
         {
             return priorId;
         }
 
-        var job = Stage(ownerId, jobType, payload, dedupKey, correlationId);
+        var job = Stage(new StageJobCommand<object?>(ownerId, jobType, payload, dedupKey, correlationId));
         try
         {
             await db.SaveChangesAsync(ct);
@@ -141,7 +135,7 @@ public sealed class UserJobDispatcher(
             && ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             db.Entry(job).State = EntityState.Detached;
-            if (await FindExistingAsync(ownerId, jobType, dedupKey, ct) is Guid existingId)
+            if (await FindExistingAsync(new ExistingJobQuery(ownerId, jobType, dedupKey), ct) is Guid existingId)
             {
                 return existingId;
             }
@@ -193,7 +187,7 @@ public sealed partial class JobExecutionHelper(
     AppDbContext db,
     AppMetrics metrics,
     TimeProvider timeProvider,
-    SystemSettingValidator settings,
+    ISystemSettingsReader settings,
     ILogger<JobExecutionHelper> logger,
     IFileStorage? storage = null,
     IModuleStateProvider? moduleStates = null)
@@ -301,7 +295,7 @@ public sealed partial class JobExecutionHelper(
 
                 var storageKey = storage.CreateKey(Path.GetExtension(result.FileName));
                 await storage.WriteAsync(storageKey, result.Content, ct);
-                var days = int.Parse(await settings.GetValueAsync(db, ExportsOptions.RetentionKey, ct), CultureInfo.InvariantCulture);
+                var days = int.Parse(await settings.GetValueAsync(ExportsOptions.RetentionKey, ct), CultureInfo.InvariantCulture);
                 var now = timeProvider.GetUtcNow().UtcDateTime;
 
                 db.Files.Add(new StoredFile

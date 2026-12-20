@@ -1,4 +1,3 @@
-using EnterpriseAdmin.Api.Modules.Audit.Controllers;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 
 namespace EnterpriseAdmin.Api.Modules.Audit.Contracts;
@@ -194,7 +193,7 @@ public interface IAuditTraceProvider
 
     Task<AuditTraceContribution?> TryResolveAsync(AuditTraceContext context, CancellationToken ct);
 
-    Task<AuditEvent?> TryFindAnchorEventAsync(string refType, string refId, CancellationToken ct) =>
+    Task<AuditEvent?> TryFindAnchorEventAsync(AuditResourceKey reference, CancellationToken ct) =>
         Task.FromResult<AuditEvent?>(null);
 }
 
@@ -204,7 +203,11 @@ public interface IAuditTraceProvider
 /// </summary>
 public interface IAuditJobTraceReader
 {
-    Task<JobTraceDto?> GetJobTraceAsync(Guid jobId, Guid viewerUserId, CancellationToken ct);
+    Task<JobTraceDto?> GetJobTraceAsync(JobTraceQuery query, CancellationToken ct);
 
-    Task<Guid?> FindLatestJobIdByDedupKeyAsync(Guid ownerId, string jobType, string deduplicationKey, CancellationToken ct);
+    Task<Guid?> FindLatestJobIdByDedupKeyAsync(JobDeduplicationQuery query, CancellationToken ct);
 }
+
+public sealed record JobTraceQuery(Guid JobId, Guid ViewerUserId);
+
+public sealed record JobDeduplicationQuery(Guid OwnerId, string JobType, string DeduplicationKey);

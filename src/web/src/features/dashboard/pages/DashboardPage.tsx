@@ -35,6 +35,7 @@ import { collectAccessibleMenuEntries } from '@/app/layout/MenuSearchModal';
 import { useUserPreferences } from '@/app/providers/UserPreferencesContext';
 import { arrayMove } from '@dnd-kit/sortable';
 import { SortableList } from '@/shared/components/SortableList';
+import { DeferredMount } from '@/shared/components/DeferredMount';
 import { isSafeInternalPath } from '@/shared/utils/navigation';
 import { renderMenuIcon } from '@/shared/utils/iconRegistry';
 import { useI18n } from '@/shared/i18n';
@@ -124,19 +125,27 @@ export const DashboardPage: React.FC = () => {
         render: () => {
           const CardComponent = spec.Component;
           return (
-            <ErrorBoundary key={spec.key}>
-              <Suspense
-                fallback={
-                  <ProCard title={t(spec.titleKey)}>
-                    <Skeleton active paragraph={{ rows: 3 }} />
-                  </ProCard>
-                }
-              >
-                <div data-testid={`dashboard-card-${spec.key}`}>
-                  <CardComponent />
-                </div>
-              </Suspense>
-            </ErrorBoundary>
+            <DeferredMount
+              fallback={
+                <ProCard title={t(spec.titleKey)}>
+                  <Skeleton active paragraph={{ rows: 3 }} />
+                </ProCard>
+              }
+            >
+              <ErrorBoundary key={spec.key}>
+                <Suspense
+                  fallback={
+                    <ProCard title={t(spec.titleKey)}>
+                      <Skeleton active paragraph={{ rows: 3 }} />
+                    </ProCard>
+                  }
+                >
+                  <div data-testid={`dashboard-card-${spec.key}`}>
+                    <CardComponent />
+                  </div>
+                </Suspense>
+              </ErrorBoundary>
+            </DeferredMount>
           );
         },
       }));
@@ -308,17 +317,26 @@ export const DashboardPage: React.FC = () => {
         <Col xs={24} lg={16}>
           <div className="page-stack">
             {dashboardWidgets.map((Widget, index) => (
-              <ErrorBoundary key={`widget-${index}`}>
-                <Suspense
-                  fallback={
-                    <ProCard>
-                      <Skeleton active />
-                    </ProCard>
-                  }
-                >
-                  <Widget />
-                </Suspense>
-              </ErrorBoundary>
+              <DeferredMount
+                key={`widget-${index}`}
+                fallback={
+                  <ProCard>
+                    <Skeleton active />
+                  </ProCard>
+                }
+              >
+                <ErrorBoundary>
+                  <Suspense
+                    fallback={
+                      <ProCard>
+                        <Skeleton active />
+                      </ProCard>
+                    }
+                  >
+                    <Widget />
+                  </Suspense>
+                </ErrorBoundary>
+              </DeferredMount>
             ))}
 
             {visibleCards.length === 0 ? (

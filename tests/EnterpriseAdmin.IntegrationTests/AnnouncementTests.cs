@@ -14,6 +14,7 @@ using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.System.Controllers;
+using EnterpriseAdmin.Api.Modules.System.Dtos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
@@ -68,7 +69,8 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
         using (var scope = app.Services.CreateScope())
         {
             var delivery = scope.ServiceProvider.GetRequiredService<DeliveryService>();
-            await Assert.ThrowsAsync<OperationCanceledException>(() => delivery.DeliverAsync(item.Id, job.Id, job.OwnerId, default));
+            await Assert.ThrowsAsync<OperationCanceledException>(() => delivery.DeliverAsync(
+                new AnnouncementDeliveryCommand(item.Id, job.Id, job.OwnerId), default));
         }
         app.AfterTransactionalSave = null;
         var delivered = db.Notifications.Where(n => n.EventKey == $"announcement:{item.Version}:inbox");
@@ -208,7 +210,7 @@ public sealed class AnnouncementTests(ITestOutputHelper output)
         await announcementJobs.RunDeliveryAsync(jobId, default);
         var deliveryService = scope.ServiceProvider.GetRequiredService<DeliveryService>();
         var job = await db.Jobs.SingleAsync(j => j.Id == jobId);
-        await deliveryService.DeliverAsync(item.Id, job.Id, job.OwnerId, default);
+        await deliveryService.DeliverAsync(new AnnouncementDeliveryCommand(item.Id, job.Id, job.OwnerId), default);
         Assert.Equal(expected, await db.Notifications.Where(n => n.EventKey == $"announcement:{item.Version}:inbox")
             .Select(n => n.RecipientId).Order().ToArrayAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await outsider.GetAsync(personal)).StatusCode);

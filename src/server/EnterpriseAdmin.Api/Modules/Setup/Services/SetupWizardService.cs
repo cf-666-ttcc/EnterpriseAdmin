@@ -6,6 +6,7 @@ using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -292,7 +293,7 @@ public sealed class SetupWizardService
             var enabledModulesList = enabledModuleSet.OrderBy(k => k, StringComparer.Ordinal).ToList();
 
             // 5. Stage setup.complete audit event
-            _auditWriter.Stage(
+            _auditWriter.Stage(new AuditEventCommand(
                 adminUserId,
                 adminDisplayName,
                 "setup.complete",
@@ -305,7 +306,7 @@ public sealed class SetupWizardService
                     ["edition"] = ModuleCatalog.Edition,
                     ["initializedMenusCount"] = menuInit.MenusCreated,
                     ["enabledModules"] = string.Join(",", enabledModulesList)
-                });
+                }));
 
             await _dbContext.SaveChangesAsync(token);
 

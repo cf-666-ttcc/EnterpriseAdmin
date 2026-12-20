@@ -6,13 +6,17 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.Jobs.Persistence;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Organization.Persistence;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.Profile.Dtos;
 using EnterpriseAdmin.Api.Modules.Profile.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Entities;
+using EnterpriseAdmin.Api.Modules.System.Services;
+using EnterpriseAdmin.Api.Modules.System.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -58,34 +62,32 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         var service = new ProfileService(
             db,
             new AuthorizationScopeService(db),
-            CreateValidator(),
+            new EfSystemSettingsReader(db, CreateValidator()),
             new AuditWriter(db, timeProvider: clock),
+            new EfAvatarFileManager(db),
+            new EfProfileAccountAccess(db),
             fileStorage: null,
             timeProvider: clock);
 
         // 1. Set dark theme in appearance group
         var appearance = await service.PatchPreferenceGroupAsync(
-            user.Id,
-            ProfileService.GroupAppearance,
-            new PatchPreferenceGroupRequest(
+            new PatchPreferenceGroupCommand(user.Id, ProfileService.GroupAppearance, new PatchPreferenceGroupRequest(
                 RowVersion: null,
                 Values: new Dictionary<string, JsonElement?>
                 {
                     ["navTheme"] = JsonSerializer.SerializeToElement("realDark")
-                }),
+                })),
             default);
         Assert.Equal("realDark", appearance.Effective["navTheme"].GetString());
 
         // 2. Set timezone only in locale group -> language and dark theme remain intact (F01-B)
         var locale = await service.PatchPreferenceGroupAsync(
-            user.Id,
-            ProfileService.GroupLocale,
-            new PatchPreferenceGroupRequest(
+            new PatchPreferenceGroupCommand(user.Id, ProfileService.GroupLocale, new PatchPreferenceGroupRequest(
                 RowVersion: null,
                 Values: new Dictionary<string, JsonElement?>
                 {
                     ["timezone"] = JsonSerializer.SerializeToElement("America/New_York")
-                }),
+                })),
             default);
         Assert.Equal("America/New_York", locale.Effective["timezone"].GetString());
         Assert.Equal("zh-CN", locale.Effective["locale"].GetString());
@@ -96,24 +98,21 @@ public sealed class PersonalCenterAndDefaultsUnitTests
 
         // 3. Stale rowVersion on same group returns 409 Conflict
         var conflict = await Assert.ThrowsAsync<ApiException>(() => service.PatchPreferenceGroupAsync(
-            user.Id,
-            ProfileService.GroupLocale,
-            new PatchPreferenceGroupRequest(
+            new PatchPreferenceGroupCommand(user.Id, ProfileService.GroupLocale, new PatchPreferenceGroupRequest(
                 RowVersion: Guid.NewGuid(),
                 Values: new Dictionary<string, JsonElement?>
                 {
                     ["timezone"] = JsonSerializer.SerializeToElement("UTC")
-                }),
+                })),
             default));
         Assert.Equal(409, conflict.StatusCode);
         Assert.Equal("PREFERENCE_VERSION_CONFLICT", conflict.Code);
 
         // 4. Reset locale to follow system -> admin changes site default -> user immediately sees new default
-        await service.PatchPreferenceGroupAsync(
+        await service.PatchPreferenceGroupAsync(new PatchPreferenceGroupCommand(
             user.Id,
             ProfileService.GroupLocale,
-            new PatchPreferenceGroupRequest(RowVersion: locale.RowVersion, ResetToDefault: true),
-            default);
+            new PatchPreferenceGroupRequest(RowVersion: locale.RowVersion, ResetToDefault: true)), default);
 
         db.SystemSettings.Add(new SystemSetting
         {
@@ -185,13 +184,16 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         var service = new ProfileService(
             db,
             new AuthorizationScopeService(db),
-            CreateValidator(),
+            new EfSystemSettingsReader(db, CreateValidator()),
             new AuditWriter(db, timeProvider: clock),
+            new EfAvatarFileManager(db),
+            new EfProfileAccountAccess(db),
             storage,
             clock);
 
         // 1. Save file1 as avatar -> linked, ExpiresAtUtc cleared, audit written
-        var saved1 = await service.UpdateAvatarAsync(user.Id, new UpdateAvatarRequest(file1.Id, user.AvatarRowVersion), "trace-1", default);
+        var saved1 = await service.UpdateAvatarAsync(
+            new UpdateAvatarCommand(user.Id, new UpdateAvatarRequest(file1.Id, user.AvatarRowVersion), "trace-1"), default);
         Assert.Equal(file1.Id, saved1.AvatarFileId);
         Assert.Single(await db.FileLinks.ToListAsync());
         Assert.Null((await db.Files.SingleAsync(f => f.Id == file1.Id)).ExpiresAtUtc);
@@ -199,7 +201,8 @@ public sealed class PersonalCenterAndDefaultsUnitTests
 
         // 2. Stale rowVersion conflict keeps file1 intact and leaves file2 unlinked (F01-C)
         var conflict = await Assert.ThrowsAsync<ApiException>(() =>
-            service.UpdateAvatarAsync(user.Id, new UpdateAvatarRequest(file2.Id, Guid.NewGuid()), "trace-2", default));
+            service.UpdateAvatarAsync(
+                new UpdateAvatarCommand(user.Id, new UpdateAvatarRequest(file2.Id, Guid.NewGuid()), "trace-2"), default));
         Assert.Equal(409, conflict.StatusCode);
         Assert.Equal("AVATAR_VERSION_CONFLICT", conflict.Code);
         Assert.Equal(file1.Id, (await db.Users.SingleAsync(u => u.Id == user.Id)).AvatarFileId);
@@ -215,7 +218,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         Assert.False(storage.Files.ContainsKey(file2.StorageKey));
 
         // 4. Delete avatar removes last link and schedules file1 for cleanup; repeated cleanup after retention is idempotent
-        var deleted = await service.DeleteAvatarAsync(user.Id, saved1.AvatarRowVersion, "trace-3", default);
+        var deleted = await service.DeleteAvatarAsync(new DeleteAvatarCommand(user.Id, saved1.AvatarRowVersion, "trace-3"), default);
         Assert.Null(deleted.AvatarFileId);
         Assert.Empty(await db.FileLinks.ToListAsync());
 
@@ -244,21 +247,22 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new AuditWriter(db, timeProvider: clock), [], fileStorage: null, timeProvider: clock);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), new AuditWriter(db, timeProvider: clock), [], fileStorage: null, timeProvider: clock);
         var purposes = fileCenter.GetPurposes();
         Assert.False(purposes.FileStorageEnabled);
 
         var restoreEx = await Assert.ThrowsAsync<ApiException>(() =>
-            fileCenter.RestoreMineAsync(user.Id, Guid.CreateVersion7(), "trace-disabled", default));
+            fileCenter.RestoreMineAsync(new UserFileCommand(user.Id, Guid.CreateVersion7(), "trace-disabled"), default));
         Assert.Equal(409, restoreEx.StatusCode);
         Assert.Equal("FILE_STORAGE_DISABLED", restoreEx.Code);
 
         // Profile preferences still work without IFileStorage
-        var profileService = new ProfileService(db, new AuthorizationScopeService(db), CreateValidator(), new AuditWriter(db, timeProvider: clock), fileStorage: null, timeProvider: clock);
+        var profileService = new ProfileService(db, new AuthorizationScopeService(db), new EfSystemSettingsReader(db, CreateValidator()), new AuditWriter(db, timeProvider: clock), new EfAvatarFileManager(db), new EfProfileAccountAccess(db), fileStorage: null, timeProvider: clock);
         var profile = await profileService.GetProfileAsync(user.Id, default);
         Assert.False(profile.FileStorageEnabled);
-        var patched = await profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupLocale, new PatchPreferenceGroupRequest(
-            Values: new Dictionary<string, JsonElement?> { ["timezone"] = JsonSerializer.SerializeToElement("UTC") }), default);
+        var patched = await profileService.PatchPreferenceGroupAsync(new PatchPreferenceGroupCommand(
+            user.Id, ProfileService.GroupLocale, new PatchPreferenceGroupRequest(
+                Values: new Dictionary<string, JsonElement?> { ["timezone"] = JsonSerializer.SerializeToElement("UTC") })), default);
         Assert.Equal("UTC", patched.Effective["timezone"].GetString());
     }
 
@@ -302,16 +306,18 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         db.Files.Add(expiredDeleted);
         await db.SaveChangesAsync();
 
-        var profileService = new ProfileService(db, new AuthorizationScopeService(db), CreateValidator(), new AuditWriter(db, timeProvider: clock), storage, clock);
+        var profileService = new ProfileService(db, new AuthorizationScopeService(db), new EfSystemSettingsReader(db, CreateValidator()), new AuditWriter(db, timeProvider: clock), new EfAvatarFileManager(db), new EfProfileAccountAccess(db), storage, clock);
 
         // Windows timezone ID must be rejected
         var tzEx = await Assert.ThrowsAsync<ApiException>(() =>
-            profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupLocale, new PatchPreferenceGroupRequest(
-                Values: new Dictionary<string, JsonElement?> { ["timezone"] = JsonSerializer.SerializeToElement("China Standard Time") }), default));
+            profileService.PatchPreferenceGroupAsync(new PatchPreferenceGroupCommand(
+                user.Id, ProfileService.GroupLocale, new PatchPreferenceGroupRequest(
+                    Values: new Dictionary<string, JsonElement?> { ["timezone"] = JsonSerializer.SerializeToElement("China Standard Time") })), default));
         Assert.Equal(400, tzEx.StatusCode);
 
         // Tables group accepts valid columnWidths and rejects out-of-range widths
-        var validWidths = await profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(
+        var validWidths = await profileService.PatchPreferenceGroupAsync(new PatchPreferenceGroupCommand(
+            user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(
             Values: new Dictionary<string, JsonElement?>
             {
                 ["organization.users"] = JsonSerializer.SerializeToElement(new
@@ -319,11 +325,12 @@ public sealed class PersonalCenterAndDefaultsUnitTests
                     density = "middle",
                     columnWidths = new Dictionary<string, double> { ["name"] = 240.4 }
                 })
-            }), default);
+            })), default);
         Assert.Equal(240, validWidths.Effective["organization.users"].GetProperty("columnWidths").GetProperty("name").GetInt32());
 
         var badWidthEx = await Assert.ThrowsAsync<ApiException>(() =>
-            profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(
+            profileService.PatchPreferenceGroupAsync(new PatchPreferenceGroupCommand(
+                user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(
                 RowVersion: validWidths.RowVersion,
                 Values: new Dictionary<string, JsonElement?>
                 {
@@ -331,7 +338,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
                     {
                         columnWidths = new Dictionary<string, int> { ["name"] = 20 }
                     })
-                }), default));
+                })), default));
         Assert.Equal(400, badWidthEx.StatusCode);
 
         // Tables group rejects > MaxTablePreferenceEntries
@@ -341,13 +348,14 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             tooMany[$"table.key_{i}"] = JsonSerializer.SerializeToElement(new { density = "small" });
         }
         var capEx = await Assert.ThrowsAsync<ApiException>(() =>
-            profileService.PatchPreferenceGroupAsync(user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(RowVersion: validWidths.RowVersion, Values: tooMany), default));
+            profileService.PatchPreferenceGroupAsync(new PatchPreferenceGroupCommand(
+                user.Id, ProfileService.GroupTables, new PatchPreferenceGroupRequest(RowVersion: validWidths.RowVersion, Values: tooMany)), default));
         Assert.Equal(400, capEx.StatusCode);
 
         // Restore rejects recycled file past its 24h retention window
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new AuditWriter(db, timeProvider: clock), [], storage, clock);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), new AuditWriter(db, timeProvider: clock), [], storage, clock);
         var expEx = await Assert.ThrowsAsync<ApiException>(() =>
-            fileCenter.RestoreMineAsync(user.Id, expiredDeleted.Id, "trace-expired-restore", default));
+            fileCenter.RestoreMineAsync(new UserFileCommand(user.Id, expiredDeleted.Id, "trace-expired-restore"), default));
         Assert.Equal(409, expEx.StatusCode);
         Assert.Equal("FILE_EXPIRED", expEx.Code);
     }

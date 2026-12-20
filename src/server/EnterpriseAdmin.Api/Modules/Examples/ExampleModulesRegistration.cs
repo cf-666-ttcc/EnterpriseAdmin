@@ -15,7 +15,7 @@ namespace EnterpriseAdmin.Api.Modules
     }
 }
 
-namespace EnterpriseAdmin.Api.Modules.Permissions
+namespace EnterpriseAdmin.Api.Modules.Permissions.Domain
 {
     public static partial class SodPolicyValidator
     {

@@ -1,4 +1,6 @@
 using System.Text.Json;
+using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Transfers.Dtos;
@@ -14,7 +16,7 @@ internal sealed record PositionExportRecurringPayload(
     string? Category = null);
 
 internal sealed class PositionsExportRecurringHandler(
-    AppDbContext db,
+    IIdentityRoleReader identityRoles,
     PositionTransfers transfers) : IRecurringTaskHandler
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -40,18 +42,16 @@ internal sealed class PositionsExportRecurringHandler(
             return;
         }
 
-        await transfers.ExportAsync(
+        await transfers.ExportAsync(new ExportPositionsCommand(
             ownerId.Value,
             new PositionExport("all", null, payload.DepartmentId, payload.IsActive, payload.Keyword, null, null, payload.Category),
-            ct);
+            null), ct);
     }
 
-    private async Task<Guid?> ResolveFallbackAdminIdAsync(CancellationToken ct) =>
-        await (from ur in db.UserRoles
-               join r in db.Roles on ur.RoleId equals r.Id
-               join u in db.Users on ur.UserId equals u.Id
-               where r.NormalizedName == "SYSTEMADMIN" && u.IsActive
-               orderby u.CreatedAtUtc
-               select (Guid?)u.Id)
-            .FirstOrDefaultAsync(ct);
+    [AllowUnscopedQuery("Recurring export fallback resolves an active SystemAdmin owner when the task has no creator.")]
+    private async Task<Guid?> ResolveFallbackAdminIdAsync(CancellationToken ct)
+    {
+        var ids = await identityRoles.GetActiveSystemAdminIdsAsync(ct);
+        return ids.Count > 0 ? ids[0] : null;
+    }
 }

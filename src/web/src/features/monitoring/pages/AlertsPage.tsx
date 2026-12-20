@@ -23,7 +23,7 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { PermissionGuard } from '@/shared/guards/PermissionGuard';
@@ -52,7 +52,7 @@ interface AlertSearchValues {
 export const AlertsPage: React.FC = () => {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission } = useAuthAccess();
   const { formatDateTime } = useDisplayFormat();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchForm] = Form.useForm<AlertSearchValues>();
@@ -131,7 +131,7 @@ export const AlertsPage: React.FC = () => {
         key: 'ruleName',
         width: 240,
         render: (_, record) => (
-          <Space direction="vertical" size={2}>
+          <Space orientation="vertical" size={2}>
             <Typography.Text strong>{record.ruleName}</Typography.Text>
             <Space size={4} wrap>
               <Typography.Text code style={{ fontSize: 12 }}>
@@ -148,7 +148,7 @@ export const AlertsPage: React.FC = () => {
         key: 'status',
         width: 170,
         render: (_, record) => (
-          <Space direction="vertical" size={4}>
+          <Space orientation="vertical" size={4}>
             <AlertStatusTag status={record.status} />
             {record.status !== 'Resolved' && !record.ruleCurrentlyEnabled && (
               <Tag color="default">{t('monitoring.ruleDisabledOpenBadge')}</Tag>
@@ -161,7 +161,7 @@ export const AlertsPage: React.FC = () => {
         key: 'observed',
         width: 190,
         render: (_, record) => (
-          <Space direction="vertical" size={2}>
+          <Space orientation="vertical" size={2}>
             <Typography.Text>
               {record.lastObservedValue !== null
                 ? `${record.lastObservedValue} ${record.unit}`
@@ -190,7 +190,7 @@ export const AlertsPage: React.FC = () => {
         width: 180,
         render: (_, record) =>
           record.acknowledgedAtUtc ? (
-            <Space direction="vertical" size={2}>
+            <Space orientation="vertical" size={2}>
               <span>{record.acknowledgedByName ?? '—'}</span>
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                 {formatDateTime(record.acknowledgedAtUtc)}
@@ -236,7 +236,7 @@ export const AlertsPage: React.FC = () => {
         key: 'name',
         width: 240,
         render: (_, record) => (
-          <Space direction="vertical" size={2}>
+          <Space orientation="vertical" size={2}>
             <Typography.Text strong>{record.name}</Typography.Text>
             <Space size={4} wrap>
               <Typography.Text code style={{ fontSize: 12 }}>
@@ -259,7 +259,7 @@ export const AlertsPage: React.FC = () => {
         key: 'condition',
         width: 180,
         render: (_, record) => (
-          <Space direction="vertical" size={2}>
+          <Space orientation="vertical" size={2}>
             <Typography.Text code style={{ fontSize: 12 }}>
               {record.metricKey}
             </Typography.Text>
@@ -289,7 +289,7 @@ export const AlertsPage: React.FC = () => {
         key: 'state',
         width: 210,
         render: (_, record) => (
-          <Space direction="vertical" size={4}>
+          <Space orientation="vertical" size={4}>
             <Tag color={record.isEnabled ? 'success' : 'default'}>
               {record.isEnabled ? t('jobs.recurringEnabled') : t('jobs.recurringDisabled')}
             </Tag>
@@ -382,7 +382,7 @@ export const AlertsPage: React.FC = () => {
             key: 'incidents',
             label: t('monitoring.tabIncidents'),
             children: (
-              <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
                 <SearchForm<AlertSearchValues>
                   form={searchForm}
                   onSearch={handleSearch}
@@ -426,7 +426,7 @@ export const AlertsPage: React.FC = () => {
                   <Alert
                     type="error"
                     showIcon
-                    message={t('monitoring.alertsLoadError')}
+                    title={t('monitoring.alertsLoadError')}
                     description={listError instanceof ApiError ? listError.localizedMessage : undefined}
                     action={
                       <Button size="small" onClick={() => void alertsQuery.refetch()}>
@@ -476,7 +476,7 @@ export const AlertsPage: React.FC = () => {
               <Alert
                 type="error"
                 showIcon
-                message={t('monitoring.rulesLoadError')}
+                title={t('monitoring.rulesLoadError')}
                 description={
                   rulesQuery.error instanceof ApiError
                     ? rulesQuery.error.localizedMessage
@@ -500,7 +500,7 @@ export const AlertsPage: React.FC = () => {
                 scroll={{ x: 1200 }}
                 expandable={{
                   expandedRowRender: (record) => (
-                    <Space direction="vertical" size={4}>
+                    <Space orientation="vertical" size={4}>
                       {record.description && <Typography.Text>{record.description}</Typography.Text>}
                       {record.statusRangeNote && (
                         <Typography.Text type="secondary">{record.statusRangeNote}</Typography.Text>

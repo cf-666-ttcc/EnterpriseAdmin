@@ -21,11 +21,13 @@ public sealed class MeController(ProfileService profileService) : ControllerBase
 
     [HttpPut("avatar")]
     public async Task<ActionResult<UserProfileDto>> UpdateAvatar([FromBody] UpdateAvatarRequest request, CancellationToken ct) =>
-        Ok(await profileService.UpdateAvatarAsync(User.GetRequiredUserId(), request, HttpContext.TraceIdentifier, ct));
+        Ok(await profileService.UpdateAvatarAsync(
+            new UpdateAvatarCommand(User.GetRequiredUserId(), request, HttpContext.TraceIdentifier), ct));
 
     [HttpDelete("avatar")]
     public async Task<ActionResult<UserProfileDto>> DeleteAvatar([FromQuery, BindRequired] Guid rowVersion, CancellationToken ct) =>
-        Ok(await profileService.DeleteAvatarAsync(User.GetRequiredUserId(), rowVersion, HttpContext.TraceIdentifier, ct));
+        Ok(await profileService.DeleteAvatarAsync(
+            new DeleteAvatarCommand(User.GetRequiredUserId(), rowVersion, HttpContext.TraceIdentifier), ct));
 
     [HttpGet("preferences")]
     public async Task<ActionResult<UserPreferencesDto>> GetPreferences(CancellationToken ct) =>
@@ -36,5 +38,6 @@ public sealed class MeController(ProfileService profileService) : ControllerBase
         string group,
         [FromBody] PatchPreferenceGroupRequest request,
         CancellationToken ct) =>
-        Ok(await profileService.PatchPreferenceGroupAsync(User.GetRequiredUserId(), group, request, ct));
+        Ok(await profileService.PatchPreferenceGroupAsync(
+            new PatchPreferenceGroupCommand(User.GetRequiredUserId(), group, request), ct));
 }

@@ -1,6 +1,9 @@
 using System.Text.RegularExpressions;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.EntityFrameworkCore;
 using NetArchTest.Rules;
 
@@ -32,13 +35,20 @@ public sealed partial class ArchitectureTests
 
     [Theory]
     [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.System(\..*)?$", "EnterpriseAdmin.Api.Modules.Announcements")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.System(\..*)?$", "EnterpriseAdmin.Api.Modules.Jobs")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.Organization(\..*)?$", "EnterpriseAdmin.Api.Modules.System")]
     [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.Announcements(\..*)?$", "EnterpriseAdmin.Api.Modules.System.Services")]
     [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.(Announcements|Transfers)(\..*)?$", "EnterpriseAdmin.Api.Modules.Jobs.Controllers")]
     [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.Transfers(\..*)?$", "EnterpriseAdmin.Api.Modules.Organization.Services")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.(Auth|Permissions)(\..*)?$", "EnterpriseAdmin.Api.Modules.ModuleManagement.Services")]
     [InlineData(@"^EnterpriseAdmin\.Api\.Modules\.(Announcements|Transfers)\.Services(\..*)?$", "Microsoft.AspNetCore.Mvc")]
     [InlineData(@".*\.Entities$", "Microsoft.AspNetCore.Mvc")]
+    [InlineData(@".*\.Entities$", "Microsoft.EntityFrameworkCore")]
     [InlineData(@".*\.Domain$", "Microsoft.AspNetCore.Mvc")]
+    [InlineData(@".*\.Domain$", "Microsoft.EntityFrameworkCore")]
     [InlineData(@".*\.Services$", "Microsoft.AspNetCore.Mvc")]
+    [InlineData(@".*\.Application$", "Microsoft.EntityFrameworkCore")]
+    [InlineData(@".*\.Application$", "EnterpriseAdmin.Api.Data")]
     [InlineData(@".*\.Dtos$", "Microsoft.EntityFrameworkCore")]
     [InlineData(@".*\.Persistence$", "Microsoft.AspNetCore.Mvc")]
 #if INCLUDE_EXAMPLE_MODULES
@@ -51,6 +61,282 @@ public sealed partial class ArchitectureTests
         Assert.NotEmpty(selected.GetTypes());
         var result = selected.ShouldNot().HaveDependencyOn(forbidden).GetResult();
         Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+    }
+
+    [Theory]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Application$", "Microsoft.AspNetCore.Http")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Application$", "Microsoft.AspNetCore.Mvc")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Application$", "Hangfire")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Application$", "DotNetCore.CAP")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Domain$", "Microsoft.AspNetCore.Http")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Domain$", "Microsoft.AspNetCore.Mvc")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Domain$", "Microsoft.EntityFrameworkCore")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Domain$", "Hangfire")]
+    [InlineData(@"^EnterpriseAdmin\.Api\.Modules\..*\.Domain$", "DotNetCore.CAP")]
+    public void Application_and_domain_layers_do_not_reference_http_or_infrastructure(string layer, string forbidden)
+    {
+        var selected = Types.InAssembly(typeof(AppDbContext).Assembly).That().ResideInNamespaceMatching(layer);
+        if (!selected.GetTypes().Any()) return;
+
+        var result = selected.ShouldNot().HaveDependencyOn(forbidden).GetResult();
+        Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+    }
+
+    [Fact]
+    public void User_controller_does_not_depend_on_entity_framework()
+    {
+        var result = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .HaveName("UsersController")
+            .ShouldNot()
+            .HaveDependencyOn("Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+    }
+
+    [Fact]
+    public void Settings_controller_does_not_depend_on_entity_framework()
+    {
+        var result = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .HaveName("SettingsController")
+            .ShouldNot()
+            .HaveDependencyOn("Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+    }
+
+    [Fact]
+    public void Controllers_do_not_depend_on_data_or_entity_framework()
+    {
+        var controllers = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .ResideInNamespaceMatching(@"^EnterpriseAdmin\.Api\.Modules\..*\.Controllers$");
+
+        var dataDependencies = controllers
+            .ShouldNot()
+            .HaveDependencyOn("EnterpriseAdmin.Api.Data")
+            .GetResult();
+        var efDependencies = controllers
+            .ShouldNot()
+            .HaveDependencyOn("Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        var actual = (dataDependencies.FailingTypeNames ?? [])
+            .Concat(efDependencies.FailingTypeNames ?? [])
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        Assert.Empty(actual);
+    }
+
+    [Fact]
+    public void Audit_application_query_does_not_depend_on_data_or_entity_framework()
+    {
+        var data = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .HaveName("AuditEventQueries")
+            .ShouldNot()
+            .HaveDependencyOn("EnterpriseAdmin.Api.Data")
+            .GetResult();
+        var ef = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .HaveName("AuditEventQueries")
+            .ShouldNot()
+            .HaveDependencyOn("Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        Assert.True(data.IsSuccessful, string.Join(", ", data.FailingTypeNames ?? []));
+        Assert.True(ef.IsSuccessful, string.Join(", ", ef.FailingTypeNames ?? []));
+    }
+
+    [Fact]
+    public void Notification_service_does_not_depend_on_data_or_entity_framework()
+    {
+        var data = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .HaveName("NotificationService")
+            .ShouldNot()
+            .HaveDependencyOn("EnterpriseAdmin.Api.Data")
+            .GetResult();
+        var ef = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .HaveName("NotificationService")
+            .ShouldNot()
+            .HaveDependencyOn("Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        Assert.True(data.IsSuccessful, string.Join(", ", data.FailingTypeNames ?? []));
+        Assert.True(ef.IsSuccessful, string.Join(", ", ef.FailingTypeNames ?? []));
+    }
+
+    [Fact]
+    public void Role_queries_application_does_not_depend_on_data_or_entity_framework()
+    {
+        var data = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .HaveName("RoleQueries")
+            .ShouldNot()
+            .HaveDependencyOn("EnterpriseAdmin.Api.Data")
+            .GetResult();
+        var ef = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .HaveName("RoleQueries")
+            .ShouldNot()
+            .HaveDependencyOn("Microsoft.EntityFrameworkCore")
+            .GetResult();
+
+        Assert.True(data.IsSuccessful, string.Join(", ", data.FailingTypeNames ?? []));
+        Assert.True(ef.IsSuccessful, string.Join(", ", ef.FailingTypeNames ?? []));
+    }
+
+    [Fact]
+    public void Architecture_dependency_rule_detects_a_forbidden_test_fixture()
+    {
+        var result = Types.InAssembly(typeof(ArchitectureTests).Assembly)
+            .That()
+            .HaveName(nameof(ForbiddenDataDependencyFixture))
+            .ShouldNot()
+            .HaveDependencyOn("EnterpriseAdmin.Api.Data")
+            .GetResult();
+
+        Assert.False(result.IsSuccessful);
+        Assert.Contains(
+            result.FailingTypeNames ?? [],
+            typeName => typeName.Contains(nameof(ForbiddenDataDependencyFixture), StringComparison.Ordinal));
+    }
+
+    private sealed class ForbiddenDataDependencyFixture(AppDbContext db)
+    {
+        public AppDbContext Context { get; } = db;
+    }
+
+    [Theory]
+    [InlineData("announcements", "organization")]
+    [InlineData("jobs", "organization")]
+    [InlineData("monitoring", "organization")]
+    [InlineData("profile", "organization")]
+    [InlineData("profile", "jobs")]
+    [InlineData("system", "organization")]
+    [InlineData("announcements", "jobs")]
+    [InlineData("announcements", "permissions")]
+    [InlineData("monitoring", "jobs")]
+    [InlineData("system", "permissions")]
+    public void Known_cross_module_data_dependencies_are_declared(string consumerKey, string dependencyKey)
+    {
+        var module = Assert.Single(ModuleCatalog.All, item => item.Key == consumerKey);
+        Assert.Contains(dependencyKey, module.Dependencies ?? []);
+    }
+
+    [Fact]
+    public void Module_manifest_dependencies_cover_direct_namespace_references()
+    {
+        var apiRoot = Path.Combine(FindRepoRoot(), "src", "server", "EnterpriseAdmin.Api", "Modules");
+        var modulesByKey = ModuleCatalog.All.ToDictionary(module => module.Key, StringComparer.Ordinal);
+        var namespaceByKey = modulesByKey.Keys.ToDictionary(
+            key => key,
+            key => key switch
+            {
+                "modulemanagement" => "ModuleManagement",
+                _ => char.ToUpperInvariant(key[0]) + key[1..]
+            },
+            StringComparer.Ordinal);
+        var moduleKeyByNamespace = namespaceByKey.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
+        var violations = new List<string>();
+
+        foreach (var (consumerKey, manifest) in modulesByKey)
+        {
+            var moduleDir = Path.Combine(apiRoot, namespaceByKey[consumerKey]);
+            if (!Directory.Exists(moduleDir)) continue;
+
+            var declared = (manifest.Dependencies ?? []).ToHashSet(StringComparer.Ordinal);
+            foreach (var file in Directory.EnumerateFiles(moduleDir, "*.cs", SearchOption.AllDirectories))
+            {
+                var source = File.ReadAllText(file);
+                foreach (Match match in Regex.Matches(
+                    source,
+                    @"EnterpriseAdmin\.Api\.Modules\.(?<namespace>[A-Z][A-Za-z0-9_]*)",
+                    RegexOptions.CultureInvariant))
+                {
+                    var namespaceName = match.Groups["namespace"].Value;
+                    if (!moduleKeyByNamespace.TryGetValue(namespaceName, out var dependencyKey)
+                        || string.Equals(dependencyKey, consumerKey, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    if (!declared.Contains(dependencyKey))
+                    {
+                        violations.Add($"{consumerKey} -> {dependencyKey}: {Path.GetRelativePath(apiRoot, file)}");
+                    }
+                }
+            }
+        }
+
+        var distinctViolations = violations.Distinct(StringComparer.Ordinal).ToArray();
+        Assert.True(distinctViolations.Length == 0, string.Join(Environment.NewLine, distinctViolations));
+    }
+
+    [Fact]
+    public void Organization_module_depends_only_on_shared_authorization_contracts()
+    {
+        var result = Types.InAssembly(typeof(AppDbContext).Assembly)
+            .That()
+            .ResideInNamespaceMatching(@"^EnterpriseAdmin\.Api\.Modules\.Organization(\..*)?$")
+            .ShouldNot()
+            .HaveDependencyOn("EnterpriseAdmin.Api.Modules.Permissions")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, string.Join(", ", result.FailingTypeNames ?? []));
+    }
+
+    [Fact]
+    public void Module_manifest_contains_business_metadata_only_and_registry_covers_catalog()
+    {
+        var manifestType = typeof(ModuleManifest);
+        Assert.Null(manifestType.GetProperty("RegisterServices"));
+        Assert.Null(manifestType.GetProperty("ConfigureModel"));
+
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        foreach (var module in ModuleCatalog.All)
+        {
+            ModuleRegistrationCatalog.RegisterServices(module.Key, services);
+        }
+    }
+
+    [Fact]
+    public void Monitoring_uses_file_and_user_contracts_instead_of_cross_module_dbsets()
+    {
+        var root = Path.Combine(FindRepoRoot(), "src", "server", "EnterpriseAdmin.Api", "Modules", "Monitoring");
+        var source = string.Join("\n", Directory.EnumerateFiles(root, "*.cs", SearchOption.AllDirectories)
+            .Select(File.ReadAllText));
+
+        Assert.DoesNotContain("db.Files", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("db.FileLinks", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("db.Users", source, StringComparison.Ordinal);
+        Assert.Contains("IFileStorageStatisticsReader", source, StringComparison.Ordinal);
+        Assert.Contains("IUserDirectoryReader", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Announcements_and_profile_do_not_query_foreign_module_entities()
+    {
+        var apiRoot = Path.Combine(FindRepoRoot(), "src", "server", "EnterpriseAdmin.Api", "Modules");
+        var announcements = string.Join("\n", Directory.EnumerateFiles(
+            Path.Combine(apiRoot, "Announcements"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
+        var profile = string.Join("\n", Directory.EnumerateFiles(
+            Path.Combine(apiRoot, "Profile"), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
+
+        Assert.DoesNotContain("db.Users", announcements, StringComparison.Ordinal);
+        Assert.DoesNotContain("db.Departments", announcements, StringComparison.Ordinal);
+        Assert.DoesNotContain("db.Roles", announcements, StringComparison.Ordinal);
+        Assert.DoesNotContain("db.UserRoles", announcements, StringComparison.Ordinal);
+        Assert.DoesNotContain("_dbContext.Files", profile, StringComparison.Ordinal);
+        Assert.DoesNotContain("_dbContext.FileLinks", profile, StringComparison.Ordinal);
+        Assert.Contains("IAudienceDirectory", announcements, StringComparison.Ordinal);
+        Assert.Contains("IAvatarFileManager", profile, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -119,6 +405,91 @@ public sealed partial class ArchitectureTests
 
         Assert.Empty(violations);
     }
+
+    [Fact]
+    public void ControlledDbSets_RoslynSyntaxRule_CoversQueriesAndAllowlistedExceptions()
+    {
+        var root = Path.Combine(FindRepoRoot(), "src", "server", "EnterpriseAdmin.Api", "Modules");
+        var controlled = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ExpenseRequests", "Assets", "Users"
+        };
+        var queryGuards = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ApplyDataScope", "ApplyUserScope", "Query", "Apply", "CanAccess"
+        };
+        var writeOperations = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Add", "AddAsync", "AddRange", "AddRangeAsync", "Remove", "RemoveRange", "Update", "UpdateRange"
+        };
+        var violations = new List<string>();
+        var observedControlledQueries = 0;
+        var observedAllowlistedQueries = 0;
+
+        foreach (var module in new[] { "Expenses", "Assets", "Organization", "Announcements", "Transfers" })
+        {
+            var moduleDir = Path.Combine(root, module);
+            if (!Directory.Exists(moduleDir)) continue;
+
+            foreach (var file in Directory.EnumerateFiles(moduleDir, "*.cs", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(moduleDir, file).Replace('\\', '/');
+                if (relative.StartsWith("Entities/", StringComparison.Ordinal)
+                    || relative.StartsWith("Persistence/", StringComparison.Ordinal)
+                    || relative.StartsWith("Dtos/", StringComparison.Ordinal)
+                    || relative.StartsWith("Contracts/", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var syntaxRoot = CSharpSyntaxTree.ParseText(File.ReadAllText(file)).GetRoot();
+                foreach (var method in syntaxRoot.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
+                {
+                    var accesses = method.DescendantNodes()
+                        .OfType<MemberAccessExpressionSyntax>()
+                        .Where(access => controlled.Contains(access.Name.Identifier.Text))
+                        .Where(access => !access.Ancestors().OfType<InvocationExpressionSyntax>()
+                            .Select(GetInvocationName)
+                            .Any(writeOperations.Contains))
+                        .ToArray();
+                    if (accesses.Length == 0) continue;
+
+                    observedControlledQueries += accesses.Length;
+                    var methodText = method.ToString();
+                    var guarded = method.DescendantNodes().OfType<InvocationExpressionSyntax>()
+                        .Select(GetInvocationName)
+                        .Any(queryGuards.Contains)
+                        || methodText.Contains("ApplicantId != currentUserId", StringComparison.Ordinal)
+                        || methodText.Contains("ApplicantId == currentUserId", StringComparison.Ordinal);
+                    var allowlisted = method.AttributeLists
+                        .SelectMany(list => list.Attributes)
+                        .Any(attribute => attribute.Name.ToString().EndsWith("AllowUnscopedQuery", StringComparison.Ordinal));
+
+                    if (allowlisted)
+                    {
+                        observedAllowlistedQueries += accesses.Length;
+                    }
+                    else if (!guarded)
+                    {
+                        var line = syntaxRoot.SyntaxTree.GetLineSpan(method.Span).StartLinePosition.Line + 1;
+                        violations.Add($"{module}/{relative}:{line}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(observedControlledQueries > 0, "The syntax rule must inspect the controlled DbSet collection.");
+        Assert.True(observedAllowlistedQueries > 0, "The syntax rule must preserve reviewed AllowUnscopedQuery exceptions.");
+        Assert.Empty(violations);
+    }
+
+    private static string GetInvocationName(InvocationExpressionSyntax invocation) =>
+        invocation.Expression switch
+        {
+            IdentifierNameSyntax identifier => identifier.Identifier.Text,
+            MemberAccessExpressionSyntax member => member.Name.Identifier.Text,
+            _ => string.Empty
+        };
 
     [Fact]
     public void SoftDeletableEntities_MustConfigureNamedSoftDeleteFilter()

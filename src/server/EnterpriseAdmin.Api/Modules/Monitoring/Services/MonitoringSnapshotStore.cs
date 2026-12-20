@@ -59,6 +59,10 @@ public sealed record PendingDatabaseOutage(
     string FailureSummary,
     string? TraceId);
 
+public sealed record SuccessfulMonitoringSample<TSample>(TSample Value, DateTime SampledAtUtc);
+
+public sealed record FailedMonitoringSample(DateTime AttemptedAtUtc, string ErrorSummary, string? TraceId = null);
+
 public sealed record SignalSampleRecord<T>(
     T? LastSuccessValue,
     DateTime? LastSuccessAtUtc,
@@ -114,27 +118,27 @@ public sealed class MonitoringSnapshotStore
     private SignalSampleRecord<BackgroundProcessingSample> _backgroundProcessing = SignalSampleRecord<BackgroundProcessingSample>.Empty;
     private PendingDatabaseOutage? _pendingDatabaseOutage;
 
-    public void RecordDatabaseSuccess(DatabaseProbeSample sample, DateTime sampledAtUtc)
+    public void RecordDatabaseSuccess(SuccessfulMonitoringSample<DatabaseProbeSample> sample)
     {
         lock (_gate)
         {
-            _database = new(sample, sampledAtUtc, sampledAtUtc, true, null);
+            _database = new(sample.Value, sample.SampledAtUtc, sample.SampledAtUtc, true, null);
         }
     }
 
-    public void RecordDatabaseFailure(DateTime attemptedAtUtc, string errorSummary, string? traceId)
+    public void RecordDatabaseFailure(FailedMonitoringSample sample)
     {
         lock (_gate)
         {
             _database = new(
                 _database.LastSuccessValue,
                 _database.LastSuccessAtUtc,
-                attemptedAtUtc,
+                sample.AttemptedAtUtc,
                 false,
-                errorSummary);
+                sample.ErrorSummary);
             _pendingDatabaseOutage = _pendingDatabaseOutage is null
-                ? new PendingDatabaseOutage(attemptedAtUtc, attemptedAtUtc, errorSummary, traceId)
-                : _pendingDatabaseOutage with { LastObservedFailedAtUtc = attemptedAtUtc, FailureSummary = errorSummary };
+                ? new PendingDatabaseOutage(sample.AttemptedAtUtc, sample.AttemptedAtUtc, sample.ErrorSummary, sample.TraceId)
+                : _pendingDatabaseOutage with { LastObservedFailedAtUtc = sample.AttemptedAtUtc, FailureSummary = sample.ErrorSummary };
         }
     }
 
@@ -153,66 +157,66 @@ public sealed class MonitoringSnapshotStore
         }
     }
 
-    public void RecordFileStorageSuccess(FileStorageProbeSample sample, DateTime sampledAtUtc)
+    public void RecordFileStorageSuccess(SuccessfulMonitoringSample<FileStorageProbeSample> sample)
     {
         lock (_gate)
         {
-            _fileStorage = new(sample, sampledAtUtc, sampledAtUtc, true, null);
+            _fileStorage = new(sample.Value, sample.SampledAtUtc, sample.SampledAtUtc, true, null);
         }
     }
 
-    public void RecordFileStorageFailure(DateTime attemptedAtUtc, string errorSummary)
+    public void RecordFileStorageFailure(FailedMonitoringSample sample)
     {
         lock (_gate)
         {
             _fileStorage = new(
                 _fileStorage.LastSuccessValue,
                 _fileStorage.LastSuccessAtUtc,
-                attemptedAtUtc,
+                sample.AttemptedAtUtc,
                 false,
-                errorSummary);
+                sample.ErrorSummary);
         }
     }
 
-    public void RecordApiPerformanceSuccess(ApiPerformanceSample sample, DateTime sampledAtUtc)
+    public void RecordApiPerformanceSuccess(SuccessfulMonitoringSample<ApiPerformanceSample> sample)
     {
         lock (_gate)
         {
-            _apiPerformance = new(sample, sampledAtUtc, sampledAtUtc, true, null);
+            _apiPerformance = new(sample.Value, sample.SampledAtUtc, sample.SampledAtUtc, true, null);
         }
     }
 
-    public void RecordApiPerformanceFailure(DateTime attemptedAtUtc, string errorSummary)
+    public void RecordApiPerformanceFailure(FailedMonitoringSample sample)
     {
         lock (_gate)
         {
             _apiPerformance = new(
                 _apiPerformance.LastSuccessValue,
                 _apiPerformance.LastSuccessAtUtc,
-                attemptedAtUtc,
+                sample.AttemptedAtUtc,
                 false,
-                errorSummary);
+                sample.ErrorSummary);
         }
     }
 
-    public void RecordBackgroundProcessingSuccess(BackgroundProcessingSample sample, DateTime sampledAtUtc)
+    public void RecordBackgroundProcessingSuccess(SuccessfulMonitoringSample<BackgroundProcessingSample> sample)
     {
         lock (_gate)
         {
-            _backgroundProcessing = new(sample, sampledAtUtc, sampledAtUtc, true, null);
+            _backgroundProcessing = new(sample.Value, sample.SampledAtUtc, sample.SampledAtUtc, true, null);
         }
     }
 
-    public void RecordBackgroundProcessingFailure(DateTime attemptedAtUtc, string errorSummary)
+    public void RecordBackgroundProcessingFailure(FailedMonitoringSample sample)
     {
         lock (_gate)
         {
             _backgroundProcessing = new(
                 _backgroundProcessing.LastSuccessValue,
                 _backgroundProcessing.LastSuccessAtUtc,
-                attemptedAtUtc,
+                sample.AttemptedAtUtc,
                 false,
-                errorSummary);
+                sample.ErrorSummary);
         }
     }
 

@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Alert,
   App as AntdApp,
@@ -34,11 +34,10 @@ import { flattenDepartments } from '@/features/organization/utils/departmentUtil
 import { renderMenuIcon } from '@/shared/utils/iconRegistry';
 import {
   MENU_TYPE_TAG,
-  collectAllMenuIds,
   collectAncestorIds,
-  collectSubtreeIds,
   filterMenuTree,
   indexMenuTree,
+  indexMenuSubtrees,
 } from '../utils/menuTreeUtils';
 import { rolesKeys, menusKeys } from '../api/queryKeys';
 import { departmentsKeys } from '@/features/organization/api/queryKeys';
@@ -549,19 +548,11 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
   });
 
   const menuTree = useMemo(() => menuTreeQuery.data ?? [], [menuTreeQuery.data]);
-  const allMenuIds = useMemo(() => collectAllMenuIds(menuTree), [menuTree]);
+  const { allIds: allMenuIds, subtreeIdsById } = useMemo(
+    () => indexMenuSubtrees(menuTree),
+    [menuTree],
+  );
   const menuById = useMemo(() => indexMenuTree(menuTree), [menuTree]);
-  const subtreeIdsById = useMemo(() => {
-    const map = new Map<string, string[]>();
-    const walk = (nodes: readonly MenuTreeNodeDto[]) => {
-      for (const n of nodes) {
-        map.set(n.id, collectSubtreeIds(n));
-        if (n.children.length > 0) walk(n.children);
-      }
-    };
-    walk(menuTree);
-    return map;
-  }, [menuTree]);
   const assignableDescIdsById = useMemo(() => {
     const map = new Map<string, string[]>();
     for (const [id, subtreeIds] of subtreeIdsById) {
@@ -578,20 +569,23 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
   );
 
   // Reset draft store synchronously without emitting during render, and refresh linked codes when menu tree loads
-  const [prevRoleKey, setPrevRoleKey] = useState<string>('');
+  const prevRoleKeyRef = useRef<string>('');
   const roleKey = grantRole ? `${grantRole.id}:${grantRole.rowVersion}` : '';
-  if (roleKey !== prevRoleKey) {
-    setPrevRoleKey(roleKey);
+  useEffect(() => {
+    if (roleKey === prevRoleKeyRef.current) return;
+    prevRoleKeyRef.current = roleKey;
     setMenuKeyword('');
     setApiKeyword('');
     setExpandedMenuKeys(null);
     store.reset(grantRole, menuById, false);
-  }
-  const [prevMenuById, setPrevMenuById] = useState(menuById);
-  if (menuById !== prevMenuById) {
-    setPrevMenuById(menuById);
+  }, [grantRole, menuById, roleKey, store]);
+
+  const prevMenuByIdRef = useRef(menuById);
+  useEffect(() => {
+    if (menuById === prevMenuByIdRef.current) return;
+    prevMenuByIdRef.current = menuById;
     store.recomputeLinkedCodes(menuById, false);
-  }
+  }, [menuById, store]);
 
   const filteringMenus = Boolean(deferredMenuKeyword.trim());
   const filteringCatalog = Boolean(deferredApiKeyword.trim());
@@ -944,7 +938,8 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
             loading={menuTreeQuery.isLoading}
             pagination={false}
             size="small"
-            scroll={{ x: 850 }}
+            virtual
+            scroll={{ x: 850, y: 420 }}
             expandable={{
               expandedRowKeys: effectiveExpandedMenuKeys,
               showExpandColumn: !filteringMenus,
@@ -976,7 +971,8 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
             loading={catalogQuery.isLoading}
             pagination={false}
             size="small"
-            scroll={{ x: 930 }}
+            virtual
+            scroll={{ x: 930, y: 420 }}
             locale={{ emptyText: <Empty description={filteringCatalog ? t('permissions.noApiMatch') : t('permissions.noApi')} /> }}
           />
         </Card>

@@ -42,7 +42,13 @@ export function PositionTransfers({ canImport, canExport, filter, current, selec
     queryKey: jobsKeys.detail(jobId),
     queryFn: ({ signal }) => jobsApi.get(jobId!, signal),
     enabled: !!jobId,
-    refetchInterval: ({ state }) => state.error || ['Failed', 'Succeeded'].includes(state.data?.status ?? '') ? false : 1000,
+    // Keep progress responsive without issuing a request every animation-sized second.
+    refetchInterval: ({ state }) =>
+      typeof document !== 'undefined' && document.visibilityState === 'hidden'
+        ? false
+        : state.error || ['Failed', 'Succeeded'].includes(state.data?.status ?? '')
+          ? false
+          : 2000,
   });
   const batch = useQuery({
     queryKey: positionsKeys.batch(result?.id),
@@ -108,7 +114,7 @@ export function PositionTransfers({ canImport, canExport, filter, current, selec
         width={680}
         onCancel={close}
         footer={null}
-        maskClosable={false}
+        mask={{ closable: false }}
       >
         <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           {jobId ? (

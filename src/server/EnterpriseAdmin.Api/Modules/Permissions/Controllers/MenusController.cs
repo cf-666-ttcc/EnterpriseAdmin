@@ -25,7 +25,8 @@ public sealed class MenusController(MenuService service) : ControllerBase
     [RequirePermission(PermissionsModule.MenusManage)]
     public async Task<ActionResult<MenuTreeNodeDto>> Create([FromBody] CreateMenuRequest request, CancellationToken ct)
     {
-        var dto = await service.CreateAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, request, ct);
+        var dto = await service.CreateAsync(
+            new CreateMenuCommand(User.GetRequiredUserId(), HttpContext.TraceIdentifier, request), ct);
         return Created($"/api/v1/menus/{dto.Id}", dto);
     }
 
@@ -33,14 +34,16 @@ public sealed class MenusController(MenuService service) : ControllerBase
     [RequirePermission(PermissionsModule.MenusManage)]
     public async Task<ActionResult<MenuTreeNodeDto>> Update(Guid id, [FromBody] UpdateMenuRequest request, CancellationToken ct)
     {
-        return Ok(await service.UpdateAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, id, request, ct));
+        return Ok(await service.UpdateAsync(
+            new UpdateMenuCommand(User.GetRequiredUserId(), HttpContext.TraceIdentifier, id, request), ct));
     }
 
     [HttpDelete("{id:guid}")]
     [RequirePermission(PermissionsModule.MenusManage)]
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
-        await service.DeleteAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, id, ct);
+        await service.DeleteAsync(new DeleteMenuCommand(
+            User.GetRequiredUserId(), HttpContext.TraceIdentifier, id), ct);
         return NoContent();
     }
 }

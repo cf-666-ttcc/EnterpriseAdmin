@@ -15,13 +15,13 @@ namespace EnterpriseAdmin.Api.Modules.Expenses.Services;
 
 public interface IExpenseService
 {
-    Task<ExpenseRequestDto> CreateAsync(Guid currentUserId, CreateExpenseRequest request, string traceId, CancellationToken ct);
-    Task<ExpenseRequestDto> UpdateAsync(Guid currentUserId, Guid expenseId, UpdateExpenseRequest request, string traceId, CancellationToken ct);
-    Task<ExpenseRequestDto> SubmitAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
-    Task<ExpenseRequestDto> ApproveAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
-    Task<ExpenseRequestDto> RejectAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
-    Task<ExpenseRequestDto> WithdrawAsync(Guid currentUserId, Guid expenseId, ExpenseActionRequest request, string traceId, CancellationToken ct);
-    Task DeleteAsync(Guid currentUserId, Guid expenseId, string? rowVersion, string traceId, CancellationToken ct);
+    Task<ExpenseRequestDto> CreateAsync(CreateExpenseCommand command, CancellationToken ct);
+    Task<ExpenseRequestDto> UpdateAsync(UpdateExpenseCommand command, CancellationToken ct);
+    Task<ExpenseRequestDto> SubmitAsync(ExpenseActionCommand command, CancellationToken ct);
+    Task<ExpenseRequestDto> ApproveAsync(ExpenseActionCommand command, CancellationToken ct);
+    Task<ExpenseRequestDto> RejectAsync(ExpenseActionCommand command, CancellationToken ct);
+    Task<ExpenseRequestDto> WithdrawAsync(ExpenseActionCommand command, CancellationToken ct);
+    Task DeleteAsync(DeleteExpenseCommand command, CancellationToken ct);
 }
 
 public sealed class ExpenseService : IExpenseService
@@ -49,13 +49,12 @@ public sealed class ExpenseService : IExpenseService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public async Task<ExpenseRequestDto> CreateAsync(
-        Guid currentUserId,
-        CreateExpenseRequest request,
-        string traceId,
-        CancellationToken ct)
+    public async Task<ExpenseRequestDto> CreateAsync(CreateExpenseCommand command, CancellationToken ct)
     {
-        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(currentUserId, ExpensesModule.Create, ct);
+        var currentUserId = command.CurrentUserId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, ExpensesModule.Create), ct);
 
         if (!userContext.DepartmentId.HasValue)
         {
@@ -93,19 +92,22 @@ public sealed class ExpenseService : IExpenseService
         });
 
         _auditWriter.Stage(
-            currentUserId,
-            userContext.DisplayName,
-            "expenses.create",
-            "ExpenseRequest",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["amount"] = MoneyValidator.FormatAmount(amount),
-                ["currency"] = currency,
-                ["departmentId"] = entity.DepartmentIdSnapshot
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.create",
+                "ExpenseRequest",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["amount"] = MoneyValidator.FormatAmount(amount),
+                    ["currency"] = currency,
+                    ["departmentId"] = entity.DepartmentIdSnapshot
+                }
+            )
+        );
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -114,13 +116,14 @@ public sealed class ExpenseService : IExpenseService
     }
 
     public async Task<ExpenseRequestDto> UpdateAsync(
-        Guid currentUserId,
-        Guid expenseId,
-        UpdateExpenseRequest request,
-        string traceId,
+        UpdateExpenseCommand command,
         CancellationToken ct)
     {
-        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(currentUserId, ExpensesModule.Create, ct);
+        var currentUserId = command.CurrentUserId;
+        var expenseId = command.ExpenseId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, ExpensesModule.Create), ct);
 
         var expense = await _dbContext.ExpenseRequests
             .Include(e => e.Applicant)
@@ -142,32 +145,36 @@ public sealed class ExpenseService : IExpenseService
         expense.RowVersion = Guid.NewGuid();
 
         _auditWriter.Stage(
-            currentUserId,
-            userContext.DisplayName,
-            "expenses.update",
-            "ExpenseRequest",
-            expense.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["amount"] = MoneyValidator.FormatAmount(expense.Amount),
-                ["currency"] = expense.Currency,
-                ["departmentId"] = expense.DepartmentIdSnapshot
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.update",
+                "ExpenseRequest",
+                expense.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["amount"] = MoneyValidator.FormatAmount(expense.Amount),
+                    ["currency"] = expense.Currency,
+                    ["departmentId"] = expense.DepartmentIdSnapshot
+                }
+            )
+        );
 
         await _dbContext.SaveChangesAsync(ct);
         return MapToDto(expense);
     }
 
     public async Task<ExpenseRequestDto> SubmitAsync(
-        Guid currentUserId,
-        Guid expenseId,
-        ExpenseActionRequest request,
-        string traceId,
+        ExpenseActionCommand command,
         CancellationToken ct)
     {
-        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(currentUserId, ExpensesModule.Create, ct);
+        var currentUserId = command.CurrentUserId;
+        var expenseId = command.ExpenseId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, ExpensesModule.Create), ct);
 
         if (!userContext.DepartmentId.HasValue)
         {
@@ -199,19 +206,22 @@ public sealed class ExpenseService : IExpenseService
         });
 
         _auditWriter.Stage(
-            currentUserId,
-            userContext.DisplayName,
-            "expenses.submit",
-            "ExpenseRequest",
-            expense.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["fromStatus"] = fromStatus,
-                ["toStatus"] = expense.Status.ToString(),
-                ["departmentId"] = expense.DepartmentIdSnapshot
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.submit",
+                "ExpenseRequest",
+                expense.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["fromStatus"] = fromStatus,
+                    ["toStatus"] = expense.Status.ToString(),
+                    ["departmentId"] = expense.DepartmentIdSnapshot
+                }
+            )
+        );
 
         await _eventBus.SaveAndPublishAsync(
             _dbContext,
@@ -228,13 +238,14 @@ public sealed class ExpenseService : IExpenseService
     }
 
     public async Task<ExpenseRequestDto> ApproveAsync(
-        Guid currentUserId,
-        Guid expenseId,
-        ExpenseActionRequest request,
-        string traceId,
+        ExpenseActionCommand command,
         CancellationToken ct)
     {
-        var (userContext, approveScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, ExpensesModule.Approve, ct);
+        var currentUserId = command.CurrentUserId;
+        var expenseId = command.ExpenseId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (userContext, approveScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, ExpensesModule.Approve), ct);
 
         var expense = await _dbContext.ExpenseRequests
             .Include(e => e.Applicant)
@@ -255,15 +266,23 @@ public sealed class ExpenseService : IExpenseService
         catch (ApiException ex) when (ex.Code == "EXPENSE_SELF_APPROVAL_FORBIDDEN")
         {
             await _auditWriter.WriteImmediateAsync(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.approve",
-                "ExpenseRequest",
-                expense.Id.ToString(),
-                "Denied",
-                traceId,
-                new Dictionary<string, object?> { ["failureCode"] = ex.Code, ["departmentId"] = expense.DepartmentIdSnapshot },
-                ct);
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    currentUserId,
+                    userContext.DisplayName,
+                    "expenses.approve",
+                    "ExpenseRequest",
+                    expense.Id.ToString(),
+                    "Denied",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["failureCode"] = ex.Code,
+                        ["departmentId"] = expense.DepartmentIdSnapshot
+                    }
+                ),
+
+                ct
+            );
             throw;
         }
 
@@ -279,35 +298,44 @@ public sealed class ExpenseService : IExpenseService
         });
 
         _auditWriter.Stage(
-            currentUserId,
-            userContext.DisplayName,
-            "expenses.approve",
-            "ExpenseRequest",
-            expense.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["fromStatus"] = fromStatus,
-                ["toStatus"] = expense.Status.ToString(),
-                ["departmentId"] = expense.DepartmentIdSnapshot
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.approve",
+                "ExpenseRequest",
+                expense.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["fromStatus"] = fromStatus,
+                    ["toStatus"] = expense.Status.ToString(),
+                    ["departmentId"] = expense.DepartmentIdSnapshot
+                }
+            )
+        );
 
-        _notifications.Stage(expense.ApplicantId, new NotificationMessage("expense.approved", []), $"/expenses/{expense.Id}",
-            $"expense-approved-{expense.Id}-{expense.RowVersion:N}", utcNow);
+        _notifications.Stage(new StageNotificationCommand(
+            expense.ApplicantId,
+            string.Empty,
+            new NotificationMessage("expense.approved", []),
+            $"/expenses/{expense.Id}",
+            $"expense-approved-{expense.Id}-{expense.RowVersion:N}",
+            utcNow));
 
         await _dbContext.SaveChangesAsync(ct);
         return MapToDto(expense);
     }
 
     public async Task<ExpenseRequestDto> RejectAsync(
-        Guid currentUserId,
-        Guid expenseId,
-        ExpenseActionRequest request,
-        string traceId,
+        ExpenseActionCommand command,
         CancellationToken ct)
     {
-        var (userContext, approveScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, ExpensesModule.Approve, ct);
+        var currentUserId = command.CurrentUserId;
+        var expenseId = command.ExpenseId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (userContext, approveScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, ExpensesModule.Approve), ct);
 
         var expense = await _dbContext.ExpenseRequests
             .Include(e => e.Applicant)
@@ -328,15 +356,23 @@ public sealed class ExpenseService : IExpenseService
         catch (ApiException ex) when (ex.Code == "EXPENSE_SELF_APPROVAL_FORBIDDEN")
         {
             await _auditWriter.WriteImmediateAsync(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.reject",
-                "ExpenseRequest",
-                expense.Id.ToString(),
-                "Denied",
-                traceId,
-                new Dictionary<string, object?> { ["failureCode"] = ex.Code, ["departmentId"] = expense.DepartmentIdSnapshot },
-                ct);
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    currentUserId,
+                    userContext.DisplayName,
+                    "expenses.reject",
+                    "ExpenseRequest",
+                    expense.Id.ToString(),
+                    "Denied",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["failureCode"] = ex.Code,
+                        ["departmentId"] = expense.DepartmentIdSnapshot
+                    }
+                ),
+
+                ct
+            );
             throw;
         }
 
@@ -352,34 +388,43 @@ public sealed class ExpenseService : IExpenseService
         });
 
         _auditWriter.Stage(
-            currentUserId,
-            userContext.DisplayName,
-            "expenses.reject",
-            "ExpenseRequest",
-            expense.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["fromStatus"] = fromStatus,
-                ["toStatus"] = expense.Status.ToString(),
-                ["reason"] = request.Reason!.Trim()
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.reject",
+                "ExpenseRequest",
+                expense.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["fromStatus"] = fromStatus,
+                    ["toStatus"] = expense.Status.ToString(),
+                    ["reason"] = request.Reason!.Trim()
+                }
+            )
+        );
 
-        _notifications.Stage(expense.ApplicantId, new NotificationMessage("expense.rejected", []), $"/expenses/{expense.Id}",
-            $"expense-rejected-{expense.Id}-{expense.RowVersion:N}", utcNow);
+        _notifications.Stage(new StageNotificationCommand(
+            expense.ApplicantId,
+            string.Empty,
+            new NotificationMessage("expense.rejected", []),
+            $"/expenses/{expense.Id}",
+            $"expense-rejected-{expense.Id}-{expense.RowVersion:N}",
+            utcNow));
 
         await _dbContext.SaveChangesAsync(ct);
         return MapToDto(expense);
     }
 
     public async Task<ExpenseRequestDto> WithdrawAsync(
-        Guid currentUserId,
-        Guid expenseId,
-        ExpenseActionRequest request,
-        string traceId,
+        ExpenseActionCommand command,
         CancellationToken ct)
     {
+        var currentUserId = command.CurrentUserId;
+        var expenseId = command.ExpenseId;
+        var request = command.Request;
+        var traceId = command.TraceId;
         var userContext = await _authScope.GetCurrentUserContextAsync(currentUserId, ct);
         var hasCreate = userContext.Grants.Any(g => string.Equals(g.PermissionCode, ExpensesModule.Create, StringComparison.Ordinal));
         if (!hasCreate)
@@ -414,31 +459,35 @@ public sealed class ExpenseService : IExpenseService
         });
 
         _auditWriter.Stage(
-            currentUserId,
-            userContext.DisplayName,
-            "expenses.withdraw",
-            "ExpenseRequest",
-            expense.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["fromStatus"] = fromStatus,
-                ["toStatus"] = expense.Status.ToString()
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.withdraw",
+                "ExpenseRequest",
+                expense.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["fromStatus"] = fromStatus,
+                    ["toStatus"] = expense.Status.ToString()
+                }
+            )
+        );
 
         await _dbContext.SaveChangesAsync(ct);
         return MapToDto(expense);
     }
 
     public async Task DeleteAsync(
-        Guid currentUserId,
-        Guid expenseId,
-        string? rowVersion,
-        string traceId,
+        DeleteExpenseCommand command,
         CancellationToken ct)
     {
-        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(currentUserId, ExpensesModule.Create, ct);
+        var currentUserId = command.CurrentUserId;
+        var expenseId = command.ExpenseId;
+        var rowVersion = command.RowVersion;
+        var traceId = command.TraceId;
+        var (userContext, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, ExpensesModule.Create), ct);
 
         var expense = await _dbContext.ExpenseRequests
             .FirstOrDefaultAsync(e => e.Id == expenseId, ct);
@@ -463,18 +512,21 @@ public sealed class ExpenseService : IExpenseService
         });
 
         _auditWriter.Stage(
-            currentUserId,
-            userContext.DisplayName,
-            "expenses.delete",
-            "ExpenseRequest",
-            expense.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["fromStatus"] = fromStatus,
-                ["departmentId"] = expense.DepartmentIdSnapshot
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                userContext.DisplayName,
+                "expenses.delete",
+                "ExpenseRequest",
+                expense.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["fromStatus"] = fromStatus,
+                    ["departmentId"] = expense.DepartmentIdSnapshot
+                }
+            )
+        );
 
         await _dbContext.SaveChangesAsync(ct);
     }

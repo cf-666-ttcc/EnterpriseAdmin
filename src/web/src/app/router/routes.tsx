@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from 'react';
-import { App, Button, Result, Space, Spin, Typography } from 'antd';
+import { App, Button, Result, Skeleton, Space, Spin, Typography } from 'antd';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { useAuth } from '../providers/AuthContext';
@@ -31,8 +31,9 @@ const DynamicMenuFallback = lazy(() =>
 );
 
 const PageLoadingFallback: React.FC = () => (
-  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '64px 0' }}>
-    <Spin />
+  <div className="page-stack" aria-busy="true" style={{ padding: 24 }}>
+    <Skeleton active title={{ width: '32%' }} paragraph={{ rows: 1 }} />
+    <Skeleton active title={false} paragraph={{ rows: 5 }} />
   </div>
 );
 

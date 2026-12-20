@@ -4,8 +4,6 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Announcements.Dtos;
 using EnterpriseAdmin.Api.Modules.Announcements.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,14 +18,14 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
         && !a.ScheduledCancelledAtUtc.HasValue
         && !a.PublishFailedAtUtc.HasValue;
 
-    internal static string ResolveStatus(
-        DateTime? publishedAtUtc,
-        DateTime? withdrawnAtUtc,
-        DateTime? scheduledAtUtc,
-        DateTime? scheduledCancelledAtUtc,
-        DateTime? publishExpiresAtUtc,
-        DateTime? publishFailedAtUtc)
+    internal static string ResolveStatus(AnnouncementStatus status)
     {
+        var publishedAtUtc = status.PublishedAtUtc;
+        var withdrawnAtUtc = status.WithdrawnAtUtc;
+        var scheduledAtUtc = status.ScheduledAtUtc;
+        var scheduledCancelledAtUtc = status.ScheduledCancelledAtUtc;
+        var publishExpiresAtUtc = status.PublishExpiresAtUtc;
+        var publishFailedAtUtc = status.PublishFailedAtUtc;
         if (withdrawnAtUtc.HasValue) return "Withdrawn";
         if (publishedAtUtc.HasValue) return "Published";
         if (publishFailedAtUtc.HasValue)
@@ -56,8 +54,8 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
         a.Files,
         a.PublishedAtUtc,
         a.WithdrawnAtUtc,
-        ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc,
-            a.ScheduledCancelledAtUtc, a.PublishExpiresAtUtc, a.PublishFailedAtUtc),
+        ResolveStatus(new AnnouncementStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc,
+            a.ScheduledCancelledAtUtc, a.PublishExpiresAtUtc, a.PublishFailedAtUtc)),
         a.ScheduledAtUtc,
         a.ScheduleTimezone,
         a.ScheduledJobId,
@@ -68,30 +66,37 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
         a.PublishFailedReason,
         a.PublishFailedAtUtc);
 
-    internal static AnnouncementSummary Summary(Announcement a, bool canEdit) => new(
-        a.Id,
-        a.Version,
-        a.Title,
-        a.Summary,
-        a.RequireAcknowledgement,
-        a.CreatedAtUtc,
-        a.PublishedAtUtc,
-        a.WithdrawnAtUtc,
-        canEdit,
-        ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc,
-            a.ScheduledCancelledAtUtc, a.PublishExpiresAtUtc, a.PublishFailedAtUtc),
-        a.ScheduledAtUtc,
-        a.ScheduleTimezone,
-        a.ScheduledJobId,
-        a.JobId,
-        a.ScheduledById,
-        a.ScheduledCancelledAtUtc,
-        a.PublishExpiresAtUtc,
-        a.PublishFailedReason,
-        a.PublishFailedAtUtc);
+    internal static AnnouncementSummary Summary(AnnouncementSummaryQuery query) => new(
+        query.Announcement.Id,
+        query.Announcement.Version,
+        query.Announcement.Title,
+        query.Announcement.Summary,
+        query.Announcement.RequireAcknowledgement,
+        query.Announcement.CreatedAtUtc,
+        query.Announcement.PublishedAtUtc,
+        query.Announcement.WithdrawnAtUtc,
+        query.CanEdit,
+        ResolveStatus(new AnnouncementStatus(
+            query.Announcement.PublishedAtUtc,
+            query.Announcement.WithdrawnAtUtc,
+            query.Announcement.ScheduledAtUtc,
+            query.Announcement.ScheduledCancelledAtUtc,
+            query.Announcement.PublishExpiresAtUtc,
+            query.Announcement.PublishFailedAtUtc)),
+        query.Announcement.ScheduledAtUtc,
+        query.Announcement.ScheduleTimezone,
+        query.Announcement.ScheduledJobId,
+        query.Announcement.JobId,
+        query.Announcement.ScheduledById,
+        query.Announcement.ScheduledCancelledAtUtc,
+        query.Announcement.PublishExpiresAtUtc,
+        query.Announcement.PublishFailedReason,
+        query.Announcement.PublishFailedAtUtc);
 
-    private IQueryable<Announcement> Scoped(Guid owner, EffectiveDataScope scope)
+    private IQueryable<Announcement> Scoped(AnnouncementScopeQuery query)
     {
+        var owner = query.Owner;
+        var scope = query.Scope;
         var rows = db.Set<Announcement>().AsQueryable();
         if (scope.IsCompanyWide) return rows;
         var departments = scope.AllowedDepartmentIds.ToArray();
@@ -99,17 +104,20 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
             (a.DepartmentId.HasValue && departments.Contains(a.DepartmentId.Value)));
     }
 
-    public async Task<PagedResult<AnnouncementSummary>> ListAsync(Guid owner, int? page, int? pageSize, CancellationToken ct)
+    public async Task<PagedResult<AnnouncementSummary>> ListAsync(AnnouncementListCommand command, CancellationToken ct)
     {
-        var actor = await auth.RequireAnyPermissionWithContextAsync(owner, AnnouncementsModule.Operations, ct);
+        var owner = command.Owner;
+        var page = command.Filters.Page;
+        var pageSize = command.Filters.PageSize;
+        var actor = await auth.RequireAnyPermissionWithContextAsync(new AnyPermissionQuery(owner, AnnouncementsModule.Operations), ct);
         var ids = AnnouncementsModule.Operations.Select(op => ScopeEvaluator.EvaluateForOperation(op, actor.DepartmentId,
             actor.Grants, actor.AllDepartments)).Where(s => s.HasPermission)
-            .Select(s => Scoped(owner, s).Select(a => a.Id)).Aggregate((a, b) => a.Union(b));
+            .Select(s => Scoped(new AnnouncementScopeQuery(owner, s)).Select(a => a.Id)).Aggregate((a, b) => a.Union(b));
         var (p, size) = PaginationHelper.Normalize(page, pageSize);
         var visible = db.Set<Announcement>().AsNoTracking().Where(a => ids.Contains(a.Id));
         var window = await PaginationHelper.WindowAsync(visible, p, size, null, ct);
         var manage = ScopeEvaluator.EvaluateForOperation(AnnouncementsModule.Manage, actor.DepartmentId, actor.Grants, actor.AllDepartments);
-        var editable = Scoped(owner, manage).Where(a =>
+        var editable = Scoped(new AnnouncementScopeQuery(owner, manage)).Where(a =>
             manage.HasPermission
             && a.AuthorId == owner
             && a.PublishedAtUtc == null
@@ -147,8 +155,8 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
             a.PublishedAtUtc,
             a.WithdrawnAtUtc,
             a.CanEdit,
-            ResolveStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc,
-                a.ScheduledCancelledAtUtc, a.PublishExpiresAtUtc, a.PublishFailedAtUtc),
+            ResolveStatus(new AnnouncementStatus(a.PublishedAtUtc, a.WithdrawnAtUtc, a.ScheduledAtUtc,
+                a.ScheduledCancelledAtUtc, a.PublishExpiresAtUtc, a.PublishFailedAtUtc)),
             a.ScheduledAtUtc,
             a.ScheduleTimezone,
             a.ScheduledJobId,
@@ -162,22 +170,26 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
         return window.Result(items, a => (a.CreatedAtUtc, a.Id));
     }
 
-    public async Task<AnnouncementDto> DetailAsync(Guid owner, Guid id, CancellationToken ct)
+    public async Task<AnnouncementDto> DetailAsync(AnnouncementLookupQuery query, CancellationToken ct)
     {
-        var scope = await auth.RequirePermissionAndScopeAsync(owner, AnnouncementsModule.Manage, ct);
-        var item = await Scoped(owner, scope).AsNoTracking().SingleOrDefaultAsync(a => a.Id == id && a.AuthorId == owner, ct)
+        var owner = query.UserId;
+        var id = query.AnnouncementId;
+        var scope = await auth.RequirePermissionAndScopeAsync(new PermissionScopeQuery(owner, AnnouncementsModule.Manage), ct);
+        var item = await Scoped(new AnnouncementScopeQuery(owner, scope)).AsNoTracking().SingleOrDefaultAsync(a => a.Id == id && a.AuthorId == owner, ct)
             ?? throw ApiException.NotFound("ANNOUNCEMENT_NOT_FOUND", "公告不存在或无权访问");
         return View(item);
     }
 
-    internal async Task<Announcement> FindAsync(Guid owner, EffectiveDataScope scope, Guid id, CancellationToken ct) =>
-        await Scoped(owner, scope).SingleOrDefaultAsync(a => a.Id == id, ct)
+    internal async Task<Announcement> FindAsync(FindAnnouncementQuery query, CancellationToken ct) =>
+        await Scoped(new AnnouncementScopeQuery(query.Owner, query.Scope)).SingleOrDefaultAsync(a => a.Id == query.AnnouncementId, ct)
             ?? throw ApiException.NotFound("ANNOUNCEMENT_NOT_FOUND", "公告不存在或无权访问");
 
-    public async Task<ReceiptReport> ReceiptsAsync(Guid owner, Guid id, int? page, int? pageSize, CancellationToken ct)
+    public async Task<ReceiptReport> ReceiptsAsync(AnnouncementReceiptsCommand command, CancellationToken ct)
     {
-        var scope = await auth.RequirePermissionAndScopeAsync(owner, AnnouncementsModule.Receipts, ct);
-        if (!await Scoped(owner, scope).AnyAsync(a => a.Id == id, ct)) throw ApiException.NotFound();
+        var owner = command.Owner;
+        var id = command.AnnouncementId;
+        var scope = await auth.RequirePermissionAndScopeAsync(new PermissionScopeQuery(owner, AnnouncementsModule.Receipts), ct);
+        if (!await Scoped(new AnnouncementScopeQuery(owner, scope)).AnyAsync(a => a.Id == id, ct)) throw ApiException.NotFound();
         var recipients = db.Set<Recipient>().Where(r => r.AnnouncementId == id);
         if (!scope.IsCompanyWide)
         {
@@ -185,24 +197,27 @@ public sealed class AnnouncementQueries(AppDbContext db, IAuthorizationScopeServ
             recipients = recipients.Where(r => (scope.IncludeSelf && r.UserId == owner) ||
                 (r.DepartmentId.HasValue && departments.Contains(r.DepartmentId.Value)));
         }
-        var (p, size) = PaginationHelper.Normalize(page, pageSize);
+        var (p, size) = PaginationHelper.Normalize(command.Page, command.PageSize);
         var query = from r in recipients
                     join n in inbox.ReadTimes on r.NotificationId equals n.Id into notifications
                     from n in notifications.DefaultIfEmpty()
                     select new { r.UserId, r.Name, r.DeliveredAtUtc, n.ReadAtUtc, r.AcknowledgedAtUtc };
         var counts = await query.GroupBy(_ => 1).Select(g => new
         {
-            Total = g.Count(), Delivered = g.Count(r => r.DeliveredAtUtc != null),
-            Read = g.Count(r => r.ReadAtUtc != null), Acknowledged = g.Count(r => r.AcknowledgedAtUtc != null)
+            Total = g.Count(),
+            Delivered = g.Count(r => r.DeliveredAtUtc != null),
+            Read = g.Count(r => r.ReadAtUtc != null),
+            Acknowledged = g.Count(r => r.AcknowledgedAtUtc != null)
         }).SingleOrDefaultAsync(ct);
         var items = await query.OrderBy(r => r.Name).ThenBy(r => r.UserId).Skip((p - 1) * size).Take(size)
             .Select(r => new Receipt(r.UserId, r.Name, r.DeliveredAtUtc, r.ReadAtUtc, r.AcknowledgedAtUtc)).ToListAsync(ct);
         return new(counts?.Total ?? 0, counts?.Delivered ?? 0, counts?.Read ?? 0, counts?.Acknowledged ?? 0, items, p, size);
     }
 
-    public async Task<List<RecentAnnouncementDto>> RecentAsync(Guid userId, int? limit, CancellationToken ct)
+    public async Task<List<RecentAnnouncementDto>> RecentAsync(RecentAnnouncementQuery queryOptions, CancellationToken ct)
     {
-        var take = Math.Clamp(limit ?? 5, 1, 20);
+        var userId = queryOptions.UserId;
+        var take = Math.Clamp(queryOptions.Limit ?? 5, 1, 20);
         var query = from r in db.Set<Recipient>().AsNoTracking()
                     where r.UserId == userId
                         && r.DeliveredAtUtc != null

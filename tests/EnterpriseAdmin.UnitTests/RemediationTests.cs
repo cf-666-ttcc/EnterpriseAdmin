@@ -150,8 +150,8 @@ public sealed class RemediationTests
         await db.SaveChangesAsync();
 
         var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
-        var created = await service.CreateAsync(user.Id, new CreateExpenseRequest("100.00", "CNY", "初始事由"), "trace-create", CancellationToken.None);
-        var updated = await service.UpdateAsync(user.Id, created.Id, new UpdateExpenseRequest("250.00", "CNY", "更新后的事由", created.RowVersion), "trace-update", CancellationToken.None);
+        var created = await service.CreateAsync(new CreateExpenseCommand(user.Id, new CreateExpenseRequest("100.00", "CNY", "初始事由"), "trace-create"), CancellationToken.None);
+        var updated = await service.UpdateAsync(new UpdateExpenseCommand(user.Id, created.Id, new UpdateExpenseRequest("250.00", "CNY", "更新后的事由", created.RowVersion), "trace-update"), CancellationToken.None);
 
         Assert.Equal("250.00", updated.Amount);
         Assert.True(await db.AuditEvents.AnyAsync(a => a.Action == "expenses.update" && a.ResourceId == created.Id.ToString() && a.TraceId == "trace-update"));
@@ -199,8 +199,8 @@ public sealed class RemediationTests
 
         var eventBus = new StubIntegrationEventBus();
         var service = new ExpenseService(db, new AuthorizationScopeService(db), new AuditWriter(db), new NotificationWriter(db, []), eventBus);
-        var draft = await service.CreateAsync(empA.Id, new CreateExpenseRequest("500.00", "CNY", "差旅"), "t1", CancellationToken.None);
-        await service.SubmitAsync(empA.Id, draft.Id, new ExpenseActionRequest(draft.RowVersion), "t2", CancellationToken.None);
+        var draft = await service.CreateAsync(new CreateExpenseCommand(empA.Id, new CreateExpenseRequest("500.00", "CNY", "差旅"), "t1"), CancellationToken.None);
+        await service.SubmitAsync(new ExpenseActionCommand(empA.Id, draft.Id, new ExpenseActionRequest(draft.RowVersion), "t2"), CancellationToken.None);
 
         Assert.Empty(await db.Notifications.ToListAsync());
         var submittedEvent = Assert.IsType<ExpenseSubmitted>(Assert.Single(eventBus.PublishedEvents));
@@ -221,7 +221,7 @@ public sealed class RemediationTests
         Assert.Equal("500.00", submitted.Parameters["amount"]);
         Assert.Equal("CNY", submitted.Parameters["currency"]);
 
-        await service.RejectAsync(mgrA.Id, draft.Id, new ExpenseActionRequest(expense.RowVersion.ToString(), "private"), "t3", default);
+        await service.RejectAsync(new ExpenseActionCommand(mgrA.Id, draft.Id, new ExpenseActionRequest(expense.RowVersion.ToString(), "private"), "t3"), default);
         var rejected = await db.Notifications.SingleAsync(n => n.RecipientId == empA.Id);
         var rejection = JsonSerializer.Deserialize<NotificationMessage>(rejected.MessageJson!)!;
         Assert.Equal("expense.rejected", rejection.Key);

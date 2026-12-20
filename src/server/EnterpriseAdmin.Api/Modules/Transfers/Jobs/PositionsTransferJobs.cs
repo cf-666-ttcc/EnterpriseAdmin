@@ -7,6 +7,7 @@ using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
+using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Transfers.Dtos;
 using EnterpriseAdmin.Api.Modules.Transfers.Entities;
@@ -42,21 +43,22 @@ internal sealed class PositionsTransferJobs(
         try
         {
             var payload = JsonSerializer.Deserialize<ExportPayload>(job.PayloadJson!)!;
-            var (actor, scope) = await transfers.AccessAsync(job.OwnerId, true, ct);
-            PositionTransfers.RequireCoverage(scope, payload.Scope, actor.DepartmentId);
+            var (actor, scope) = await transfers.AccessAsync(new TransferAccessQuery(job.OwnerId, Export: true), ct);
+            PositionTransfers.RequireCoverage(new TransferScopeCoverageQuery(scope, payload.Scope, actor.DepartmentId));
             var filter = payload.Filter;
             var frozen = new EffectiveDataScope(true, payload.Scope.IsCompanyWide, false, payload.Scope.AllowedDepartmentIds.ToHashSet());
-            var query = positions.QueryForExport(
+            var query = positions.QueryForExport(new PositionExportQuery(new PositionQueryContext(
                 actor,
                 frozen,
-                filter.DepartmentId,
-                filter.IsActive,
-                filter.Keyword,
-                filter.SortBy,
-                filter.SortDir,
-                filter.Category,
-                filter.CreatedFromUtc,
-                filter.CreatedToUtc);
+                new PositionListFilters(
+                    DepartmentId: filter.DepartmentId,
+                    IsActive: filter.IsActive,
+                    Keyword: filter.Keyword,
+                    SortBy: filter.SortBy,
+                    SortDir: filter.SortDir,
+                    Category: filter.Category,
+                    CreatedFromUtc: filter.CreatedFromUtc,
+                    CreatedToUtc: filter.CreatedToUtc))));
             if (filter.Ids != null) query = query.Where(p => filter.Ids.Contains(p.Id));
             var rows = await query.Take(limits.Value.MaxRows + 1).ToListAsync(ct);
             if (rows.Count > limits.Value.MaxRows)
@@ -64,8 +66,21 @@ internal sealed class PositionsTransferJobs(
             if (filter.Ids != null && rows.Count != filter.Ids.Length)
                 throw new PermanentJobException("选择的岗位或授权已变化，请刷新后重新选择");
 
-            audit.Stage(job.OwnerId, actor.DisplayName, TransfersModule.PositionsExport, "BackgroundJob", job.Id.ToString(), "Success",
-                job.CorrelationId ?? job.Id.ToString(), new Dictionary<string, object?> { ["rowCount"] = rows.Count });
+            audit.Stage(
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    job.OwnerId,
+                    actor.DisplayName,
+                    TransfersModule.PositionsExport,
+                    "BackgroundJob",
+                    job.Id.ToString(),
+                    "Success",
+                    job.CorrelationId ?? job.Id.ToString(),
+                    new Dictionary<string, object?>
+                    {
+                        ["rowCount"] = rows.Count
+                    }
+                )
+            );
             return Csv($"positions-v1-{rows.Count}.csv", rows.Select(r => CsvSecurityHelper.BuildRow(
                 r.Code, r.Name, r.Department, r.SortOrder.ToString(CultureInfo.InvariantCulture))).Prepend(PositionCsv.Header));
         }
@@ -80,7 +95,8 @@ internal sealed class PositionsTransferJobs(
         try
         {
             var id = JsonSerializer.Deserialize<Guid>(job.PayloadJson!);
-            var written = await imports.CommitAsync(job, id, ct);
+            var written = await imports.CommitAsync(new PositionImportCommitCommand(
+                job.OwnerId, job.Id, id, job.CorrelationId), ct);
             return Csv($"positions-created-{written.Length}.csv", written.Select(r => CsvSecurityHelper.BuildRow(
                 r.Line.ToString(CultureInfo.InvariantCulture), r.PositionId.ToString())).Prepend("line,positionId"));
         }
@@ -95,7 +111,7 @@ internal sealed class PositionsTransferJobs(
         try
         {
             var id = JsonSerializer.Deserialize<Guid>(job.PayloadJson!);
-            var preview = await transfers.GetAsync(job.OwnerId, id, ct);
+            var preview = await transfers.GetAsync(new PositionBatchQuery(job.OwnerId, id), ct);
             return Csv("position-errors.csv", preview.Errors.Select(e => CsvSecurityHelper.BuildRow(
                 e.Line.ToString(CultureInfo.InvariantCulture), e.Field, e.Code, e.Suggestion)).Prepend("line,field,code,suggestion"));
         }
@@ -113,7 +129,7 @@ internal sealed class PositionsTransferResultAccess(PositionTransfers transfers)
 {
     public Task<IReadOnlyDictionary<Guid, JobResultDecision>> EvaluateDownloadsAsync(
         Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct) =>
-        transfers.EvaluateDownloadsAsync(ownerId, jobType, results, ct);
+        transfers.EvaluateDownloadsAsync(new PositionJobResultAccessQuery(ownerId, jobType, results), ct);
 }
 
 internal sealed class PositionsImportRetryDispatcher(
@@ -123,7 +139,8 @@ internal sealed class PositionsImportRetryDispatcher(
     public async Task<JobRetryDispatch> AuthorizeRetryAsync(AppJob job, Guid actorId, CancellationToken ct)
     {
         var batchId = JsonSerializer.Deserialize<Guid>(job.PayloadJson!);
-        var actorName = await transfers.AuthorizeImportRetryAsync(actorId, batchId, ct);
+        var actorName = await transfers.AuthorizeImportRetryAsync(
+            new AuthorizePositionImportRetryQuery(actorId, batchId), ct);
         return new JobRetryDispatch(actorName, jobId =>
             queue.DispatchToHangfire<PositionsTransferJobs>(
                 jobId,

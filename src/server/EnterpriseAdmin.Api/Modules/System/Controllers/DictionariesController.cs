@@ -23,14 +23,15 @@ public sealed class DictionariesController(DictionaryService service) : Controll
     [HttpGet("{code}")]
     public async Task<ActionResult<DictionaryTypeDto>> GetByCode(string code, [FromQuery] bool includeInactive = false, CancellationToken ct = default)
     {
-        return Ok(await service.GetByCodeAsync(code, includeInactive, ct));
+        return Ok(await service.GetByCodeAsync(new DictionaryLookupQuery(code, includeInactive), ct));
     }
 
     [HttpPost]
     [RequirePermission(SystemModule.DictionariesManage)]
     public async Task<ActionResult<DictionaryTypeDto>> Create([FromBody] CreateDictionaryRequest request, CancellationToken ct)
     {
-        var dto = await service.CreateAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, request, ct);
+        var dto = await service.CreateAsync(
+            new CreateDictionaryCommand(User.GetRequiredUserId(), HttpContext.TraceIdentifier, request), ct);
         return Created($"/api/v1/dictionaries/{dto.Code}", dto);
     }
 
@@ -38,7 +39,8 @@ public sealed class DictionariesController(DictionaryService service) : Controll
     [RequirePermission(SystemModule.DictionariesManage)]
     public async Task<ActionResult<DictionaryItemDto>> AddItem(string code, [FromBody] CreateDictionaryItemRequest request, CancellationToken ct)
     {
-        var dto = await service.AddItemAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, code, request, ct);
+        var dto = await service.AddItemAsync(
+            new AddDictionaryItemCommand(User.GetRequiredUserId(), HttpContext.TraceIdentifier, code, request), ct);
         return Created($"/api/v1/dictionaries/{code}/items/{dto.Id}", dto);
     }
 
@@ -47,7 +49,8 @@ public sealed class DictionariesController(DictionaryService service) : Controll
     public async Task<ActionResult<DictionaryItemDto>> UpdateItem(
         string code, Guid itemId, [FromBody] UpdateDictionaryItemRequest request, CancellationToken ct)
     {
-        return Ok(await service.UpdateItemAsync(User.GetRequiredUserId(), HttpContext.TraceIdentifier, code, itemId, request, ct));
+        return Ok(await service.UpdateItemAsync(new UpdateDictionaryItemCommand(
+            User.GetRequiredUserId(), HttpContext.TraceIdentifier, code, itemId, request), ct));
     }
 
     [HttpGet("{code}/items/{itemId:guid}/references")]
@@ -55,6 +58,7 @@ public sealed class DictionariesController(DictionaryService service) : Controll
     public async Task<ActionResult<DictionaryItemReferencesDto>> GetItemReferences(
         string code, Guid itemId, CancellationToken ct)
     {
-        return Ok(await service.GetItemReferencesAsync(User.GetRequiredUserId(), code, itemId, ct));
+        return Ok(await service.GetItemReferencesAsync(
+            new DictionaryItemReferencesQuery(User.GetRequiredUserId(), code, itemId), ct));
     }
 }

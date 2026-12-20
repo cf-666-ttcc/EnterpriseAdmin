@@ -81,30 +81,30 @@ public sealed class ExpenseServiceInMemoryTests
         var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
 
         // 1. Dept A manager sees A1 only (total = 1), gets 404 for B1 read & approve
-        var listA = await queries.ListAsync(mgrA1.Id, new ExpenseListQuery(), CancellationToken.None);
+        var listA = await queries.ListAsync(new ExpenseListCommand(mgrA1.Id, new ExpenseListQuery()), CancellationToken.None);
         Assert.Equal(1, listA.Total);
         Assert.Equal(expenseA1.Id, listA.Items[0].Id);
 
-        var readB1Ex = await Assert.ThrowsAsync<ApiException>(() => queries.GetByIdAsync(mgrA1.Id, expenseB1.Id, CancellationToken.None));
+        var readB1Ex = await Assert.ThrowsAsync<ApiException>(() => queries.GetByIdAsync(new ExpenseLookupQuery(mgrA1.Id, expenseB1.Id), CancellationToken.None));
         Assert.Equal(404, readB1Ex.StatusCode);
 
         var approveB1Ex = await Assert.ThrowsAsync<ApiException>(() =>
-            service.ApproveAsync(mgrA1.Id, expenseB1.Id, new ExpenseActionRequest(expenseB1.RowVersion.ToString()), "t1", CancellationToken.None));
+            service.ApproveAsync(new ExpenseActionCommand(mgrA1.Id, expenseB1.Id, new ExpenseActionRequest(expenseB1.RowVersion.ToString()), "t1"), CancellationToken.None));
         Assert.Equal(404, approveB1Ex.StatusCode);
 
         // 2. Finance lacks expenses.approve -> gets 403 and B1 remains PendingApproval
         var financeApproveEx = await Assert.ThrowsAsync<ApiException>(() =>
-            service.ApproveAsync(finance.Id, expenseB1.Id, new ExpenseActionRequest(expenseB1.RowVersion.ToString()), "t2", CancellationToken.None));
+            service.ApproveAsync(new ExpenseActionCommand(finance.Id, expenseB1.Id, new ExpenseActionRequest(expenseB1.RowVersion.ToString()), "t2"), CancellationToken.None));
         Assert.Equal(403, financeApproveEx.StatusCode);
         Assert.Equal(ExpenseStatus.PendingApproval, (await db.ExpenseRequests.FindAsync(expenseB1.Id))!.Status);
 
         // 3. Two managers sequentially approve A1 using the same initial RowVersion -> first succeeds, second gets 409
         var initialVersion = expenseA1.RowVersion.ToString();
-        var approved = await service.ApproveAsync(mgrA1.Id, expenseA1.Id, new ExpenseActionRequest(initialVersion), "t3", CancellationToken.None);
+        var approved = await service.ApproveAsync(new ExpenseActionCommand(mgrA1.Id, expenseA1.Id, new ExpenseActionRequest(initialVersion), "t3"), CancellationToken.None);
         Assert.Equal("Approved", approved.Status);
 
         var secondApproveEx = await Assert.ThrowsAsync<ApiException>(() =>
-            service.ApproveAsync(mgrA2.Id, expenseA1.Id, new ExpenseActionRequest(initialVersion), "t4", CancellationToken.None));
+            service.ApproveAsync(new ExpenseActionCommand(mgrA2.Id, expenseA1.Id, new ExpenseActionRequest(initialVersion), "t4"), CancellationToken.None));
         Assert.Equal(409, secondApproveEx.StatusCode);
         Assert.Equal("EXPENSE_VERSION_CONFLICT", secondApproveEx.Code);
 
@@ -148,31 +148,31 @@ public sealed class ExpenseServiceInMemoryTests
         var dashboard = new DashboardQuery(db, auth);
         var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
 
-        var draft = await service.CreateAsync(empA1.Id, new CreateExpenseRequest("120.00", "CNY", "待删草稿"), "t-create", CancellationToken.None);
-        var pending = await service.CreateAsync(empA1.Id, new CreateExpenseRequest("200.00", "CNY", "已提交单据"), "t-create2", CancellationToken.None);
-        pending = await service.SubmitAsync(empA1.Id, pending.Id, new ExpenseActionRequest(pending.RowVersion), "t-submit", CancellationToken.None);
+        var draft = await service.CreateAsync(new CreateExpenseCommand(empA1.Id, new CreateExpenseRequest("120.00", "CNY", "待删草稿"), "t-create"), CancellationToken.None);
+        var pending = await service.CreateAsync(new CreateExpenseCommand(empA1.Id, new CreateExpenseRequest("200.00", "CNY", "已提交单据"), "t-create2"), CancellationToken.None);
+        pending = await service.SubmitAsync(new ExpenseActionCommand(empA1.Id, pending.Id, new ExpenseActionRequest(pending.RowVersion), "t-submit"), CancellationToken.None);
 
         // Non-owner -> 404
         var exOther = await Assert.ThrowsAsync<ApiException>(() =>
-            service.DeleteAsync(empA2.Id, draft.Id, draft.RowVersion, "t-other", CancellationToken.None));
+            service.DeleteAsync(new DeleteExpenseCommand(empA2.Id, draft.Id, draft.RowVersion, "t-other"), CancellationToken.None));
         Assert.Equal(404, exOther.StatusCode);
 
         // Non-draft -> 409
         var exPending = await Assert.ThrowsAsync<ApiException>(() =>
-            service.DeleteAsync(empA1.Id, pending.Id, pending.RowVersion, "t-pending", CancellationToken.None));
+            service.DeleteAsync(new DeleteExpenseCommand(empA1.Id, pending.Id, pending.RowVersion, "t-pending"), CancellationToken.None));
         Assert.Equal(409, exPending.StatusCode);
         Assert.Equal("EXPENSE_INVALID_STATUS", exPending.Code);
 
         // Stale RowVersion -> 409
         var exStale = await Assert.ThrowsAsync<ApiException>(() =>
-            service.DeleteAsync(empA1.Id, draft.Id, Guid.NewGuid().ToString(), "t-stale", CancellationToken.None));
+            service.DeleteAsync(new DeleteExpenseCommand(empA1.Id, draft.Id, Guid.NewGuid().ToString(), "t-stale"), CancellationToken.None));
         Assert.Equal(409, exStale.StatusCode);
         Assert.Equal("EXPENSE_VERSION_CONFLICT", exStale.Code);
 
         // Valid soft delete
-        await service.DeleteAsync(empA1.Id, draft.Id, draft.RowVersion, "t-del", CancellationToken.None);
+        await service.DeleteAsync(new DeleteExpenseCommand(empA1.Id, draft.Id, draft.RowVersion, "t-del"), CancellationToken.None);
 
-        var list = await queries.ListAsync(empA1.Id, new ExpenseListQuery(), CancellationToken.None);
+        var list = await queries.ListAsync(new ExpenseListCommand(empA1.Id, new ExpenseListQuery()), CancellationToken.None);
         Assert.Single(list.Items);
         Assert.Equal(pending.Id, list.Items[0].Id);
 
@@ -180,10 +180,10 @@ public sealed class ExpenseServiceInMemoryTests
         Assert.Equal(0, summary.MyDraftCount);
         Assert.Equal(1, summary.MyPendingCount);
 
-        var exGet = await Assert.ThrowsAsync<ApiException>(() => queries.GetByIdAsync(empA1.Id, draft.Id, CancellationToken.None));
+        var exGet = await Assert.ThrowsAsync<ApiException>(() => queries.GetByIdAsync(new ExpenseLookupQuery(empA1.Id, draft.Id), CancellationToken.None));
         Assert.Equal(404, exGet.StatusCode);
 
-        var exTimeline = await Assert.ThrowsAsync<ApiException>(() => queries.GetTimelineAsync(empA1.Id, draft.Id, CancellationToken.None));
+        var exTimeline = await Assert.ThrowsAsync<ApiException>(() => queries.GetTimelineAsync(new ExpenseLookupQuery(empA1.Id, draft.Id), CancellationToken.None));
         Assert.Equal(404, exTimeline.StatusCode);
 
         // Child ExpenseAction is also hidden by SoftDelete filter, yet preserved when ignoring filter

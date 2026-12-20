@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.Permissions.Application;
 using EnterpriseAdmin.Api.Modules.Permissions.Persistence;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.EntityFrameworkCore;
@@ -38,26 +39,6 @@ public static class PermissionsModule
             new("btn.menus.edit", MenuType.Button, "编辑菜单/按钮", "menu.menus", null, null, null, MenusManage, 20, IsSystemProtected: true),
             new("btn.menus.delete", MenuType.Button, "删除菜单/按钮", "menu.menus", null, null, null, MenusManage, 30),
         ],
-        RegisterServices: services =>
-        {
-            services.AddScoped<MenuService>();
-            services.AddScoped<AuthorizationScopeService>();
-            services.AddScoped<IAuthorizationScopeService>(sp => sp.GetRequiredService<AuthorizationScopeService>());
-            services.AddScoped<IMenuAuthorizationService, MenuAuthorizationService>();
-            services.AddScoped<RoleGrantService>();
-            services.AddScoped<RoleManagementService>();
-            services.AddScoped<EffectivePermissionService>();
-            services.AddSingleton<ICacheRegionRegistration, AuthUsersCacheRegion>();
-            services.AddSingleton<ICacheRegionRegistration, AuthRolesCacheRegion>();
-            services.AddSingleton<ICacheRegionRegistration, AuthDepartmentsCacheRegion>();
-            services.AddSingleton<ICacheRegionRegistration, AuthMenusCacheRegion>();
-        },
-        ConfigureModel: model =>
-        {
-            model.ApplyConfiguration(new RolePermissionGrantConfiguration());
-            model.ApplyConfiguration(new MenuItemConfiguration());
-            model.ApplyConfiguration(new RoleMenuConfiguration());
-        },
         BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["SYSTEMADMIN"] = ["dir.permissions", "menu.roles", "btn.roles.create", "btn.roles.edit", "btn.roles.grant", "btn.roles.delete", "btn.roles.clone", "btn.roles.members", "menu.menus", "btn.menus.create", "btn.menus.edit", "btn.menus.delete"]
@@ -65,4 +46,29 @@ public static class PermissionsModule
         AuditMetadataKeys: ["roleName", "sourceRoleId", "sourceRoleName", "addedCount", "skippedCount", "grantCount", "menuCount", "code", "type", "isActive"],
         IsRequired: true,
         Dependencies: ["core", "organization", "audit"]);
+    public static void RegisterServices(IServiceCollection services)
+    {
+        services.AddScoped<MenuService>();
+        services.AddScoped<AuthorizationScopeService>();
+        services.AddScoped<IAuthorizationScopeService>(sp => sp.GetRequiredService<AuthorizationScopeService>());
+        services.AddScoped<IMenuAuthorizationService, MenuAuthorizationService>();
+        services.AddScoped<RoleAdminService>();
+        services.AddScoped<RoleQueries>();
+        services.AddScoped<IRoleReader, EfRoleReader>();
+        services.AddScoped<RoleGrantService>();
+        services.AddScoped<RoleManagementService>();
+        services.AddScoped<EffectivePermissionService>();
+        services.AddScoped<IIdentityRoleReader, EfIdentityRoleReader>();
+        services.AddSingleton<ICacheRegionRegistration, AuthUsersCacheRegion>();
+        services.AddSingleton<ICacheRegionRegistration, AuthRolesCacheRegion>();
+        services.AddSingleton<ICacheRegionRegistration, AuthDepartmentsCacheRegion>();
+        services.AddSingleton<ICacheRegionRegistration, AuthMenusCacheRegion>();
+    }
+
+    public static void ConfigureModel(ModelBuilder model)
+    {
+        model.ApplyConfiguration(new RolePermissionGrantConfiguration());
+        model.ApplyConfiguration(new MenuItemConfiguration());
+        model.ApplyConfiguration(new RoleMenuConfiguration());
+    }
 }

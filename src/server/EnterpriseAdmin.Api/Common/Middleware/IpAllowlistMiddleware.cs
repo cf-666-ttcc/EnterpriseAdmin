@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.System.Services;
@@ -87,7 +88,7 @@ public sealed class IpAllowlistMiddleware(RequestDelegate next, IConfiguration c
         {
             Guid? actorId = context.User.TryGetUserId(out var uid) ? uid : null;
             var actorName = context.User.Identity?.Name ?? "anonymous";
-            await auditWriter.WriteImmediateAsync(
+            await auditWriter.WriteImmediateAsync(new AuditEventCommand(
                 actorId,
                 actorName,
                 "security.ip_blocked",
@@ -99,8 +100,7 @@ public sealed class IpAllowlistMiddleware(RequestDelegate next, IConfiguration c
                 {
                     ["clientIp"] = clientIp,
                     ["path"] = path.Value
-                },
-                context.RequestAborted);
+                }), context.RequestAborted);
         }
     }
 }

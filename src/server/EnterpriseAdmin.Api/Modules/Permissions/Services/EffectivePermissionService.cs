@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
 
+public sealed record EffectivePermissionsQuery(Guid ActorUserId, Guid TargetUserId);
+
 public sealed class EffectivePermissionService
 {
     private static readonly Dictionary<string, string> ModuleKeyByPermissionCode = BuildModuleLookup();
@@ -32,10 +34,14 @@ public sealed class EffectivePermissionService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public async Task<EffectivePermissionsDto> InspectAsync(Guid actorUserId, Guid targetUserId, CancellationToken ct)
+    public async Task<EffectivePermissionsDto> InspectAsync(EffectivePermissionsQuery query, CancellationToken ct)
     {
-        await _authScope.RequirePermissionAndScopeAsync(actorUserId, PermissionsModule.RolesRead, ct);
-        var usersReadScope = await _authScope.RequirePermissionAndScopeAsync(actorUserId, OrganizationModule.UsersRead, ct);
+        var actorUserId = query.ActorUserId;
+        var targetUserId = query.TargetUserId;
+        await _authScope.RequirePermissionAndScopeAsync(
+            new PermissionScopeQuery(actorUserId, PermissionsModule.RolesRead), ct);
+        var usersReadScope = await _authScope.RequirePermissionAndScopeAsync(
+            new PermissionScopeQuery(actorUserId, OrganizationModule.UsersRead), ct);
 
         var targetUser = await _dbContext.Users
             .AsNoTracking()
@@ -167,7 +173,8 @@ public sealed class EffectivePermissionService
         }
 
         var permCodes = effectiveItems.Select(x => x.PermissionCode).ToList();
-        var nav = await _menuAuth.GetUserNavigationAsync(roleRows.Select(r => r.Id).ToList(), permCodes, ct);
+        var nav = await _menuAuth.GetUserNavigationAsync(
+            new UserNavigationQuery(roleRows.Select(role => role.Id).ToList(), permCodes), ct);
 
         var nowOffset = _timeProvider.GetUtcNow();
         var isLockedOut = targetUser.LockoutEnd.HasValue && targetUser.LockoutEnd.Value > nowOffset;

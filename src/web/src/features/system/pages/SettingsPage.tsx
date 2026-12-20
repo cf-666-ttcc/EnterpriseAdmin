@@ -37,7 +37,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { brandKeys, useSiteBrand } from '@/app/providers/BrandContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { profileKeys } from '@/features/profile/api/queryKeys';
@@ -119,7 +119,7 @@ export const SettingsPage: React.FC = () => {
       { value: 'error', label: t('system.bannerLevelError') },
     ],
   };
-  const { hasPermission, hasButton, isModuleEnabled } = useAuth();
+  const { hasPermission, hasButton, isModuleEnabled } = useAuthAccess();
   const { logoUrl: activeBrandLogoUrl, hasCustomLogo, refreshBrand } = useSiteBrand();
   const { formatDateTime } = useDisplayFormat();
   const qc = useQueryClient();
@@ -206,15 +206,25 @@ export const SettingsPage: React.FC = () => {
 
   const [syncedGroupSig, setSyncedGroupSig] = useState<string>('');
   const currentGroupSig = activeGroup ? `${activeGroup.group}:${activeGroup.versionNumber}` : '';
-  if (
-    activeGroup &&
-    conflictGroupKey !== activeGroup.group &&
-    currentGroupSig !== syncedGroupSig
-  ) {
-    setSyncedGroupSig(currentGroupSig);
-    setIsDirty(false);
-    setStagedLogoPreview(null);
-  }
+  useEffect(() => {
+    if (
+      !activeGroup ||
+      conflictGroupKey === activeGroup.group ||
+      currentGroupSig === syncedGroupSig
+    ) {
+      return;
+    }
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setSyncedGroupSig(currentGroupSig);
+      setIsDirty(false);
+      setStagedLogoPreview(null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [activeGroup, conflictGroupKey, currentGroupSig, syncedGroupSig]);
 
   const syncFormValuesFromGroup = (group: SettingGroupDto) => {
     const initial: Record<string, SettingFormValue> = {};

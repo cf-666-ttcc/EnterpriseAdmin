@@ -1,5 +1,5 @@
 using System.Text.Json;
-using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 
 namespace EnterpriseAdmin.Api.Modules.Profile.Dtos;
 

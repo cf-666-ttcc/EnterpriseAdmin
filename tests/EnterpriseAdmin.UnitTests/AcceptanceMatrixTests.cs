@@ -62,15 +62,31 @@ public sealed class AcceptanceMatrixTests
 
         var a1 = new ExpenseRequest
         {
-            Id = Guid.NewGuid(), ApplicantId = empA.Id, DepartmentIdSnapshot = deptA.Id,
-            Amount = 1000.00m, Currency = "CNY", Reason = "A1", Status = ExpenseStatus.PendingApproval,
-            RowVersion = Guid.NewGuid(), CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow, SubmittedAtUtc = utcNow
+            Id = Guid.NewGuid(),
+            ApplicantId = empA.Id,
+            DepartmentIdSnapshot = deptA.Id,
+            Amount = 1000.00m,
+            Currency = "CNY",
+            Reason = "A1",
+            Status = ExpenseStatus.PendingApproval,
+            RowVersion = Guid.NewGuid(),
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow,
+            SubmittedAtUtc = utcNow
         };
         var b1 = new ExpenseRequest
         {
-            Id = Guid.NewGuid(), ApplicantId = empB.Id, DepartmentIdSnapshot = deptB.Id,
-            Amount = 2000.00m, Currency = "CNY", Reason = "B1", Status = ExpenseStatus.PendingApproval,
-            RowVersion = Guid.NewGuid(), CreatedAtUtc = utcNow, UpdatedAtUtc = utcNow, SubmittedAtUtc = utcNow
+            Id = Guid.NewGuid(),
+            ApplicantId = empB.Id,
+            DepartmentIdSnapshot = deptB.Id,
+            Amount = 2000.00m,
+            Currency = "CNY",
+            Reason = "B1",
+            Status = ExpenseStatus.PendingApproval,
+            RowVersion = Guid.NewGuid(),
+            CreatedAtUtc = utcNow,
+            UpdatedAtUtc = utcNow,
+            SubmittedAtUtc = utcNow
         };
         db.ExpenseRequests.AddRange(a1, b1);
         await db.SaveChangesAsync();
@@ -80,13 +96,13 @@ public sealed class AcceptanceMatrixTests
         var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
 
         // Assertion 1: Dept A Manager reads A1 (ok), reads B1 (404), list total & dashboard exclude B1
-        var readA1 = await queries.GetByIdAsync(mgrA1.Id, a1.Id, CancellationToken.None);
+        var readA1 = await queries.GetByIdAsync(new ExpenseLookupQuery(mgrA1.Id, a1.Id), CancellationToken.None);
         Assert.Equal(a1.Id, readA1.Id);
 
-        var readB1Ex = await Assert.ThrowsAsync<ApiException>(() => queries.GetByIdAsync(mgrA1.Id, b1.Id, CancellationToken.None));
+        var readB1Ex = await Assert.ThrowsAsync<ApiException>(() => queries.GetByIdAsync(new ExpenseLookupQuery(mgrA1.Id, b1.Id), CancellationToken.None));
         Assert.Equal(404, readB1Ex.StatusCode);
 
-        var list = await queries.ListAsync(mgrA1.Id, new ExpenseListQuery(), CancellationToken.None);
+        var list = await queries.ListAsync(new ExpenseListCommand(mgrA1.Id, new ExpenseListQuery()), CancellationToken.None);
         Assert.Equal(1, list.Total);
 
         var dashboard = await new DashboardQuery(db, auth).GetDashboardSummaryAsync(mgrA1.Id, CancellationToken.None);
@@ -96,21 +112,21 @@ public sealed class AcceptanceMatrixTests
 
         // Assertion 2: Dept A Manager approves B1 -> 404; Finance approves B1 -> 403; B1 unchanged
         var mgrApproveB1 = await Assert.ThrowsAsync<ApiException>(() =>
-            service.ApproveAsync(mgrA1.Id, b1.Id, new ExpenseActionRequest(b1.RowVersion.ToString()), "t1", CancellationToken.None));
+            service.ApproveAsync(new ExpenseActionCommand(mgrA1.Id, b1.Id, new ExpenseActionRequest(b1.RowVersion.ToString()), "t1"), CancellationToken.None));
         Assert.Equal(404, mgrApproveB1.StatusCode);
 
         var finApproveB1 = await Assert.ThrowsAsync<ApiException>(() =>
-            service.ApproveAsync(finance.Id, b1.Id, new ExpenseActionRequest(b1.RowVersion.ToString()), "t2", CancellationToken.None));
+            service.ApproveAsync(new ExpenseActionCommand(finance.Id, b1.Id, new ExpenseActionRequest(b1.RowVersion.ToString()), "t2"), CancellationToken.None));
         Assert.Equal(403, finApproveB1.StatusCode);
         Assert.Equal(ExpenseStatus.PendingApproval, (await db.ExpenseRequests.FindAsync(b1.Id))!.Status);
 
         // Assertion 3: Two managers sequentially approve A1 -> one succeeds, one gets 409, only 1 Approved action
         var initialVer = a1.RowVersion.ToString();
-        var approved = await service.ApproveAsync(mgrA1.Id, a1.Id, new ExpenseActionRequest(initialVer), "t3", CancellationToken.None);
+        var approved = await service.ApproveAsync(new ExpenseActionCommand(mgrA1.Id, a1.Id, new ExpenseActionRequest(initialVer), "t3"), CancellationToken.None);
         Assert.Equal("Approved", approved.Status);
 
         var conflict = await Assert.ThrowsAsync<ApiException>(() =>
-            service.ApproveAsync(mgrA2.Id, a1.Id, new ExpenseActionRequest(initialVer), "t4", CancellationToken.None));
+            service.ApproveAsync(new ExpenseActionCommand(mgrA2.Id, a1.Id, new ExpenseActionRequest(initialVer), "t4"), CancellationToken.None));
         Assert.Equal(409, conflict.StatusCode);
         Assert.Equal("EXPENSE_VERSION_CONFLICT", conflict.Code);
         Assert.Equal(1, await db.ExpenseActions.CountAsync(x => x.ExpenseRequestId == a1.Id && x.Action == "Approved"));
@@ -154,7 +170,7 @@ public sealed class AcceptanceMatrixTests
 
         // Assertion 5 (part 1): Permission removed -> RequirePermissionAndScopeAsync throws 403
         var permRemovedEx = await Assert.ThrowsAsync<ApiException>(() =>
-            authScope.RequirePermissionAndScopeAsync(finance.Id, ExpensesModule.Export, CancellationToken.None));
+            authScope.RequirePermissionAndScopeAsync(new PermissionScopeQuery(finance.Id, ExpensesModule.Export), CancellationToken.None));
         Assert.Equal(403, permRemovedEx.StatusCode);
 
         // Assertion 5 (part 2): Disabled account -> GetCurrentUserContextAsync throws 401

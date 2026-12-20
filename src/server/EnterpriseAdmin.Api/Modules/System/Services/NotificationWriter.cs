@@ -9,24 +9,18 @@ namespace EnterpriseAdmin.Api.Modules.System.Services;
 /// <summary>Stages notifications for the caller's transaction, just like IAuditWriter.Stage.</summary>
 public sealed class NotificationWriter(AppDbContext db, IEnumerable<INotificationReceipts> receipts) : IInbox
 {
-    public Guid Stage(Guid recipientId, string title, string linkUrl, string eventKey, DateTime utcNow) =>
-        Stage(recipientId, title, null, linkUrl, eventKey, utcNow);
-
-    public Guid Stage(Guid recipientId, NotificationMessage message, string linkUrl, string eventKey, DateTime utcNow) =>
-        Stage(recipientId, string.Empty, JsonSerializer.Serialize(message), linkUrl, eventKey, utcNow);
-
-    private Guid Stage(Guid recipientId, string title, string? messageJson, string linkUrl, string eventKey, DateTime utcNow)
+    public Guid Stage(StageNotificationCommand command)
     {
         var id = Guid.CreateVersion7();
         db.Notifications.Add(new Notification
         {
             Id = id,
-            RecipientId = recipientId,
-            Title = title,
-            MessageJson = messageJson,
-            LinkUrl = linkUrl,
-            EventKey = eventKey,
-            CreatedAtUtc = utcNow
+            RecipientId = command.RecipientId,
+            Title = command.Title,
+            MessageJson = command.Message is null ? null : JsonSerializer.Serialize(command.Message),
+            LinkUrl = command.LinkUrl,
+            EventKey = command.EventKey,
+            CreatedAtUtc = command.CreatedAtUtc
         });
         return id;
     }
@@ -36,14 +30,14 @@ public sealed class NotificationWriter(AppDbContext db, IEnumerable<INotificatio
     public Task<List<Guid>> GetRecipientsAsync(string eventKey, CancellationToken ct) =>
         db.Notifications.Where(n => n.EventKey == eventKey).Select(n => n.RecipientId).ToListAsync(ct);
 
-    public Task MarkReadAsync(Guid userId, Guid notificationId, DateTime now, CancellationToken ct) =>
-        db.Notifications.Where(n => n.Id == notificationId && n.RecipientId == userId && !n.IsRead)
-            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAtUtc, now), ct);
+    public Task MarkReadAsync(MarkNotificationReadCommand command, CancellationToken ct) =>
+        db.Notifications.Where(n => n.Id == command.NotificationId && n.RecipientId == command.UserId && !n.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true).SetProperty(n => n.ReadAtUtc, command.ReadAtUtc), ct);
 
-    public Task WithdrawAsync(IQueryable<Guid?> ids, NotificationMessage message, CancellationToken ct)
+    public Task WithdrawAsync(WithdrawNotificationsCommand command, CancellationToken ct)
     {
-        var messageJson = JsonSerializer.Serialize(message);
-        return db.Notifications.Where(n => ids.Contains(n.Id)).ExecuteUpdateAsync(s => s
+        var messageJson = JsonSerializer.Serialize(command.Message);
+        return db.Notifications.Where(n => command.NotificationIds.Contains(n.Id)).ExecuteUpdateAsync(s => s
             .SetProperty(n => n.LinkUrl, (string?)null).SetProperty(n => n.Title, string.Empty)
             .SetProperty(n => n.MessageJson, messageJson).SetProperty(n => n.IsRead, true), ct);
     }

@@ -1,5 +1,5 @@
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.System.Contracts;
+using EnterpriseAdmin.Api.Common.Dictionaries;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Organization.Services;

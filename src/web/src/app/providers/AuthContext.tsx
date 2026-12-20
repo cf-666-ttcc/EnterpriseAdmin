@@ -34,12 +34,39 @@ export interface AuthContextValue {
   retryAuth: () => Promise<CurrentUser | null>;
 }
 
+export type AuthAccessContextValue = Pick<
+  AuthContextValue,
+  | 'permissions'
+  | 'buttonCodes'
+  | 'menus'
+  | 'accessibleRoutes'
+  | 'enabledModules'
+  | 'moduleStates'
+  | 'hasPermission'
+  | 'hasAnyPermission'
+  | 'hasButton'
+  | 'hasAnyButton'
+  | 'hasMenuPath'
+  | 'isModuleEnabled'
+  | 'getModuleState'
+>;
+
 export const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthAccessContext = createContext<AuthAccessContextValue | null>(null);
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {
     throw new Error('useAuth must be used within AuthProvider');
+  }
+  return ctx;
+}
+
+/** Subscribe only to permission/menu/module state, not auth retry or session actions. */
+export function useAuthAccess(): AuthAccessContextValue {
+  const ctx = useContext(AuthAccessContext);
+  if (!ctx) {
+    throw new Error('useAuthAccess must be used within AuthProvider');
   }
   return ctx;
 }

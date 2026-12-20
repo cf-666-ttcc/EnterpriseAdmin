@@ -26,9 +26,11 @@ public static class AssetsModule
             new("btn.assets.deactivate", MenuType.Button, "停用资产", "menu.assets", null, null, null, Manage, 30, EnabledInProductionMenuByDefault: false),
             new("btn.assets.delete", MenuType.Button, "删除资产", "menu.assets", null, null, null, Manage, 40, EnabledInProductionMenuByDefault: false),
         ],
-        RegisterServices: services => services.AddScoped<AssetService>(),
-        ConfigureModel: model => model.ApplyConfiguration(new AssetItemConfiguration()),
-        AuditMetadataKeys: ["assetCode"],
+
+AuditMetadataKeys: ["assetCode"],
         IsRequired: false,
         Dependencies: ["core", "organization", "permissions", "audit"]);
+    public static void RegisterServices(IServiceCollection services) => services.AddScoped<AssetService>();
+
+    public static void ConfigureModel(ModelBuilder model) => model.ApplyConfiguration(new AssetItemConfiguration());
 }

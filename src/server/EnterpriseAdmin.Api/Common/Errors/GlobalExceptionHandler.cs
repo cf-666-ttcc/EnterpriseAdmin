@@ -55,9 +55,23 @@ public sealed partial class GlobalExceptionHandler : IExceptionHandler
             {
                 var auth = httpContext.RequestServices.GetRequiredService<IAuthorizationScopeService>();
                 var actor = await auth.GetCurrentUserContextAsync(httpContext.User.GetRequiredUserId(), cancellationToken);
-                await audit.WriteImmediateAsync(actor.UserId, actor.DisplayName, "security.permission_denied",
-                    "HttpRequest", httpContext.Request.Path.Value, "Denied", traceId,
-                    new Dictionary<string, object?> { ["failureCode"] = denial.Code }, cancellationToken);
+                await audit.WriteImmediateAsync(
+                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                        actor.UserId,
+                        actor.DisplayName,
+                        "security.permission_denied",
+                        "HttpRequest",
+                        httpContext.Request.Path.Value,
+                        "Denied",
+                        traceId,
+                        new Dictionary<string, object?>
+                        {
+                            ["failureCode"] = denial.Code
+                        }
+                    ),
+
+                    cancellationToken
+                );
             }
         }
 

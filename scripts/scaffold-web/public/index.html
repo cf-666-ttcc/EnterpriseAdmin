@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>模块脚手架 · EnterpriseAdmin</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="EnterpriseAdmin 模块脚手架首页">
+          <span class="brand-mark">EA</span>
+          <span class="brand-copy"><strong>EnterpriseAdmin</strong><small>开发工具箱</small></span>
+        </a>
+        <div class="topbar-meta">
+          <span class="local-badge"><span class="pulse"></span>仅本机可用</span>
+          <span class="tool-version">F13 · 单实体 CRUD</span>
+        </div>
+      </header>
+
+      <main class="page-wrap">
+        <section class="hero">
+          <div>
+            <div class="eyebrow"><span>模块生成器</span><span class="eyebrow-line"></span><span>模板 1.0.0</span></div>
+            <h1>把实体定义，变成<br /><span>可审查的模块骨架。</span></h1>
+            <p class="hero-copy">填写模块与字段信息，先预览所有文件和接入步骤。只有明确确认后，工具才会写入目标工作区。</p>
+          </div>
+          <div class="hero-visual" aria-hidden="true">
+            <div class="visual-orbit orbit-one"></div><div class="visual-orbit orbit-two"></div>
+            <div class="visual-core"><span class="core-glyph">{ }</span><i></i></div>
+            <div class="visual-chip chip-top">API</div><div class="visual-chip chip-bottom">CRUD</div>
+          </div>
+        </section>
+
+        <div class="workspace-banner">
+          <div class="workspace-icon">⌂</div>
+          <div class="workspace-text"><strong>生成目标工作区</strong><span id="workspace-hint">正在读取本地仓库路径…</span></div>
+          <label class="workspace-input-wrap" for="targetPath"><span>目标路径</span><input id="targetPath" type="text" autocomplete="off" spellcheck="false" /></label>
+        </div>
+
+        <div class="content-grid">
+          <section class="form-column" aria-label="模块描述表单">
+            <div class="section-heading">
+              <div><span class="section-kicker">01 / 03</span><h2>模块信息</h2><p>用于路由、命名空间、菜单和权限前缀。</p></div>
+              <button class="text-button" id="fillExample" type="button">填入示例 <span>↗</span></button>
+            </div>
+
+            <div class="form-card">
+              <div class="field-grid">
+                <label class="form-field"><span>模块标识 <em>必填</em></span><input id="moduleKey" data-auto="true" type="text" placeholder="work-orders" autocomplete="off" /><small>小写 kebab-case，例如 work-orders</small></label>
+                <label class="form-field"><span>后端命名空间 <em>必填</em></span><input id="moduleNamespace" data-derived="moduleKey" type="text" placeholder="WorkOrders" autocomplete="off" /></label>
+                <label class="form-field"><span>权限前缀 <em>必填</em></span><input id="permissionPrefix" data-derived="moduleKey" type="text" placeholder="work_orders" autocomplete="off" /></label>
+                <label class="form-field"><span>构建组合</span><select id="edition"><option value="optional">可选模块（optional）</option><option value="full">完整构建（full）</option><option value="framework">框架核心（framework）</option></select></label>
+                <label class="form-field"><span>中文模块名称 <em>必填</em></span><input id="moduleDisplayName" type="text" placeholder="工单管理" maxlength="60" /></label>
+                <label class="form-field"><span>英文模块名称 <em>必填</em></span><input id="moduleDisplayNameEn" type="text" placeholder="Work Orders" maxlength="80" /></label>
+                <label class="form-field"><span>前端路由 <em>必填</em></span><input id="routePath" data-derived="moduleKey" type="text" placeholder="/work-orders" autocomplete="off" /></label>
+                <label class="form-field"><span>页面组件键 <em>必填</em></span><input id="componentKey" data-derived="entityName" type="text" placeholder="WorkOrderListPage" autocomplete="off" /></label>
+                <label class="form-field"><span>菜单图标</span><select id="menuIcon"></select></label>
+                <label class="form-field"><span>上级菜单</span><select id="parentMenuCode"><option value="">顶级菜单</option></select></label>
+                <label class="form-field"><span>菜单排序</span><input id="menuSortOrder" type="number" min="1" max="9999" value="90" /></label>
+              </div>
+            </div>
+
+            <div class="section-heading section-heading-spaced">
+              <div><span class="section-kicker">02 / 03</span><h2>实体定义</h2><p>生成 EF Core 实体、数据传输对象、服务和 REST API。</p></div>
+            </div>
+
+            <div class="form-card">
+              <div class="field-grid">
+                <label class="form-field"><span>实体名称 <em>必填</em></span><input id="entityName" data-auto="true" type="text" placeholder="WorkOrder" autocomplete="off" /></label>
+                <label class="form-field"><span>复数名称 <em>必填</em></span><input id="entityPluralName" data-derived="entityName" type="text" placeholder="WorkOrders" autocomplete="off" /></label>
+                <label class="form-field"><span>中文显示名称 <em>必填</em></span><input id="entityDisplayName" type="text" placeholder="工单" maxlength="50" /></label>
+                <label class="form-field"><span>英文显示名称 <em>必填</em></span><input id="entityDisplayNameEn" type="text" placeholder="Work Order" maxlength="60" /></label>
+                <label class="form-field"><span>API 资源路径 <em>必填</em></span><input id="apiResource" data-derived="moduleKey" type="text" placeholder="work-orders" autocomplete="off" /></label>
+                <label class="form-field"><span>数据库表名 <em>必填</em></span><input id="tableName" data-derived="entityPluralName" type="text" placeholder="work_orders" autocomplete="off" /></label>
+                <label class="form-field"><span>错误码前缀 <em>必填</em></span><input id="errorPrefix" data-derived="entityName" type="text" placeholder="WORK_ORDER" autocomplete="off" /></label>
+                <div class="form-field toggle-field"><span>软删除</span><label class="switch"><input id="softDelete" type="checkbox" checked /><span class="switch-track"></span><span class="switch-label">生成软删除字段与操作</span></label></div>
+              </div>
+              <div class="security-note"><span class="shield-icon">✓</span><p><strong>安全默认已固定</strong><br />强制认证与“部门 + 创建人”数据范围；不自动授予角色，也不默认启用生产菜单。</p></div>
+            </div>
+
+            <div class="section-heading section-heading-spaced fields-heading">
+              <div><span class="section-kicker">03 / 03</span><h2>业务字段 <span class="count-pill" id="fieldCount">1 / 20</span></h2><p>字段类型会映射到 C#、PostgreSQL 与前端表单。</p></div>
+              <button class="secondary-button" id="addField" type="button"><span>＋</span> 添加字段</button>
+            </div>
+
+            <div class="fields-card">
+              <div class="field-table-head"><span>字段标识 / 类型</span><span>显示名称</span><span>CRUD 属性</span><span></span></div>
+              <div id="fieldRows" class="field-rows"></div>
+              <div class="fields-footnote"><span class="info-dot">i</span> 支持 string、text、int、decimal、bool、date、datetime；最多 20 个业务字段。</div>
+            </div>
+            <label class="form-field audit-field"><span>审计元数据白名单 <small>可选 · 用逗号分隔字段标识</small></span><input id="auditMetadataKeys" type="text" placeholder="contractCode, ownerCode" autocomplete="off" /><small>留空时自动使用标记为“唯一”的短字段；自由文本字段不应写入审计元数据。</small></label>
+
+            <div class="action-bar">
+              <div class="action-note"><span class="lock-icon">⌑</span><span>预览与校验不会写入文件</span></div>
+              <div class="action-buttons"><button class="secondary-button" id="exportSpec" type="button">复制描述 JSON</button><button class="primary-button" id="previewButton" type="button"><span class="button-icon">⌕</span> 预览生成计划 <span class="button-arrow">→</span></button></div>
+            </div>
+          </section>
+
+          <aside class="preview-column" aria-label="生成预览">
+            <div class="preview-card" id="previewCard">
+              <div class="preview-topline"><span class="preview-label">GENERATE PREVIEW</span><span class="preview-status" id="previewStatus"><i></i>等待预览</span></div>
+              <div class="empty-preview" id="emptyPreview">
+                <div class="empty-illustration"><div class="empty-file"><span></span><span></span><span></span><b>+</b></div><div class="empty-spark spark-a">✦</div><div class="empty-spark spark-b">✧</div></div>
+                <h3>准备好后，先看一眼</h3><p>预览将展示计划创建的文件、权限菜单、共享文件补丁与迁移说明。</p>
+                <div class="preview-checks"><span><b>01</b> 校验描述与命名</span><span><b>02</b> 扫描目标冲突</span><span><b>03</b> 输出变更清单</span></div>
+              </div>
+              <div id="previewResults" class="preview-results" hidden></div>
+              <div id="generateArea" class="generate-area" hidden>
+                <div class="write-warning"><span>!</span><p><strong>生成会在目标目录中新建文件</strong><br />只创建脚手架清单中的文件；已有文件会导致整批预检失败，不会覆盖。</p></div>
+                <button id="generateButton" class="generate-button" type="button" disabled><span>✓</span> 确认生成文件</button>
+              </div>
+              <div class="preview-footer"><span class="footer-dot"></span> 本机工具 · 不连接数据库 · 不执行迁移</div>
+            </div>
+            <div class="help-card"><div class="help-icon">⌘</div><div><strong>仍可使用 CLI</strong><p>网页与 CLI 共用同一套模板、预检与安全写入逻辑。</p><code>node scripts/scaffold-module.mjs --help</code></div></div>
+          </aside>
+        </div>
+
+        <footer class="page-footer"><span>EnterpriseAdmin · F13 Developer Tool</span><span>Local-only · No production endpoint</span></footer>
+      </main>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </div>
+  </body>
+</html>

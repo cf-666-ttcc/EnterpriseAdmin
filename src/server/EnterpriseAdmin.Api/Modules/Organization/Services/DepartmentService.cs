@@ -7,7 +7,6 @@ using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Domain;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.EntityFrameworkCore;
 
 
@@ -34,7 +33,7 @@ public sealed class DepartmentService
 
     public async Task<IReadOnlyList<DepartmentNodeDto>> GetTreeAsync(Guid userId, CancellationToken ct)
     {
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, OrganizationModule.DepartmentsRead, ct);
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, OrganizationModule.DepartmentsRead), ct);
 
         IQueryable<Department> query = _dbContext.Departments.AsNoTracking();
         if (!scope.IsCompanyWide)
@@ -89,9 +88,12 @@ public sealed class DepartmentService
         return Build(null);
     }
 
-    public async Task<DepartmentNodeDto> CreateAsync(Guid userId, string traceId, CreateDepartmentRequest request, CancellationToken ct)
+    public async Task<DepartmentNodeDto> CreateAsync(CreateDepartmentCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(userId, OrganizationModule.DepartmentsManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var request = command.Request;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, OrganizationModule.DepartmentsManage), ct);
 
         if (!manageScope.IsCompanyWide
             && (!request.ParentId.HasValue || !manageScope.AllowedDepartmentIds.Contains(request.ParentId.Value)))
@@ -134,17 +136,34 @@ public sealed class DepartmentService
             };
 
             _dbContext.Departments.Add(dept);
-            _auditWriter.Stage(userId, actor.DisplayName, "departments.create", "Department", dept.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["departmentId"] = dept.Id });
+            _auditWriter.Stage(
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    userId,
+                    actor.DisplayName,
+                    "departments.create",
+                    "Department",
+                    dept.Id.ToString(),
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["departmentId"] = dept.Id
+                    }
+                )
+            );
             await _dbContext.SaveChangesAsync(token);
 
             return new DepartmentNodeDto(dept.Id, dept.Name, dept.Code, dept.ParentId, dept.IsActive, dept.SortOrder, [], dept.RowVersion.ToString());
         }, ct);
     }
 
-    public async Task<DepartmentNodeDto> UpdateAsync(Guid userId, string traceId, Guid id, UpdateDepartmentRequest request, CancellationToken ct)
+    public async Task<DepartmentNodeDto> UpdateAsync(UpdateDepartmentCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(userId, OrganizationModule.DepartmentsManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var id = command.DepartmentId;
+        var request = command.Request;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, OrganizationModule.DepartmentsManage), ct);
 
         Task<DepartmentNodeDto> ApplyUpdateAsync(CancellationToken token) =>
             ExecuteDepartmentUpdateAsync(id, userId, actor.DisplayName, traceId, manageScope, request, token);
@@ -162,7 +181,7 @@ public sealed class DepartmentService
         Guid userId,
         string actorDisplayName,
         string traceId,
-        Permissions.EffectiveDataScope manageScope,
+        EffectiveDataScope manageScope,
         UpdateDepartmentRequest request,
         CancellationToken ct)
     {
@@ -261,8 +280,21 @@ public sealed class DepartmentService
         }
 
         dept.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(userId, actorDisplayName, "departments.update", "Department", dept.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["departmentId"] = dept.Id });
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                userId,
+                actorDisplayName,
+                "departments.update",
+                "Department",
+                dept.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["departmentId"] = dept.Id
+                }
+            )
+        );
         await _dbContext.SaveChangesAsync(ct);
 
         return new DepartmentNodeDto(dept.Id, dept.Name, dept.Code, dept.ParentId, dept.IsActive, dept.SortOrder, [], dept.RowVersion.ToString());

@@ -16,6 +16,9 @@ vi.mock('@/app/providers/AuthContext', () => ({
   useAuth: () => ({
     hasPermission: (code: string) => grantedPermissions.has(code),
   }),
+  useAuthAccess: () => ({
+    hasPermission: (code: string) => grantedPermissions.has(code),
+  }),
 }));
 
 vi.mock('@/api/openapiClient', () => ({

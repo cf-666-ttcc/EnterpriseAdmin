@@ -60,7 +60,9 @@ export default defineConfig({
             },
             {
               name: 'vendor-antd',
-              test: /node_modules[\\/](antd|@ant-design|rc-|@rc-component)/,
+              // Keep ProComponents and rc internals out so lazy feature chunks do not force
+              // every admin component into the initial Ant Design vendor download.
+              test: /node_modules[\\/]antd[\\/]/,
               priority: 20,
             },
             {

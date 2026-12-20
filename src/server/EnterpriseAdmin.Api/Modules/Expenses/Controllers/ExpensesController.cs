@@ -55,7 +55,7 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _queries.ListAsync(userId, query, ct));
+        return Ok(await _queries.ListAsync(new ExpenseListCommand(userId, query), ct));
     }
 
     [HttpGet("{id:guid}")]
@@ -63,7 +63,7 @@ public sealed class ExpensesController : ControllerBase
     public async Task<ActionResult<ExpenseRequestDto>> GetById(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _queries.GetByIdAsync(userId, id, ct));
+        return Ok(await _queries.GetByIdAsync(new ExpenseLookupQuery(userId, id), ct));
     }
 
     [HttpGet("{id:guid}/timeline")]
@@ -71,7 +71,7 @@ public sealed class ExpensesController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<ExpenseActionDto>>> GetTimeline(Guid id, CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _queries.GetTimelineAsync(userId, id, ct));
+        return Ok(await _queries.GetTimelineAsync(new ExpenseLookupQuery(userId, id), ct));
     }
 
     [HttpPost]
@@ -81,7 +81,8 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        var created = await _expenseService.CreateAsync(userId, request, HttpContext.TraceIdentifier, ct);
+        var created = await _expenseService.CreateAsync(
+            new CreateExpenseCommand(userId, request, HttpContext.TraceIdentifier), ct);
         return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
@@ -93,7 +94,8 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.UpdateAsync(userId, id, request, HttpContext.TraceIdentifier, ct));
+        return Ok(await _expenseService.UpdateAsync(
+            new UpdateExpenseCommand(userId, id, request, HttpContext.TraceIdentifier), ct));
     }
 
     [HttpPost("{id:guid}/submit")]
@@ -104,7 +106,8 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.SubmitAsync(userId, id, request, HttpContext.TraceIdentifier, ct));
+        return Ok(await _expenseService.SubmitAsync(
+            new ExpenseActionCommand(userId, id, request, HttpContext.TraceIdentifier), ct));
     }
 
     [HttpPost("{id:guid}/approve")]
@@ -115,7 +118,8 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.ApproveAsync(userId, id, request, HttpContext.TraceIdentifier, ct));
+        return Ok(await _expenseService.ApproveAsync(
+            new ExpenseActionCommand(userId, id, request, HttpContext.TraceIdentifier), ct));
     }
 
     [HttpPost("{id:guid}/reject")]
@@ -126,7 +130,8 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.RejectAsync(userId, id, request, HttpContext.TraceIdentifier, ct));
+        return Ok(await _expenseService.RejectAsync(
+            new ExpenseActionCommand(userId, id, request, HttpContext.TraceIdentifier), ct));
     }
 
     [HttpPost("{id:guid}/withdraw")]
@@ -137,7 +142,8 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        return Ok(await _expenseService.WithdrawAsync(userId, id, request, HttpContext.TraceIdentifier, ct));
+        return Ok(await _expenseService.WithdrawAsync(
+            new ExpenseActionCommand(userId, id, request, HttpContext.TraceIdentifier), ct));
     }
 
     [HttpDelete("{id:guid}")]
@@ -147,7 +153,8 @@ public sealed class ExpensesController : ControllerBase
         [FromQuery] string? rowVersion,
         CancellationToken ct)
     {
-        await _expenseService.DeleteAsync(User.GetRequiredUserId(), id, rowVersion, HttpContext.TraceIdentifier, ct);
+        await _expenseService.DeleteAsync(
+            new DeleteExpenseCommand(User.GetRequiredUserId(), id, rowVersion, HttpContext.TraceIdentifier), ct);
         return NoContent();
     }
 
@@ -199,7 +206,7 @@ public sealed class ExpensesController : ControllerBase
         CancellationToken ct)
     {
         var userId = User.GetRequiredUserId();
-        await _authScope.RequirePermissionAndScopeAsync(userId, ExpensesModule.Create, ct);
+        await _authScope.RequirePermissionAndScopeAsync(new PermissionScopeQuery(userId, ExpensesModule.Create), ct);
 
         var rows = request?.Rows;
         if (rows is null || rows.Count == 0)

@@ -112,6 +112,7 @@ export const JobsPage: React.FC = () => {
     placeholderData: keepPreviousData,
     // Poll ONLY while there are active (Pending/Running) jobs on the current page
     refetchInterval: (q) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return false;
       const hasActive = q.state.data?.items.some(
         (j) => j.status === 'Pending' || j.status === 'Running',
       );

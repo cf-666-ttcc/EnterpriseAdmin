@@ -106,13 +106,7 @@ const ColumnWidthInput: React.FC<ColumnWidthInputProps> = ({
 }) => {
   const { t } = useI18n();
   const displayWidth = committedValue ?? defaultWidth ?? null;
-  const [prevProp, setPrevProp] = useState<number | null>(displayWidth);
   const [draft, setDraft] = useState<number | null>(displayWidth);
-
-  if (displayWidth !== prevProp) {
-    setPrevProp(displayWidth);
-    setDraft(displayWidth);
-  }
 
   const commitDraft = (val: number | null) => {
     if (val === null || val === undefined) {
@@ -273,6 +267,7 @@ function ColumnSettingsPanel<T extends object>({
               </Space>
               <Space size={2} align="center">
                 <ColumnWidthInput
+                  key={`${m.key}:${columnWidths[m.key] ?? defaultWidth ?? ''}`}
                   colKey={m.key}
                   label={m.label}
                   committedValue={columnWidths[m.key]}

@@ -6,6 +6,7 @@ using EnterpriseAdmin.Api.Modules.Assets.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using Microsoft.EntityFrameworkCore;
 
 
@@ -16,30 +17,33 @@ public sealed class AssetService
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
+    private readonly IDepartmentDirectoryReader _departments;
     private readonly TimeProvider _timeProvider;
 
     public AssetService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
+        IDepartmentDirectoryReader departments,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _auditWriter = auditWriter;
+        _departments = departments;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public async Task<PagedResult<AssetSummaryDto>> ListAsync(Guid userId,
-        string? keyword,
-        bool? isActive,
-        int page = 1,
-        int pageSize = 20,
-        CancellationToken ct = default)
+    public async Task<PagedResult<AssetSummaryDto>> ListAsync(AssetListQuery filter, CancellationToken ct = default)
     {
+        var userId = filter.UserId;
+        var keyword = filter.Keyword;
+        var isActive = filter.IsActive;
+        var page = filter.Page;
+        var pageSize = filter.PageSize;
         (page, pageSize) = PaginationHelper.Normalize(page, pageSize);
 
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Read, ct);
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, AssetsModule.Read), ct);
 
         var query = AssetScope.Query(
             _dbContext,
@@ -79,9 +83,11 @@ public sealed class AssetService
         return new PagedResult<AssetSummaryDto>(items, page, pageSize, total);
     }
 
-    public async Task<AssetDetailDto> GetByIdAsync(Guid userId, Guid id, CancellationToken ct)
+    public async Task<AssetDetailDto> GetByIdAsync(AssetLookupQuery query, CancellationToken ct)
     {
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Read, ct);
+        var userId = query.UserId;
+        var id = query.AssetId;
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, AssetsModule.Read), ct);
 
         var item = await AssetScope.Query(_dbContext, actor.UserId, scope)
             .Where(a => a.Id == id)
@@ -108,9 +114,12 @@ public sealed class AssetService
         return item;
     }
 
-    public async Task<AssetDetailDto> CreateAsync(Guid userId, string traceId, CreateAssetRequest request, CancellationToken ct)
+    public async Task<AssetDetailDto> CreateAsync(CreateAssetCommand command, CancellationToken ct)
     {
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var request = command.Request;
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, AssetsModule.Manage), ct);
 
         var targetDepartmentId = request.DepartmentId ?? actor.DepartmentId;
         if (!targetDepartmentId.HasValue)
@@ -123,9 +132,7 @@ public sealed class AssetService
             throw new ApiException(StatusCodes.Status404NotFound, "ASSET_DEPARTMENT_OUT_OF_SCOPE", "目标部门不存在或超出管理范围。");
         }
 
-        var department = await _dbContext.Departments
-            .AsNoTracking()
-            .FirstOrDefaultAsync(d => d.Id == targetDepartmentId.Value, ct);
+        var department = await _departments.FindAsync(targetDepartmentId.Value, ct);
         if (department is null)
         {
             throw new ApiException(StatusCodes.Status404NotFound, "DEPARTMENT_NOT_FOUND", "目标部门不存在。");
@@ -156,14 +163,20 @@ public sealed class AssetService
 
         _dbContext.Assets.Add(entity);
         _auditWriter.Stage(
-            actor.UserId,
-            actor.DisplayName,
-            "asset.created",
-            "Asset",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?> { ["departmentId"] = entity.DepartmentId });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.DisplayName,
+                "asset.created",
+                "Asset",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["departmentId"] = entity.DepartmentId
+                }
+            )
+        );
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -184,9 +197,13 @@ public sealed class AssetService
         return dto;
     }
 
-    public async Task<AssetDetailDto> UpdateAsync(Guid userId, string traceId, Guid id, UpdateAssetRequest request, CancellationToken ct)
+    public async Task<AssetDetailDto> UpdateAsync(UpdateAssetCommand command, CancellationToken ct)
     {
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var id = command.AssetId;
+        var request = command.Request;
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, AssetsModule.Manage), ct);
 
         var entity = await AssetScope.Query(_dbContext, actor.UserId, scope, trackChanges: true)
             .Include(a => a.Department)
@@ -209,14 +226,20 @@ public sealed class AssetService
         entity.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
         _auditWriter.Stage(
-            actor.UserId,
-            actor.DisplayName,
-            "asset.updated",
-            "Asset",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?> { ["departmentId"] = entity.DepartmentId });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.DisplayName,
+                "asset.updated",
+                "Asset",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["departmentId"] = entity.DepartmentId
+                }
+            )
+        );
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -235,9 +258,13 @@ public sealed class AssetService
             entity.UpdatedAtUtc);
     }
 
-    public async Task<AssetDetailDto> DeactivateAsync(Guid userId, string traceId, Guid id, DeactivateAssetRequest request, CancellationToken ct)
+    public async Task<AssetDetailDto> DeactivateAsync(DeactivateAssetCommand command, CancellationToken ct)
     {
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var id = command.AssetId;
+        var request = command.Request;
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, AssetsModule.Manage), ct);
 
         var entity = await AssetScope.Query(_dbContext, actor.UserId, scope, trackChanges: true)
             .Include(a => a.Department)
@@ -275,18 +302,21 @@ public sealed class AssetService
         entity.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
         _auditWriter.Stage(
-            actor.UserId,
-            actor.DisplayName,
-            "asset.deactivated",
-            "Asset",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["departmentId"] = entity.DepartmentId,
-                ["reason"] = request.Reason
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.DisplayName,
+                "asset.deactivated",
+                "Asset",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["departmentId"] = entity.DepartmentId,
+                    ["reason"] = request.Reason
+                }
+            )
+        );
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -305,9 +335,13 @@ public sealed class AssetService
             entity.UpdatedAtUtc);
     }
 
-    public async Task DeleteAsync(Guid userId, string traceId, Guid id, string? rowVersion, CancellationToken ct)
+    public async Task DeleteAsync(DeleteAssetCommand command, CancellationToken ct)
     {
-        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(userId, AssetsModule.Manage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var id = command.AssetId;
+        var rowVersion = command.RowVersion;
+        var (actor, scope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, AssetsModule.Manage), ct);
 
         var entity = await AssetScope.Query(_dbContext, actor.UserId, scope, trackChanges: true)
             .FirstOrDefaultAsync(a => a.Id == id, ct);
@@ -330,18 +364,21 @@ public sealed class AssetService
         entity.UpdatedAtUtc = utcNow;
 
         _auditWriter.Stage(
-            actor.UserId,
-            actor.DisplayName,
-            "asset.deleted",
-            "Asset",
-            entity.Id.ToString(),
-            "Success",
-            traceId,
-            new Dictionary<string, object?>
-            {
-                ["assetCode"] = entity.AssetCode,
-                ["departmentId"] = entity.DepartmentId
-            });
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                actor.UserId,
+                actor.DisplayName,
+                "asset.deleted",
+                "Asset",
+                entity.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["assetCode"] = entity.AssetCode,
+                    ["departmentId"] = entity.DepartmentId
+                }
+            )
+        );
 
         await _dbContext.SaveChangesAsync(ct);
     }

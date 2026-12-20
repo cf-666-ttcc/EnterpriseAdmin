@@ -3,11 +3,11 @@ using EnterpriseAdmin.Api.Modules.Files;
 using EnterpriseAdmin.Api.Modules.Jobs;
 using EnterpriseAdmin.Api.Modules.Monitoring;
 using EnterpriseAdmin.Api.Modules.Organization;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Profile;
+using EnterpriseAdmin.Api.Modules.Permissions;
+using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.System;
-using Microsoft.EntityFrameworkCore;
+using EnterpriseAdmin.Api.Common.Authorization;
 
 namespace EnterpriseAdmin.Api.Modules;
 
@@ -40,8 +40,6 @@ public sealed record ModuleManifest(
     string DisplayName,
     IReadOnlyList<PermissionDefinition> Permissions,
     IReadOnlyList<ModuleMenuSpec> Menus,
-    Action<IServiceCollection>? RegisterServices = null,
-    Action<ModelBuilder>? ConfigureModel = null,
     IReadOnlyCollection<string>? AuditMetadataKeys = null,
     IReadOnlyDictionary<string, string[]>? BuiltInRoleMenus = null,
     string Version = "1.0.0",

@@ -1,8 +1,4 @@
-export const dictionariesKeys = {
-  all: ['dictionaries'] as const,
-  references: (code: string | null, itemId: string | null) =>
-    ['dictionaries', 'references', code, itemId] as const,
-};
+export { dictionariesKeys } from '@/api/queryKeys';
 
 export const settingsKeys = {
   all: ['system-settings'] as const,

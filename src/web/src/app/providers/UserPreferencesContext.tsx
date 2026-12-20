@@ -59,6 +59,9 @@ export const UserPreferencesContext = createContext<UserPreferencesContextValue>
   switchLocale: async () => {},
 });
 
+/** Narrow context for components that only depend on locale/timezone formatting. */
+export const DisplayFormatContext = createContext<DisplayFormatConfig>(DEFAULT_DISPLAY);
+
 export function useUserPreferences(): UserPreferencesContextValue {
   return useContext(UserPreferencesContext);
 }
@@ -68,7 +71,7 @@ export function useUserPreferences(): UserPreferencesContextValue {
  * Components calling this hook re-render automatically when site defaults or user preferences change.
  */
 export function useDisplayFormat() {
-  const { displayConfig } = useUserPreferences();
+  const displayConfig = useContext(DisplayFormatContext);
 
   return useMemo(
     () => ({

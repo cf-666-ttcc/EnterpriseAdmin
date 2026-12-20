@@ -1,6 +1,5 @@
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Common.Authorization;
 
 namespace EnterpriseAdmin.Api.Modules.Organization.Contracts;
 
@@ -13,20 +12,25 @@ public sealed record PositionExportRow
     public int SortOrder { get; init; }
 }
 
+public sealed record PositionCodeResolutionQuery(string[] Departments, string[] Codes, EffectiveDataScope Scope);
+
+public sealed record PositionQueryContext(
+    UserAuthContext Actor,
+    EffectiveDataScope Scope,
+    PositionListFilters Filters);
+
+public sealed record PositionExportQuery(PositionQueryContext Context);
+
+public sealed record StagePositionCreationCommand(
+    Guid Owner,
+    string ActorName,
+    string TraceId,
+    CreatePositionRequest Request);
+
 public interface IPositionOperations
 {
     Task<(Dictionary<string, Guid> Departments, HashSet<string> UsedCodes)> ResolveCodesAsync(
-        string[] departments, string[] codes, EffectiveDataScope scope, CancellationToken ct);
-    IQueryable<PositionExportRow> QueryForExport(
-        UserAuthContext actor,
-        EffectiveDataScope scope,
-        Guid? departmentId,
-        bool? isActive,
-        string? keyword,
-        string? sortBy,
-        string? sortDir,
-        string? category = null,
-        DateTime? createdFromUtc = null,
-        DateTime? createdToUtc = null);
-    Guid StageCreation(Guid owner, string actorName, string trace, CreatePositionRequest request);
+        PositionCodeResolutionQuery query, CancellationToken ct);
+    IQueryable<PositionExportRow> QueryForExport(PositionExportQuery query);
+    Guid StageCreation(StagePositionCreationCommand command);
 }

@@ -4,8 +4,8 @@ using EnterpriseAdmin.Api.Modules.Announcements.Services;
 using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
-using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
+using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Announcements;
 
@@ -37,24 +37,8 @@ public static class AnnouncementsModule
             new("btn.announcements.withdraw", MenuType.Button, "撤回公告", "menu.announcements", null, null, null, Withdraw, 30),
             new("btn.announcements.receipts", MenuType.Button, "查看回执", "menu.announcements", null, null, null, Receipts, 40)
         ],
-        RegisterServices: services =>
-        {
-            services.AddScoped<AnnouncementService>();
-            services.AddScoped<AnnouncementQueries>();
-            services.AddScoped<DeliveryService>();
-            services.AddScoped<AnnouncementJobs>();
-            services.AddScoped<IAuditTraceProvider, AnnouncementAuditTraceProvider>();
-            services.AddJobRetryDispatcher<AnnouncementDeliveryRetryDispatcher>(Delivery);
-            services.AddScoped<INotificationReceipts, AnnouncementReceipts>();
-            services.AddSingleton(new FilePurpose(Purpose, "公告附件", null, FileCenterService.StagingRetentionHours, false));
-        },
-        ConfigureModel: model =>
-        {
-            model.ApplyConfiguration(new AnnouncementConfiguration());
-            model.ApplyConfiguration(new RecipientConfiguration());
-            model.ApplyConfiguration(new AnnouncementScheduleRunConfiguration());
-        },
-        BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
+
+BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         {
             ["SYSTEMADMIN"] =
             [
@@ -67,9 +51,27 @@ public static class AnnouncementsModule
         },
         AuditMetadataKeys: ["recipientCount", "announcementVersion", "scheduleRunId", "scheduledJobId", "scheduledAtUtc", "timezone"],
         IsRequired: false,
-        Dependencies: ["system", "jobs", "audit", "permissions"],
+        Dependencies: ["system", "jobs", "audit", "permissions", "organization"],
         JobTypes: [Delivery],
         WorkbenchCardKeys: ["recent-announcements", "pending-ack"]);
 
     internal static readonly string[] Operations = [Manage, Publish, Withdraw, Receipts];
+    public static void RegisterServices(IServiceCollection services)
+    {
+        services.AddScoped<AnnouncementService>();
+        services.AddScoped<AnnouncementQueries>();
+        services.AddScoped<DeliveryService>();
+        services.AddScoped<AnnouncementJobs>();
+        services.AddScoped<IAuditTraceProvider, AnnouncementAuditTraceProvider>();
+        services.AddJobRetryDispatcher<AnnouncementDeliveryRetryDispatcher>(Delivery);
+        services.AddScoped<INotificationReceipts, AnnouncementReceipts>();
+        services.AddSingleton(new FilePurpose(Purpose, "公告附件", null, FileCenterService.StagingRetentionHours, false));
+    }
+
+    public static void ConfigureModel(ModelBuilder model)
+    {
+        model.ApplyConfiguration(new AnnouncementConfiguration());
+        model.ApplyConfiguration(new RecipientConfiguration());
+        model.ApplyConfiguration(new AnnouncementScheduleRunConfiguration());
+    }
 }

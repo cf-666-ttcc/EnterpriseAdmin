@@ -89,31 +89,29 @@
 
 | 组合入口 | 登记内容 | 现有示例 |
 | --- | --- | --- |
-| `src/server/EnterpriseAdmin.Api/Modules/ModuleManifest.cs` | 在 `ModuleCatalog.All` 引入静态声明 | `AssetsModule.Manifest`、`ExpensesModule.Manifest` |
-| `src/web/src/app/router/features.ts` | 在 `features` 引入功能声明 | `assetsFeature`、`expensesFeature` |
+| `src/server/EnterpriseAdmin.Api/Modules/ModuleManifest.cs` | 在 `ModuleCatalog.All`（或可选模块分部方法）登记纯业务元数据 `Manifest` | `AssetsModule.Manifest`、`ExpensesModule.Manifest` |
+| `src/server/EnterpriseAdmin.Api/Modules/ModuleRegistrationCatalog.cs` | 在 `RegisterServices` 与 `ConfigureModel` 登记 DI 服务与 EF 实体配置 | `AssetsModule.RegisterServices` / `ConfigureModel` |
+| `src/web/src/app/router/features.core.ts` / `features.full.ts` | 引入功能路由与任务标签声明（入口为 `features.ts`） | `assetsFeature`、`expensesFeature` |
+
+> 模块内分层规范（`Api -> Application -> Domain`、`Infrastructure` 实现应用端口、Controller 不直连 EF Core）详见 [backend-layered-architecture.md](backend-layered-architecture.md)。单实体基础 CRUD 模块也可直接使用脚手架生成骨架（详见 [module-scaffold.md](module-scaffold.md)）。
 
 ### 3.1 后端模块
 
-1. 在 `Modules/<ModuleName>/` 编写入口。参考 `Assets/AssetsModule.cs`，定义常量和 `PermissionDefinition`，菜单和按钮引用同一常量。`PermissionCatalog` 由清单派生，重复权限或未知菜单权限将阻止启动。
-2. 按需在 `RegisterServices` 注册服务及配置，在 `ConfigureModel` 调用 `ApplyConfiguration`。实体可从 `db.Set<TEntity>()` 查询。用 `Data/Migrations/` 下的统一快照检查模型。只搬映射时不生成迁移。
-3. 列表和详情参照 `Expenses/Services/ExpenseQueries.cs`，独立计算每项操作的数据范围。审批与写入参照 `ExpenseService.cs`。调用 `IAuditWriter.Stage` 和 `IInbox.Stage` 暂存审计和通知，由业务用例一起提交。
+1. 在 `Modules/<ModuleName>/` 编写入口。参考 `Assets/AssetsModule.cs` 或 `Expenses/ExpensesModule.cs`，定义常量与 `PermissionDefinition`，菜单和按钮引用同一常量。`PermissionCatalog` 由 `ModuleManifest` 派生，重复权限或未知菜单权限将阻止启动。
+2. 在模块类提供静态 `RegisterServices(IServiceCollection)` 与 `ConfigureModel(ModelBuilder)`，并在 `ModuleRegistrationCatalog.cs` 登记；`ModuleManifest` 仅保留纯业务元数据（不混入 DI/EF 委托）。实体可从 `db.Set<TEntity>()` 查询；新增实体需同步维护对应版本迁移集（Framework 或 Full），仅调整映射时不生成迁移。
+3. Controller 负责路由、权限声明与 HTTP 响应映射，**不直接依赖 `AppDbContext`/EF Core**；用例服务/查询按操作独立计算数据范围，通过 `IAuditWriter.Stage` 与 `IInbox.Stage` 暂存审计和通知，与业务数据同事务提交。
 4. 使用 `AddOptions<T>().BindConfiguration(...)` 绑定模块自己的配置节。可在线修改的非敏感参数通过 DI 注册 `SettingDefinition`，包含键、默认值、类型、说明和校验函数。示例见 `Jobs/Configuration/ExportsOptions.cs` 和 `Jobs/JobsModule.cs`。对运行时参数使用 `SystemSettingValidator.GetValueAsync`，管理页用同一份定义计算显示值。
 5. 明确初始菜单和角色策略。`EnabledInProductionMenuByDefault` 只决定是否参加生产初始化。资产及其按钮默认为关闭。修改内置角色的默认授权时，单独审阅 `ProductionMenuInitializer`、种子和引导逻辑。先用 `--init-menus --preview` 查看差异。
 
-### 3.2 后台任务
+### 3.2 后台任务与集成事件（Hangfire + CAP）
 
-以采购导出为例，在业务模块内实现 `IJobHandler` 与 `IJobResultAccess`，在模块的 `RegisterServices` 中调用 `services.AddJobHandler<PurchaseExportHandler>(PurchaseExportHandler.JobType)`。
+以费用导出（`Expenses/Jobs/ExpenseExportJob.cs`）为例，异步任务基于 **Hangfire（PostgreSQL 持久化）** 执行，跨模块异步联动基于 **DotNetCore.CAP（Outbox）** 发布：
 
-- 业务端点负责校验请求和权限，通过 `JobQueue.EnqueueAsync` 入队。可选去重键按所有者与任务类型隔离。旧批次优先返回时使用 `FindExistingAsync`。
-- `ExecuteAsync` 按当前授权计算范围并暂存业务数据、成功审计与必要的快照。导出返回 `JobFile` 和定位到开头、可获取长度的流。无结果文件的处理器返回 `null`。普通处理器不自行提交数据库变更。
-- `JobWorkerService` 调度轮询与清理，`JobProcessor` 领取租约、保存结果文件、提交任务终态并处理重试。确定无法重试的错误使用 `PermanentJobException`。任务名称和 JSON 是已持久化的契约。
-- `AuthorizeRetryAsync` 复核手动重试权限。生成文件的处理器还要实现 `IJobResultAccess.EvaluateDownloadsAsync`，按同一用户和任务类型批量复核当前权限及每条历史范围，返回以任务 ID 为键的 `JobResultDecision`。整组权限撤销返回 403，单条拒绝在对应项中提供 `Denial`。实际下载通过 `AuthorizeDownloadAsync` 再次复核，成功后使用 `ActorName` 写审计。未注册类型及缺少访问策略的结果不会发布。
-- Worker 在落盘前用独立作用域登记 `Staging` 结果，`RelatedResourceId` 保存任务 ID 和本次租约版本。文件写入和发布持有该行锁，任务成功时一起切换为 `Active` 并只保留任务 ID。清理程序回收失效尝试的专属文件及临时文件，保留有效租约、正式结果和仍被引用的文件。
-
-可恢复任务需要明确的数据库提交点。处理器负责调用业务服务。`PositionImportService.CommitAsync` 在同一事务提交岗位、批次完成时间、逐行结果映射、文件引用释放和成功审计。租约接管时若已提交，按 `WrittenJson` 重建结果。`DeliveryService.DeliverAsync` 每批最多投递 100 人，锁定公告复核撤回状态，将站内通知与送达标记一起提交。接管后仅处理未送达的冻结收件人。两类任务均由 `JobProcessor` 记录最终状态。普通任务仍随任务完成一起提交。
-
-- 文件用途通过 DI 注册 `FilePurpose`，由模块确定扩展名、暂存时间和本人通用下载能力。业务用例在自己的事务中通过 `IFileReferences` 认领、释放或核对精确资源引用。未知用途默认拒绝。失败源文件的保留策略由业务模块注册 `FailedSourceRetention`。任务结果只走任务下载入口。
-- 通知通过 System 的 `IInbox` 暂存和标记已读。提供回执的模块注册 `INotificationReceipts`，声明待确认及需保留的通知。System 负责通知查询和清理，无扩展时普通收件箱仍可工作。共用的审计元数据键 `jobId` 由 Jobs 注册。
+- **业务入队与去重**：业务端点校验请求与权限后，通过 `UserJobDispatcher.FindExistingAsync` 检查同用户同类型同 `DeduplicationKey` 的非失败任务，调用 `UserJobDispatcher.Stage` 落库 `jobs` 记录并在提交后分派到 Hangfire（`IBackgroundJobClient`），接口返回 `202` + `jobId` + `statusUrl`。
+- **任务执行与历史记录**：任务类在 `Modules/<Name>/Jobs/` 中声明队列（如 `[Queue("heavy")]` / `[Queue("default")]`），通过 `JobExecutionHelper.RunAsync(jobId, ExecuteAsync, ct)` 统一管理运行状态、结果文件发布与每次尝试记录（`job_executions`）。确定不可重试的错误抛出 `PermanentJobException`。
+- **结果下载与重试授权**：生成文件的任务实现 `IJobResultAccess` 并通过 `services.AddJobResultAccess<T>(JobType)` 注册（列表批量复核 `EvaluateDownloadsAsync`、下载复核 `AuthorizeDownloadAsync`）；需要自定义手动重试分派的任务实现 `IJobRetryDispatcher` 并调用 `services.AddJobRetryDispatcher<T>(JobType)` 注册。未注册类型及缺少访问策略的结果不会发布。
+- **周期任务与集成事件**：系统内置周期任务通过 `RecurringJobsRegistrar` 与 Hangfire 维护，管理员可在 `/jobs/recurring` 管理用户可配置定时任务；跨模块异步事件在模块 `RegisterServices` 中使用 `services.AddIntegrationEventHandler<THandler>()` 注册，遵循 CAP Outbox 事务一致性。
+- **文件引用与通知回执**：文件用途通过 DI 注册 `FilePurpose`，业务用例在同事务中通过 `IFileReferences` 认领或释放精确资源引用；通知通过 `IInbox` 暂存并经 SignalR 实时推送，提供回执的模块注册 `INotificationReceipts`。共用的审计元数据键 `jobId` 由 Jobs 注册。
 
 ### 3.3 前端功能
 
@@ -151,6 +149,6 @@ npm --prefix src/web run build
 ## 跨模块 Contracts
 
 - 模块对外事件与调用接口放在 `Modules/<Module>/Contracts/`。事件使用不可变 record 和带版本号的稳定名称，载荷只包含处理所需的标识与快照。消费方通过 DI 注册处理器，禁止直接引用其他业务模块的 Controller、实体或写入服务。
-- Controller 负责路由、权限声明与 HTTP 响应。Service 负责操作范围和事务，Query 负责只读投影。编辑端回传上一次读取的字符串 rowVersion，收到 409 后刷新。
-- 实体、领域、服务和持久化层不得依赖 MVC，DTO 不得依赖 EF Core。新增业务模块应扩充 ArchitectureTests 中的模块隔离用例。CI 随单元测试执行这些规则。
+- Controller 负责路由、权限声明与 HTTP 响应（禁止直接引用 `AppDbContext` 或 EF Core）。Application / Service 负责操作范围、用例编排和事务，Query 负责只读投影。编辑端回传上一次读取的字符串 `rowVersion`，收到 409 后刷新。
+- 实体、领域、应用、服务和持久化层不得依赖 MVC，`Application` 与 `Domain`/`Entities`/`Dtos` 不得依赖 EF Core。新增业务模块应扩充 `ArchitectureTests` 中的模块隔离与分层守卫用例，CI 随单元测试自动执行。
 - 在 ModuleManifest 声明内置角色菜单。菜单控制展示，PermissionCatalog 决定授权，范围校验仍须落在操作层。

@@ -44,3 +44,9 @@ public sealed record UpdateAssetRequest(
 public sealed record DeactivateAssetRequest(
     [Required] string RowVersion,
     [MaxLength(300)] string? Reason);
+
+public sealed record AssetListFilters(
+    string? Keyword = null,
+    bool? IsActive = null,
+    int Page = 1,
+    int PageSize = 20);

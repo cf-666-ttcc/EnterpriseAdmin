@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using System.Reflection;
 
-namespace EnterpriseAdmin.Api.Modules.Permissions;
+namespace EnterpriseAdmin.Api.Common.Authorization;
 
 /// <summary>
 /// Unified EF Core query filter for per-operation EffectiveDataScope rules.

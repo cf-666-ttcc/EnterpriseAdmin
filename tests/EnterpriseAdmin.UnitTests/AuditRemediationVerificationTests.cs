@@ -7,6 +7,7 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Expenses.Domain;
@@ -174,14 +175,15 @@ public sealed class AuditRemediationVerificationTests
         var longActorName = new string('管', 150);
 
         writer.Stage(
-            Guid.NewGuid(),
-            longActorName,
-            "expenses.reject",
-            "ExpenseRequest",
-            Guid.NewGuid().ToString(),
-            "Success",
-            "trace-cn",
-            new Dictionary<string, object?> { ["reason"] = longChineseReason });
+            new AuditEventCommand(
+                Guid.NewGuid(),
+                longActorName,
+                "expenses.reject",
+                "ExpenseRequest",
+                Guid.NewGuid().ToString(),
+                "Success",
+                "trace-cn",
+                new Dictionary<string, object?> { ["reason"] = longChineseReason }));
 
         await db.SaveChangesAsync();
         var saved = await db.AuditEvents.SingleAsync();
@@ -205,7 +207,7 @@ public sealed class AuditRemediationVerificationTests
     public void SystemSettingValidator_RejectsInvalidTimezoneAndAcceptsValidTimezone()
     {
         var services = new ServiceCollection();
-        SystemModule.Manifest.RegisterServices!(services);
+        SystemModule.RegisterServices(services);
         using var provider = services.BuildServiceProvider();
         var validator = provider.GetRequiredService<SystemSettingValidator>();
         Assert.Equal("UTC", validator.Validate(SystemSettingValidator.DefaultTimezone, "UTC"));
@@ -238,8 +240,8 @@ public sealed class AuditRemediationVerificationTests
 
         var storage = new StubFileStorage();
         var audit = new AuditWriter(db);
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), audit, [], storage);
-        var controller = new FilesController(db, audit, fileCenter, storage);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), audit, [], storage);
+        var controller = new FilesController(fileCenter);
         controller.ControllerContext = CreateControllerContext(ownerId, "finance");
 
         var ex = await Assert.ThrowsAsync<ApiException>(() => controller.Download(exportFile.Id, CancellationToken.None));
@@ -310,13 +312,13 @@ public sealed class AuditRemediationVerificationTests
         var service = new ExpenseService(db, auth, new AuditWriter(db), new NotificationWriter(db, []), new StubIntegrationEventBus());
 
         // CreateAsync must NOT fail with 403 when user lacks expenses.read
-        var created = await service.CreateAsync(creator.Id, new CreateExpenseRequest("123.45", "CNY", "测试创建"), "trace-1", CancellationToken.None);
+        var created = await service.CreateAsync(new CreateExpenseCommand(creator.Id, new CreateExpenseRequest("123.45", "CNY", "测试创建"), "trace-1"), CancellationToken.None);
         Assert.Equal("123.45", created.Amount);
         Assert.Equal("研发部", created.DepartmentNameSnapshot);
 
         // ListAsync must reject unrecognized status strings instead of silently returning all rows
         var statusEx = await Assert.ThrowsAsync<ApiException>(() =>
-            queries.ListAsync(reader.Id, new ExpenseListQuery { Status = "NotAValidStatus" }, CancellationToken.None));
+            queries.ListAsync(new ExpenseListCommand(reader.Id, new ExpenseListQuery { Status = "NotAValidStatus" }), CancellationToken.None));
         Assert.Equal(400, statusEx.StatusCode);
         Assert.Equal("INVALID_EXPENSE_STATUS", statusEx.Code);
     }
@@ -349,15 +351,27 @@ public sealed class AuditRemediationVerificationTests
 
         var lockedFile = new StoredFile
         {
-            Id = Guid.NewGuid(), StorageKey = "locked.csv", OriginalFileName = "locked.csv",
-            ContentType = "text/csv", SizeBytes = 10, OwnerId = Guid.NewGuid(),
-            Status = "Active", CreatedAtUtc = utcNow.AddDays(-10), ExpiresAtUtc = utcNow.AddMinutes(-5)
+            Id = Guid.NewGuid(),
+            StorageKey = "locked.csv",
+            OriginalFileName = "locked.csv",
+            ContentType = "text/csv",
+            SizeBytes = 10,
+            OwnerId = Guid.NewGuid(),
+            Status = "Active",
+            CreatedAtUtc = utcNow.AddDays(-10),
+            ExpiresAtUtc = utcNow.AddMinutes(-5)
         };
         var unlockedFile = new StoredFile
         {
-            Id = Guid.NewGuid(), StorageKey = "unlocked.csv", OriginalFileName = "unlocked.csv",
-            ContentType = "text/csv", SizeBytes = 10, OwnerId = Guid.NewGuid(),
-            Status = "Active", CreatedAtUtc = utcNow.AddDays(-10), ExpiresAtUtc = utcNow.AddMinutes(-1)
+            Id = Guid.NewGuid(),
+            StorageKey = "unlocked.csv",
+            OriginalFileName = "unlocked.csv",
+            ContentType = "text/csv",
+            SizeBytes = 10,
+            OwnerId = Guid.NewGuid(),
+            Status = "Active",
+            CreatedAtUtc = utcNow.AddDays(-10),
+            ExpiresAtUtc = utcNow.AddMinutes(-1)
         };
         db.Files.AddRange(lockedFile, unlockedFile);
         await db.SaveChangesAsync();

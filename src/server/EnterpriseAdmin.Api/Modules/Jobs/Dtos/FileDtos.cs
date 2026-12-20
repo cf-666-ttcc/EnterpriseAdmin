@@ -50,3 +50,15 @@ public sealed record FileStorageStatsDto(
     int ExpiredCount,
     int MissingCount,
     int PendingCleanupCount);
+
+public sealed record FileListFilters(
+    int? Page = null,
+    int? PageSize = null,
+    string? Keyword = null,
+    string? Purpose = null,
+    string? ContentType = null,
+    string? Status = null,
+    long? MinSizeBytes = null,
+    long? MaxSizeBytes = null,
+    DateTime? FromUtc = null,
+    DateTime? ToUtc = null);

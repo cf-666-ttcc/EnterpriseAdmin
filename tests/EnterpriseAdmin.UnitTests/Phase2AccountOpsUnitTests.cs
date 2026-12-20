@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Middleware;
 using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Common.Security;
@@ -13,6 +14,7 @@ using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.Permissions.Persistence;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -53,19 +55,27 @@ public sealed class Phase2AccountOpsUnitTests
         public Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct) =>
             Task.FromResult(context);
 
-        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct) =>
+        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(PermissionScopeQuery query, CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(Guid userId, string permissionCode, CancellationToken ct) =>
+        public Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(PermissionScopeQuery query, CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(Guid userId, IReadOnlyCollection<string> permissionCodes, CancellationToken ct) =>
+        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(AnyPermissionQuery query, CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope) =>
+        public Task EnsureCanDelegateRolesAsync(UserAuthContext actor, IReadOnlyCollection<string> targetRoleNames, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public IQueryable<T> ApplyUserScope<T>(
+            IQueryable<T> query,
+            Guid currentUserId,
+            EffectiveDataScope scope,
+            System.Linq.Expressions.Expression<Func<T, Guid>> userIdSelector,
+            System.Linq.Expressions.Expression<Func<T, Guid?>> departmentIdSelector) =>
             query;
 
-        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(string permissionCode, Guid ownerId, Guid departmentId, IReadOnlyList<DepartmentLink> departments, CancellationToken ct) =>
+        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(AuthorizedUsersQuery query, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<Guid>>([]);
     }
 
@@ -138,7 +148,7 @@ public sealed class Phase2AccountOpsUnitTests
 
         var authScope = new AuthorizationScopeService(db);
         var auditWriter = new AuditWriter(db, timeProvider: clock);
-        var writeService = new UserWriteService(db, userManager, authScope, auditWriter, clock, realtime: realtime);
+        var writeService = new UserWriteService(db, userManager, authScope, new EfIdentityRoleReader(db), auditWriter, clock, realtime: realtime);
         return (sp, db, userManager, writeService, realtime, deptA, deptB, sysAdmin, deptAdmin, target);
     }
 
@@ -149,17 +159,17 @@ public sealed class Phase2AccountOpsUnitTests
         await using var _ = sp;
 
         var defaultCreated = await writes.CreateAsync(
-            sysAdmin.Id,
-            new CreateUserRequest("new.default", "默认用户", "new.default@example.local", "ValidPass1", deptA.Id),
-            "trace-1",
+            new CreateUserCommand(sysAdmin.Id,
+                new CreateUserRequest("new.default", "默认用户", "new.default@example.local", "ValidPass1", deptA.Id),
+                "trace-1"),
             CancellationToken.None);
         Assert.True(defaultCreated.MustChangePassword);
         Assert.Null(defaultCreated.PasswordChangedAtUtc);
 
         var optOutCreated = await writes.CreateAsync(
-            sysAdmin.Id,
-            new CreateUserRequest("new.optout", "免改密用户", "new.optout@example.local", "ValidPass1", deptA.Id, MustChangePassword: false),
-            "trace-2",
+            new CreateUserCommand(sysAdmin.Id,
+                new CreateUserRequest("new.optout", "免改密用户", "new.optout@example.local", "ValidPass1", deptA.Id, MustChangePassword: false),
+                "trace-2"),
             CancellationToken.None);
         Assert.False(optOutCreated.MustChangePassword);
         Assert.NotNull(optOutCreated.PasswordChangedAtUtc);
@@ -189,10 +199,8 @@ public sealed class Phase2AccountOpsUnitTests
         await db.SaveChangesAsync();
 
         await writes.ResetPasswordAsync(
-            sysAdmin.Id,
-            target.Id,
-            new ResetPasswordRequest("NewStrong9", RequirePasswordChange: true, UnlockAccount: true),
-            "trace-reset",
+            new ResetUserPasswordCommand(sysAdmin.Id, target.Id,
+                new ResetPasswordRequest("NewStrong9", RequirePasswordChange: true, UnlockAccount: true), "trace-reset"),
             CancellationToken.None);
 
         var refreshed = await userManager.FindByIdAsync(target.Id.ToString());
@@ -240,25 +248,25 @@ public sealed class Phase2AccountOpsUnitTests
 
         // Self reset rejected
         var selfEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.ResetPasswordAsync(sysAdmin.Id, sysAdmin.Id, new ResetPasswordRequest("NewPass123"), "t1", CancellationToken.None));
+            writes.ResetPasswordAsync(new ResetUserPasswordCommand(sysAdmin.Id, sysAdmin.Id, new ResetPasswordRequest("NewPass123"), "t1"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status400BadRequest, selfEx.StatusCode);
         Assert.Equal("SELF_PASSWORD_RESET_NOT_ALLOWED", selfEx.Code);
 
         // Non-SystemAdmin cannot reset SystemAdmin
         var sysEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.ResetPasswordAsync(deptAdmin.Id, sysAdmin.Id, new ResetPasswordRequest("NewPass123"), "t2", CancellationToken.None));
+            writes.ResetPasswordAsync(new ResetUserPasswordCommand(deptAdmin.Id, sysAdmin.Id, new ResetPasswordRequest("NewPass123"), "t2"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status403Forbidden, sysEx.StatusCode);
         Assert.Equal("SYSTEM_ADMIN_PROTECTED", sysEx.Code);
 
         // Out-of-scope target returns 404
         var scopeEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.ResetPasswordAsync(deptAdmin.Id, outsideUser.Id, new ResetPasswordRequest("NewPass123"), "t3", CancellationToken.None));
+            writes.ResetPasswordAsync(new ResetUserPasswordCommand(deptAdmin.Id, outsideUser.Id, new ResetPasswordRequest("NewPass123"), "t3"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status404NotFound, scopeEx.StatusCode);
         Assert.Equal("USER_NOT_FOUND", scopeEx.Code);
 
         // Weak password rejected
         var policyEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.ResetPasswordAsync(sysAdmin.Id, target.Id, new ResetPasswordRequest("weak"), "t4", CancellationToken.None));
+            writes.ResetPasswordAsync(new ResetUserPasswordCommand(sysAdmin.Id, target.Id, new ResetPasswordRequest("weak"), "t4"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status400BadRequest, policyEx.StatusCode);
         Assert.Equal("PASSWORD_POLICY_VIOLATION", policyEx.Code);
     }
@@ -274,18 +282,18 @@ public sealed class Phase2AccountOpsUnitTests
         target.AccessFailedCount = 5;
         await db.SaveChangesAsync();
 
-        await writes.UnlockAsync(sysAdmin.Id, target.Id, "trace-unlock-1", CancellationToken.None);
+        await writes.UnlockAsync(new UnlockUserCommand(sysAdmin.Id, target.Id, "trace-unlock-1"), CancellationToken.None);
         var unlocked = await userManager.FindByIdAsync(target.Id.ToString());
         Assert.Null(unlocked!.LockoutEnd);
         Assert.Equal(0, unlocked.AccessFailedCount);
 
         // Idempotent second call
-        await writes.UnlockAsync(sysAdmin.Id, target.Id, "trace-unlock-2", CancellationToken.None);
+        await writes.UnlockAsync(new UnlockUserCommand(sysAdmin.Id, target.Id, "trace-unlock-2"), CancellationToken.None);
         Assert.Equal(2, await db.AuditEvents.CountAsync(a => a.Action == "users.unlock" && a.ResourceId == target.Id.ToString()));
 
         // Non-SystemAdmin cannot unlock SystemAdmin
         var sysEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.UnlockAsync(deptAdmin.Id, sysAdmin.Id, "trace-unlock-3", CancellationToken.None));
+            writes.UnlockAsync(new UnlockUserCommand(deptAdmin.Id, sysAdmin.Id, "trace-unlock-3"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status403Forbidden, sysEx.StatusCode);
     }
 

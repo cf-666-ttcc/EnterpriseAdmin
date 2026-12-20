@@ -1,4 +1,6 @@
-namespace EnterpriseAdmin.Api.Modules.Permissions;
+using EnterpriseAdmin.Api.Modules;
+
+namespace EnterpriseAdmin.Api.Modules.Permissions.Domain;
 
 /// <summary>Reviewed default navigation policy validation for built-in roles.</summary>
 public static partial class SodPolicyValidator

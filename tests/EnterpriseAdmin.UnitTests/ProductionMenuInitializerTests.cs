@@ -113,7 +113,7 @@ public sealed class ProductionMenuInitializerTests
 #endif
 
         // State 1: Empty menus -> AccessibleRoutes is empty (MenuRouteGuard falls back to fallbackPermissions)
-        var emptyNav = await service.GetUserNavigationAsync([sysAdminRole.Id], adminPerms, CancellationToken.None);
+        var emptyNav = await service.GetUserNavigationAsync(new UserNavigationQuery([sysAdminRole.Id], adminPerms), CancellationToken.None);
         Assert.Empty(emptyNav.AccessibleRoutes);
 
         // State 2: Half-initialized (public dashboard only, no role bindings) -> AccessibleRoutes has "/"
@@ -136,7 +136,7 @@ public sealed class ProductionMenuInitializerTests
         await db.SaveChangesAsync();
         await cache.InvalidateAsync();
 
-        var halfNav = await service.GetUserNavigationAsync([sysAdminRole.Id], adminPerms, CancellationToken.None);
+        var halfNav = await service.GetUserNavigationAsync(new UserNavigationQuery([sysAdminRole.Id], adminPerms), CancellationToken.None);
         Assert.Single(halfNav.AccessibleRoutes);
         Assert.Equal("/", halfNav.AccessibleRoutes[0].Path);
         Assert.DoesNotContain(halfNav.AccessibleRoutes, r => r.Path == "/permissions/roles");
@@ -145,7 +145,7 @@ public sealed class ProductionMenuInitializerTests
         await ProductionMenuInitializer.EnsureMenusAndBuiltInRoleBindingsAsync(db, utcNow);
         await cache.InvalidateAsync();
 
-        var fullAdminNav = await service.GetUserNavigationAsync([sysAdminRole.Id], adminPerms, CancellationToken.None);
+        var fullAdminNav = await service.GetUserNavigationAsync(new UserNavigationQuery([sysAdminRole.Id], adminPerms), CancellationToken.None);
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/permissions/roles");
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/permissions/menus");
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/audit");
@@ -158,7 +158,7 @@ public sealed class ProductionMenuInitializerTests
         Assert.Contains("btn.expenses.create", fullAdminNav.ButtonCodes);
 #endif
 
-        var fullEmpNav = await service.GetUserNavigationAsync([employeeRole.Id], empPerms, CancellationToken.None);
+        var fullEmpNav = await service.GetUserNavigationAsync(new UserNavigationQuery([employeeRole.Id], empPerms), CancellationToken.None);
 #if INCLUDE_EXAMPLE_MODULES
         Assert.Contains(fullEmpNav.AccessibleRoutes, r => r.Path == "/expenses");
         Assert.Contains("btn.expenses.create", fullEmpNav.ButtonCodes);

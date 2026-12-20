@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Dictionaries;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
@@ -85,8 +86,10 @@ public sealed class DictionaryService
         return types.Select(MapType).ToList();
     }
 
-    public async Task<DictionaryTypeDto> GetByCodeAsync(string code, bool includeInactive = false, CancellationToken ct = default)
+    public async Task<DictionaryTypeDto> GetByCodeAsync(DictionaryLookupQuery query, CancellationToken ct = default)
     {
+        var code = query.Code;
+        var includeInactive = query.IncludeInactive;
         var cacheKey = CodeCacheKey(code, includeInactive);
         if (_appCache is not null)
         {
@@ -154,9 +157,12 @@ public sealed class DictionaryService
         await _cache.RemoveAsync(CodeCacheKey(code, true), ct);
     }
 
-    public async Task<DictionaryTypeDto> CreateAsync(Guid userId, string traceId, CreateDictionaryRequest request, CancellationToken ct)
+    public async Task<DictionaryTypeDto> CreateAsync(CreateDictionaryCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var request = command.Request;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.DictionariesManage), ct);
 
         var code = request.Code.Trim();
         if (await _dbContext.DictionaryTypes.AnyAsync(t => t.Code == code, ct))
@@ -176,16 +182,31 @@ public sealed class DictionaryService
             UpdatedAtUtc = utcNow
         };
         _dbContext.DictionaryTypes.Add(entity);
-        _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.create", "DictionaryType", entity.Code, "Success", traceId);
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                userId,
+                actor.DisplayName,
+                "dictionaries.create",
+                "DictionaryType",
+                entity.Code,
+                "Success",
+                traceId,
+                null
+            )
+        );
         await _dbContext.SaveChangesAsync(ct);
         await InvalidateCacheAsync(ct);
 
         return MapType(entity);
     }
 
-    public async Task<DictionaryItemDto> AddItemAsync(Guid userId, string traceId, string code, CreateDictionaryItemRequest request, CancellationToken ct)
+    public async Task<DictionaryItemDto> AddItemAsync(AddDictionaryItemCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var code = command.Code;
+        var request = command.Request;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.DictionariesManage), ct);
 
         var type = await _dbContext.DictionaryTypes.FirstOrDefaultAsync(t => t.Code == code, ct)
             ?? throw ApiException.NotFound("DICTIONARY_NOT_FOUND", "字典不存在");
@@ -209,17 +230,32 @@ public sealed class DictionaryService
             UpdatedAtUtc = utcNow
         };
         _dbContext.DictionaryItems.Add(item);
-        _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.add_item", "DictionaryItem", $"{code}:{item.Value}", "Success", traceId);
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                userId,
+                actor.DisplayName,
+                "dictionaries.add_item",
+                "DictionaryItem",
+                $"{code}:{item.Value}",
+                "Success",
+                traceId,
+                null
+            )
+        );
         await _dbContext.SaveChangesAsync(ct);
         await InvalidateCacheAsync(ct);
 
         return new DictionaryItemDto(item.Id, item.Value, item.Label, item.SortOrder, item.IsActive, item.RowVersion.ToString());
     }
 
-    public async Task<DictionaryItemDto> UpdateItemAsync(Guid userId, string traceId,
-        string code, Guid itemId, UpdateDictionaryItemRequest request, CancellationToken ct)
+    public async Task<DictionaryItemDto> UpdateItemAsync(UpdateDictionaryItemCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
+        var userId = command.UserId;
+        var traceId = command.TraceId;
+        var code = command.Code;
+        var itemId = command.ItemId;
+        var request = command.Request;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.DictionariesManage), ct);
 
         var item = await _dbContext.DictionaryItems
             .Include(i => i.DictionaryType)
@@ -240,20 +276,30 @@ public sealed class DictionaryService
             item.IsActive = request.IsActive.Value;
         }
         item.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(userId, actor.DisplayName, "dictionaries.update_item", "DictionaryItem", $"{code}:{item.Value}", "Success", traceId);
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                userId,
+                actor.DisplayName,
+                "dictionaries.update_item",
+                "DictionaryItem",
+                $"{code}:{item.Value}",
+                "Success",
+                traceId,
+                null
+            )
+        );
         await _dbContext.SaveChangesAsync(ct);
         await InvalidateCacheAsync(ct);
 
         return new DictionaryItemDto(item.Id, item.Value, item.Label, item.SortOrder, item.IsActive, item.RowVersion.ToString());
     }
 
-    public async Task<DictionaryItemReferencesDto> GetItemReferencesAsync(
-        Guid userId,
-        string code,
-        Guid itemId,
-        CancellationToken ct)
+    public async Task<DictionaryItemReferencesDto> GetItemReferencesAsync(DictionaryItemReferencesQuery query, CancellationToken ct)
     {
-        await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.DictionariesManage, ct);
+        var userId = query.UserId;
+        var code = query.Code;
+        var itemId = query.ItemId;
+        await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.DictionariesManage), ct);
 
         var item = await _dbContext.DictionaryItems
             .AsNoTracking()

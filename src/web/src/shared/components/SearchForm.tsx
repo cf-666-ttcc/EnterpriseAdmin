@@ -39,15 +39,16 @@ function SearchFormInner<T extends object>({
   loading = false,
 }: SearchFormProps<T>) {
   const { t } = useI18n();
-  const [collapsed, setCollapsed] = useState(!defaultExpanded);
-  const [prevDefaultExpanded, setPrevDefaultExpanded] = useState(defaultExpanded);
-
-  if (defaultExpanded !== prevDefaultExpanded) {
-    setPrevDefaultExpanded(defaultExpanded);
-    if (defaultExpanded) {
-      setCollapsed(false);
-    }
-  }
+  const [collapseState, setCollapseState] = useState(() => ({
+    source: defaultExpanded,
+    collapsed: !defaultExpanded,
+  }));
+  const collapsed = collapseState.source === defaultExpanded
+    ? collapseState.collapsed
+    : !defaultExpanded;
+  const handleCollapse = (next: boolean) => {
+    setCollapseState({ source: defaultExpanded, collapsed: next });
+  };
 
   const primaryList = flattenFragmentChildren(primaryFields);
   const advancedList = advancedFields ? flattenFragmentChildren(advancedFields) : [];
@@ -66,7 +67,7 @@ function SearchFormInner<T extends object>({
         form={form}
         labelWidth="auto"
         collapsed={hasAdvanced ? collapsed : false}
-        onCollapse={hasAdvanced ? setCollapsed : undefined}
+        onCollapse={hasAdvanced ? handleCollapse : undefined}
         defaultFormItemsNumber={hasAdvanced ? primaryList.length : primaryList.length + 1}
         searchText={t('common.search')}
         resetText={t('common.reset')}

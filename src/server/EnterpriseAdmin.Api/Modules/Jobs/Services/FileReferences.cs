@@ -19,9 +19,12 @@ internal sealed class FileReferences(AppDbContext db, TimeProvider clock, IFileS
         Purpose = resource.Purpose, CreatedById = owner, CreatedAtUtc = now
     });
 
-    public async Task<(Stream Stream, ReferencedFile File)> OpenSourceAsync(Guid owner, Guid fileId, string purpose,
-        FileResource? confirmed, CancellationToken ct)
+    public async Task<(Stream Stream, ReferencedFile File)> OpenSourceAsync(OpenFileSourceQuery source, CancellationToken ct)
     {
+        var owner = source.Owner;
+        var fileId = source.FileId;
+        var purpose = source.Purpose;
+        var confirmed = source.ConfirmedResource;
         var now = clock.GetUtcNow().UtcDateTime;
         var query = db.Files.AsNoTracking().Where(f => f.Id == fileId && f.OwnerId == owner &&
             f.Purpose == purpose && f.Status == "Active");
@@ -38,8 +41,11 @@ internal sealed class FileReferences(AppDbContext db, TimeProvider clock, IFileS
         return (stream, new(file.Id, file.OriginalFileName, file.ContentType));
     }
 
-    public async Task ClaimSourceAsync(Guid owner, Guid fileId, FileResource resource, CancellationToken ct)
+    public async Task ClaimSourceAsync(ClaimFileSourceCommand command, CancellationToken ct)
     {
+        var owner = command.Owner;
+        var fileId = command.FileId;
+        var resource = command.Resource;
         var now = clock.GetUtcNow().UtcDateTime;
         var claimed = await db.Files.Where(f => f.Id == fileId && f.OwnerId == owner && f.Purpose == resource.Purpose &&
                 f.Status == "Active" && f.ExpiresAtUtc > now)
@@ -51,11 +57,14 @@ internal sealed class FileReferences(AppDbContext db, TimeProvider clock, IFileS
         StageLink(owner, fileId, resource, now);
     }
 
-    public async Task ReleaseSourceAsync(Guid fileId, FileResource resource, CancellationToken ct) =>
-        db.FileLinks.Remove(await Links(resource).SingleAsync(l => l.FileId == fileId, ct));
+    public async Task ReleaseSourceAsync(ReleaseFileSourceCommand command, CancellationToken ct) =>
+        db.FileLinks.Remove(await Links(command.Resource).SingleAsync(l => l.FileId == command.FileId, ct));
 
-    public async Task ReplaceAttachmentsAsync(Guid owner, FileResource resource, Guid[] ids, CancellationToken ct)
+    public async Task ReplaceAttachmentsAsync(ReplaceFileAttachmentsCommand command, CancellationToken ct)
     {
+        var owner = command.Owner;
+        var resource = command.Resource;
+        var ids = command.FileIds;
         var now = clock.GetUtcNow().UtcDateTime;
         var links = await Links(resource).Include(l => l.File).ToListAsync(ct);
         foreach (var removed in links.Where(l => !ids.Contains(l.FileId)))
@@ -88,10 +97,10 @@ internal sealed class FileReferences(AppDbContext db, TimeProvider clock, IFileS
     public Task<List<ReferencedFile>> ListAsync(FileResource resource, CancellationToken ct) =>
         ActiveFiles(resource).Select(f => new ReferencedFile(f.Id, f.OriginalFileName, f.ContentType)).ToListAsync(ct);
 
-    public async Task<(Stream Stream, ReferencedFile File)> OpenAttachmentAsync(FileResource resource, Guid fileId,
-        IQueryable<Guid> visibleResourceIds, CancellationToken ct)
+    public async Task<(Stream Stream, ReferencedFile File)> OpenAttachmentAsync(OpenFileAttachmentQuery query, CancellationToken ct)
     {
-        var file = await ActiveFiles(resource).Where(f => f.Id == fileId && visibleResourceIds.Contains(resource.Id))
+        var resource = query.Resource;
+        var file = await ActiveFiles(resource).Where(f => f.Id == query.FileId && query.VisibleResourceIds.Contains(resource.Id))
             .SingleOrDefaultAsync(ct) ?? throw ApiException.NotFound("ATTACHMENT_UNAVAILABLE", "附件不可用");
         var stream = await Storage.OpenReadAsync(file.StorageKey, ct) ?? throw ApiException.NotFound();
         return (stream, new(file.Id, file.OriginalFileName, file.ContentType));

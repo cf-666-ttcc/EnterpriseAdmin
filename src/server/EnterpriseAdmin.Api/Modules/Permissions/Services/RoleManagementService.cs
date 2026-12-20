@@ -2,16 +2,28 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
+using EnterpriseAdmin.Api.Modules.Permissions.Application;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
+
+public sealed record DeleteRoleCommand(Guid ActorUserId, Guid RoleId, string RowVersion, string TraceId);
+
+public sealed record CloneRoleCommand(Guid ActorUserId, Guid SourceRoleId, CloneRoleRequest Request, string TraceId);
+
+public sealed record ListRoleMembersQuery(Guid ActorUserId, Guid RoleId, RoleMembersFilters Filters);
+
+public sealed record AddRoleMembersCommand(Guid ActorUserId, Guid RoleId, AddRoleMembersRequest Request, string TraceId);
+
+public sealed record RemoveRoleMemberCommand(Guid ActorUserId, Guid RoleId, Guid TargetUserId, string TraceId);
 
 public sealed class RoleManagementService
 {
@@ -40,14 +52,14 @@ public sealed class RoleManagementService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    public async Task DeleteRoleAsync(
-        Guid actorUserId,
-        Guid roleId,
-        string rowVersion,
-        string traceId,
-        CancellationToken ct)
+    public async Task DeleteRoleAsync(DeleteRoleCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(actorUserId, PermissionsModule.RolesManage, ct);
+        var actorUserId = command.ActorUserId;
+        var roleId = command.RoleId;
+        var rowVersion = command.RowVersion;
+        var traceId = command.TraceId;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(actorUserId, PermissionsModule.RolesManage), ct);
 
         await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
@@ -99,7 +111,7 @@ public sealed class RoleManagementService
                     string.Join("；", deleteResult.Errors.Select(e => e.Description)));
             }
 
-            _auditWriter.Stage(
+            _auditWriter.Stage(new AuditEventCommand(
                 actorUserId,
                 actor.DisplayName,
                 "roles.delete",
@@ -107,19 +119,19 @@ public sealed class RoleManagementService
                 role.Id.ToString(),
                 "Success",
                 traceId,
-                new Dictionary<string, object?> { ["roleName"] = roleName });
+                new Dictionary<string, object?> { ["roleName"] = roleName }));
             await _dbContext.SaveChangesAsync(token);
         }, ct);
     }
 
-    public async Task<RoleSummaryDto> CloneRoleAsync(
-        Guid actorUserId,
-        Guid sourceRoleId,
-        CloneRoleRequest request,
-        string traceId,
-        CancellationToken ct)
+    public async Task<RoleSummaryDto> CloneRoleAsync(CloneRoleCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(actorUserId, PermissionsModule.RolesManage, ct);
+        var actorUserId = command.ActorUserId;
+        var sourceRoleId = command.SourceRoleId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(actorUserId, PermissionsModule.RolesManage), ct);
         var newName = request.Name.Trim();
 
         return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
@@ -194,7 +206,7 @@ public sealed class RoleManagementService
                 }
             }
 
-            _auditWriter.Stage(
+            _auditWriter.Stage(new AuditEventCommand(
                 actorUserId,
                 actor.DisplayName,
                 "roles.clone",
@@ -209,25 +221,26 @@ public sealed class RoleManagementService
                     ["roleName"] = cloned.Name,
                     ["grantCount"] = activeGrants.Count,
                     ["menuCount"] = menuCount
-                });
+                }));
             await _dbContext.SaveChangesAsync(token);
 
-            return RoleGrantService.MapRole(cloned, memberCount: 0);
+            return RoleSummaryMapper.Map(cloned, memberCount: 0);
         }, ct);
     }
 
-    public async Task<RoleMembersPagedDto> ListMembersAsync(
-        Guid actorUserId,
-        Guid roleId,
-        int? page,
-        int? pageSize,
-        string? keyword,
-        Guid? departmentId,
-        bool? isActive,
-        CancellationToken ct)
+    public async Task<RoleMembersPagedDto> ListMembersAsync(ListRoleMembersQuery filters, CancellationToken ct)
     {
-        await _authScope.RequirePermissionAndScopeAsync(actorUserId, PermissionsModule.RolesRead, ct);
-        var usersScope = await _authScope.RequirePermissionAndScopeAsync(actorUserId, OrganizationModule.UsersRead, ct);
+        var actorUserId = filters.ActorUserId;
+        var roleId = filters.RoleId;
+        var page = filters.Filters.Page;
+        var pageSize = filters.Filters.PageSize;
+        var keyword = filters.Filters.Keyword;
+        var departmentId = filters.Filters.DepartmentId;
+        var isActive = filters.Filters.IsActive;
+        await _authScope.RequirePermissionAndScopeAsync(
+            new PermissionScopeQuery(actorUserId, PermissionsModule.RolesRead), ct);
+        var usersScope = await _authScope.RequirePermissionAndScopeAsync(
+            new PermissionScopeQuery(actorUserId, OrganizationModule.UsersRead), ct);
 
         var exists = await _dbContext.Roles.AsNoTracking().AnyAsync(r => r.Id == roleId, ct);
         if (!exists)
@@ -236,7 +249,8 @@ public sealed class RoleManagementService
         }
 
         var totalAllMembers = await _dbContext.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == roleId, ct);
-        var scopedUsers = _authScope.ApplyUserScope(_dbContext.Users.AsNoTracking(), actorUserId, usersScope);
+        var scopedUsers = _authScope.ApplyUserScope(
+            _dbContext.Users.AsNoTracking(), actorUserId, usersScope, user => user.Id, user => user.DepartmentId);
 
         var query =
             from ur in _dbContext.UserRoles.AsNoTracking()
@@ -303,15 +317,16 @@ public sealed class RoleManagementService
         return new RoleMembersPagedDto(items, p, ps, totalInScope, totalAllMembers);
     }
 
-    public async Task<AddRoleMembersResultDto> AddMembersAsync(
-        Guid actorUserId,
-        Guid roleId,
-        AddRoleMembersRequest request,
-        string traceId,
-        CancellationToken ct)
+    public async Task<AddRoleMembersResultDto> AddMembersAsync(AddRoleMembersCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(actorUserId, PermissionsModule.RolesManage, ct);
-        var manageScope = await _authScope.RequirePermissionAndScopeAsync(actorUserId, OrganizationModule.UsersManage, ct);
+        var actorUserId = command.ActorUserId;
+        var roleId = command.RoleId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(actorUserId, PermissionsModule.RolesManage), ct);
+        var manageScope = await _authScope.RequirePermissionAndScopeAsync(
+            new PermissionScopeQuery(actorUserId, OrganizationModule.UsersManage), ct);
 
         var distinctIds = request.UserIds.Distinct().ToList();
         if (distinctIds.Count is 0 or > 100)
@@ -333,10 +348,11 @@ public sealed class RoleManagementService
                 ?? throw ApiException.NotFound("ROLE_NOT_FOUND", "角色不存在");
 
             var roleName = role.Name ?? string.Empty;
-            UserWriteService.EnsureCanDelegateRoles(actor.Roles, [roleName]);
+            await _authScope.EnsureCanDelegateRolesAsync(actor, [roleName], token);
             EnsureCanDelegateRolePermissions(actor, role);
 
-            var scopedUsers = await _authScope.ApplyUserScope(_dbContext.Users, actorUserId, manageScope)
+            var scopedUsers = await _authScope.ApplyUserScope(
+                    _dbContext.Users, actorUserId, manageScope, user => user.Id, user => user.DepartmentId)
                 .Where(u => distinctIds.Contains(u.Id))
                 .ToListAsync(token);
 
@@ -385,7 +401,7 @@ public sealed class RoleManagementService
                 addedCount++;
             }
 
-            _auditWriter.Stage(
+            _auditWriter.Stage(new AuditEventCommand(
                 actorUserId,
                 actor.DisplayName,
                 "roles.add_members",
@@ -398,22 +414,23 @@ public sealed class RoleManagementService
                     ["roleName"] = roleName,
                     ["addedCount"] = addedCount,
                     ["skippedCount"] = skippedCount
-                });
+                }));
             await _dbContext.SaveChangesAsync(token);
 
             return new AddRoleMembersResultDto(addedCount, skippedCount);
         }, ct);
     }
 
-    public async Task RemoveMemberAsync(
-        Guid actorUserId,
-        Guid roleId,
-        Guid targetUserId,
-        string traceId,
-        CancellationToken ct)
+    public async Task RemoveMemberAsync(RemoveRoleMemberCommand command, CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(actorUserId, PermissionsModule.RolesManage, ct);
-        var manageScope = await _authScope.RequirePermissionAndScopeAsync(actorUserId, OrganizationModule.UsersManage, ct);
+        var actorUserId = command.ActorUserId;
+        var roleId = command.RoleId;
+        var targetUserId = command.TargetUserId;
+        var traceId = command.TraceId;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(actorUserId, PermissionsModule.RolesManage), ct);
+        var manageScope = await _authScope.RequirePermissionAndScopeAsync(
+            new PermissionScopeQuery(actorUserId, OrganizationModule.UsersManage), ct);
 
         if (targetUserId == actorUserId)
         {
@@ -474,7 +491,7 @@ public sealed class RoleManagementService
                 }
             }
 
-            _auditWriter.Stage(
+            _auditWriter.Stage(new AuditEventCommand(
                 actorUserId,
                 actor.DisplayName,
                 "roles.remove_member",
@@ -486,7 +503,7 @@ public sealed class RoleManagementService
                 {
                     ["roleName"] = roleName,
                     ["targetUserId"] = targetUserId
-                });
+                }));
             await _dbContext.SaveChangesAsync(token);
         }, ct);
     }

@@ -4,7 +4,7 @@ import { Alert, Button, Empty, Skeleton, Space, Tag, Typography } from 'antd';
 import { NotificationOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 import { notificationsApi } from '../api';
@@ -12,7 +12,7 @@ import { notificationsKeys } from '../api/queryKeys';
 
 export const RecentAnnouncementsCard: React.FC = () => {
   const { t } = useI18n();
-  const { isModuleEnabled } = useAuth();
+  const { isModuleEnabled } = useAuthAccess();
   const { formatDateTime } = useDisplayFormat();
   const enabled = isModuleEnabled('announcements');
 

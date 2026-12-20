@@ -84,7 +84,7 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
 
         foreach (var module in ModuleCatalog.All)
         {
-            module.ConfigureModel?.Invoke(builder);
+            ModuleRegistrationCatalog.ConfigureModel(module.Key, builder);
         }
     }
 }

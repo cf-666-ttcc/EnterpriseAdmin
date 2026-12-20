@@ -6788,6 +6788,7 @@ export interface components {
         LoginRequest: {
             userName: string;
             password: string;
+            rememberMe?: boolean;
         };
         MenuTreeNodeDto: {
             /** Format: uuid */

@@ -1,15 +1,7 @@
 using System.Text.RegularExpressions;
 using EnterpriseAdmin.Api.Common.Errors;
-using EnterpriseAdmin.Api.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.System.Domain;
-
-public sealed record SiteDefaultsDto(
-    string SiteName,
-    string DefaultLocale,
-    string DefaultTimezone,
-    string DefaultDateFormat);
 
 public sealed record PublicBrandDto(
     string SiteName,
@@ -254,49 +246,6 @@ public sealed partial class SystemSettingValidator
         return definition.Normalize(value?.Trim() ?? string.Empty)
             ?? throw ApiException.BadRequest("VALIDATION_ERROR", definition.ValidationMessage);
     }
-
-    public async Task<string> GetValueAsync(AppDbContext db, string key, CancellationToken ct)
-    {
-        var saved = await db.SystemSettings.AsNoTracking()
-            .Where(s => s.Key == key).Select(s => s.Value).SingleOrDefaultAsync(ct);
-        return Definitions[key].Resolve(saved);
-    }
-
-    public async Task<SiteDefaultsDto> GetSiteDefaultsAsync(AppDbContext db, CancellationToken ct)
-    {
-        string[] keys = [SiteName, DefaultLocale, DefaultTimezone, DefaultDateFormat];
-        var saved = await db.SystemSettings.AsNoTracking()
-            .Where(s => keys.Contains(s.Key))
-            .ToDictionaryAsync(s => s.Key, s => s.Value, StringComparer.Ordinal, ct);
-
-        return new SiteDefaultsDto(
-            ResolveKey(saved, SiteName, "企业后台管理框架"),
-            ResolveKey(saved, DefaultLocale, "zh-CN"),
-            ResolveKey(saved, DefaultTimezone, "Asia/Shanghai"),
-            ResolveKey(saved, DefaultDateFormat, "YYYY-MM-DD"));
-    }
-
-    public async Task<(SiteDefaultsDto Defaults, string BrandPrimaryColor)> GetSiteDefaultsWithBrandAsync(
-        AppDbContext db, CancellationToken ct)
-    {
-        string[] keys = [SiteName, BrandPrimaryColor, DefaultLocale, DefaultTimezone, DefaultDateFormat];
-        var saved = await db.SystemSettings.AsNoTracking()
-            .Where(s => keys.Contains(s.Key))
-            .ToDictionaryAsync(s => s.Key, s => s.Value, StringComparer.Ordinal, ct);
-
-        var defaults = new SiteDefaultsDto(
-            ResolveKey(saved, SiteName, "企业后台管理框架"),
-            ResolveKey(saved, DefaultLocale, "zh-CN"),
-            ResolveKey(saved, DefaultTimezone, "Asia/Shanghai"),
-            ResolveKey(saved, DefaultDateFormat, "YYYY-MM-DD"));
-        var primaryColor = ResolveKey(saved, BrandPrimaryColor, DefaultBrandPrimaryColor);
-        return (defaults, primaryColor);
-    }
-
-    private string ResolveKey(Dictionary<string, string> saved, string key, string fallback) =>
-        Definitions.TryGetValue(key, out var def)
-            ? def.Resolve(saved.GetValueOrDefault(key))
-            : fallback;
 
     private static SettingDefinition NormalizeDefinitionMetadata(SettingDefinition def)
     {

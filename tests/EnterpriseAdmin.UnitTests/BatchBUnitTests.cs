@@ -18,7 +18,7 @@ public sealed class BatchBUnitTests
     {
         var adminId = Guid.NewGuid();
         var ex = Assert.Throws<ApiException>(() =>
-            UserWriteService.EnsureNotLastActiveAdmin(adminId, [adminId]));
+            UserWriteService.EnsureNotLastActiveAdmin(new LastActiveAdminCheck(adminId, [adminId])));
 
         Assert.Equal(409, ex.StatusCode);
         Assert.Equal("LAST_SYSTEM_ADMIN_PROTECTED", ex.Code);
@@ -29,14 +29,14 @@ public sealed class BatchBUnitTests
     {
         var admin1 = Guid.NewGuid();
         var admin2 = Guid.NewGuid();
-        UserWriteService.EnsureNotLastActiveAdmin(admin1, [admin1, admin2]);
+        UserWriteService.EnsureNotLastActiveAdmin(new LastActiveAdminCheck(admin1, [admin1, admin2]));
     }
 
     [Fact]
     public void RoleDelegation_NonSysAdminCannotGrantSystemAdminRole()
     {
         var ex = Assert.Throws<ApiException>(() =>
-            UserWriteService.EnsureCanDelegateRoles(["DeptManager"], ["SystemAdmin"]));
+            UserWriteService.EnsureCanDelegateRoles(new UserRoleDelegationCheck(["DeptManager"], ["SystemAdmin"])));
 
         Assert.Equal(403, ex.StatusCode);
         Assert.Equal("ROLE_DELEGATION_FORBIDDEN", ex.Code);

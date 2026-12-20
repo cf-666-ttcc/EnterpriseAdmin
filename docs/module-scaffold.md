@@ -1,6 +1,6 @@
 # F13 模块脚手架与契约接入指南（开发期工具）
 
-本文档说明 EnterpriseAdmin 的 **F13 单实体 CRUD 模块脚手架 CLI**（`scripts/scaffold-module.mjs`）的使用方式、安全与预检规则、人工注册步骤以及按构建组合更新 OpenAPI / 前端类型的标准流程。
+本文档说明 EnterpriseAdmin 的 **F13 单实体 CRUD 模块脚手架 CLI**（`scripts/scaffold-module.mjs`）及其本机网页界面（`scripts/scaffold-web/server.mjs`）的使用方式、安全与预检规则、人工注册步骤以及按构建组合更新 OpenAPI / 前端类型的标准流程。
 
 > **定位与边界**：本工具仅面向本地开发与维护者，用于生成**单实体基础 CRUD 模块骨架**。它**不是**低代码平台，不执行动态脚本，不向生产镜像/运行时引入任何写源码端点、菜单或第三方运行依赖（`deploy/Dockerfile` 仅打包 `src/web` 静态产物与 `src/server/EnterpriseAdmin.Api`）。
 
@@ -8,9 +8,17 @@
 
 ## 1. 开发命令与参数说明
 
-入口脚本：`scripts/scaffold-module.mjs`（纯 Node.js ESM，零外部运行依赖，沿用 `src/web/scripts/*.mjs` 开发脚本风格）。
+入口脚本：`scripts/scaffold-module.mjs`（纯 Node.js ESM，零外部运行依赖，沿用 `src/web/scripts/*.mjs` 开发脚本风格）。网页界面是独立的本机开发工具，不属于 React 管理后台或生产运行时；服务只监听 `127.0.0.1`，并把网页请求转交给同一 CLI。
 
-### 1.1 子命令
+### 1.1 本机网页界面
+
+```powershell
+node scripts/scaffold-web/server.mjs
+```
+
+在终端显示的本机地址（默认 `http://127.0.0.1:4179`）打开页面，填写模块、实体和字段后先预览；通过预检后，再点击“确认生成文件”并接受浏览器确认框才会写入。目标工作区默认为仓库根目录，也可改成隔离目录。按 `Ctrl+C` 停止服务；如需更换端口，可设置 `SCAFFOLD_WEB_PORT`。网页与 CLI 共用校验、模板和排他写入逻辑，预览不写盘；生成不会覆盖已有文件，不连接数据库，也不执行迁移。
+
+### 1.2 子命令
 
 | 子命令 | 行为 | 是否写盘 |
 | :--- | :--- | :--- |
@@ -18,7 +26,7 @@
 | `validate` | 仅执行描述文件规则与目标工作区冲突/路径/符号链接预检 | **否** |
 | `generate` | 默认仍为**预览**；**仅当显式传入 `--apply`** 时才在整批预检全部通过后落盘 | 仅 `--apply` 时写盘 |
 
-### 1.2 常用参数
+### 1.3 常用参数
 
 | 参数 | 说明 |
 | :--- | :--- |
@@ -32,7 +40,7 @@
 | `--json` | 输出确定性 JSON 报告（适合脚本/CI 检视）。 |
 | `--list-templates` / `--list-field-types` | 列出支持的模板版本或有限字段类型集合。 |
 
-### 1.3 参数示例
+### 1.4 参数示例
 
 ```powershell
 # 1) 默认预览（不写盘），并展开共享文件补丁预览

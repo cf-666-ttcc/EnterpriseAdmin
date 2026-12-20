@@ -18,7 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
 import { isAuditReferenceType } from '@/features/audit/types';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 import { monitoringApi } from '../api';
@@ -40,7 +40,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
   const { message } = AntdApp.useApp();
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { hasPermission } = useAuth();
+  const { hasPermission } = useAuthAccess();
   const { formatDateTime } = useDisplayFormat();
   const qc = useQueryClient();
   const [ackNote, setAckNote] = useState('');
@@ -97,8 +97,8 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
       title={t('monitoring.detailTitle')}
       open={open}
       onClose={handleClose}
-      width={640}
-      destroyOnClose
+      size={640}
+      destroyOnHidden
       extra={
         incidentId ? (
           <Button
@@ -127,7 +127,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
         <Alert
           type="error"
           showIcon
-          message={t('monitoring.alertsLoadError')}
+          title={t('monitoring.alertsLoadError')}
           description={err instanceof ApiError ? err.localizedMessage : undefined}
           action={
             <Button size="small" onClick={() => void detailQuery.refetch()}>
@@ -136,7 +136,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
           }
         />
       ) : detail ? (
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
             <AlertStatusTag status={detail.status} />
             <AlertSeverityTag severity={detail.severity} />
@@ -148,7 +148,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
             <Alert
               type="warning"
               showIcon
-              message={t('monitoring.ruleDisabledOpenBadge')}
+              title={t('monitoring.ruleDisabledOpenBadge')}
               description={detail.evaluationPausedReason}
             />
           )}
@@ -157,7 +157,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
             <Alert
               type="warning"
               showIcon
-              message={conflictError}
+              title={conflictError}
               action={
                 <Button
                   size="small"
@@ -233,7 +233,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
           {canHandle && detail.status !== 'Resolved' && (
             <>
               <Divider style={{ margin: '8px 0' }} />
-              <Space direction="vertical" size="small" style={{ width: '100%' }}>
+              <Space orientation="vertical" size="small" style={{ width: '100%' }}>
                 <Typography.Text strong>{t('monitoring.detailAckSection')}</Typography.Text>
                 <Input.TextArea
                   rows={3}
@@ -256,7 +256,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
           )}
 
           <Divider style={{ margin: '8px 0' }} />
-          <Space direction="vertical" size="small" style={{ width: '100%' }}>
+          <Space orientation="vertical" size="small" style={{ width: '100%' }}>
             <Space style={{ width: '100%', justifyContent: 'space-between' }}>
               <Typography.Text strong>{t('monitoring.detailAuditSection')}</Typography.Text>
               {(() => {
@@ -312,7 +312,7 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
             <Alert
               type="info"
               showIcon
-              message={
+              title={
                 !canReadAudit
                   ? t('monitoring.detailAuditNoPermHint')
                   : detail.auditCorrelation.auditDetailLinkEnabled

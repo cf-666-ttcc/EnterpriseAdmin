@@ -1,6 +1,6 @@
-using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Profile.Persistence;
 using EnterpriseAdmin.Api.Modules.Profile.Services;
+using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Profile;
 
@@ -14,9 +14,11 @@ public static class ProfileModule
         [
             new("menu.profile", MenuType.Menu, "个人中心", null, "/profile", "ProfilePage", "UserOutlined", null, 38, IsVisible: false, IsPublic: true),
         ],
-        RegisterServices: services => services.AddScoped<ProfileService>(),
-        ConfigureModel: model => model.ApplyConfiguration(new UserPreferenceConfiguration()),
-        AuditMetadataKeys: ["avatarFileId", "previousAvatarFileId"],
+
+AuditMetadataKeys: ["avatarFileId", "previousAvatarFileId"],
         IsRequired: true,
-        Dependencies: ["core", "system", "audit"]);
+        Dependencies: ["core", "system", "audit", "organization", "jobs"]);
+    public static void RegisterServices(IServiceCollection services) => services.AddScoped<ProfileService>();
+
+    public static void ConfigureModel(ModelBuilder model) => model.ApplyConfiguration(new UserPreferenceConfiguration());
 }

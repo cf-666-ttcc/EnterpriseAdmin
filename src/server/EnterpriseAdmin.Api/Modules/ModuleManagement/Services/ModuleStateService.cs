@@ -53,7 +53,7 @@ public sealed class ModuleStateService
 
     public async Task<IReadOnlyList<ModuleStatusDto>> ListAsync(Guid userId, CancellationToken ct)
     {
-        await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.ModulesRead, ct);
+        await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.ModulesRead), ct);
 
         var statesByKey = await _dbContext.Set<ModuleState>()
             .AsNoTracking()
@@ -85,12 +85,13 @@ public sealed class ModuleStateService
     }
 
     public async Task<ModuleStateChangePreviewDto> PreviewAsync(
-        Guid userId,
-        string moduleKey,
-        PreviewModuleStateRequest? request,
+        PreviewModuleStateCommand command,
         CancellationToken ct)
     {
-        await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.ModulesManage, ct);
+        var userId = command.UserId;
+        var moduleKey = command.ModuleKey;
+        var request = command.Request;
+        await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.ModulesManage), ct);
 
         var manifest = RequireManifest(moduleKey);
         var targetStatus = ParseDesiredStatus(request?.TargetState);
@@ -129,13 +130,14 @@ public sealed class ModuleStateService
     }
 
     public async Task<ModuleStatusDto> UpdateStateAsync(
-        Guid userId,
-        string moduleKey,
-        UpdateModuleStateRequest? request,
-        string traceId,
+        UpdateModuleStateCommand command,
         CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.ModulesManage, ct);
+        var userId = command.UserId;
+        var moduleKey = command.ModuleKey;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.ModulesManage), ct);
 
         var manifest = RequireManifest(moduleKey);
         if (request is null)
@@ -254,21 +256,24 @@ public sealed class ModuleStateService
                 }
 
                 _auditWriter.Stage(
-                    userId,
-                    actor.DisplayName,
-                    "modules.state_change",
-                    "ModuleState",
-                    manifest.Key,
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["moduleKey"] = manifest.Key,
-                        ["fromStatus"] = previousStatus.ToString(),
-                        ["toStatus"] = nextStatus.ToString(),
-                        ["targetStatus"] = targetStatus.ToString(),
-                        ["reason"] = reason
-                    });
+                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                        userId,
+                        actor.DisplayName,
+                        "modules.state_change",
+                        "ModuleState",
+                        manifest.Key,
+                        "Success",
+                        traceId,
+                        new Dictionary<string, object?>
+                        {
+                            ["moduleKey"] = manifest.Key,
+                            ["fromStatus"] = previousStatus.ToString(),
+                            ["toStatus"] = nextStatus.ToString(),
+                            ["targetStatus"] = targetStatus.ToString(),
+                            ["reason"] = reason
+                        }
+                    )
+                );
 
                 await _dbContext.SaveChangesAsync(token);
 

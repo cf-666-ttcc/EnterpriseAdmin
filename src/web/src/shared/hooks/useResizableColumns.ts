@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useUserPreferences } from '@/app/providers/UserPreferencesContext';
 import { ResizableHeaderCell } from '@/shared/components/ResizableTable';
 
@@ -48,6 +48,22 @@ export function useResizableColumns<C extends ResizableColumnLike>(
   const tablePref = tableKey ? getTablePreference(tableKey) : undefined;
   const [localWidths, setLocalWidths] = useState<Record<string, number>>({});
   const [liveWidths, setLiveWidths] = useState<Record<string, number>>({});
+  const liveWidthsRef = useRef<Record<string, number>>({});
+  const liveFrameRef = useRef<number | null>(null);
+
+  const flushLiveWidths = useCallback(() => {
+    liveFrameRef.current = null;
+    setLiveWidths({ ...liveWidthsRef.current });
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (liveFrameRef.current !== null) {
+        window.cancelAnimationFrame(liveFrameRef.current);
+      }
+    },
+    [],
+  );
 
   const committedWidths = useMemo(
     () => (tableKey ? (tablePref?.columnWidths ?? {}) : localWidths),
@@ -75,13 +91,23 @@ export function useResizableColumns<C extends ResizableColumnLike>(
     [getTablePreference, saveTablePreference, tableKey],
   );
 
-  const handleResizeLive = useCallback((key: string, width: number) => {
-    setLiveWidths((prev) => (prev[key] === width ? prev : { ...prev, [key]: width }));
-  }, []);
+  const handleResizeLive = useCallback(
+    (key: string, width: number) => {
+      if (liveWidthsRef.current[key] === width) return;
+      liveWidthsRef.current = { ...liveWidthsRef.current, [key]: width };
+      if (liveFrameRef.current === null) {
+        liveFrameRef.current = window.requestAnimationFrame(flushLiveWidths);
+      }
+    },
+    [flushLiveWidths],
+  );
 
   const handleResizeCommit = useCallback(
     (key: string, width: number) => {
       const clamped = clampColumnWidth(width);
+      const nextLive = { ...liveWidthsRef.current };
+      delete nextLive[key];
+      liveWidthsRef.current = nextLive;
       setLiveWidths((prev) => {
         if (!(key in prev)) return prev;
         const next = { ...prev };
@@ -101,6 +127,9 @@ export function useResizableColumns<C extends ResizableColumnLike>(
         delete next[key];
         return next;
       });
+      const nextLive = { ...liveWidthsRef.current };
+      delete nextLive[key];
+      liveWidthsRef.current = nextLive;
       if (!(key in committedWidths)) return;
       const next = { ...committedWidths };
       delete next[key];

@@ -14,7 +14,7 @@ import {
 } from '@/shared/utils/navigation';
 import { translate } from '@/shared/i18n';
 import { findFeatureRoute } from '../router/features';
-import { AuthContext, type AuthContextValue, type AuthStatus } from './AuthContext';
+import { AuthAccessContext, AuthContext, type AuthAccessContextValue, type AuthContextValue, type AuthStatus } from './AuthContext';
 import { useLayoutSettings } from './LayoutSettingsContext';
 import { brandKeys } from './BrandContext';
 import { setupKeys } from '@/features/setup/api';
@@ -273,10 +273,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [bindUser, clearScopedSessionCache, navigate, queryClient]);
 
-  const permissions = useMemo(() => new Set(user?.permissions ?? []), [user]);
-  const buttonCodes = useMemo(() => new Set(user?.buttonCodes ?? []), [user]);
-  const menus = useMemo(() => user?.menus ?? [], [user]);
-  const accessibleRoutes = useMemo(() => user?.accessibleRoutes ?? [], [user]);
+  const permissions = useMemo(() => new Set(user?.permissions ?? []), [user?.permissions]);
+  const buttonCodes = useMemo(() => new Set(user?.buttonCodes ?? []), [user?.buttonCodes]);
+  const menus = useMemo(() => user?.menus ?? [], [user?.menus]);
+  const accessibleRoutes = useMemo(() => user?.accessibleRoutes ?? [], [user?.accessibleRoutes]);
   const hasExplicitEnabledModules = Array.isArray(user?.enabledModules);
   const enabledModules = useMemo<ReadonlySet<string>>(
     () => new Set(user?.enabledModules ?? []),
@@ -391,5 +391,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     ],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const accessValue = useMemo<AuthAccessContextValue>(
+    () => ({
+      permissions,
+      buttonCodes,
+      menus,
+      accessibleRoutes,
+      enabledModules,
+      moduleStates,
+      hasPermission,
+      hasAnyPermission,
+      hasButton,
+      hasAnyButton,
+      hasMenuPath,
+      isModuleEnabled,
+      getModuleState,
+    }),
+    [
+      permissions,
+      buttonCodes,
+      menus,
+      accessibleRoutes,
+      enabledModules,
+      moduleStates,
+      hasPermission,
+      hasAnyPermission,
+      hasButton,
+      hasAnyButton,
+      hasMenuPath,
+      isModuleEnabled,
+      getModuleState,
+    ],
+  );
+
+  return (
+    <AuthAccessContext.Provider value={accessValue}>
+      <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+    </AuthAccessContext.Provider>
+  );
 };

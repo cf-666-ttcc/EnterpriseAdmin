@@ -1,31 +1,36 @@
 # 企业级后台管理框架｜已完成功能说明文档
 
-> 本文档面向项目交付、验收与二次开发团队，汇总当前仓库（批次 A / B / C 全部完成并经真实 PostgreSQL 与浏览器全栈实测）已落地的全部功能模块、权限模型、运行方式与验证记录。
+> 本文档面向项目交付、验收与二次开发团队，汇总当前仓库已落地的全部功能模块（底座平台 + S1–S4 平台能力 + 示例业务模块）、权限模型、运行方式与文档索引。
 
 ---
 
 ## 1. 系统概览与技术架构
 
-本系统为面向**单企业、多部门内部管理**的企业级后台管理框架，采用**前后端分离 + 同源部署**架构，首个完整纵向业务为「费用申请」。
+本系统为面向**单企业、多部门内部管理**的企业级后台管理框架，采用**前后端分离 + 同源部署**的分层模块化单体架构，支持 Full（含费用与资产示例）与 Framework（纯底座）双版本构建。
 
 | 层次 | 技术栈与关键选型 | 说明 |
 | :--- | :--- | :--- |
-| **后端 API** | ASP.NET Core 10 Web API、EF Core 10 + Npgsql、ASP.NET Core Identity、OpenAPI | 模块化单体，统一 `/api/v1` 前缀，无全局成功信封，错误统一 `application/problem+json` |
-| **数据库** | PostgreSQL 16（EF Core 迁移管理） | UTC 时间存储，金额采用 `decimal(18,2)` / API 十进制字符串传递 |
-| **前端应用** | React、TypeScript（`strict: true`）、Vite、React Router、TanStack Query、Ant Design 5 | 开发期由 Vite 代理 `/api` 与 `/health` 至 `http://localhost:5010`，生产同源提供静态资源与 API |
-| **测试体系** | xUnit（单元测试 + 真实 PostgreSQL 集成测试）、Playwright（E2E 套件） | 覆盖状态机、权限与数据范围组合、并发冲突、租约恢复与正反向业务链路 |
+| **后端 API** | ASP.NET Core 10 Web API、EF Core 10 + Npgsql、ASP.NET Core Identity、FluentValidation、OpenAPI + Scalar | 分层模块化单体，统一 `/api/v1` 前缀，无全局成功信封，错误统一 `application/problem+json` |
+| **任务、事件与实时** | Hangfire（PostgreSQL）、DotNetCore.CAP（Outbox）、HybridCache、SignalR（`/hubs/realtime`）、OpenTelemetry | 持久化异步/定时任务、数据库事务级事件发布、分域缓存治理与实时站内推送 |
+| **数据库** | PostgreSQL 16（Full / Framework 双 EF Core 迁移集） | UTC 时间存储，金额采用 `decimal(18,2)` / API 十进制字符串传递 |
+| **前端应用** | React 19、TypeScript 5.7（`strict: true`）、Vite 8、React Router 7、TanStack Query 5、Ant Design 6 + ProComponents 3、i18next | 开发期由 Vite 代理 `/api` 与 `/health` 至 `http://localhost:5010`，生产同源提供预压缩静态资源与 API |
+| **测试体系** | xUnit（单元测试 + NetArchTest 架构守卫 + PostgreSQL 集成测试）、Vitest（前端单测）、Playwright（E2E 套件） | 覆盖分层与模块边界、状态机、权限与数据范围组合、并发冲突、Outbox/Hangfire 与正反向业务链路 |
 
 ---
 
 ## 2. 已完成功能模块清单
 
-### S3 平台操作
+### S3 / S4 平台增强能力
 
-- 在工作台用 `Ctrl+K` 搜索菜单。收藏和标签按账号隔离。自定义首页对应的模块停用后，登录时回到工作台并提示原因。
-- 在个人中心切换语言和时区。岗位日期筛选及 CSV 导出均按应用有效时区解释自然日，包含起点并排除次日零点。
-- 在公告预览中选择预约发布。系统在实际发布时确定收件人。全部已读后，要求确认的公告仍需单独确认。
-- 在运行管理的计划管理页查看触发记录、重试失败任务或移交负责人。系统配置支持按组查看差异、填写变更原因和恢复历史。停用字典项后，已有岗位保留历史显示。
-- 在模块管理页预览依赖和在途任务。停用后等待排空。重新启用后进入计划管理，核对并手动恢复需要继续执行的计划。
+- **工作台与个人中心（`/profile`）**：支持 `Ctrl+K` 菜单搜索、按账号隔离的收藏与多标签页、自定义首页（对应模块停用时回退工作台并提示）；支持头像管理、语言与时区切换（日期筛选与 CSV 导出按有效时区解释自然日）。
+- **组织岗位与批量调动（`/organization/positions`）**：支持岗位 CRUD、CSV 模板下载/预检/确认导入/错误报告与分页/选中/全量导出，以及用户批量调岗预览与确认（1–100 人，冲突整批回滚）。
+- **站内公告与回执（`/system/announcements`）**：支持公告草稿、附件绑定、受众预览、立即/预约发布（发布时冻结收件人）、撤回（已撤回附件返回 404）以及回执统计；要求确认的公告在“全部已读”后仍需单独确认。
+- **Hangfire 定时任务与实时通知（`/jobs/recurring`、`/hangfire`）**：基于 Hangfire 管理周期任务模板、Cron 调度、启停、手动触发与运行历史；结合 SignalR（`/hubs/realtime`）向在线用户实时推送站内通知与公告事件。
+- **模块生命周期与配置版本（`/system/modules`、`/system/settings`）**：支持运行态模块依赖与在途任务预览、排空停用与重新启用；系统参数支持分组编辑、差异预览、变更原因记录与历史版本恢复；停用字典项不影响已有业务历史显示。
+- **缓存治理（`/system/cache`）**：基于 HybridCache 提供缓存运行态总览、分域命中统计、非敏感公共域诊断预览、按域/目标精准失效与受控预热（全部管理操作写入审计）。
+- **运行监控与站内告警（`/operations/monitoring`、`/operations/alerts`）**：提供运行概况（HTTP/任务/依赖健康采样）、告警规则阈值维护与站内告警事件确认处置，并与审计链路联动。
+- **跨模块审计追踪（`/audit`）**：支持审计详情抽屉按关联资源类型扩展业务上下文与异步任务执行历史查询（详见 [audit-detail-integration.md](./audit-detail-integration.md)）。
+- **开发期单实体脚手架**：提供 CLI（`scripts/scaffold-module.mjs`）与本机 Web 工具（`scripts/scaffold-web/server.mjs`），支持单实体 CRUD 模块预览校验与排他落盘生成（详见 [module-scaffold.md](./module-scaffold.md)）。
 
 ### 2.1 公共基础设施与安全管线（任务 00）
 - **统一响应与错误契约**：普通查询 `200`、分页 `{ items, page, pageSize, total }`（默认 20，最大 100）、创建 `201 + Location`、异步入队 `202 + jobId + statusUrl`、无返回体 `204`；所有错误（含 400 模型校验、401/403/404/409/429/500）统一返回 `application/problem+json`，携带稳定错误码 `code` 与 `traceId`，API 永不重定向至 HTML 登录页。
@@ -79,13 +84,13 @@
 - **脱敏与只读**：采用字段允许清单记录脱敏变更 JSON，绝不记录密码、Cookie、令牌等凭据；审计记录仅提供只读查询接口，普通管理员不可修改或删除。
 - **审计查询页（`/audit`）**：需 `audit.read` 权限，支持按动作、TraceId、时间范围（单次上限 90 天）分页检索，点击「详情」可在抽屉查看完整元信息与脱敏变更详情。
 
-### 2.7 私有文件、后台任务与导入导出（任务 07）
-- **私有文件存储**：通过 `IFileStorage` 抽象（本地开发使用私有目录 `LocalFileStorage`），以 GUID 作为物理对象键（不使用原文件名），校验大小与扩展名，下载时实时复核业务授权。
-- **PostgreSQL 持久化任务队列 + 后台 Worker**：租约到期时，尚有执行次数的任务可重新领取；最后一次超时会转为失败，允许手动重试，旧 Worker 不能再提交结果。
+### 2.7 私有文件、后台任务与导入导出
+- **私有文件存储（`/files`）**：通过 `IFileStorage` 抽象（本地开发使用私有目录 `LocalFileStorage`），以 GUID 作为物理对象键（不使用原文件名），校验文件签名、大小与扩展名，支持软删除/恢复、精确资源引用校验与容量统计（`files.manage`），下载时实时复核业务授权。
+- **Hangfire 持久化任务队列 + CAP Outbox**：异步导出、导入与公告投递由业务接口创建任务记录并通过 Hangfire（PostgreSQL 存储）分派执行，记录每次执行历史（`job_executions`）；跨模块异步联动经由 DotNetCore.CAP Outbox 与业务表同事务提交。
 - **费用 CSV 导出**：`POST /api/v1/expenses/exports` 返回 `202` 入队，内置 CSV 公式注入防护（对 `=`、`+`、`-`、`@` 等前缀安全转义）；执行时与下载结果时均复核当前权限，撤权后原结果不可下载。
 - **导出上限**：筛选结果超过 `Exports:MaxRows`（默认 50000，有效范围 100 至 50000）时任务直接失败，不生成部分文件、不自动重试。缩小筛选范围后新建导出。
-- **费用草稿导入**：`POST /api/v1/expenses/imports` 仅创建本人草稿。批内行号须为不重复的正整数。按任务 ID 和行号去重，不在事由里写入标记，重试保留人工修改。
-- **任务中心（`/jobs`）**：展示当前用户提交的异步任务状态、进度、尝试次数，支持失败重试与结果文件下载。
+- **费用草稿导入**：`POST /api/v1/expenses/imports` 仅创建本人草稿。批内行号须为不重复的正整数，按任务 ID 和行号去重，重试保留人工修改。
+- **任务中心与定时任务（`/jobs`、`/jobs/recurring`）**：展示当前用户提交的异步任务状态、进度、尝试次数，支持失败重试与结果文件下载；拥有 `jobs.recurring.manage` 权限的管理员可在定时任务页管理周期任务。
 
 ### 2.8 数据字典、系统参数与站内通知（任务 08）
 - **数据字典（`/system/dictionaries`）**：支持字典类型与字典项维护、排序及启停；停用项不再允许新选择，但历史记录仍正常展示。默认预置 `expense_category`（`cloud` / `travel` / `marketing`）。
@@ -100,7 +105,7 @@
 
 | 用户名 | 显示名称 | 所属部门 | 角色 | 默认权限与数据范围 |
 | :--- | :--- | :--- | :--- | :--- |
-| `sysadmin` | 系统管理员 | 总公司 | `SystemAdmin` | 部门/用户/角色/字典/参数管理（全公司）；**默认无费用与审计权限** |
+| `sysadmin` | 系统管理员 | 总公司 | `SystemAdmin` | 超级管理员，默认拥有全部已启用模块的菜单与 `Company` 级权限（仍受模块启停开关与“禁止自审”等业务规则约束） |
 | `emp.a` | A部门员工 | 研发部（A部门） | `Employee` | 费用查看与创建（仅本人） |
 | `emp.b` | B部门员工 | 市场部（B部门） | `Employee` | 费用查看与创建（仅本人） |
 | `mgr.a` | A部门主管 | 研发部（A部门） | `DeptManager` | 费用查看与审批（A部门，不可自审）、费用创建（本人）、部门查看（A部门） |
@@ -138,39 +143,33 @@ npm run dev
 ```powershell
 # 单元测试 + 真实 PostgreSQL 集成测试
 $env:TEST_POSTGRES_CONNECTION="Host=localhost;Port=5432;Database=enterprise_admin;Username=postgres;Password=<你的密码>"
-dotnet test EnterpriseAdmin.sln
+dotnet test EnterpriseAdmin.slnx
 
-# 前端类型检查与生产构建
+# 前端校验、单测与生产构建（Full & Framework）
 cd src/web
+npm run lint
+npm run check:i18n
+npm run check:modules
+npm run test
 npm run typecheck
 npm run build
+npm run build:framework
 ```
 
 ---
 
-## 5. 已执行的验证记录
+## 5. 验证记录与工程文档索引
 
-2026-12-14 的 .NET 10、PostgreSQL 16 和浏览器复验结果见[验收报告](test-and-release-report.md)。下表为升级前历史记录。
-
-| 验证类别 | 覆盖内容 | 结果 |
-| :--- | :--- | :---: |
-| **后端编译** | `EnterpriseAdmin.sln`（3 个项目） | **通过**（0 警告，0 错误） |
-| **后端单元测试** | 状态机、金额校验、权限与数据范围组合、验收矩阵 6 条断言、CSV 公式注入、Fail-Fast 配置 | **通过**（49/49） |
-| **真实 PostgreSQL 集成测试** | 真实数据库连通性/模型校验、后台任务租约超时恢复 | **通过**（2/2） |
-| **数据库迁移与种子** | `InitialCreate` 空库建表 + 连续两次 `--seed` 幂等校验 | **通过** |
-| **前端类型检查与构建** | `tsc --noEmit` + `vite build` | **通过**（0 错误） |
-| **浏览器 5 角色全栈实测** | `sysadmin`（含 403 边界与全部管理页）、`emp.a`（建单提交）、`mgr.a`（A/B 隔离与审批）、`finance`（全公司查看与 CSV 异步导出）、`auditor`（审计查询与详情抽屉） | **全部通过** |
-| **Playwright E2E 类型检查** | `tests/e2e` TypeScript 编译检查（独立浏览器批量脚本执行待 CI/容器环境运行） | **类型检查通过** |
-
----
-
-## 6. 关联工程文档索引
+历次全栈验证、双版本构建回归与发布前检查结果详见 [test-and-release-report.md](./test-and-release-report.md)。
 
 - 项目入口说明：[README.md](../README.md)
-- 实施计划与验收清单：[implementation-plan.md](./implementation-plan.md)
+- 后端分层架构设计：[backend-layered-architecture.md](./backend-layered-architecture.md)
 - 权限矩阵与数据范围规范：[permissions.md](./permissions.md)
 - 数据模型与隐私保留矩阵：[data-model.md](./data-model.md)
 - `/api/v1` API 契约规范：[api-contract.md](./api-contract.md)
+- 审计详情跨模块集成指南：[audit-detail-integration.md](./audit-detail-integration.md)
 - 生产部署、可观测与恢复手册：[operations-runbook.md](./operations-runbook.md)
 - 新业务模块接入清单：[module-template.md](./module-template.md)
+- 模块脚手架 CLI 与 Web 工具：[module-scaffold.md](./module-scaffold.md)
+- 实施计划与验收清单：[implementation-plan.md](./implementation-plan.md)
 - 测试与生产交付前遗漏检查报告：[test-and-release-report.md](./test-and-release-report.md)

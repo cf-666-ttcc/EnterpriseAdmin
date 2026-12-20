@@ -4,7 +4,7 @@ import { Button, Empty, Skeleton, Space, Tag, Typography } from 'antd';
 import { BellOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 import { isSafeInternalPath } from '@/shared/utils/navigation';
@@ -14,7 +14,7 @@ import { notificationsKeys } from '../api/queryKeys';
 
 export const PendingAckCard: React.FC = () => {
   const { t } = useI18n();
-  const { isModuleEnabled } = useAuth();
+  const { isModuleEnabled } = useAuthAccess();
   const { formatDateTime } = useDisplayFormat();
   const enabled = isModuleEnabled('announcements');
 

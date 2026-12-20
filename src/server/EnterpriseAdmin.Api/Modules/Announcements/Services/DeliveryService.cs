@@ -14,8 +14,11 @@ internal sealed class DeliveryService(
 {
     private readonly IRealtimePublisher _realtime = realtime ?? NullRealtimePublisher.Instance;
 
-    public async Task DeliverAsync(Guid id, Guid jobId, Guid publisher, CancellationToken ct)
+    public async Task DeliverAsync(AnnouncementDeliveryCommand command, CancellationToken ct)
     {
+        var id = command.AnnouncementId;
+        var jobId = command.JobId;
+        var publisher = command.PublisherId;
         const int size = 100;
         int count;
         do
@@ -32,8 +35,13 @@ internal sealed class DeliveryService(
             var now = time.GetUtcNow().UtcDateTime;
             foreach (var row in rows)
             {
-                row.NotificationId = writer.Stage(row.UserId, item.Title, $"/notifications?announcement={id}",
-                    $"announcement:{item.Version}:inbox", now);
+                row.NotificationId = writer.Stage(new StageNotificationCommand(
+                    row.UserId,
+                    item.Title,
+                    null,
+                    $"/notifications?announcement={id}",
+                    $"announcement:{item.Version}:inbox",
+                    now));
                 row.DeliveredAtUtc = now;
             }
             await db.SaveChangesAsync(ct);

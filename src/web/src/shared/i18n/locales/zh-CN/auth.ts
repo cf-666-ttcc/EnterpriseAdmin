@@ -2,13 +2,17 @@ import type { LocaleMessages } from '../../types';
 
 const messages: LocaleMessages = {
   'auth.loginSubtitle': '请使用企业账号登录',
+  'auth.localeShortZh': '中文',
+  'auth.localeShortEn': 'EN',
   'auth.loginSubmit': '登录',
+  'auth.rememberMe': '记住登录状态',
   'auth.userName': '用户名',
   'auth.userNamePlaceholder': '请输入用户名',
   'auth.userNameRequired': '请输入用户名',
   'auth.password': '密码',
   'auth.passwordPlaceholder': '请输入密码',
   'auth.passwordRequired': '请输入密码',
+  'auth.capsLockOn': '已开启大写锁定',
   'auth.loginInvalidCredentials': '用户名或密码错误',
   'auth.loginRateLimited': '登录尝试过于频繁，{wait}',
   'auth.waitSeconds': '请在 {seconds} 秒后重试',

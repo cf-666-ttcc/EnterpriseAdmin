@@ -19,15 +19,9 @@ public sealed class AlertsController(MonitoringQueryAndAlertService service) : C
     [RequirePermission(MonitoringModule.Read, MonitoringModule.AlertsHandle, MonitoringModule.AlertsManage)]
     [ProducesResponseType(typeof(PagedResult<AlertIncidentDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResult<AlertIncidentDto>>> ListAlerts(
-        [FromQuery] int? page,
-        [FromQuery] int? pageSize,
-        [FromQuery] string? status,
-        [FromQuery] string? severity,
-        [FromQuery] string? ruleKey,
-        [FromQuery] string? scope,
-        [FromQuery] string? keyword,
+        [FromQuery] AlertListQuery filter,
         CancellationToken ct) =>
-        Ok(await service.ListAlertsAsync(page, pageSize, status, severity, ruleKey, scope, keyword, ct));
+        Ok(await service.ListAlertsAsync(filter, ct));
 
     [HttpGet("alerts/{id:guid}")]
     [RequirePermission(MonitoringModule.Read, MonitoringModule.AlertsHandle, MonitoringModule.AlertsManage)]
@@ -46,12 +40,8 @@ public sealed class AlertsController(MonitoringQueryAndAlertService service) : C
         Guid id,
         [FromBody] AcknowledgeAlertRequest request,
         CancellationToken ct) =>
-        Ok(await service.AcknowledgeAlertAsync(
-            id,
-            request,
-            User.GetRequiredUserId(),
-            HttpContext.TraceIdentifier,
-            ct));
+        Ok(await service.AcknowledgeAlertAsync(new AcknowledgeAlertCommand(
+            id, request, User.GetRequiredUserId(), HttpContext.TraceIdentifier), ct));
 
     [HttpGet("alert-rules")]
     [RequirePermission(MonitoringModule.Read, MonitoringModule.AlertsHandle, MonitoringModule.AlertsManage)]
@@ -69,10 +59,6 @@ public sealed class AlertsController(MonitoringQueryAndAlertService service) : C
         Guid id,
         [FromBody] UpdateAlertRuleRequest request,
         CancellationToken ct) =>
-        Ok(await service.UpdateRuleAsync(
-            id,
-            request,
-            User.GetRequiredUserId(),
-            HttpContext.TraceIdentifier,
-            ct));
+        Ok(await service.UpdateRuleAsync(new UpdateAlertRuleCommand(
+            id, request, User.GetRequiredUserId(), HttpContext.TraceIdentifier), ct));
 }

@@ -24,7 +24,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { organizationApi } from '../api';
 import type { DepartmentNode } from '../types';
-import { useAuth } from '@/app/providers/AuthContext';
+import { useAuthAccess } from '@/app/providers/AuthContext';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { departmentsKeys } from '../api/queryKeys';
 import { DepartmentFormModal } from '../components/DepartmentFormModal';
@@ -32,7 +32,7 @@ import { DepartmentFormModal } from '../components/DepartmentFormModal';
 export const DepartmentsPage: React.FC = () => {
   const { t } = useI18n();
   const { message } = AntdApp.useApp();
-  const { hasPermission, hasButton } = useAuth();
+  const { hasPermission, hasButton } = useAuthAccess();
   const canManage = hasPermission('departments.manage');
   const canCreate = canManage && hasButton(BUTTON_CODES.DEPARTMENTS_CREATE);
   const canEdit = canManage && hasButton(BUTTON_CODES.DEPARTMENTS_EDIT);

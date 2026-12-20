@@ -62,7 +62,7 @@ public sealed class Phase7SetupWizardUnitTests
             .AddRoles<ApplicationRole>()
             .AddEntityFrameworkStores<AppDbContext>()
             .AddDefaultTokenProviders();
-        SystemModule.Manifest.RegisterServices!(services);
+        SystemModule.RegisterServices(services);
 
         var sp = services.BuildServiceProvider();
         var db = sp.GetRequiredService<AppDbContext>();

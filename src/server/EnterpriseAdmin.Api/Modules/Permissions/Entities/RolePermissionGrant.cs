@@ -1,14 +1,7 @@
 using EnterpriseAdmin.Api.Common.Errors;
+using EnterpriseAdmin.Api.Common.Authorization;
 
 namespace EnterpriseAdmin.Api.Modules.Permissions.Entities;
-
-public enum DataScopeType
-{
-    Self = 0,
-    Department = 1,
-    SpecificDepartments = 2,
-    Company = 3
-}
 
 public sealed class RolePermissionGrant : IConcurrencyConflictEntity
 {

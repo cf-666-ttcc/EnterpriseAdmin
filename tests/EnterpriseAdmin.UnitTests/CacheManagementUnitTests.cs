@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Linq.Expressions;
 using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Extensions;
@@ -6,6 +7,7 @@ using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.CacheManagement.Dtos;
 using EnterpriseAdmin.Api.Modules.CacheManagement.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -45,14 +47,12 @@ public sealed class CacheManagementUnitTests
         public List<(Guid? ActorId, string ActorName, string Action, string ResourceType, string? ResourceId, string Outcome, IDictionary<string, object?>? Metadata)> ImmediateEvents { get; } = [];
         public bool HasRecordedDenial => false;
 
-        public void Stage(Guid? actorId, string actorName, string action, string resourceType, string? resourceId,
-            string outcome, string traceId, IDictionary<string, object?>? metadata = null) { }
+        public void Stage(AuditEventCommand command) { }
 
-        public Task WriteImmediateAsync(Guid? actorId, string actorName, string action, string resourceType,
-            string? resourceId, string outcome, string traceId, IDictionary<string, object?>? metadata = null,
-            CancellationToken ct = default)
+        public Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default)
         {
-            ImmediateEvents.Add((actorId, actorName, action, resourceType, resourceId, outcome, metadata));
+            ImmediateEvents.Add((command.ActorId, command.ActorName, command.Action, command.ResourceType,
+                command.ResourceId, command.Outcome, command.Metadata));
             return Task.CompletedTask;
         }
     }
@@ -74,27 +74,31 @@ public sealed class CacheManagementUnitTests
         public Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct) =>
             Task.FromResult(BuildContext());
 
-        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(Guid userId, string permissionCode, CancellationToken ct)
+        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(
+            PermissionScopeQuery query,
+            CancellationToken ct)
         {
-            if (!grantedPermissions.Contains(permissionCode))
+            if (!grantedPermissions.Contains(query.PermissionCode))
             {
-                throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{permissionCode}");
+                throw ApiException.Forbidden("PERMISSION_DENIED", $"缺少操作权限：{query.PermissionCode}");
             }
 
             return Task.FromResult(new EffectiveDataScope(true, true, true, new HashSet<Guid>()));
         }
 
         public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(
-            Guid userId, string permissionCode, CancellationToken ct)
+            PermissionScopeQuery query,
+            CancellationToken ct)
         {
-            var scope = await RequirePermissionAndScopeAsync(userId, permissionCode, ct);
+            var scope = await RequirePermissionAndScopeAsync(query, ct);
             return (BuildContext(), scope);
         }
 
         public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(
-            Guid userId, IReadOnlyCollection<string> permissionCodes, CancellationToken ct)
+            AnyPermissionQuery query,
+            CancellationToken ct)
         {
-            if (!permissionCodes.Any(grantedPermissions.Contains))
+            if (!query.PermissionCodes.Any(grantedPermissions.Contains))
             {
                 throw ApiException.Forbidden("PERMISSION_DENIED", "缺少操作权限");
             }
@@ -102,10 +106,19 @@ public sealed class CacheManagementUnitTests
             return Task.FromResult(BuildContext());
         }
 
-        public IQueryable<ApplicationUser> ApplyUserScope(IQueryable<ApplicationUser> query, Guid currentUserId, EffectiveDataScope scope) => query;
+        public IQueryable<T> ApplyUserScope<T>(
+            IQueryable<T> query,
+            Guid currentUserId,
+            EffectiveDataScope scope,
+            Expression<Func<T, Guid>> userIdSelector,
+            Expression<Func<T, Guid?>> departmentIdSelector) => query;
+
+        public Task EnsureCanDelegateRolesAsync(UserAuthContext actor, IReadOnlyCollection<string> targetRoleNames, CancellationToken ct) =>
+            Task.CompletedTask;
 
         public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(
-            string permissionCode, Guid ownerId, Guid departmentId, IReadOnlyList<DepartmentLink> departments, CancellationToken ct) =>
+            AuthorizedUsersQuery query,
+            CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<Guid>>([]);
     }
 
@@ -267,24 +280,24 @@ public sealed class CacheManagementUnitTests
         var service = scope.ServiceProvider.GetRequiredService<CacheManagementService>();
 
         var usersErr = await Assert.ThrowsAsync<ApiException>(() =>
-            service.PreviewRegionAsync(Guid.NewGuid(), "auth.users", CancellationToken.None));
+            service.PreviewRegionAsync(new CacheRegionCommand(Guid.NewGuid(), "auth.users"), CancellationToken.None));
         Assert.Equal("CACHE_PREVIEW_NOT_SUPPORTED", usersErr.Code);
 
         var rolesErr = await Assert.ThrowsAsync<ApiException>(() =>
-            service.PreviewRegionAsync(Guid.NewGuid(), "auth.roles", CancellationToken.None));
+            service.PreviewRegionAsync(new CacheRegionCommand(Guid.NewGuid(), "auth.roles"), CancellationToken.None));
         Assert.Equal("CACHE_PREVIEW_NOT_SUPPORTED", rolesErr.Code);
 
         var sessionsErr = await Assert.ThrowsAsync<ApiException>(() =>
-            service.PreviewRegionAsync(Guid.NewGuid(), "auth.sessions", CancellationToken.None));
+            service.PreviewRegionAsync(new CacheRegionCommand(Guid.NewGuid(), "auth.sessions"), CancellationToken.None));
         Assert.Equal("CACHE_PREVIEW_NOT_SUPPORTED", sessionsErr.Code);
 
         var missingErr = await Assert.ThrowsAsync<ApiException>(() =>
-            service.PreviewRegionAsync(Guid.NewGuid(), "nonexistent.region", CancellationToken.None));
+            service.PreviewRegionAsync(new CacheRegionCommand(Guid.NewGuid(), "nonexistent.region"), CancellationToken.None));
         Assert.Equal("CACHE_REGION_NOT_FOUND", missingErr.Code);
 
         foreach (var publicKey in new[] { "auth.departments", "auth.menus", "auth.modules", "system.dictionaries", "system.public-brand", "system.security-policy" })
         {
-            var preview = await service.PreviewRegionAsync(Guid.NewGuid(), publicKey, CancellationToken.None);
+            var preview = await service.PreviewRegionAsync(new CacheRegionCommand(Guid.NewGuid(), publicKey), CancellationToken.None);
             Assert.Equal(publicKey, preview.RegionKey);
             Assert.NotEmpty(preview.Summary);
             Assert.DoesNotContain(preview.Items, i =>
@@ -306,34 +319,30 @@ public sealed class CacheManagementUnitTests
         var genBefore = authCache.Generation;
 
         var badGuid = await Assert.ThrowsAsync<ApiException>(() =>
-            service.EvictTargetAsync(Guid.NewGuid(), "auth.users", new EvictCacheTargetRequest("not-a-guid"), "trace-1", CancellationToken.None));
+            service.EvictTargetAsync(new EvictCacheTargetCommand(Guid.NewGuid(), "auth.users", new EvictCacheTargetRequest("not-a-guid"), "trace-1"), CancellationToken.None));
         Assert.Equal("CACHE_TARGET_INVALID", badGuid.Code);
 
         var unsupportedTarget = await Assert.ThrowsAsync<ApiException>(() =>
-            service.EvictTargetAsync(Guid.NewGuid(), "auth.menus", new EvictCacheTargetRequest("anything"), "trace-2", CancellationToken.None));
+            service.EvictTargetAsync(new EvictCacheTargetCommand(Guid.NewGuid(), "auth.menus", new EvictCacheTargetRequest("anything"), "trace-2"), CancellationToken.None));
         Assert.Equal("CACHE_TARGET_EVICTION_NOT_SUPPORTED", unsupportedTarget.Code);
 
         var unsupportedWarmup = await Assert.ThrowsAsync<ApiException>(() =>
-            service.WarmupRegionAsync(Guid.NewGuid(), "auth.users", "trace-3", CancellationToken.None));
+            service.WarmupRegionAsync(new CacheRegionCommand(Guid.NewGuid(), "auth.users", "trace-3"), CancellationToken.None));
         Assert.Equal("CACHE_WARMUP_NOT_SUPPORTED", unsupportedWarmup.Code);
 
         var targetUserId = Guid.NewGuid().ToString();
-        var targetResult = await service.EvictTargetAsync(
-            Guid.NewGuid(),
-            "auth.users",
-            new EvictCacheTargetRequest(targetUserId),
-            "trace-4",
-            CancellationToken.None);
+        var targetResult = await service.EvictTargetAsync(new EvictCacheTargetCommand(
+            Guid.NewGuid(), "auth.users", new EvictCacheTargetRequest(targetUserId), "trace-4"), CancellationToken.None);
         Assert.Equal("evict_target", targetResult.Operation);
         Assert.Equal(targetUserId, targetResult.TargetId);
         Assert.True(authCache.Generation > genBefore);
 
-        var warmupAllResult = await service.WarmupAllAsync(Guid.NewGuid(), "trace-5", CancellationToken.None);
+        var warmupAllResult = await service.WarmupAllAsync(new CacheOperationCommand(Guid.NewGuid(), "trace-5"), CancellationToken.None);
         Assert.Equal("warmup_all", warmupAllResult.Operation);
         Assert.Equal(6, warmupAllResult.AffectedRegions.Count);
 
         var genBeforeEvictAll = authCache.Generation;
-        var evictAllResult = await service.EvictAllAsync(Guid.NewGuid(), "trace-6", CancellationToken.None);
+        var evictAllResult = await service.EvictAllAsync(new CacheOperationCommand(Guid.NewGuid(), "trace-6"), CancellationToken.None);
         Assert.Equal("evict_all", evictAllResult.Operation);
         Assert.Equal(9, evictAllResult.AffectedRegions.Count);
         Assert.True(authCache.Generation > genBeforeEvictAll);
@@ -356,7 +365,7 @@ public sealed class CacheManagementUnitTests
         Assert.Equal(9, overview.Regions.Count);
 
         var forbidden = await Assert.ThrowsAsync<ApiException>(() =>
-            service.EvictAllAsync(Guid.NewGuid(), "trace-denied", CancellationToken.None));
+            service.EvictAllAsync(new CacheOperationCommand(Guid.NewGuid(), "trace-denied"), CancellationToken.None));
         Assert.Equal("PERMISSION_DENIED", forbidden.Code);
 
         var noPermsSp = BuildCacheServiceProvider($"CacheNoPerm_{Guid.NewGuid():N}", permissions: new HashSet<string>(StringComparer.Ordinal));

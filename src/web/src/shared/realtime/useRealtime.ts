@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from 'react';
+import { useCallback, useContext, useEffect, useRef } from 'react';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { RealtimeContext } from './RealtimeContext';
 import type { RealtimeEvent, RealtimeEventHandler } from './types';
@@ -73,6 +73,18 @@ export function useRealtimeQueryInvalidation(
   const eventsRef = useRef(events);
   const onEventRef = useRef(options?.onEvent);
   const prevReconnectRef = useRef(reconnectCount);
+  const lastInvalidationAtRef = useRef<number | null>(null);
+
+  const invalidateMatchingQueries = useCallback((force = false): void => {
+    const now = Date.now();
+    if (!force && lastInvalidationAtRef.current !== null && now - lastInvalidationAtRef.current < 100) {
+      return;
+    }
+    lastInvalidationAtRef.current = now;
+    for (const queryKey of keysRef.current) {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  }, [queryClient]);
 
   useEffect(() => {
     keysRef.current = queryKeys;
@@ -93,9 +105,7 @@ export function useRealtimeQueryInvalidation(
       if (targetEvents !== '*' && !targetEvents.includes(envelope.event)) {
         return;
       }
-      for (const queryKey of keysRef.current) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
+      invalidateMatchingQueries();
       onEventRef.current?.(envelope);
     },
     enabled,
@@ -107,10 +117,8 @@ export function useRealtimeQueryInvalidation(
       return;
     }
     if (reconnectCount > prevReconnectRef.current) {
-      for (const queryKey of keysRef.current) {
-        void queryClient.invalidateQueries({ queryKey });
-      }
+      invalidateMatchingQueries(true);
     }
     prevReconnectRef.current = reconnectCount;
-  }, [enabled, invalidateOnReconnect, queryClient, reconnectCount]);
+  }, [enabled, invalidateMatchingQueries, invalidateOnReconnect, reconnectCount]);
 }

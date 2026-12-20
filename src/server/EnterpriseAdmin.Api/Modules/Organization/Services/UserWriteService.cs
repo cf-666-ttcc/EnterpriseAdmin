@@ -9,8 +9,6 @@ using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
-using EnterpriseAdmin.Api.Modules.Permissions;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,6 +21,7 @@ public sealed partial class UserWriteService
     private readonly AppDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthorizationScopeService _authScope;
+    private readonly IIdentityRoleReader _identityRoles;
     private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
     private readonly IReadOnlyList<IUserDeactivationHook> _deactivationHooks;
@@ -33,6 +32,7 @@ public sealed partial class UserWriteService
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
         IAuthorizationScopeService authScope,
+        IIdentityRoleReader identityRoles,
         IAuditWriter auditWriter,
         TimeProvider? timeProvider = null,
         IEnumerable<IUserDeactivationHook>? deactivationHooks = null,
@@ -42,6 +42,7 @@ public sealed partial class UserWriteService
         _dbContext = dbContext;
         _userManager = userManager;
         _authScope = authScope;
+        _identityRoles = identityRoles;
         _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _deactivationHooks = (deactivationHooks ?? []).ToList();
@@ -49,9 +50,12 @@ public sealed partial class UserWriteService
         _cache = cache;
     }
 
-    public async Task<UserSummaryDto> CreateAsync(Guid currentUserId, CreateUserRequest request, string traceId, CancellationToken ct)
+    public async Task<UserSummaryDto> CreateAsync(CreateUserCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.UsersManage), ct);
 
         if (!manageScope.IsCompanyWide
             && (!request.DepartmentId.HasValue || !manageScope.AllowedDepartmentIds.Contains(request.DepartmentId.Value)))
@@ -107,8 +111,8 @@ public sealed partial class UserWriteService
             var resolvedRoles = await ResolveTargetRoleNamesAsync(request.Roles, request.RoleIds, token);
             if (resolvedRoles.Count > 0)
             {
-                EnsureCanDelegateRoles(actor.Roles, resolvedRoles);
-                await EnsureNonSysAdminDoesNotEscalatePermissionsAsync(actor, resolvedRoles, token);
+                EnsureCanDelegateRoles(new UserRoleDelegationCheck(actor.Roles, resolvedRoles));
+                await _authScope.EnsureCanDelegateRolesAsync(actor, resolvedRoles, token);
             }
 
             var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
@@ -160,12 +164,26 @@ public sealed partial class UserWriteService
                 });
             }
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.create", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["userName"] = user.UserName, ["targetUserId"] = user.Id });
+            _auditWriter.Stage(
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    currentUserId,
+                    actor.DisplayName,
+                    "users.create",
+                    "User",
+                    user.Id.ToString(),
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["userName"] = user.UserName,
+                        ["targetUserId"] = user.Id
+                    }
+                )
+            );
             await _dbContext.SaveChangesAsync(token);
 
             var roles = await _userManager.GetRolesAsync(user);
-            return MapUser(user, departmentName, positionName, roles, _timeProvider.GetUtcNow());
+            return MapUser(new UserSummaryMappingInput(user, departmentName, positionName, roles, _timeProvider.GetUtcNow()));
         }, ct);
     }
 
@@ -175,17 +193,18 @@ public sealed partial class UserWriteService
     private async Task<List<Target>> LoadTargetsAsync(Guid owner, EffectiveDataScope scope, Guid[] ids,
         bool preview, CancellationToken ct)
     {
-        var query = _authScope.ApplyUserScope(_dbContext.Users, owner, scope);
+        var query = _authScope.ApplyUserScope(
+            _dbContext.Users,
+            owner,
+            scope,
+            user => user.Id,
+            user => user.DepartmentId);
         if (preview) query = query.AsNoTracking();
         var users = await query.Include(u => u.Department).Include(u => u.Position)
             .Where(u => ids.Contains(u.Id)).OrderBy(u => u.Id).ToListAsync(ct);
         if (users.Count != ids.Length) throw ApiException.NotFound("USER_NOT_FOUND", "用户不存在或无权访问");
-        var roles = await (from link in _dbContext.UserRoles
-                           join role in _dbContext.Roles on link.RoleId equals role.Id
-                           where ids.Contains(link.UserId)
-                           orderby role.Name
-                           select new { link.UserId, Name = role.Name! }).ToListAsync(ct);
-        var byUser = roles.ToLookup(r => r.UserId, r => r.Name);
+        var roles = await _identityRoles.GetAssignmentsAsync(ids, orderByRoleName: true, ct);
+        var byUser = roles.ToLookup(assignment => assignment.UserId, assignment => assignment.RoleName);
         return users.Select(u => new Target(u, byUser[u.Id].ToList())).ToList();
     }
 
@@ -198,9 +217,13 @@ public sealed partial class UserWriteService
         return new(department, position);
     }
 
-    public async Task<UserSummaryDto> UpdateAsync(Guid currentUserId, Guid id, UpdateUserRequest request, string traceId, CancellationToken ct)
+    public async Task<UserSummaryDto> UpdateAsync(UpdateUserCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var id = command.UserId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.UsersManage), ct);
 
         return await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
@@ -309,7 +332,7 @@ public sealed partial class UserWriteService
             }
         }
 
-        if (preview) return MapUser(user, departmentName, positionName, currentRoles, _timeProvider.GetUtcNow());
+        if (preview) return MapUser(new UserSummaryMappingInput(user, departmentName, positionName, currentRoles, _timeProvider.GetUtcNow()));
         user.DepartmentId = assignedDepartmentId;
         user.PositionId = nextPositionId;
 
@@ -342,24 +365,37 @@ public sealed partial class UserWriteService
             });
         }
 
-        _auditWriter.Stage(currentUserId, actor.DisplayName, "users.update", "User", user.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?>
-            {
-                ["targetUserId"] = user.Id,
-                ["departmentId"] = user.DepartmentId,
-                ["fromDepartmentId"] = oldDepartmentId,
-                ["toDepartmentId"] = user.DepartmentId,
-                ["fromPositionId"] = oldPositionId,
-                ["toPositionId"] = user.PositionId
-            });
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                actor.DisplayName,
+                "users.update",
+                "User",
+                user.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["targetUserId"] = user.Id,
+                    ["departmentId"] = user.DepartmentId,
+                    ["fromDepartmentId"] = oldDepartmentId,
+                    ["toDepartmentId"] = user.DepartmentId,
+                    ["fromPositionId"] = oldPositionId,
+                    ["toPositionId"] = user.PositionId
+                }
+            )
+        );
         await _dbContext.SaveChangesAsync(token);
 
-        return MapUser(user, departmentName, positionName, currentRoles, _timeProvider.GetUtcNow());
+        return MapUser(new UserSummaryMappingInput(user, departmentName, positionName, currentRoles, _timeProvider.GetUtcNow()));
     }
 
-    public async Task DisableAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
+    public async Task DisableAsync(UserActionCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var id = command.UserId;
+        var traceId = command.TraceId;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.UsersManage), ct);
 
         await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
@@ -389,15 +425,31 @@ public sealed partial class UserWriteService
                 await hook.OnUserDisabledAsync(user.Id, currentUserId, actor.DisplayName, traceId, utcNow, token);
             }
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.disable", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["targetUserId"] = user.Id });
+            _auditWriter.Stage(
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    currentUserId,
+                    actor.DisplayName,
+                    "users.disable",
+                    "User",
+                    user.Id.ToString(),
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["targetUserId"] = user.Id
+                    }
+                )
+            );
             await _dbContext.SaveChangesAsync(token);
         }
     }
 
-    public async Task EnableAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
+    public async Task EnableAsync(UserActionCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var id = command.UserId;
+        var traceId = command.TraceId;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.UsersManage), ct);
 
         await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
@@ -437,14 +489,31 @@ public sealed partial class UserWriteService
         if (preview) return;
         user.IsActive = true;
         user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(currentUserId, actor.DisplayName, "users.enable", "User", user.Id.ToString(), "Success", traceId,
-            new Dictionary<string, object?> { ["targetUserId"] = user.Id });
+        _auditWriter.Stage(
+            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                actor.DisplayName,
+                "users.enable",
+                "User",
+                user.Id.ToString(),
+                "Success",
+                traceId,
+                new Dictionary<string, object?>
+                {
+                    ["targetUserId"] = user.Id
+                }
+            )
+        );
         await _dbContext.SaveChangesAsync(token);
     }
 
-    public async Task<UserSummaryDto> AssignRolesAsync(Guid currentUserId, Guid id, AssignUserRolesRequest request, string traceId, CancellationToken ct)
+    public async Task<UserSummaryDto> AssignRolesAsync(AssignUserRolesCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var id = command.UserId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(currentUserId, OrganizationModule.UsersManage), ct);
 
         if (id == currentUserId)
         {
@@ -471,8 +540,8 @@ public sealed partial class UserWriteService
             var targetRoles = await ResolveTargetRoleNamesAsync(request.Roles, request.RoleIds, token);
 
             EnsureCanModifyTargetUser(actor.Roles, currentRoles);
-            EnsureCanDelegateRoles(actor.Roles, targetRoles);
-            await EnsureNonSysAdminDoesNotEscalatePermissionsAsync(actor, targetRoles, token);
+            EnsureCanDelegateRoles(new UserRoleDelegationCheck(actor.Roles, targetRoles));
+            await _authScope.EnsureCanDelegateRolesAsync(actor, targetRoles, token);
 
             var removingSysAdmin = currentRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase)
                 && !targetRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase);
@@ -496,23 +565,40 @@ public sealed partial class UserWriteService
             }
 
             EnsureIdentitySucceeded(await _userManager.UpdateSecurityStampAsync(user), "USER_STAMP_UPDATE_FAILED", "刷新账号安全令牌失败");
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.assign_roles", "User", user.Id.ToString(), "Success", traceId,
-                new Dictionary<string, object?> { ["targetUserId"] = user.Id, ["roleName"] = string.Join(",", targetRoles) });
+            _auditWriter.Stage(
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    currentUserId,
+                    actor.DisplayName,
+                    "users.assign_roles",
+                    "User",
+                    user.Id.ToString(),
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["targetUserId"] = user.Id,
+                        ["roleName"] = string.Join(",", targetRoles)
+                    }
+                )
+            );
             await _dbContext.SaveChangesAsync(token);
 
             var updatedRoles = await _userManager.GetRolesAsync(user);
-            return MapUser(user, user.Department?.Name, user.Position?.Name, updatedRoles, _timeProvider.GetUtcNow());
+            return MapUser(new UserSummaryMappingInput(
+                user, user.Department?.Name, user.Position?.Name, updatedRoles, _timeProvider.GetUtcNow()));
         }, ct);
     }
 
     public async Task ResetPasswordAsync(
-        Guid currentUserId,
-        Guid id,
-        ResetPasswordRequest request,
-        string traceId,
+        ResetUserPasswordCommand command,
         CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var id = command.UserId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(currentUserId, OrganizationModule.UsersManage), ct);
 
         if (id == currentUserId)
         {
@@ -560,13 +646,20 @@ public sealed partial class UserWriteService
                 sessionIds.Add(session.Id);
             }
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.reset_password", "User", user.Id.ToString(), "Success", traceId,
+            _auditWriter.Stage(new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                actor.DisplayName,
+                "users.reset_password",
+                "User",
+                user.Id.ToString(),
+                "Success",
+                traceId,
                 new Dictionary<string, object?>
                 {
                     ["targetUserId"] = user.Id,
                     ["requirePasswordChange"] = request.RequirePasswordChange,
                     ["unlocked"] = request.UnlockAccount
-                });
+                }));
             await _dbContext.SaveChangesAsync(token);
             return sessionIds;
         }, ct);
@@ -584,9 +677,13 @@ public sealed partial class UserWriteService
             ct);
     }
 
-    public async Task UnlockAsync(Guid currentUserId, Guid id, string traceId, CancellationToken ct)
+    public async Task UnlockAsync(UnlockUserCommand command, CancellationToken ct)
     {
-        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(currentUserId, OrganizationModule.UsersManage, ct);
+        var currentUserId = command.CurrentUserId;
+        var id = command.UserId;
+        var traceId = command.TraceId;
+        var (actor, manageScope) = await _authScope.RequirePermissionWithContextAsync(
+            new PermissionScopeQuery(currentUserId, OrganizationModule.UsersManage), ct);
 
         await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
@@ -600,12 +697,19 @@ public sealed partial class UserWriteService
             user.AccessFailedCount = 0;
             user.UpdatedAtUtc = utcNow;
 
-            _auditWriter.Stage(currentUserId, actor.DisplayName, "users.unlock", "User", user.Id.ToString(), "Success", traceId,
+            _auditWriter.Stage(new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                currentUserId,
+                actor.DisplayName,
+                "users.unlock",
+                "User",
+                user.Id.ToString(),
+                "Success",
+                traceId,
                 new Dictionary<string, object?>
                 {
                     ["targetUserId"] = user.Id,
                     ["previousLockoutEndUtc"] = previousLockoutEndUtc?.ToString("O")
-                });
+                }));
             await _dbContext.SaveChangesAsync(token);
         }, ct);
     }
@@ -620,22 +724,18 @@ public sealed partial class UserWriteService
         if (roleIds is { Count: > 0 })
         {
             var distinctIds = roleIds.Distinct().ToList();
-            var matched = await _dbContext.Roles
-                .AsNoTracking()
-                .Where(r => distinctIds.Contains(r.Id))
-                .Select(r => new { r.Id, Name = r.Name ?? string.Empty })
-                .ToListAsync(ct);
+            var matched = await _identityRoles.FindByIdsAsync(distinctIds, ct);
 
             if (matched.Count != distinctIds.Count)
             {
                 throw ApiException.BadRequest("ROLE_NOT_FOUND", "包含不存在的角色 ID");
             }
 
-            foreach (var r in matched)
+            foreach (var role in matched)
             {
-                if (!string.IsNullOrWhiteSpace(r.Name))
+                if (!string.IsNullOrWhiteSpace(role.Name))
                 {
-                    resolved.Add(r.Name);
+                    resolved.Add(role.Name);
                 }
             }
         }
@@ -648,65 +748,29 @@ public sealed partial class UserWriteService
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
-            var existing = await _dbContext.Roles
-                .AsNoTracking()
-                .Where(r => r.NormalizedName != null && normalizedLookup.Contains(r.NormalizedName))
-                .Select(r => r.Name!)
-                .ToListAsync(ct);
+            var existing = await _identityRoles.FindByNormalizedNamesAsync(normalizedLookup, ct);
 
             if (existing.Count != normalizedLookup.Count)
             {
                 throw ApiException.BadRequest("ROLE_NOT_FOUND", "包含不存在的角色名称");
             }
 
-            foreach (var name in existing)
+            foreach (var role in existing)
             {
-                resolved.Add(name);
+                if (!string.IsNullOrWhiteSpace(role.Name))
+                {
+                    resolved.Add(role.Name);
+                }
             }
         }
 
         return resolved.ToList();
     }
 
-    private async Task EnsureNonSysAdminDoesNotEscalatePermissionsAsync(
-        UserAuthContext actor,
-        List<string> targetRoleNames,
-        CancellationToken ct)
-    {
-        if (actor.Roles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase)
-            || targetRoleNames.Count == 0)
-        {
-            return;
-        }
-
-        var normalizedNames = targetRoleNames.Select(n => n.ToUpperInvariant()).ToList();
-        var targetPermCodes = await (
-            from r in _dbContext.Roles.AsNoTracking()
-            join g in _dbContext.RolePermissionGrants.AsNoTracking() on r.Id equals g.RoleId
-            where r.NormalizedName != null && normalizedNames.Contains(r.NormalizedName)
-            select g.PermissionCode
-        ).Distinct().ToListAsync(ct);
-
-        var actorPermSet = actor.PermissionCodes.ToHashSet(StringComparer.Ordinal);
-        if (targetPermCodes.Any(code => !actorPermSet.Contains(code)))
-        {
-            throw ApiException.Forbidden("ROLE_DELEGATION_FORBIDDEN", "无权授予包含超出自身权限范围的角色");
-        }
-    }
-
     private async Task EnsureNotLastActiveSystemAdminAsync(Guid targetUserId, CancellationToken ct) =>
-        EnsureNotLastActiveAdmin(targetUserId, await ActiveSystemAdminIdsAsync(ct));
-
-    [AllowUnscopedQuery("Global SystemAdmin count invariant check")]
-    private Task<List<Guid>> ActiveSystemAdminIdsAsync(CancellationToken ct)
-    {
-        var normalized = SystemAdminRoleName.ToUpperInvariant();
-        return (from link in _dbContext.UserRoles
-                join user in _dbContext.Users on link.UserId equals user.Id
-                join role in _dbContext.Roles on link.RoleId equals role.Id
-                where user.IsActive && (role.NormalizedName == normalized || role.Name == SystemAdminRoleName)
-                select user.Id).ToListAsync(ct);
-    }
+        EnsureNotLastActiveAdmin(new LastActiveAdminCheck(
+            targetUserId,
+            (await _identityRoles.GetActiveSystemAdminIdsAsync(ct)).ToList()));
 
     private static void EnsureCanModifyTargetUser(IReadOnlyList<string> actorRoles, IReadOnlyList<string> targetCurrentRoles)
     {
@@ -725,14 +789,10 @@ public sealed partial class UserWriteService
         }
     }
 
-    internal static UserSummaryDto MapUser(
-        ApplicationUser user,
-        string? departmentName,
-        string? positionName,
-        IEnumerable<string> roles,
-        DateTimeOffset? utcNow = null)
+    internal static UserSummaryDto MapUser(UserSummaryMappingInput input)
     {
-        var now = utcNow ?? DateTimeOffset.UtcNow;
+        var user = input.User;
+        var now = input.UtcNow ?? DateTimeOffset.UtcNow;
         var isLockedOut = user.LockoutEnd.HasValue && user.LockoutEnd.Value > now;
         return new(
             user.Id,
@@ -740,28 +800,32 @@ public sealed partial class UserWriteService
             user.DisplayName,
             user.Email,
             user.DepartmentId,
-            departmentName,
+            input.DepartmentName,
             user.IsActive,
-            roles.ToList(),
+            input.Roles.Where(role => !string.IsNullOrEmpty(role)).Order(StringComparer.OrdinalIgnoreCase).ToList(),
             user.CreatedAtUtc,
             user.PositionId,
-            positionName,
+            input.PositionName,
             isLockedOut,
             isLockedOut ? user.LockoutEnd!.Value.UtcDateTime : null,
             user.MustChangePassword,
             user.PasswordChangedAtUtc);
     }
 
-    public static void EnsureNotLastActiveAdmin(Guid targetUserId, IReadOnlyCollection<Guid> activeAdminIds)
+    internal static void EnsureNotLastActiveAdmin(LastActiveAdminCheck check)
     {
+        var targetUserId = check.TargetUserId;
+        var activeAdminIds = check.ActiveAdminIds;
         if (activeAdminIds.Contains(targetUserId) && activeAdminIds.Count <= 1)
         {
             throw ApiException.Conflict("LAST_SYSTEM_ADMIN_PROTECTED", "系统必须至少保留一名启用状态的系统管理员");
         }
     }
 
-    public static void EnsureCanDelegateRoles(IReadOnlyList<string> actorRoles, IReadOnlyList<string> targetRoles)
+    internal static void EnsureCanDelegateRoles(UserRoleDelegationCheck check)
     {
+        var actorRoles = check.ActorRoles;
+        var targetRoles = check.TargetRoles;
         var isSysAdmin = actorRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase);
         if (!isSysAdmin && targetRoles.Contains(SystemAdminRoleName, StringComparer.OrdinalIgnoreCase))
         {

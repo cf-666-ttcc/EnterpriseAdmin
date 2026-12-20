@@ -37,6 +37,18 @@ public sealed record UpdatePositionRequest(
     [Required(ErrorMessage = "缺少并发版本号")] string RowVersion,
     Optional<string?> Category);
 
+public sealed record PositionListFilters(
+    int? Page = null,
+    int? PageSize = null,
+    Guid? DepartmentId = null,
+    bool? IsActive = null,
+    string? Keyword = null,
+    string? SortBy = null,
+    string? SortDir = null,
+    string? Category = null,
+    DateTime? CreatedFromUtc = null,
+    DateTime? CreatedToUtc = null);
+
 public sealed record UserAssignmentHistoryDto(
     Guid Id,
     Guid UserId,

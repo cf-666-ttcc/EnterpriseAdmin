@@ -91,7 +91,8 @@ internal static class PositionCsv
         var data = records.Where(r => r.Fields.Length == 4).ToList();
         var departments = data.Select(r => r.Fields[2]).Where(d => !d.Contains('\0')).Distinct().ToArray();
         var codes = data.Select(r => r.Fields[0]).Where(c => !c.Contains('\0')).ToArray();
-        var (map, used) = await positions.ResolveCodesAsync(departments, codes, scope, ct);
+        var (map, used) = await positions.ResolveCodesAsync(
+            new PositionCodeResolutionQuery(departments, codes, scope), ct);
         var duplicates = codes.GroupBy(c => c).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         var rows = new List<SourceRow>();
         foreach (var (line, fields) in data)

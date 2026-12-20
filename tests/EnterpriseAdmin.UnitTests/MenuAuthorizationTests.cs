@@ -160,7 +160,7 @@ public sealed class MenuAuthorizationTests
             new RoleMenu { Id = Guid.NewGuid(), RoleId = roleId, MenuItemId = btn.Id });
         await db.SaveChangesAsync();
 
-        var first = await service.GetUserNavigationAsync([roleId], [], CancellationToken.None);
+        var first = await service.GetUserNavigationAsync(new UserNavigationQuery([roleId], []), CancellationToken.None);
         Assert.Single(first.Menus);
         Assert.Equal(["btn.custom.run"], first.ButtonCodes);
 
@@ -169,7 +169,7 @@ public sealed class MenuAuthorizationTests
         await db.SaveChangesAsync();
         await cache.InvalidateAsync();
 
-        var second = await service.GetUserNavigationAsync([roleId], [], CancellationToken.None);
+        var second = await service.GetUserNavigationAsync(new UserNavigationQuery([roleId], []), CancellationToken.None);
         Assert.Single(second.Menus);
         Assert.Empty(second.ButtonCodes);
     }
@@ -212,20 +212,20 @@ public sealed class MenuAuthorizationTests
             PermissionCatalog.AllCodes.OrderBy(c => c, StringComparer.Ordinal),
             adminCtx.PermissionCodes);
 
-        var (_, auditScope) = await scopeService.RequirePermissionWithContextAsync(adminUserId, AuditModule.Read, CancellationToken.None);
+        var (_, auditScope) = await scopeService.RequirePermissionWithContextAsync(new PermissionScopeQuery(adminUserId, AuditModule.Read), CancellationToken.None);
         Assert.True(auditScope.HasPermission);
         Assert.True(auditScope.IsCompanyWide);
 
         var denied = await Assert.ThrowsAsync<ApiException>(() =>
-            scopeService.RequirePermissionWithContextAsync(ordinaryUserId, AuditModule.Read, CancellationToken.None));
+            scopeService.RequirePermissionWithContextAsync(new PermissionScopeQuery(ordinaryUserId, AuditModule.Read), CancellationToken.None));
         Assert.Equal("PERMISSION_DENIED", denied.Code);
 
-        var adminNav = await menuService.GetUserNavigationAsync([sysAdminRoleId], [], CancellationToken.None);
+        var adminNav = await menuService.GetUserNavigationAsync(new UserNavigationQuery([sysAdminRoleId], []), CancellationToken.None);
         Assert.Contains(adminNav.AccessibleRoutes, r => r.Path == "/audit");
         Assert.DoesNotContain(adminNav.AccessibleRoutes, r => r.Path == "/disabled");
         Assert.Contains("btn.audit.export", adminNav.ButtonCodes);
 
-        var ordinaryNav = await menuService.GetUserNavigationAsync([ordinaryRoleId], [], CancellationToken.None);
+        var ordinaryNav = await menuService.GetUserNavigationAsync(new UserNavigationQuery([ordinaryRoleId], []), CancellationToken.None);
         Assert.Empty(ordinaryNav.AccessibleRoutes);
         Assert.Empty(ordinaryNav.ButtonCodes);
     }

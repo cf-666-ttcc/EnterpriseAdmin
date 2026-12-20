@@ -45,7 +45,7 @@ npm --prefix src/web run build
 
 停写并停止旧 Worker。将所选工具目录设为当前目录，使用其独立迁移凭据执行下方第 2.1 节的 `--migrate`。该命令在执行 DDL 前核对历史是否与内置迁移的有序前缀一致，拒绝混合、陌生、跳号历史和非空无记录的 schema。直接运行 `dotnet ef database update` 会绕过这项检查。误选时先核对连接、schema、备份和原迁移链，不删除历史或手工补写记录。
 
-旧完整库由 Full 从第 10 条升至第 15 条 `20261216202200_S3PlatformCapabilities`。再用目标应用执行 `--init-menus --preview` 和 `--init-menus`，不在旧库运行 `--seed`。框架运行包无需携带 Full 迁移工具。保留原有业务表、角色绑定和任务。当前未注册的任务不参与成功任务清理。重新部署 Full 可沿用原授权。框架新装库直接切到 Full 需要独立的数据迁移方案。
+旧完整库按 Full 迁移链顺序升级至最新迁移（当前末条为 Full 第 20 条 `20261218080011_AddMonitoringAlerts`；纯框架库沿 Framework 迁移链升至第 10 条 `20261218075923_FrameworkAddMonitoringAlerts`）。再用目标应用执行 `--init-menus --preview` 和 `--init-menus`，不在旧库运行 `--seed`。框架运行包无需携带 Full 迁移工具。保留原有业务表、角色绑定和任务。重新部署 Full 可沿用原授权。框架新装库直接切到 Full 需要独立的数据迁移方案。
 
 ### S3 本地升级复验
 
@@ -228,9 +228,11 @@ WHERE "ImportJobId" IS NOT NULL
 
 1. **Data Protection 密钥共享**：多副本部署必须将 `DataProtection__KeysPath`（或 `DATA_PROTECTION_KEYS_DIR`）指向共享持久化加密卷（或 KMS/KeyVault 保护的集中存储），确保 Cookie 认证票据与 CSRF 反伪造令牌在任意副本间互通。
 2. **密钥轮换与验证**：默认 90 天自动轮换新密钥并保留旧密钥用于解密历史有效 Cookie；每次手动/应急轮换前须在非生产环境验证存量有效会话是否平滑过渡及过期会话是否正确失效。
-3. **多副本限流与后台 Worker**：
-   - 单实例内存限流仅按副本独立计数；多副本部署须评估切换分布式限流（如 Redis）或按副本数折算单实例阈值。
-   - `JobWorkerService` 通过 PostgreSQL 租约字段（`LeaseUntilUtc`）实现原子领取与超时恢复，同时须配置每实例最大并发 Worker 数，避免争抢数据库连接池。
+3. **多副本限流、缓存、Hangfire 与 CAP**：
+   - 单实例内存限流（`RateLimiting`）与默认内存缓存（`Cache:Provider=InMemory`）仅按副本独立生效；多副本部署须评估切换分布式限流与外部分布式缓存，并核对 SignalR 粘性会话或背板方案。
+   - **Hangfire（`Hangfire` 配置节）**：生产默认使用 PostgreSQL 持久化（`Storage=PostgreSql`，独立 schema `hangfire`，队列 `default`/`heavy`，`WorkerCount` 默认 `4`），通过 PostgreSQL 锁支持多副本并发领取；如只需运行 Web 节点而不承担后台执行，可将 `Hangfire__EnableServer=false`。Hangfire 仪表盘（默认 `/hangfire`）受认证与 `jobs.recurring.manage` 权限过滤器保护。
+   - **CAP Outbox（`EventBus` 配置节）**：默认使用 PostgreSQL 存储（独立 schema `cap`）与 `InMemory` 传输（单实例同进程）；扩展至多副本异步消费时可切换 `Transport=RabbitMQ` 并配置重试参数（默认 `FailedRetryCount=5`、`FailedRetryIntervalSeconds=60`）。
+   - **数据库权限注意项**：首次启用 Hangfire 与 CAP 时，需由迁移/运维账户预先确保 `hangfire` 与 `cap` schema 初始化完成，避免运行时最小权限账户 `ea_app` 因缺少 DDL 权限启动失败。
 
 ---
 
@@ -251,8 +253,8 @@ WHERE "ImportJobId" IS NOT NULL
 | HTTP 5xx 错误率 | `http.request.method`, `http.route`, `status_class=5xx` | 5xx 比例 > 1% 持续 3 分钟 | 值班 SRE / 后端负责人 | 1) 通过 `traceId` 检索服务端结构化日志堆栈；2) 排查是否近期发布引入，必要时触发回滚 |
 | `/health/live` 存活探针 | 实例维度 | 连续 3 次失败 | 容器编排自动重启 + SRE | 检查容器 OOM、死锁或启动配置 Fail-Fast 日志 |
 | `/health/ready` 就绪探针 | 实例维度（含 PostgreSQL + 私有存储检查） | 持续 > 1 分钟非 200 | 值班 SRE / DBA | 1) 摘除不健康实例流量；2) 分别排查 PostgreSQL 连通性与私有存储挂载/磁盘余量 |
-| 后台任务失败计数 `jobs.failed` | `job.type` | 15 分钟内失败数 >= 5 或失败率 > 10% | 后端负责人 / SRE | 包含最后一次租约超时回收。查询 `jobs."ErrorMessage"`，区分超时、导出上限和执行异常 |
-| 后台任务队列积压量 | `job.type` | 待处理任务 > 100 或最老任务等待 > 10 分钟 | 值班 SRE | 检查 `JobWorkerService` 租约是否卡死、DB 压力与导出行数配额 |
+| 后台任务失败计数 `jobs.failed` | `job.type` | 15 分钟内失败数 >= 5 或失败率 > 10% | 后端负责人 / SRE | 查看 Hangfire 仪表盘、`/operations/monitoring` 及 `jobs`/`job_executions` 错误信息，区分超时、导出上限和执行异常 |
+| 后台任务队列积压量 | `job.type` | 待处理任务 > 100 或最老任务等待 > 10 分钟 | 值班 SRE | 检查 Hangfire Worker 状态、`default`/`heavy` 队列积压、DB 连接池压力与导出行数配额 |
 
 ---
 
@@ -294,7 +296,7 @@ WHERE "ImportJobId" IS NOT NULL
 | 常规查询 API P95 延迟 | 待使用方确认 | 未测（待压测环境） | 分页最大 100 行，白名单排序 + 稳定次级排序 |
 | 单次 CSV 导出行数上限 | 默认 50,000 行（可配） | 未测（待压测环境） | `Exports__MaxRows` 配额控制，异步后台执行 |
 | 单次导入与文件上传上限 | 文件默认 10 MB（可配） | 未测（待压测环境） | `Limits__MaxUploadFileBytes` + 批次/行级去重 |
-| 异步队列最大等待时长 | 待使用方确认 | 未测（待压测环境） | `IX(status, lease_until_utc)` 索引 + 队列积压告警 |
+| 异步队列最大等待时长 | 待使用方确认 | 未测（待压测环境） | Hangfire `default`/`heavy` 队列隔离 + 站内告警与积压监控 |
 
 ---
 

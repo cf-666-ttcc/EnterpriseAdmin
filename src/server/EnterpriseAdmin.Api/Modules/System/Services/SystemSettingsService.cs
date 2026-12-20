@@ -7,9 +7,8 @@ using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
-using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
@@ -39,6 +38,7 @@ public sealed class SystemSettingsService
     private readonly SystemSettingValidator _settings;
     private readonly IFileReferences? _fileReferences;
     private readonly IFileStorage? _fileStorage;
+    private readonly ISystemBrandFileAccess? _brandFileAccess;
     private readonly TimeProvider _timeProvider;
     private readonly HybridCache? _cache;
     private readonly IAppCache? _appCache;
@@ -55,6 +55,7 @@ public sealed class SystemSettingsService
         TimeProvider? timeProvider = null,
         HybridCache? cache = null,
         IAppCache? appCache = null,
+        ISystemBrandFileAccess? brandFileAccess = null,
         ISecurityPolicyProvider? securityPolicy = null,
         IHttpContextAccessor? httpContextAccessor = null)
     {
@@ -67,6 +68,7 @@ public sealed class SystemSettingsService
         _timeProvider = timeProvider ?? TimeProvider.System;
         _cache = cache;
         _appCache = appCache;
+        _brandFileAccess = brandFileAccess;
         _securityPolicy = securityPolicy;
         _httpContextAccessor = httpContextAccessor;
     }
@@ -161,19 +163,10 @@ public sealed class SystemSettingsService
         if (saved.TryGetValue(SystemSettingValidator.SiteLogoFileId, out var logoSetting)
             && Guid.TryParse(logoSetting.Value, out var logoFileId)
             && logoFileId != Guid.Empty
-            && _fileStorage is not null)
+            && _fileStorage is not null
+            && _brandFileAccess is not null)
         {
-            var resourceId = SystemSettingValidator.BrandLogoResourceId.ToString();
-            var hasActiveLogo = await _dbContext.FileLinks
-                .AsNoTracking()
-                .AnyAsync(l =>
-                    l.FileId == logoFileId
-                    && l.ResourceType == SystemSettingValidator.BrandLogoResourceType
-                    && l.ResourceId == resourceId
-                    && l.Purpose == SystemSettingValidator.BrandLogoPurpose
-                    && l.File != null
-                    && l.File.Status == "Active"
-                    && l.File.Purpose == SystemSettingValidator.BrandLogoPurpose, ct);
+            var hasActiveLogo = await _brandFileAccess.IsActiveAttachmentAsync(BrandLogoResource, logoFileId, ct);
 
             if (hasActiveLogo)
             {
@@ -215,30 +208,18 @@ public sealed class SystemSettingsService
             throw ApiException.NotFound("BRAND_LOGO_NOT_FOUND", "当前未配置自定义品牌 Logo");
         }
 
-        var resourceId = SystemSettingValidator.BrandLogoResourceId.ToString();
-        var file = await _dbContext.FileLinks
-            .AsNoTracking()
-            .Where(l =>
-                l.FileId == logoFileId
-                && l.ResourceType == SystemSettingValidator.BrandLogoResourceType
-                && l.ResourceId == resourceId
-                && l.Purpose == SystemSettingValidator.BrandLogoPurpose
-                && l.File != null
-                && l.File.Status == "Active"
-                && l.File.Purpose == SystemSettingValidator.BrandLogoPurpose)
-            .Select(l => new { l.File!.StorageKey, l.File.ContentType })
-            .FirstOrDefaultAsync(ct)
-            ?? throw ApiException.NotFound("BRAND_LOGO_NOT_FOUND", "品牌 Logo 文件不存在或已失效");
+        if (_brandFileAccess is null)
+        {
+            throw ApiException.NotFound("BRAND_LOGO_NOT_FOUND", "品牌 Logo 文件不存在或已失效");
+        }
 
-        var stream = await _fileStorage.OpenReadAsync(file.StorageKey, ct)
-            ?? throw ApiException.NotFound("BRAND_LOGO_NOT_FOUND", "品牌 Logo 文件内容已清理");
-
-        return (stream, file.ContentType);
+        var content = await _brandFileAccess.OpenActiveAttachmentAsync(BrandLogoResource, logoFileId, ct);
+        return (content.Stream, content.ContentType);
     }
 
     public async Task<IReadOnlyList<SettingGroupDto>> GetGroupsAsync(Guid userId, CancellationToken ct)
     {
-        await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.SettingsManage, ct);
+        await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.SettingsManage), ct);
 
         var saved = await _dbContext.SystemSettings
             .AsNoTracking()
@@ -261,13 +242,14 @@ public sealed class SystemSettingsService
     }
 
     public async Task<SettingGroupDto> PatchGroupAsync(
-        Guid userId,
-        string group,
-        PatchSettingGroupRequest? request,
-        string traceId,
+        PatchSettingGroupCommand command,
         CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.SettingsManage, ct);
+        var userId = command.UserId;
+        var group = command.Group;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.SettingsManage), ct);
 
         var normalizedGroup = group?.Trim().ToLowerInvariant() ?? string.Empty;
         if (!_settings.Groups.TryGetValue(normalizedGroup, out var groupDefinitions))
@@ -424,20 +406,23 @@ public sealed class SystemSettingsService
                 : string.Join(",", normalizedValues.Keys.OrderBy(k => k, StringComparer.Ordinal));
 
             _auditWriter.Stage(
-                userId,
-                actor.DisplayName,
-                "settings.update_group",
-                "SettingGroup",
-                normalizedGroup,
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["settingGroup"] = normalizedGroup,
-                    ["settingVersion"] = nextVersion,
-                    ["settingKey"] = changedKeys,
-                    ["reason"] = reason
-                });
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    userId,
+                    actor.DisplayName,
+                    "settings.update_group",
+                    "SettingGroup",
+                    normalizedGroup,
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["settingGroup"] = normalizedGroup,
+                        ["settingVersion"] = nextVersion,
+                        ["settingKey"] = changedKeys,
+                        ["reason"] = reason
+                    }
+                )
+            );
 
             await _dbContext.SaveChangesAsync(token);
             return BuildGroupDto(normalizedGroup, nextVersion, existingRows);
@@ -448,14 +433,13 @@ public sealed class SystemSettingsService
     }
 
     public async Task<PagedResult<SettingRevisionDto>> GetHistoryAsync(
-        Guid userId,
-        string? group,
-        int? page,
-        int? pageSize,
+        SettingHistoryCommand command,
         CancellationToken ct)
     {
-        await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.SettingsManage, ct);
-        var (p, ps) = PaginationHelper.Normalize(page, pageSize);
+        var userId = command.UserId;
+        var group = command.Group;
+        await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.SettingsManage), ct);
+        var (p, ps) = PaginationHelper.Normalize(command.Page, command.PageSize);
 
         var query = _dbContext.Set<SettingRevision>().AsNoTracking();
         if (!string.IsNullOrWhiteSpace(group))
@@ -478,13 +462,14 @@ public sealed class SystemSettingsService
     }
 
     public async Task<SettingGroupDto> RestoreRevisionAsync(
-        Guid userId,
-        Guid revisionId,
-        RestoreSettingRevisionRequest? request,
-        string traceId,
+        RestoreSettingRevisionCommand command,
         CancellationToken ct)
     {
-        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(userId, SystemModule.SettingsManage, ct);
+        var userId = command.UserId;
+        var revisionId = command.RevisionId;
+        var request = command.Request;
+        var traceId = command.TraceId;
+        var (actor, _) = await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.SettingsManage), ct);
 
         if (request is null)
         {
@@ -626,21 +611,24 @@ public sealed class SystemSettingsService
             _dbContext.Set<SettingRevision>().Add(newRevision);
 
             _auditWriter.Stage(
-                userId,
-                actor.DisplayName,
-                "settings.restore_revision",
-                "SettingGroup",
-                targetGroup,
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["settingGroup"] = targetGroup,
-                    ["settingVersion"] = nextVersion,
-                    ["restoredFromRevisionId"] = targetRevision.Id,
-                    ["settingKey"] = string.Join(",", diff.Select(d => d.Key).OrderBy(k => k, StringComparer.Ordinal)),
-                    ["reason"] = reason
-                });
+                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
+                    userId,
+                    actor.DisplayName,
+                    "settings.restore_revision",
+                    "SettingGroup",
+                    targetGroup,
+                    "Success",
+                    traceId,
+                    new Dictionary<string, object?>
+                    {
+                        ["settingGroup"] = targetGroup,
+                        ["settingVersion"] = nextVersion,
+                        ["restoredFromRevisionId"] = targetRevision.Id,
+                        ["settingKey"] = string.Join(",", diff.Select(d => d.Key).OrderBy(k => k, StringComparer.Ordinal)),
+                        ["reason"] = reason
+                    }
+                )
+            );
 
             await _dbContext.SaveChangesAsync(token);
             return BuildGroupDto(targetGroup, nextVersion, existingRows);
@@ -727,14 +715,12 @@ public sealed class SystemSettingsService
         DateTime utcNow,
         CancellationToken ct)
     {
-        if (_fileReferences is null || !_fileReferences.Enabled)
+        if (_fileReferences is null || !_fileReferences.Enabled || _brandFileAccess is null)
         {
             return new LogoValidationResult(false, IsStorageDisabled: true);
         }
 
-        var file = await _dbContext.Files
-            .AsNoTracking()
-            .FirstOrDefaultAsync(f => f.Id == fileId, ct);
+        var file = await _brandFileAccess.GetCandidateAsync(fileId, ct);
 
         if (file is null
             || !string.Equals(file.Status, "Active", StringComparison.OrdinalIgnoreCase)
@@ -745,13 +731,7 @@ public sealed class SystemSettingsService
 
         if (!allowAnyOwner && file.OwnerId != actorUserId)
         {
-            var resourceId = SystemSettingValidator.BrandLogoResourceId.ToString();
-            var alreadySiteBrand = await _dbContext.FileLinks
-                .AsNoTracking()
-                .AnyAsync(l => l.FileId == fileId
-                    && l.ResourceType == SystemSettingValidator.BrandLogoResourceType
-                    && l.ResourceId == resourceId
-                    && l.Purpose == SystemSettingValidator.BrandLogoPurpose, ct);
+            var alreadySiteBrand = await _brandFileAccess.IsLinkedToResourceAsync(fileId, BrandLogoResource, ct);
             if (!alreadySiteBrand)
             {
                 return new LogoValidationResult(false, ErrorMessage: "品牌 Logo 文件不属于当前操作人，请重新上传");
@@ -769,13 +749,7 @@ public sealed class SystemSettingsService
             return new LogoValidationResult(false, ErrorMessage: "品牌 Logo 文件大小须在 1B 到 2MB 之间");
         }
 
-        var brandResourceId = SystemSettingValidator.BrandLogoResourceId.ToString();
-        var linkedElsewhere = await _dbContext.FileLinks
-            .AsNoTracking()
-            .AnyAsync(l => l.FileId == fileId
-                && !(l.ResourceType == SystemSettingValidator.BrandLogoResourceType
-                    && l.ResourceId == brandResourceId
-                    && l.Purpose == SystemSettingValidator.BrandLogoPurpose), ct);
+        var linkedElsewhere = await _brandFileAccess.HasOtherLinksAsync(fileId, BrandLogoResource, ct);
         if (linkedElsewhere)
         {
             return new LogoValidationResult(false, ErrorMessage: "该文件已被其他资源引用，请重新上传品牌 Logo");
@@ -796,7 +770,8 @@ public sealed class SystemSettingsService
         }
 
         Guid[] ids = nextLogoFileId.HasValue ? [nextLogoFileId.Value] : [];
-        await _fileReferences.ReplaceAttachmentsAsync(linkOwnerId, BrandLogoResource, ids, ct);
+        await _fileReferences.ReplaceAttachmentsAsync(
+            new ReplaceFileAttachmentsCommand(linkOwnerId, BrandLogoResource, ids), ct);
     }
 
     private void UpsertSettingRow(

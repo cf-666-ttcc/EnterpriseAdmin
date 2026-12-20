@@ -17,13 +17,14 @@ public sealed class UserBatchesController(UserWriteService users) : ControllerBa
     [HttpPost("preview")]
     [RequirePermission(OrganizationModule.UsersManage)]
     public Task<UserBatchPreview> Preview(UserBatchInput input, CancellationToken ct) =>
-        users.PreviewBatchAsync(User.GetRequiredUserId(), input, ct);
+        users.PreviewBatchAsync(new PreviewUserBatchCommand(User.GetRequiredUserId(), input), ct);
 
     [HttpPost("{id:guid}/confirm")]
     [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<IActionResult> Confirm(Guid id, CancellationToken ct)
     {
-        await users.ConfirmBatchAsync(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier, ct);
+        await users.ConfirmBatchAsync(
+            new ConfirmUserBatchCommand(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier), ct);
         return NoContent();
     }
 }

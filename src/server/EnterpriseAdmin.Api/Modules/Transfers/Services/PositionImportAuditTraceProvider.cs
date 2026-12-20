@@ -125,7 +125,7 @@ internal sealed class PositionImportAuditTraceProvider(
         if (batch is null)
         {
             JobTraceDto? fallbackJob = hintJobId.HasValue
-                ? await jobTraceReader.GetJobTraceAsync(hintJobId.Value, context.ViewerUserId, ct)
+                ? await jobTraceReader.GetJobTraceAsync(new JobTraceQuery(hintJobId.Value, context.ViewerUserId), ct)
                 : null;
 
             var missingTrace = new PositionImportTraceDto(
@@ -162,16 +162,13 @@ internal sealed class PositionImportAuditTraceProvider(
 
         var importJobId = batch.JobId ?? hintJobId;
         JobTraceDto? importJob = importJobId.HasValue
-            ? await jobTraceReader.GetJobTraceAsync(importJobId.Value, context.ViewerUserId, ct)
+            ? await jobTraceReader.GetJobTraceAsync(new JobTraceQuery(importJobId.Value, context.ViewerUserId), ct)
             : null;
 
         var errorReportJobId = await jobTraceReader.FindLatestJobIdByDedupKeyAsync(
-            batch.OwnerId,
-            TransfersModule.Report,
-            batch.Id.ToString(),
-            ct);
+            new JobDeduplicationQuery(batch.OwnerId, TransfersModule.Report, batch.Id.ToString()), ct);
         JobTraceDto? errorReportJob = errorReportJobId.HasValue
-            ? await jobTraceReader.GetJobTraceAsync(errorReportJobId.Value, context.ViewerUserId, ct)
+            ? await jobTraceReader.GetJobTraceAsync(new JobTraceQuery(errorReportJobId.Value, context.ViewerUserId), ct)
             : null;
 
         var (batchAccessStatus, batchDetail) = await EvaluateBatchAccessAsync(batch, context.ViewerUserId, ct);
@@ -215,16 +212,16 @@ internal sealed class PositionImportAuditTraceProvider(
             PositionImport: trace);
     }
 
-    public async Task<AuditEvent?> TryFindAnchorEventAsync(string refType, string refId, CancellationToken ct)
+    public async Task<AuditEvent?> TryFindAnchorEventAsync(AuditResourceKey reference, CancellationToken ct)
     {
-        if (string.Equals(refType, AuditReferenceTypes.TransferBatch, StringComparison.Ordinal)
-            && Guid.TryParse(refId, out var batchId))
+        if (string.Equals(reference.ResourceType, AuditReferenceTypes.TransferBatch, StringComparison.Ordinal)
+            && Guid.TryParse(reference.ResourceId, out var batchId))
         {
             return await FindAnchorForBatchAsync(batchId, ct);
         }
 
-        if (string.Equals(refType, AuditReferenceTypes.BackgroundJob, StringComparison.Ordinal)
-            && Guid.TryParse(refId, out var jobId))
+        if (string.Equals(reference.ResourceType, AuditReferenceTypes.BackgroundJob, StringComparison.Ordinal)
+            && Guid.TryParse(reference.ResourceId, out var jobId))
         {
             var batchIdForJob = await db.Set<TransferBatch>()
                 .AsNoTracking()
@@ -274,13 +271,13 @@ internal sealed class PositionImportAuditTraceProvider(
 
         try
         {
-            var (actor, scope) = await transfers.AccessAsync(viewerUserId, export: false, ct);
+            var (actor, scope) = await transfers.AccessAsync(new TransferAccessQuery(viewerUserId, Export: false), ct);
             var snapshot = JsonSerializer.Deserialize<ExportScopeSnapshot>(batch.ScopeJson);
             if (snapshot is null)
             {
                 return ("Unavailable", null);
             }
-            PositionTransfers.RequireCoverage(scope, snapshot, actor.DepartmentId);
+            PositionTransfers.RequireCoverage(new TransferScopeCoverageQuery(scope, snapshot, actor.DepartmentId));
         }
         catch (ApiException ex) when (ex.StatusCode is 403 or 404)
         {
