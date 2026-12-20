@@ -4,7 +4,7 @@ import {
   unwrapOpenApi,
 } from '@/api/openapiClient';
 import type { PagedResult } from '@/api/types';
-import type { StoredFileDto } from '@/features/profile/types';
+import type { StoredFileDto } from '@/api/types';
 import type {
   FileListItemDto,
   FileListParams,

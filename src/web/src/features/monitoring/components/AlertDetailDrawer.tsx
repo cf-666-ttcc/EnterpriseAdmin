@@ -17,7 +17,7 @@ import { CheckOutlined, LinkOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { isAuditReferenceType } from '@/features/audit/types';
+import { isAuditReferenceType } from '@/features/audit';
 import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';

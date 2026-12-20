@@ -17,7 +17,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useI18n } from '@/shared/i18n';
 import { resolvePermissionName } from '@/shared/i18n/menuDefaults';
 import { formatApiErrorDescription } from '@/shared/utils/formErrors';
-import { organizationApi } from '@/features/organization/api';
+import { organizationDirectoryApi } from '@/api/organization';
 import { permissionsApi } from '../api';
 import { rolesKeys } from '../api/queryKeys';
 import type { EffectivePermissionItemDto } from '../types';
@@ -51,7 +51,7 @@ export const EffectivePermissionsDrawer: React.FC<EffectivePermissionsDrawerProp
     queryKey: ['permissions', 'effective-user-picker', userSearch],
     enabled: open,
     queryFn: ({ signal }) =>
-      organizationApi.listUsers(
+      organizationDirectoryApi.listUsers(
         { page: 1, pageSize: 30, keyword: userSearch.trim() || undefined },
         signal,
       ),

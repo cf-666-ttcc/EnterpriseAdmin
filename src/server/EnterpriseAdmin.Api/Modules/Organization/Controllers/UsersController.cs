@@ -13,7 +13,11 @@ namespace EnterpriseAdmin.Api.Modules.Organization.Controllers;
 [Route("api/v{version:apiVersion}/users")]
 [Authorize]
 [ModuleOwner("organization")]
-public sealed class UsersController(UserQueries queries, UserWriteService writes) : ControllerBase
+public sealed class UsersController(
+    UserQueries queries,
+    UserLifecycleService lifecycle,
+    UserRoleAssignmentService roleAssignments,
+    UserCredentialService credentials) : ControllerBase
 {
     [HttpGet]
     [RequirePermission(OrganizationModule.UsersRead)]
@@ -40,7 +44,7 @@ public sealed class UsersController(UserQueries queries, UserWriteService writes
     [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<ActionResult<UserSummaryDto>> Create([FromBody] CreateUserRequest request, CancellationToken ct)
     {
-        var created = await writes.CreateAsync(
+        var created = await lifecycle.CreateAsync(
             new CreateUserCommand(User.GetRequiredUserId(), request, HttpContext.TraceIdentifier), ct);
         return Created($"/api/v1/users/{created.Id}", created);
     }
@@ -48,14 +52,14 @@ public sealed class UsersController(UserQueries queries, UserWriteService writes
     [HttpPatch("{id:guid}")]
     [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<ActionResult<UserSummaryDto>> Update(Guid id, [FromBody] UpdateUserRequest request, CancellationToken ct) =>
-        Ok(await writes.UpdateAsync(
+        Ok(await lifecycle.UpdateAsync(
             new UpdateUserCommand(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier), ct));
 
     [HttpPost("{id:guid}/disable")]
     [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<IActionResult> Disable(Guid id, CancellationToken ct)
     {
-        await writes.DisableAsync(
+        await lifecycle.DisableAsync(
             new UserActionCommand(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier), ct);
         return NoContent();
     }
@@ -64,7 +68,7 @@ public sealed class UsersController(UserQueries queries, UserWriteService writes
     [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<IActionResult> Enable(Guid id, CancellationToken ct)
     {
-        await writes.EnableAsync(
+        await lifecycle.EnableAsync(
             new UserActionCommand(User.GetRequiredUserId(), id, HttpContext.TraceIdentifier), ct);
         return NoContent();
     }
@@ -75,14 +79,14 @@ public sealed class UsersController(UserQueries queries, UserWriteService writes
         Guid id,
         [FromBody] AssignUserRolesRequest request,
         CancellationToken ct) =>
-        Ok(await writes.AssignRolesAsync(
+        Ok(await roleAssignments.AssignRolesAsync(
             new AssignUserRolesCommand(User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier), ct));
 
     [HttpPost("{id:guid}/reset-password")]
     [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<IActionResult> ResetPassword(Guid id, [FromBody] ResetPasswordRequest request, CancellationToken ct)
     {
-        await writes.ResetPasswordAsync(new ResetUserPasswordCommand(
+        await credentials.ResetPasswordAsync(new ResetUserPasswordCommand(
             User.GetRequiredUserId(), id, request, HttpContext.TraceIdentifier), ct);
         return NoContent();
     }
@@ -91,7 +95,7 @@ public sealed class UsersController(UserQueries queries, UserWriteService writes
     [RequirePermission(OrganizationModule.UsersManage)]
     public async Task<IActionResult> Unlock(Guid id, CancellationToken ct)
     {
-        await writes.UnlockAsync(new UnlockUserCommand(
+        await credentials.UnlockAsync(new UnlockUserCommand(
             User.GetRequiredUserId(), id, HttpContext.TraceIdentifier), ct);
         return NoContent();
     }

@@ -9,6 +9,7 @@ using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Entities;
 using EnterpriseAdmin.Api.Modules.Organization;
+using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
@@ -43,6 +44,17 @@ public sealed class Phase2AccountOpsUnitTests
 
         public Task PublishToAllAsync(string channel, string eventName, object? payload = null, CancellationToken ct = default) =>
             Task.CompletedTask;
+    }
+
+    private sealed class CapturingUserSessionCacheInvalidator : IUserSessionCacheInvalidator
+    {
+        public List<Guid> InvalidatedUserIds { get; } = [];
+
+        public Task InvalidateUserAsync(Guid userId, CancellationToken ct)
+        {
+            InvalidatedUserIds.Add(userId);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeTimeProvider(DateTimeOffset now) : TimeProvider
@@ -83,8 +95,11 @@ public sealed class Phase2AccountOpsUnitTests
         ServiceProvider Services,
         AppDbContext Db,
         UserManager<ApplicationUser> UserManager,
-        UserWriteService WriteService,
+        UserRoleAssignmentService RoleAssignments,
+        UserLifecycleService Lifecycle,
+        UserCredentialService Credentials,
         CapturingRealtimePublisher Realtime,
+        CapturingUserSessionCacheInvalidator SessionCache,
         Department DeptA,
         Department DeptB,
         ApplicationUser SysAdmin,
@@ -94,6 +109,7 @@ public sealed class Phase2AccountOpsUnitTests
         var dbName = $"Phase2_{Guid.NewGuid()}";
         var clock = new FakeTimeProvider(now ?? new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
         var realtime = new CapturingRealtimePublisher();
+        var sessionCache = new CapturingUserSessionCacheInvalidator();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDataProtection();
@@ -148,17 +164,87 @@ public sealed class Phase2AccountOpsUnitTests
 
         var authScope = new AuthorizationScopeService(db);
         var auditWriter = new AuditWriter(db, timeProvider: clock);
-        var writeService = new UserWriteService(db, userManager, authScope, new EfIdentityRoleReader(db), auditWriter, clock, realtime: realtime);
-        return (sp, db, userManager, writeService, realtime, deptA, deptB, sysAdmin, deptAdmin, target);
+        var identityRoles = new EfIdentityRoleReader(db);
+        var lifecycle = new UserLifecycleService(db, userManager, authScope, identityRoles, auditWriter, clock);
+        var roleAssignments = new UserRoleAssignmentService(db, userManager, authScope, identityRoles, auditWriter, clock);
+        var credentials = new UserCredentialService(db, userManager, authScope, auditWriter, sessionCache, clock, realtime);
+        return (sp, db, userManager, roleAssignments, lifecycle, credentials, realtime, sessionCache, deptA, deptB, sysAdmin, deptAdmin, target);
+    }
+
+    [Fact]
+    public async Task RoleAssignment_UpdatesIdentityAuditAndSecurityStamp_AndRejectsSelfAssignment()
+    {
+        var (sp, db, userManager, roleAssignments, _, _, _, _, deptA, deptB, sysAdmin, deptAdmin, target) = await BuildFixtureAsync();
+        await using var _ = sp;
+        var originalStamp = target.SecurityStamp;
+
+        var assigned = await roleAssignments.AssignRolesAsync(
+            new AssignUserRolesCommand(
+                sysAdmin.Id,
+                target.Id,
+                new AssignUserRolesRequest(Roles: ["DeptAdmin"]),
+                "trace-assign-role"),
+            CancellationToken.None);
+
+        Assert.Contains("DeptAdmin", assigned.Roles, StringComparer.OrdinalIgnoreCase);
+        Assert.NotEqual(originalStamp, target.SecurityStamp);
+        var audit = await db.AuditEvents.SingleAsync(
+            item => item.Action == "users.assign_roles" && item.ResourceId == target.Id.ToString());
+        Assert.Contains("DeptAdmin", audit.MetadataJson ?? string.Empty, StringComparison.Ordinal);
+
+        var selfError = await Assert.ThrowsAsync<ApiException>(() =>
+            roleAssignments.AssignRolesAsync(
+                new AssignUserRolesCommand(
+                    sysAdmin.Id,
+                    sysAdmin.Id,
+                    new AssignUserRolesRequest(Roles: ["DeptAdmin"]),
+                    "trace-self-role"),
+                CancellationToken.None));
+        Assert.Equal(StatusCodes.Status403Forbidden, selfError.StatusCode);
+        Assert.Equal("SELF_ROLE_ASSIGNMENT_FORBIDDEN", selfError.Code);
+
+        var protectedRoleError = await Assert.ThrowsAsync<ApiException>(() =>
+            roleAssignments.AssignRolesAsync(
+                new AssignUserRolesCommand(
+                    deptAdmin.Id,
+                    target.Id,
+                    new AssignUserRolesRequest(Roles: ["SystemAdmin"]),
+                    "trace-protected-role"),
+                CancellationToken.None));
+        Assert.Equal(StatusCodes.Status403Forbidden, protectedRoleError.StatusCode);
+        Assert.Equal("ROLE_DELEGATION_FORBIDDEN", protectedRoleError.Code);
+
+        var outsideUser = new ApplicationUser
+        {
+            Id = Guid.CreateVersion7(),
+            UserName = "emp.outside",
+            DisplayName = "外部门用户",
+            Email = "outside@example.local",
+            DepartmentId = deptB.Id,
+            IsActive = true,
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow
+        };
+        Assert.True((await userManager.CreateAsync(outsideUser, "InitPass123")).Succeeded);
+        var scopeError = await Assert.ThrowsAsync<ApiException>(() =>
+            roleAssignments.AssignRolesAsync(
+                new AssignUserRolesCommand(
+                    deptAdmin.Id,
+                    outsideUser.Id,
+                    new AssignUserRolesRequest(Roles: ["DeptAdmin"]),
+                    "trace-out-of-scope"),
+                CancellationToken.None));
+        Assert.Equal(StatusCodes.Status404NotFound, scopeError.StatusCode);
+        Assert.Equal("USER_NOT_FOUND", scopeError.Code);
     }
 
     [Fact]
     public async Task CreateAsync_DefaultsMustChangePasswordToTrue_AndRespectsExplicitFalse()
     {
-        var (sp, _, _, writes, _, deptA, _, sysAdmin, _, _) = await BuildFixtureAsync();
+        var (sp, _, _, _, lifecycle, _, _, _, deptA, _, sysAdmin, _, _) = await BuildFixtureAsync();
         await using var _ = sp;
 
-        var defaultCreated = await writes.CreateAsync(
+        var defaultCreated = await lifecycle.CreateAsync(
             new CreateUserCommand(sysAdmin.Id,
                 new CreateUserRequest("new.default", "默认用户", "new.default@example.local", "ValidPass1", deptA.Id),
                 "trace-1"),
@@ -166,7 +252,7 @@ public sealed class Phase2AccountOpsUnitTests
         Assert.True(defaultCreated.MustChangePassword);
         Assert.Null(defaultCreated.PasswordChangedAtUtc);
 
-        var optOutCreated = await writes.CreateAsync(
+        var optOutCreated = await lifecycle.CreateAsync(
             new CreateUserCommand(sysAdmin.Id,
                 new CreateUserRequest("new.optout", "免改密用户", "new.optout@example.local", "ValidPass1", deptA.Id, MustChangePassword: false),
                 "trace-2"),
@@ -179,7 +265,7 @@ public sealed class Phase2AccountOpsUnitTests
     public async Task ResetPasswordAsync_ResetsHash_RotatesStamp_Unlocks_RevokesSessions_AuditsWithoutSecret_AndPublishesRealtime()
     {
         var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
-        var (sp, db, userManager, writes, realtime, _, _, sysAdmin, _, target) = await BuildFixtureAsync(now);
+        var (sp, db, userManager, _, _, credentials, realtime, sessionCache, _, _, sysAdmin, _, target) = await BuildFixtureAsync(now);
         await using var _ = sp;
 
         target.LockoutEnd = now.AddMinutes(15);
@@ -198,7 +284,7 @@ public sealed class Phase2AccountOpsUnitTests
         db.UserSessions.Add(activeSession);
         await db.SaveChangesAsync();
 
-        await writes.ResetPasswordAsync(
+        await credentials.ResetPasswordAsync(
             new ResetUserPasswordCommand(sysAdmin.Id, target.Id,
                 new ResetPasswordRequest("NewStrong9", RequirePasswordChange: true, UnlockAccount: true), "trace-reset"),
             CancellationToken.None);
@@ -225,12 +311,13 @@ public sealed class Phase2AccountOpsUnitTests
         Assert.Equal(target.Id, evt.UserId);
         Assert.Equal(RealtimeChannels.Sessions, evt.Channel);
         Assert.Equal("revoked", evt.EventName);
+        Assert.Equal([target.Id], sessionCache.InvalidatedUserIds);
     }
 
     [Fact]
     public async Task ResetPasswordAsync_EnforcesSelfScopePrivilegeAndPolicyGuardrails()
     {
-        var (sp, _, userManager, writes, _, _, deptB, sysAdmin, deptAdmin, target) = await BuildFixtureAsync();
+        var (sp, _, userManager, _, _, credentials, _, _, _, deptB, sysAdmin, deptAdmin, target) = await BuildFixtureAsync();
         await using var _ = sp;
 
         var outsideUser = new ApplicationUser
@@ -248,25 +335,25 @@ public sealed class Phase2AccountOpsUnitTests
 
         // Self reset rejected
         var selfEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.ResetPasswordAsync(new ResetUserPasswordCommand(sysAdmin.Id, sysAdmin.Id, new ResetPasswordRequest("NewPass123"), "t1"), CancellationToken.None));
+            credentials.ResetPasswordAsync(new ResetUserPasswordCommand(sysAdmin.Id, sysAdmin.Id, new ResetPasswordRequest("NewPass123"), "t1"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status400BadRequest, selfEx.StatusCode);
         Assert.Equal("SELF_PASSWORD_RESET_NOT_ALLOWED", selfEx.Code);
 
         // Non-SystemAdmin cannot reset SystemAdmin
         var sysEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.ResetPasswordAsync(new ResetUserPasswordCommand(deptAdmin.Id, sysAdmin.Id, new ResetPasswordRequest("NewPass123"), "t2"), CancellationToken.None));
+            credentials.ResetPasswordAsync(new ResetUserPasswordCommand(deptAdmin.Id, sysAdmin.Id, new ResetPasswordRequest("NewPass123"), "t2"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status403Forbidden, sysEx.StatusCode);
         Assert.Equal("SYSTEM_ADMIN_PROTECTED", sysEx.Code);
 
         // Out-of-scope target returns 404
         var scopeEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.ResetPasswordAsync(new ResetUserPasswordCommand(deptAdmin.Id, outsideUser.Id, new ResetPasswordRequest("NewPass123"), "t3"), CancellationToken.None));
+            credentials.ResetPasswordAsync(new ResetUserPasswordCommand(deptAdmin.Id, outsideUser.Id, new ResetPasswordRequest("NewPass123"), "t3"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status404NotFound, scopeEx.StatusCode);
         Assert.Equal("USER_NOT_FOUND", scopeEx.Code);
 
         // Weak password rejected
         var policyEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.ResetPasswordAsync(new ResetUserPasswordCommand(sysAdmin.Id, target.Id, new ResetPasswordRequest("weak"), "t4"), CancellationToken.None));
+            credentials.ResetPasswordAsync(new ResetUserPasswordCommand(sysAdmin.Id, target.Id, new ResetPasswordRequest("weak"), "t4"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status400BadRequest, policyEx.StatusCode);
         Assert.Equal("PASSWORD_POLICY_VIOLATION", policyEx.Code);
     }
@@ -275,25 +362,25 @@ public sealed class Phase2AccountOpsUnitTests
     public async Task UnlockAsync_ClearsLockoutIdempotently_AndEnforcesGuardrails()
     {
         var now = new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
-        var (sp, db, userManager, writes, _, _, _, sysAdmin, deptAdmin, target) = await BuildFixtureAsync(now);
+        var (sp, db, userManager, _, _, credentials, _, _, _, _, sysAdmin, deptAdmin, target) = await BuildFixtureAsync(now);
         await using var _ = sp;
 
         target.LockoutEnd = now.AddMinutes(15);
         target.AccessFailedCount = 5;
         await db.SaveChangesAsync();
 
-        await writes.UnlockAsync(new UnlockUserCommand(sysAdmin.Id, target.Id, "trace-unlock-1"), CancellationToken.None);
+        await credentials.UnlockAsync(new UnlockUserCommand(sysAdmin.Id, target.Id, "trace-unlock-1"), CancellationToken.None);
         var unlocked = await userManager.FindByIdAsync(target.Id.ToString());
         Assert.Null(unlocked!.LockoutEnd);
         Assert.Equal(0, unlocked.AccessFailedCount);
 
         // Idempotent second call
-        await writes.UnlockAsync(new UnlockUserCommand(sysAdmin.Id, target.Id, "trace-unlock-2"), CancellationToken.None);
+        await credentials.UnlockAsync(new UnlockUserCommand(sysAdmin.Id, target.Id, "trace-unlock-2"), CancellationToken.None);
         Assert.Equal(2, await db.AuditEvents.CountAsync(a => a.Action == "users.unlock" && a.ResourceId == target.Id.ToString()));
 
         // Non-SystemAdmin cannot unlock SystemAdmin
         var sysEx = await Assert.ThrowsAsync<ApiException>(() =>
-            writes.UnlockAsync(new UnlockUserCommand(deptAdmin.Id, sysAdmin.Id, "trace-unlock-3"), CancellationToken.None));
+            credentials.UnlockAsync(new UnlockUserCommand(deptAdmin.Id, sysAdmin.Id, "trace-unlock-3"), CancellationToken.None));
         Assert.Equal(StatusCodes.Status403Forbidden, sysEx.StatusCode);
     }
 

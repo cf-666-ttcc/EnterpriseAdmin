@@ -21,9 +21,6 @@ import {
 import {
   AlertOutlined,
   CloudSyncOutlined,
-  DashboardOutlined,
-  DatabaseOutlined,
-  FolderOutlined,
   HddOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
@@ -38,6 +35,8 @@ import { useI18n } from '@/shared/i18n';
 import { monitoringApi } from '../api';
 import { monitoringKeys } from '../api/queryKeys';
 import { SignalStatusTag } from '../components/SignalStatusTag';
+import { ServiceHealthCards } from '../components/ServiceHealthCards';
+import { UnconfiguredSourcesCard } from '../components/UnconfiguredSourcesCard';
 import type { JobTypeSummaryDto, RoutePerformanceDto } from '../types';
 
 function formatBytes(bytes: number | null | undefined): string {
@@ -310,207 +309,16 @@ export const MonitoringOverviewPage: React.FC = () => {
             )}
           </Card>
 
-          {/* Section 1: Independent Liveness & Readiness Cards */}
-          <Card title={t('monitoring.sectionService')}>
-            <Row gutter={[16, 16]}>
-              <Col xs={24} md={12} xl={6}>
-                <Card
-                  size="small"
-                  title={
-                    <Space>
-                      <DashboardOutlined />
-                      <span>{t('monitoring.cardProcessLive')}</span>
-                    </Space>
-                  }
-                  extra={
-                    <Tag color={data.service.liveStatus === 'Healthy' ? 'success' : 'error'}>
-                      {data.service.liveStatus === 'Healthy'
-                        ? t('monitoring.stateHealthy')
-                        : t('monitoring.stateUnhealthy')}
-                    </Tag>
-                  }
-                >
-                  <Descriptions column={1} size="small">
-                    <Descriptions.Item label={t('monitoring.serviceVersion')}>
-                      {data.service.version} ({data.service.edition})
-                    </Descriptions.Item>
-                    <Descriptions.Item label={t('monitoring.serviceUptime')}>
-                      {formatDuration(data.service.uptimeSeconds)}
-                    </Descriptions.Item>
-                    <Descriptions.Item label={t('monitoring.serviceStartedAt')}>
-                      {formatDateTime(data.service.startedAtUtc)}
-                    </Descriptions.Item>
-                    <Descriptions.Item label={t('monitoring.dataSource')}>
-                      <Typography.Text code style={{ fontSize: 12 }}>
-                        {data.service.dataSource}
-                      </Typography.Text>
-                    </Descriptions.Item>
-                  </Descriptions>
-                </Card>
-              </Col>
-
-              <Col xs={24} md={12} xl={6}>
-                <Card
-                  size="small"
-                  title={
-                    <Space>
-                      <DatabaseOutlined />
-                      <span>{t('monitoring.cardDatabaseReady')}</span>
-                    </Space>
-                  }
-                  extra={
-                    <SignalStatusTag status={data.database.status} isStale={data.database.isStale} />
-                  }
-                >
-                  <Statistic
-                    value={
-                      data.database.ready === true
-                        ? t('monitoring.stateReady')
-                        : data.database.ready === false
-                          ? t('monitoring.stateNotReady')
-                          : t('monitoring.stateUnknown')
-                    }
-                    styles={{
-                      content: {
-                        fontSize: 20,
-                        color:
-                          data.database.ready === true
-                            ? '#3f8600'
-                            : data.database.ready === false
-                              ? '#cf1322'
-                              : undefined,
-                      },
-                    }}
-                  />
-                  {data.database.durationMs !== null && (
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {t('monitoring.probeDurationWithMs', { ms: data.database.durationMs })}
-                    </Typography.Text>
-                  )}
-                  {data.database.pendingOutageStartedAtUtc && (
-                    <Alert
-                      style={{ marginTop: 8 }}
-                      type="error"
-                      showIcon
-                      title={t('monitoring.pendingDbOutage', {
-                        time: formatDateTime(data.database.pendingOutageStartedAtUtc),
-                      })}
-                    />
-                  )}
-                  {renderSampleFooter(
-                    data.database.dataSource,
-                    data.database.lastSuccessAtUtc,
-                    data.database.lastAttemptAtUtc,
-                    data.database.isStale,
-                    data.database.errorSummary,
-                  )}
-                </Card>
-              </Col>
-
-              <Col xs={24} md={12} xl={6}>
-                <Card
-                  size="small"
-                  title={
-                    <Space>
-                      <FolderOutlined />
-                      <span>{t('monitoring.cardFileStorageReady')}</span>
-                    </Space>
-                  }
-                  extra={
-                    <SignalStatusTag
-                      status={data.fileStorage.status}
-                      isStale={data.fileStorage.isStale}
-                    />
-                  }
-                >
-                  <Statistic
-                    value={
-                      !data.fileStorage.enabled
-                        ? t('monitoring.stateDisabled')
-                        : data.fileStorage.ready === true
-                          ? t('monitoring.stateReady')
-                          : data.fileStorage.ready === false
-                            ? t('monitoring.stateNotReady')
-                            : t('monitoring.stateUnknown')
-                    }
-                    styles={{
-                      content: {
-                        fontSize: 20,
-                        color:
-                          data.fileStorage.ready === true
-                            ? '#3f8600'
-                            : data.fileStorage.ready === false
-                              ? '#cf1322'
-                              : undefined,
-                      },
-                    }}
-                  />
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {data.fileStorage.provider}
-                    {data.fileStorage.availableFreeSpaceBytes !== null
-                      ? ` · ${t('monitoring.storageFreeSpace')}：${formatBytes(data.fileStorage.availableFreeSpaceBytes)}`
-                      : ''}
-                  </Typography.Text>
-                  {renderSampleFooter(
-                    data.fileStorage.dataSource,
-                    data.fileStorage.lastSuccessAtUtc,
-                    data.fileStorage.lastAttemptAtUtc,
-                    data.fileStorage.isStale,
-                    data.fileStorage.errorSummary,
-                  )}
-                </Card>
-              </Col>
-
-              <Col xs={24} md={12} xl={6}>
-                <Card
-                  size="small"
-                  title={
-                    <Space>
-                      <CloudSyncOutlined />
-                      <span>{t('monitoring.cardWorkerState')}</span>
-                    </Space>
-                  }
-                  extra={
-                    <SignalStatusTag
-                      status={data.backgroundProcessing.status}
-                      isStale={data.backgroundProcessing.isStale}
-                    />
-                  }
-                >
-                  <Statistic
-                    value={t(`monitoring.worker.${data.backgroundProcessing.workerState}`)}
-                    styles={{
-                      content: {
-                        fontSize: 18,
-                        color:
-                          data.backgroundProcessing.workerState === 'Active'
-                            ? '#3f8600'
-                            : data.backgroundProcessing.workerState === 'HeartbeatStale' ||
-                                data.backgroundProcessing.workerState === 'NoActiveServer' ||
-                                data.backgroundProcessing.workerState === 'Unavailable'
-                              ? '#cf1322'
-                              : undefined,
-                      },
-                    }}
-                  />
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {t('monitoring.jobsActiveServers')}：
-                    {data.backgroundProcessing.activeServerCount !== null
-                      ? `${data.backgroundProcessing.activeServerCount} / ${data.backgroundProcessing.totalWorkers ?? 0}`
-                      : '—'}
-                  </Typography.Text>
-                  {renderSampleFooter(
-                    data.backgroundProcessing.dataSource,
-                    data.backgroundProcessing.lastSuccessAtUtc,
-                    data.backgroundProcessing.lastAttemptAtUtc,
-                    data.backgroundProcessing.isStale,
-                    data.backgroundProcessing.errorSummary,
-                  )}
-                </Card>
-              </Col>
-            </Row>
-          </Card>
-
+          <ServiceHealthCards
+            service={data.service}
+            database={data.database}
+            fileStorage={data.fileStorage}
+            backgroundProcessing={data.backgroundProcessing}
+            formatDateTime={formatDateTime}
+            formatBytes={formatBytes}
+            formatDuration={formatDuration}
+            renderSampleFooter={renderSampleFooter}
+          />
           {/* Section 2: API Performance & Diagnostic Separation */}
           <Card
             title={
@@ -941,44 +749,8 @@ export const MonitoringOverviewPage: React.FC = () => {
             )}
           </Card>
 
-          {/* Section 5: Unconfigured Sources (No Fake Charts or Zeros) */}
-          <Card title={t('monitoring.sectionUnconfigured')}>
-            <Row gutter={[16, 16]}>
-              <Col xs={24} md={8}>
-                <Card
-                  size="small"
-                  title={t('monitoring.historySourceTitle')}
-                  extra={<SignalStatusTag status={data.externalSources.historyQueryStatus} />}
-                >
-                  <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-                    {data.externalSources.historyQueryNote}
-                  </Typography.Paragraph>
-                </Card>
-              </Col>
-              <Col xs={24} md={8}>
-                <Card
-                  size="small"
-                  title={t('monitoring.hostMetricsTitle')}
-                  extra={<SignalStatusTag status={data.externalSources.hostMetricsStatus} />}
-                >
-                  <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-                    {data.externalSources.hostMetricsNote}
-                  </Typography.Paragraph>
-                </Card>
-              </Col>
-              <Col xs={24} md={8}>
-                <Card
-                  size="small"
-                  title={t('monitoring.dbResourceTitle')}
-                  extra={<SignalStatusTag status={data.externalSources.dbResourceMetricsStatus} />}
-                >
-                  <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
-                    {data.externalSources.dbResourceMetricsNote}
-                  </Typography.Paragraph>
-                </Card>
-              </Col>
-            </Row>
-          </Card>
+          {/* External sources are deliberately shown as status notes, never fabricated zero-valued charts. */}
+          <UnconfiguredSourcesCard sources={data.externalSources} />
         </Space>
       ) : null}
     </PageContainer>

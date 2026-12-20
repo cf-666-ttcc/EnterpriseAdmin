@@ -9,7 +9,7 @@ import type {
   ExpenseRequestDto,
   UpdateExpenseInput,
 } from '../types';
-import type { JobEnqueuedResponse } from '@/features/jobs/types';
+import type { EnqueuedJobResponse as JobEnqueuedResponse } from '@/api/types';
 import type { PagedResult } from '@/api/types';
 
 export const expenseApi = {

@@ -35,3 +35,10 @@ export const dictionariesKeys = {
   references: (code: string | null, itemId: string | null) =>
     ['dictionaries', 'references', code, itemId] as const,
 };
+
+export const profileKeys = {
+  all: ['profile'] as const,
+  detail: ['profile', 'detail'] as const,
+  preferences: ['profile', 'preferences'] as const,
+  sessions: ['profile', 'sessions'] as const,
+};

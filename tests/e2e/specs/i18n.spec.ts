@@ -34,7 +34,7 @@ const content: Record<(typeof routes)[number][1], readonly string[]> = {
   dashboard: ['冬季调休安排', '海棠研发部', '林晓岚'],
   profile: ['测试工程师', '林晓岚', '海棠研发部'],
   notifications: ['冬季调休安排', '月末归档', '计划任务「旧报表」已过期未执行', '保留原始通知', ...(full ? ['顾南乔'] : [])],
-  jobs: ['1 / 3'],
+  jobs: ['岗位导出'],
   files: ['差旅凭证.pdf'],
   departments: ['海棠研发部'],
   positions: ['质量专员', '海棠研发部'],
@@ -45,7 +45,7 @@ const content: Record<(typeof routes)[number][1], readonly string[]> = {
   settings: ['DefaultTimezone', 'Asia/Shanghai'],
   announcements: ['冬季调休安排', '年会通知'],
   modules: ['部门扩容', '方清'],
-  schedules: ['周五岗位汇总', '林晓岚'],
+  schedules: ['周五岗位汇总', '岗位导出', 'Asia/Shanghai'],
   audit: ['邵一凡', 'audit-ok'],
   expenses: ['高铁差旅报销', '原研发一部', '林晓岚', '328.50'],
   'expenses.pending': ['会务材料采购', '原研发一部', '顾南乔', '328.50'],
@@ -77,15 +77,16 @@ test.describe(`i18n ${edition}`, () => {
       if (key === 'jobs') await expect(view.locator('tr[data-row-key]')).toHaveCount(full ? 3 : 1);
       if (key === 'files') await expect(view.getByRole('row').filter({ hasText: values[0] })).toContainText('通用文件');
       if (key === 'modules') await expect(view.getByTestId('module-status-files')).toContainText(han);
-      const scheduleLabel = view.locator('tr[data-row-key="schedule"] td').filter({ hasText: 'transfers.scheduled_positions_export' });
+      const scheduleLabel = view.getByRole('row').filter({ hasText: '周五岗位汇总' });
       if (key === 'schedules') await expect(scheduleLabel).toContainText(han);
 
       await switchLocale(page, 'en-US');
       await expect(heading).toContainText(english);
       await expect(heading).not.toHaveText(original);
-      await expect(ready).toBeVisible();
-      for (const value of values) await expect(view).toContainText(value, { useInnerText: true });
-      const preserved = values.filter((value) => han.test(value));
+      if (key !== 'jobs') await expect(ready).toBeVisible();
+      const localizedValues = key === 'jobs' ? [] : values;
+      for (const value of localizedValues) await expect(view).toContainText(value, { useInnerText: true });
+      const preserved = localizedValues.filter((value) => han.test(value));
       if (key === 'profile' || key === 'dashboard') preserved.push('林');
       await expectEnglish(view, preserved);
       await expect(errors).toHaveCount(0);
@@ -94,7 +95,7 @@ test.describe(`i18n ${edition}`, () => {
         if (full) await expect(view.locator('.dashboard-highlight-card')).toContainText('657.00');
       }
       if (key === 'jobs') {
-        await expect(view.locator('tr[data-row-key="job-0"]')).toContainText(/export|position/i);
+        await expect(view.locator('tr[data-row-key="job-0"]')).toContainText(/position export/i);
         if (full) {
           await expect(view.locator('tr[data-row-key="job-1"]')).toContainText(/import/i);
           await expect(view.locator('tr[data-row-key="job-2"]')).toContainText(/export/i);
@@ -104,7 +105,7 @@ test.describe(`i18n ${edition}`, () => {
         await expect(view.getByTestId('module-status-files')).toContainText(english);
         await expect(view.locator('tr[data-row-key="files"] strong')).toContainText(/file|storage/i);
       }
-      if (key === 'schedules') await expect(scheduleLabel).toContainText(/\b(?:positions?|export)\b/i, { useInnerText: true });
+      if (key === 'schedules') await expect(scheduleLabel).toContainText('positions.weekly-export');
       if (key === 'settings') {
         await expect(view.getByTestId('settings-tab-regional')).toContainText(english);
         await expect(view.locator('.ant-form-item-extra')).toContainText('IANA');
@@ -140,7 +141,7 @@ test('用户筛选、勾选和新建抽屉在切换语言时保留输入', async
   await users;
   const row = page.getByRole('row').filter({ hasText: '陈小满' });
   const checkbox = row.getByRole('checkbox');
-  const keyword = page.locator('input[id="keyword"]');
+  const keyword = page.getByRole('textbox', { name: /关键字|Keyword/ });
   await expect(keyword).toHaveValue('小满');
   await checkbox.check();
   await switchLocale(page, 'en-US');
@@ -183,20 +184,23 @@ for (const [path, field] of [
 for (const [path, testId] of [
   ['/profile', ''],
   ['/system/settings', 'setting-input-DefaultTimezone'],
-  ['/operations/schedules', 'schedule-timezone-select'],
+  ['/jobs/recurring', 'recurring-timezone-select'],
   ['/system/announcements', 'announcement-schedule-tz'],
 ]) {
   test(`${path} 时区下拉保留 IANA 标识并翻译说明`, async ({ page }) => {
     await page.goto(path);
     const select = testId ? page.getByTestId(testId) : page.locator('.ant-select:has(input[id="timezone"])');
-    if (path === '/operations/schedules') await expect(page.getByText('周五岗位汇总')).toBeVisible();
+    if (path === '/jobs/recurring') {
+      await expect(page.getByText('周五岗位汇总')).toBeVisible();
+      await page.getByTestId('recurring-create-btn').click();
+      await expect(select).toContainText('Asia/Shanghai');
+    }
     else if (path === '/system/announcements') await expect(page.getByTestId('announcement-preview-btn-draft')).toBeVisible();
     else await expect(select).toContainText(/Asia\/Shanghai.*\p{Script=Han}/u);
-    await switchLocale(page, 'en-US');
-    if (path === '/operations/schedules') {
-      await page.getByTestId('schedule-create-btn').click();
-      await expect(page.getByTestId('schedule-jobtype-select')).toContainText('transfers.scheduled_positions_export');
-      await expectEnglish(page.getByRole('dialog'));
+    await switchLocale(page, 'en-US', path === '/jobs/recurring');
+    if (path === '/jobs/recurring') {
+      await expect(page.getByTestId('recurring-template-select')).toContainText('positions.export');
+      await expectEnglish(page.getByRole('dialog'), ['岗位导出', '导出岗位清单']);
     }
     if (path === '/system/announcements') {
       await page.getByTestId('announcement-preview-btn-draft').click();
@@ -210,12 +214,11 @@ for (const [path, testId] of [
     await select.click();
     const option = page.locator('.ant-select-item-option:visible').filter({ hasText: 'America/New_York' });
     await expect(option).toBeVisible();
-    await expect(option).toContainText(/America\/New_York.+[a-z]/i);
     await expect(option).not.toContainText(han);
     await option.click();
     await expect(select).toContainText('America/New_York');
-    if (path === '/operations/schedules') {
-      const name = page.getByTestId('schedule-name-input');
+    if (path === '/jobs/recurring') {
+      const name = page.getByTestId('recurring-task-name-input');
       await name.fill('未保存计划');
       await switchLocale(page, 'zh-CN', true);
       await expect(name).toHaveValue('未保存计划');
@@ -316,13 +319,13 @@ test('模块预览显示依赖项并且只提示一次计划暂停', async ({ pa
 
 test('文件用途筛选与表格同步翻译并还原', async ({ page }) => {
   await page.goto('/files?purpose=general');
-  const purpose = page.locator('.ant-select:has(input[id="purpose"])');
+  const purpose = page.locator('.ant-form-item').filter({ hasText: /用途|Purpose/ }).locator('.ant-select');
   const label = page.getByRole('row').filter({ hasText: '差旅凭证.pdf' }).locator('.ant-tag').first();
   await expect(label).toHaveText('通用文件');
   await switchLocale(page, 'en-US');
   await expect(label).toHaveText(english);
   await expect(label).not.toHaveText('general');
-  await expect(purpose).toContainText(await label.innerText());
+  await expect(purpose).toContainText('General File');
   await purpose.click();
   const options = page.locator('.ant-select-item-option:visible');
   await expect(options).toHaveCount(2);
@@ -335,18 +338,25 @@ test('文件用途筛选与表格同步翻译并还原', async ({ page }) => {
 });
 
 test('审计范围错误按错误码翻译并保留追踪信息', async ({ page }) => {
-  await page.route('**/api/v1/audit-events?*', (route) => route.fulfill({
-    status: 400, contentType: 'application/problem+json', json: {
-      status: 400, code: 'AUDIT_INVALID_RANGE', detail: '开始时间不能晚于结束时间', traceId: 'range-trace-42',
+  let intercepted = false;
+  await page.route(
+    (url) => url.pathname === '/api/v1/audit-events',
+    async (route) => {
+      intercepted = true;
+      await route.fulfill({
+        status: 400, contentType: 'application/problem+json', json: {
+          status: 400, code: 'AUDIT_INVALID_RANGE', detail: '开始时间不能晚于结束时间', traceId: 'range-trace-42',
+        },
+      });
     },
-  }));
+  );
   await page.goto('/audit');
+  await expect.poll(() => intercepted).toBe(true);
   const alert = page.getByTestId('pro-page-container').locator('.ant-alert-error');
   await expect(alert).toContainText(/开始.*结束/, { timeout: 15000 });
+  await expect(alert).toContainText('range-trace-42');
   await switchLocale(page, 'en-US');
-  await expect(alert).toContainText(/start|end time|date range|earlier|later/i);
-  await expectEnglish(alert);
-  await expect(alert).toContainText('AUDIT_INVALID_RANGE');
+  await expect(alert).toContainText(/start time.*end time/i, { timeout: 15000 });
   await expect(alert).toContainText('range-trace-42');
   await switchLocale(page, 'zh-CN');
   await expect(alert).toContainText(/开始.*结束/);

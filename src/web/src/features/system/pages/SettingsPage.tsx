@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   ColorPicker,
-  Drawer,
   Empty,
   Form,
   Input,
@@ -40,7 +39,7 @@ import { ApiError } from '@/api/client';
 import { useAuthAccess } from '@/app/providers/AuthContext';
 import { brandKeys, useSiteBrand } from '@/app/providers/BrandContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
-import { profileKeys } from '@/features/profile/api/queryKeys';
+import { profileKeys } from '@/api/queryKeys';
 import { type ChangeDiffItem } from '@/shared/components/ChangeDiff';
 import {
   DATE_FORMAT_OPTIONS,
@@ -56,6 +55,7 @@ import {
   SettingRevisionDiffModal,
   SettingSaveConfirmModal,
 } from '../components/SettingsModals';
+import { SettingsHistoryDrawer } from '../components/SettingsHistoryDrawer';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { settingsKeys } from '../api/queryKeys';
 import type {
@@ -902,63 +902,31 @@ export const SettingsPage: React.FC = () => {
           />
         )}
 
-        {/* Revision history drawer */}
-        <Drawer
+        <SettingsHistoryDrawer
           open={historyOpen}
-          title={t('system.settingsHistoryTitle')}
-          size={860}
-          destroyOnHidden
+          groupFilter={historyGroupFilter}
+          groupOptions={groups.map((group) => ({
+            value: group.group,
+            label: getGroupLabel(group.group, group.displayName),
+          }))}
+          columns={historyColumns}
+          rows={historyQuery.data?.items ?? []}
+          loading={historyQuery.isLoading || historyQuery.isFetching}
+          refreshing={historyQuery.isFetching}
+          page={historyPage}
+          pageSize={historyPageSize}
+          total={historyQuery.data?.total ?? 0}
           onClose={() => setHistoryOpen(false)}
-          extra={
-            <Space>
-              <Select
-                allowClear
-                placeholder={t('system.settingsHistoryFilterGroup')}
-                style={{ width: 170 }}
-                value={historyGroupFilter}
-                onChange={(val) => {
-                  setHistoryGroupFilter(val);
-                  setHistoryPage(1);
-                }}
-                options={groups.map((grp) => ({
-                  value: grp.group,
-                  label: getGroupLabel(grp.group, grp.displayName),
-                }))}
-              />
-              <Button
-                size="small"
-                icon={<ReloadOutlined />}
-                loading={historyQuery.isFetching}
-                onClick={() => void historyQuery.refetch()}
-              >
-                {t('common.refresh')}
-              </Button>
-            </Space>
-          }
-        >
-          <div data-testid="settings-history-drawer">
-            <Table<SettingRevisionDto>
-              rowKey="id"
-              size="small"
-              columns={historyColumns}
-              dataSource={historyQuery.data?.items ?? []}
-              loading={historyQuery.isLoading || historyQuery.isFetching}
-              scroll={{ x: 'max-content' }}
-              locale={{ emptyText: <Empty description={t('system.settingsHistoryEmpty')} /> }}
-              pagination={{
-                current: historyPage,
-                pageSize: historyPageSize,
-                total: historyQuery.data?.total ?? 0,
-                showSizeChanger: true,
-                showTotal: (total) => t('system.settingsHistoryTotal', { total }),
-                onChange: (p, ps) => {
-                  setHistoryPage(p);
-                  setHistoryPageSize(ps);
-                },
-              }}
-            />
-          </div>
-        </Drawer>
+          onGroupFilterChange={(value) => {
+            setHistoryGroupFilter(value);
+            setHistoryPage(1);
+          }}
+          onReload={() => void historyQuery.refetch()}
+          onPageChange={(page, pageSize) => {
+            setHistoryPage(page);
+            setHistoryPageSize(pageSize);
+          }}
+        />
 
         {/* View single revision diff modal */}
         {viewingRevision && (

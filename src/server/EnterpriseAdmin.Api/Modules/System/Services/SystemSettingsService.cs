@@ -8,6 +8,7 @@ using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Application;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
@@ -36,6 +37,8 @@ public sealed class SystemSettingsService
     private readonly IAuthorizationScopeService _authScope;
     private readonly IAuditWriter _auditWriter;
     private readonly SystemSettingValidator _settings;
+    private readonly SystemSettingsHistoryQueries _historyQueries;
+    private readonly SystemSettingsGroupQueries _groupQueries;
     private readonly IFileReferences? _fileReferences;
     private readonly IFileStorage? _fileStorage;
     private readonly ISystemBrandFileAccess? _brandFileAccess;
@@ -50,6 +53,8 @@ public sealed class SystemSettingsService
         IAuthorizationScopeService authScope,
         IAuditWriter auditWriter,
         SystemSettingValidator settings,
+        SystemSettingsHistoryQueries historyQueries,
+        SystemSettingsGroupQueries groupQueries,
         IFileReferences? fileReferences = null,
         IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null,
@@ -63,6 +68,8 @@ public sealed class SystemSettingsService
         _authScope = authScope;
         _auditWriter = auditWriter;
         _settings = settings;
+        _historyQueries = historyQueries;
+        _groupQueries = groupQueries;
         _fileReferences = fileReferences;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -217,28 +224,10 @@ public sealed class SystemSettingsService
         return (content.Stream, content.ContentType);
     }
 
-    public async Task<IReadOnlyList<SettingGroupDto>> GetGroupsAsync(Guid userId, CancellationToken ct)
+    public async Task<IReadOnlyList<SystemSettingGroupResult>> GetGroupsAsync(Guid userId, CancellationToken ct)
     {
         await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.SettingsManage), ct);
-
-        var saved = await _dbContext.SystemSettings
-            .AsNoTracking()
-            .ToDictionaryAsync(s => s.Key, StringComparer.Ordinal, ct);
-
-        var latestVersions = await _dbContext.Set<SettingRevision>()
-            .AsNoTracking()
-            .GroupBy(r => r.Group)
-            .Select(g => new { Group = g.Key, VersionNumber = g.Max(r => r.VersionNumber) })
-            .ToDictionaryAsync(x => x.Group, x => x.VersionNumber, StringComparer.Ordinal, ct);
-
-        var result = new List<SettingGroupDto>();
-        foreach (var groupKey in _settings.GetOrderedGroupKeys())
-        {
-            var version = latestVersions.GetValueOrDefault(groupKey, 0);
-            result.Add(BuildGroupDto(groupKey, version, saved));
-        }
-
-        return result;
+        return await _groupQueries.GetGroupsAsync(ct);
     }
 
     public async Task<SettingGroupDto> PatchGroupAsync(
@@ -432,7 +421,7 @@ public sealed class SystemSettingsService
         return result;
     }
 
-    public async Task<PagedResult<SettingRevisionDto>> GetHistoryAsync(
+    public async Task<SystemSettingHistoryPage> GetHistoryAsync(
         SettingHistoryCommand command,
         CancellationToken ct)
     {
@@ -440,25 +429,8 @@ public sealed class SystemSettingsService
         var group = command.Group;
         await _authScope.RequirePermissionWithContextAsync(new PermissionScopeQuery(userId, SystemModule.SettingsManage), ct);
         var (p, ps) = PaginationHelper.Normalize(command.Page, command.PageSize);
-
-        var query = _dbContext.Set<SettingRevision>().AsNoTracking();
-        if (!string.IsNullOrWhiteSpace(group))
-        {
-            var normalizedGroup = group.Trim().ToLowerInvariant();
-            query = query.Where(r => r.Group == normalizedGroup);
-        }
-
-        var total = await query.CountAsync(ct);
-        var rows = await query
-            .OrderByDescending(r => r.CreatedAtUtc)
-            .ThenByDescending(r => r.VersionNumber)
-            .ThenByDescending(r => r.Id)
-            .Skip((p - 1) * ps)
-            .Take(ps)
-            .ToListAsync(ct);
-
-        var items = rows.Select(MapRevisionDto).ToList();
-        return new PagedResult<SettingRevisionDto>(items, p, ps, total);
+        var normalizedGroup = string.IsNullOrWhiteSpace(group) ? null : group.Trim().ToLowerInvariant();
+        return await _historyQueries.GetPageAsync(normalizedGroup, p, ps, ct);
     }
 
     public async Task<SettingGroupDto> RestoreRevisionAsync(
@@ -835,27 +807,4 @@ public sealed class SystemSettingsService
             items);
     }
 
-    private static SettingRevisionDto MapRevisionDto(SettingRevision revision)
-    {
-        var values = string.IsNullOrWhiteSpace(revision.ValuesJson)
-            ? new Dictionary<string, string?>(StringComparer.Ordinal)
-            : JsonSerializer.Deserialize<Dictionary<string, string?>>(revision.ValuesJson)
-                ?? new Dictionary<string, string?>(StringComparer.Ordinal);
-        var diff = string.IsNullOrWhiteSpace(revision.DiffJson)
-            ? []
-            : JsonSerializer.Deserialize<List<SettingDiffEntry>>(revision.DiffJson) ?? [];
-
-        return new SettingRevisionDto(
-            revision.Id,
-            revision.Group,
-            revision.VersionNumber,
-            values,
-            diff,
-            revision.Reason,
-            revision.RestoredFromRevisionId,
-            revision.ActorId,
-            revision.ActorName,
-            revision.TraceId,
-            revision.CreatedAtUtc);
-    }
 }

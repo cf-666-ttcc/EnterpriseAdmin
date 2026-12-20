@@ -36,6 +36,8 @@ flowchart TB
 - `ModuleManifest` 集中声明模块权限、菜单、依赖、作业类型等纯业务元数据；`ModuleRegistrationCatalog` 集中负责各模块的 DI 服务注册与 EF 模型配置；`ModuleCatalog` 在启动时组合模块并验证清单。它是静态模块注册机制，不是运行时插件系统。
 - 模块间已有一些显式契约，例如 Organization 的 `IPositionOperations`、Jobs 的 `IFileReferences`，也使用 CAP 集成事件处理异步业务联动。
 - `ArchitectureTests` 已对部分命名空间依赖、控制器 EF 依赖和受控数据范围做约束。近期修改还在持续把服务中的查询和命令拆开。
+- System 设置目录、设置组与历史读取分别通过 Application-owned query result 和本模块 Persistence reader 实现；`SystemSettingsService` 保留授权、分页归一及组写入/恢复事务，HTTP DTO 映射由 Controller 负责。
+- Organization 用户命令按职责由 `UserLifecycleService`、`UserRoleAssignmentService`、`UserCredentialService` 处理；`UserWriteService` 负责批次预览/确认并复用生命周期 apply helper。Identity 规则由模块内 `UserIdentityPolicy` 共享，用户 summary 映射由 `UserSummaryMapper` 共享。
 - `Common` 已承载日志/异常、中间件、缓存、实时通信、集成事件和可观测性等平台能力；`ServiceCollectionExtensions` 是主要的宿主注册入口。
 
 ### 主要边界问题
@@ -43,7 +45,7 @@ flowchart TB
 1. **API 项目同时承担所有层。** Controllers、业务服务、EF 配置、数据库迁移、外部集成实现都在同一个 Web 项目中；目录分层没有程序集级别的编译约束。
 2. **应用服务直接依赖共享 `AppDbContext`。** 这对当前单体和跨实体事务有实用价值，但也让用例与 EF Core 耦合，并使模块只能靠约定维护数据所有权。
 3. **Controller 已收敛为纯 Presentation 适配层（持续守卫）。** `ArchitectureTests` 已全面禁止 `Modules.*.Controllers` 依赖 `EnterpriseAdmin.Api.Data` 与 `Microsoft.EntityFrameworkCore`；Auth、Audit、Permissions、Jobs、System 等入口已迁入 `Application` / 用例服务，后续新增接口须严格遵守此约束。
-4. **Application 与 Domain 仍在渐进拆分。** 部分模块已有独立的 `Application` / `Domain` / `Commands` / `Queries`，但其余模块中 `Services` 仍同时包含编排与持久化细节。
+4. **Application 与 Domain 仍在渐进拆分。** 部分模块已有独立的 `Application` / `Domain` / `Commands` / `Queries`，System 设置读路径已有 query/reader 边界，但其他模块中 `Services` 仍可能同时包含编排与持久化细节。
 5. **模块元数据与基础设施注册已完成初步解耦。** `ModuleManifest` 已收敛为纯业务元数据，DI 与 EF 模型注册已迁移至 `ModuleRegistrationCatalog`（保留编译期静态组合）。
 6. **跨模块声明和真实代码引用需要共同治理。** Manifest 的 `Dependencies` 与部分架构测试已提供基础，但共享 `AppDbContext` 仍允许一个模块直接读取或修改其他模块的 DbSet。
 7. **账号模型与 Identity 框架有直接耦合。** Organization 的 `ApplicationUser` 继承 ASP.NET Core Identity 类型；这是当前认证与 EF 集成的一部分，后续若扩展领域模型，应避免让更多业务规则依赖 Identity 实现类型。
@@ -120,6 +122,8 @@ Modules/<Name>/
 4. Infrastructure 可以依赖应用端口和领域类型，但 Application/Domain 不依赖 Infrastructure。
 5. 跨模块引用只允许目标模块公开的 Contracts，并且调用方关系与 Manifest 声明一致。
 6. 受控数据集的所有查询继续在 SQL 执行前应用用户/部门范围；为允许全局读取的用例保留显式、可审查的例外。
+
+当前 `ArchitectureTests` 已检查 Application 跨模块只引用 `Contracts`，并禁止 Domain 引用其他模块；Auth 的四条历史依赖按文件和 namespace 精确登记，新增依赖会触发失败。前端跨 feature 的对应门禁见 `src/web/scripts/check-feature-boundaries.mjs`。
 
 现有文本扫描可作为过渡检查；新规则优先使用架构库的类型依赖分析或 Roslyn 语法分析，避免通过脆弱的源码子串判断是否调用 EF 或是否应用数据范围。
 

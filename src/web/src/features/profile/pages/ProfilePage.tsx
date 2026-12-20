@@ -6,7 +6,7 @@ import { KeyOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat, useUserPreferences } from '@/app/providers/UserPreferencesContext';
-import { ChangePasswordModal } from '@/features/auth/components/ChangePasswordModal';
+import { ChangePasswordModal } from '@/features/auth';
 import { useI18n } from '@/shared/i18n';
 import { profileApi } from '../api';
 import { profileKeys } from '../api/queryKeys';

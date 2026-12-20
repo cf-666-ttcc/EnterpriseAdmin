@@ -3,11 +3,11 @@ import { ProCard } from '@ant-design/pro-components/card';
 import { App as AntdApp, Button, Empty, Popconfirm, Space, Table, Tag, Typography, type TableColumnsType } from 'antd';
 import { DisconnectOutlined, LaptopOutlined, ReloadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { systemApi } from '@/features/system/api';
-import { sessionsKeys } from '@/features/system/api/queryKeys';
-import type { UserSessionDto } from '@/features/system/types';
+import type { UserSessionDto } from '@/api/types';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
+import { profileApi } from '../api';
+import { profileKeys } from '../api/queryKeys';
 
 export const ProfileSessionsPanel: React.FC = () => {
   const { t } = useI18n();
@@ -16,23 +16,23 @@ export const ProfileSessionsPanel: React.FC = () => {
   const qc = useQueryClient();
 
   const mySessionsQuery = useQuery({
-    queryKey: sessionsKeys.mine,
-    queryFn: ({ signal }) => systemApi.listMySessions(signal),
+    queryKey: profileKeys.sessions,
+    queryFn: ({ signal }) => profileApi.listMySessions(signal),
   });
 
   const revokeOneMutation = useMutation({
-    mutationFn: (id: string) => systemApi.revokeMySession(id),
+    mutationFn: (id: string) => profileApi.revokeMySession(id),
     onSuccess: async () => {
       message.success(t('profile.sessionsRevokeSuccess'));
-      await qc.invalidateQueries({ queryKey: sessionsKeys.mine });
+      await qc.invalidateQueries({ queryKey: profileKeys.sessions });
     },
   });
 
   const revokeOthersMutation = useMutation({
-    mutationFn: () => systemApi.revokeMyOtherSessions(),
+    mutationFn: () => profileApi.revokeMyOtherSessions(),
     onSuccess: async (res) => {
       message.success(t('profile.sessionsRevokeOthersSuccess', { count: res.revokedCount }));
-      await qc.invalidateQueries({ queryKey: sessionsKeys.mine });
+      await qc.invalidateQueries({ queryKey: profileKeys.sessions });
     },
   });
 

@@ -179,7 +179,8 @@ test('切换语言时翻译菜单、按钮与授权页，保留自定义名称�
   await englishSearch.clear();
   await expect(page.getByText('财务角色', { exact: true })).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: 'menu.menus' });
-  await row.getByRole('button', { name: 'Edit' }).click();
+  await row.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Display name')).toHaveValue('菜单与按钮管理');
   await expect(dialog.getByText(/View menus and buttons/)).toBeVisible();
@@ -187,7 +188,8 @@ test('切换语言时翻译菜单、按钮与授权页，保留自定义名称�
   await dialog.getByRole('button', { name: 'Save' }).click();
   expect((await save).postDataJSON().title).toBe('菜单与按钮管理');
   await expect(dialog).toBeHidden();
-  await row.getByRole('button', { name: 'Add button' }).click();
+  await row.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Add button' }).click();
   await expect(dialog.getByText(/\[Menu\] Menus & Buttons/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog.getByText('Enter a display name')).toBeVisible();

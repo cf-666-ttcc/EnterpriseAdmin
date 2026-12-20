@@ -16,7 +16,7 @@ async function login(page: Page, userName: string, target = '/', entry = '/login
   await page.getByPlaceholder('请输入密码').fill(SEED_PASSWORD);
   const loginResponse = page.waitForResponse(res => res.request().method() === 'POST'
     && res.url().endsWith('/api/v1/auth/login'));
-  await page.getByRole('button', { name: '登 录' }).click();
+  await page.getByRole('button', { name: /登\s*录/ }).click();
   expect((await loginResponse).ok()).toBeTruthy();
   await expect(page).toHaveURL(target);
   if (target === '/') await expect(page.getByRole('heading', { name: /欢迎回来/ })).toBeVisible();

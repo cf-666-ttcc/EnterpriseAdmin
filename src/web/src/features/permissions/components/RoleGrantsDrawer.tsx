@@ -11,7 +11,6 @@ import {
   Input,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
   type TableColumnsType,
@@ -19,7 +18,7 @@ import {
 import { SearchOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { menusApi, permissionsApi } from '../api';
-import { organizationApi } from '@/features/organization/api';
+import { organizationDirectoryApi } from '@/api/organization';
 import { useAuth } from '@/app/providers/AuthContext';
 import type {
   DataScopeType,
@@ -30,7 +29,7 @@ import type {
 } from '../types';
 import { useI18n } from '@/shared/i18n';
 import { resolvePermissionName } from '@/shared/i18n/menuDefaults';
-import { flattenDepartments } from '@/features/organization/utils/departmentUtils';
+import { flattenDepartments } from '@/shared/utils/departmentTree';
 import { renderMenuIcon } from '@/shared/utils/iconRegistry';
 import {
   MENU_TYPE_TAG,
@@ -40,12 +39,12 @@ import {
   indexMenuSubtrees,
 } from '../utils/menuTreeUtils';
 import { rolesKeys, menusKeys } from '../api/queryKeys';
-import { departmentsKeys } from '@/features/organization/api/queryKeys';
-
-type MenuRow = Omit<MenuTreeNodeDto, 'children'> & { children?: MenuRow[] };
+import { departmentsKeys } from '@/api/queryKeys';
+import { RoleGrantChangesPreview } from './RoleGrantChangesPreview';
+import { RoleGrantCatalogTable, RoleGrantMenuTreeTable, type RoleGrantMenuRow } from './RoleGrantResourceTables';
 
 // Table treats even an empty children array as an expandable branch.
-function toMenuRows(nodes: MenuTreeNodeDto[]): MenuRow[] {
+function toMenuRows(nodes: MenuTreeNodeDto[]): RoleGrantMenuRow[] {
   return nodes.map(({ children, ...row }) =>
     children.length ? { ...row, children: toMenuRows(children) } : row,
   );
@@ -317,7 +316,7 @@ class RoleGrantsStore {
 }
 
 const MenuNodeCell: React.FC<{
-  node: MenuRow;
+  node: RoleGrantMenuRow;
   store: RoleGrantsStore;
   assignableDescIds: readonly string[];
   hasSubtree: boolean;
@@ -543,7 +542,7 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
 
   const deptQuery = useQuery({
     queryKey: departmentsKeys.tree,
-    queryFn: ({ signal }) => organizationApi.getDepartmentTree(signal),
+    queryFn: ({ signal }) => organizationDirectoryApi.getDepartmentTree(signal),
     enabled: Boolean(grantRole) && hasPermission('departments.read'),
   });
 
@@ -732,7 +731,7 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
 
   // Menu and catalog column definitions never depend on draftMenuIds or draftGrants,
   // so toggling any permission updates only affected cells instead of re-rendering the entire tables.
-  const menuTreeColumns = useMemo<TableColumnsType<MenuRow>>(
+  const menuTreeColumns = useMemo<TableColumnsType<RoleGrantMenuRow>>(
     () => [
       {
         title: t('permissions.node'),
@@ -863,23 +862,7 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
         {!grantRole?.isSystemProtected && isEditingOwnRole && (
           <Alert type="warning" showIcon title={t('permissions.ownRole')} />
         )}
-        {diffSummary.length > 0 && (
-          <Alert
-            type="info"
-            showIcon
-            title={t('permissions.changes', { count: diffSummary.length })}
-            description={
-              <ul
-                ref={previewRef}
-                tabIndex={-1}
-                aria-label={t('permissions.changeDetails')}
-                style={{ margin: 0, paddingLeft: 18, maxHeight: 160, overflowY: 'auto', overflowWrap: 'anywhere' }}
-              >
-                {diffSummary.map((line) => <li key={line}>{line}</li>)}
-              </ul>
-            }
-          />
-        )}
+        <RoleGrantChangesPreview changes={diffSummary} ref={previewRef} />
 
         <Card
           title={t('permissions.resources')}
@@ -931,21 +914,14 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
               {t(filteringMenus ? 'permissions.filterHint' : 'permissions.clearHint')}
             </Typography.Paragraph>
           )}
-          <Table<MenuRow>
-            rowKey="id"
+          <RoleGrantMenuTreeTable
             columns={menuTreeColumns}
-            dataSource={visibleMenus}
+            rows={visibleMenus}
             loading={menuTreeQuery.isLoading}
-            pagination={false}
-            size="small"
-            virtual
-            scroll={{ x: 850, y: 420 }}
-            expandable={{
-              expandedRowKeys: effectiveExpandedMenuKeys,
-              showExpandColumn: !filteringMenus,
-              onExpandedRowsChange: (keys) => setExpandedMenuKeys([...keys]),
-            }}
-            locale={{ emptyText: <Empty description={filteringMenus ? t('permissions.noMatch') : t('permissions.noMenus')} /> }}
+            emptyText={<Empty description={filteringMenus ? t('permissions.noMatch') : t('permissions.noMenus')} />}
+            expandedRowKeys={effectiveExpandedMenuKeys}
+            showExpandColumn={!filteringMenus}
+            onExpandedRowKeysChange={(keys) => setExpandedMenuKeys(keys)}
           />
         </Card>
 
@@ -964,16 +940,11 @@ export const RoleGrantsDrawer: React.FC<RoleGrantsDrawerProps> = React.memo(({
             onPressEnter={(event) => event.preventDefault()}
             style={{ maxWidth: 360, marginBottom: 12 }}
           />
-          <Table<PermissionCatalogItem>
-            rowKey="code"
+          <RoleGrantCatalogTable
             columns={catalogColumns}
-            dataSource={visibleCatalog}
+            rows={visibleCatalog}
             loading={catalogQuery.isLoading}
-            pagination={false}
-            size="small"
-            virtual
-            scroll={{ x: 930, y: 420 }}
-            locale={{ emptyText: <Empty description={filteringCatalog ? t('permissions.noApiMatch') : t('permissions.noApi')} /> }}
+            emptyText={<Empty description={filteringCatalog ? t('permissions.noApiMatch') : t('permissions.noApi')} />}
           />
         </Card>
       </div>

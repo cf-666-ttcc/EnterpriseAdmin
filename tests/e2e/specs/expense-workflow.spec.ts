@@ -16,7 +16,7 @@ async function loginAs(page: Page, userName: string, password: string): Promise<
   await page.goto('/login');
   await page.getByPlaceholder('请输入用户名').fill(userName);
   await page.getByPlaceholder('请输入密码').fill(password);
-  await page.getByRole('button', { name: '登 录' }).click();
+  await page.getByRole('button', { name: /登\s*录/ }).click();
   await expect(page).not.toHaveURL(/\/login$/);
 }
 
@@ -82,8 +82,11 @@ test.describe('核心费用申请端到端闭环 (Batch C)', () => {
     await page.getByPlaceholder('按动作过滤（如 users.update）').fill('expenses.approve');
     await page.getByPlaceholder('按动作过滤（如 users.update）').press('Enter');
     const approval = page.getByRole('row').filter({ hasText: `ExpenseRequest #${expenseId.slice(0, 8)}` });
-    await expect(approval.getByRole('cell', { name: 'expenses.approve' })).toBeVisible();
-    await expect(approval.getByRole('cell', { name: 'Success' })).toBeVisible();
+    // The audit table intentionally renders only the first 8 characters of a resource ID;
+    // ULIDs created in the same run can therefore share that visible prefix. Verify the
+    // matching approval event without requiring the truncated-prefix locator to be unique.
+    await expect(approval.getByRole('cell', { name: 'expenses.approve' }).first()).toBeVisible();
+    await expect(approval.getByRole('cell', { name: 'Success' }).first()).toBeVisible();
   });
 
   test('员工创建草稿并软删除后列表与详情不可见', async ({ page }) => {

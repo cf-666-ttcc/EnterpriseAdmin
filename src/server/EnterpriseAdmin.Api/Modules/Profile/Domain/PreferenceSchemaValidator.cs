@@ -2,10 +2,13 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using EnterpriseAdmin.Api.Modules.Profile.Dtos;
 using EnterpriseAdmin.Api.Modules.Profile.Entities;
-using EnterpriseAdmin.Api.Modules.System.Contracts;
-using EnterpriseAdmin.Api.Modules.System.Domain;
 
 namespace EnterpriseAdmin.Api.Modules.Profile.Domain;
+
+public sealed record ProfileSiteDefaults(
+    string DefaultLocale,
+    string DefaultTimezone,
+    string DefaultDateFormat);
 
 public static partial class PreferenceSchemaValidator
 {
@@ -22,14 +25,18 @@ public static partial class PreferenceSchemaValidator
     private static readonly HashSet<string> ValidGroups = new(
         [GroupAppearance, GroupLocale, GroupHome, GroupNotifications, GroupTables],
         StringComparer.Ordinal);
+    private static readonly HashSet<string> SupportedLocales =
+        new HashSet<string>(["zh-CN", "en-US"], StringComparer.Ordinal);
+    private static readonly HashSet<string> SupportedDateFormats =
+        new HashSet<string>(["YYYY-MM-DD", "YYYY/MM/DD", "MM/DD/YYYY"], StringComparer.Ordinal);
 
     public static bool IsValidGroup(string group) => ValidGroups.Contains(group);
 
     public static PreferenceGroupDto BuildGroupDto(
         string group,
         UserPreference? row,
-        SiteDefaultsDto siteDefaults,
-        string? brandPrimaryColor = null)
+        ProfileSiteDefaults siteDefaults,
+        string brandPrimaryColor)
     {
         var overrides = ParseStoredOverrides(row?.ValuesJson);
         var effective = BuildDefaultsForGroup(group, siteDefaults, brandPrimaryColor);
@@ -52,19 +59,15 @@ public static partial class PreferenceSchemaValidator
 
     public static Dictionary<string, JsonElement> BuildDefaultsForGroup(
         string group,
-        SiteDefaultsDto siteDefaults,
-        string? brandPrimaryColor = null)
+        ProfileSiteDefaults siteDefaults,
+        string brandPrimaryColor)
     {
-        var resolvedPrimary = !string.IsNullOrWhiteSpace(brandPrimaryColor) && HexColorRegex().IsMatch(brandPrimaryColor)
-            ? brandPrimaryColor
-            : SystemSettingValidator.DefaultBrandPrimaryColor;
-
         return group switch
         {
             GroupAppearance => new Dictionary<string, JsonElement>(StringComparer.Ordinal)
             {
                 ["navTheme"] = JsonSerializer.SerializeToElement("light"),
-                ["colorPrimary"] = JsonSerializer.SerializeToElement(resolvedPrimary),
+                ["colorPrimary"] = JsonSerializer.SerializeToElement(brandPrimaryColor),
                 ["layout"] = JsonSerializer.SerializeToElement("mix"),
                 ["contentWidth"] = JsonSerializer.SerializeToElement("Fluid"),
                 ["fixedHeader"] = JsonSerializer.SerializeToElement(false),
@@ -208,7 +211,7 @@ public static partial class PreferenceSchemaValidator
                 {
                     case "locale":
                         var loc = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
-                        if (loc is not null && SystemSettingValidator.SupportedLocales.Contains(loc))
+                        if (loc is not null && SupportedLocales.Contains(loc))
                         {
                             normalized = JsonSerializer.SerializeToElement(loc);
                             return true;
@@ -217,7 +220,7 @@ public static partial class PreferenceSchemaValidator
                         return false;
                     case "timezone":
                         var tz = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
-                        if (SystemSettingValidator.TryNormalizeIanaTimezone(tz, out var iana))
+                        if (TryNormalizeIanaTimezone(tz, out var iana))
                         {
                             normalized = JsonSerializer.SerializeToElement(iana);
                             return true;
@@ -226,7 +229,7 @@ public static partial class PreferenceSchemaValidator
                         return false;
                     case "dateFormat":
                         var fmt = raw.ValueKind == JsonValueKind.String ? raw.GetString()?.Trim() : null;
-                        if (fmt is not null && SystemSettingValidator.SupportedDateFormats.Contains(fmt))
+                        if (fmt is not null && SupportedDateFormats.Contains(fmt))
                         {
                             normalized = JsonSerializer.SerializeToElement(fmt);
                             return true;
@@ -328,6 +331,25 @@ public static partial class PreferenceSchemaValidator
         {
             return false;
         }
+        return true;
+    }
+
+    // Profile preferences own their accepted-value rules so this Domain layer stays independent of System.
+    // Keep these supported locale/date/timezone values aligned with SystemSettingValidator; ArchitectureTests
+    // verifies representative values on both paths.
+    private static bool TryNormalizeIanaTimezone(string? raw, out string iana)
+    {
+        iana = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length is < 2 or > 64) return false;
+
+        var isIana = string.Equals(trimmed, "UTC", StringComparison.Ordinal)
+            || TimeZoneInfo.TryConvertIanaIdToWindowsId(trimmed, out _);
+        if (!isIana || !TimeZoneInfo.TryFindSystemTimeZoneById(trimmed, out _)) return false;
+
+        iana = trimmed;
         return true;
     }
 

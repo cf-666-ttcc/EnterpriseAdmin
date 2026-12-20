@@ -1,7 +1,11 @@
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
+using EnterpriseAdmin.Api.Modules.Profile.Domain;
+using EnterpriseAdmin.Api.Modules.System.Application;
+using EnterpriseAdmin.Api.Modules.System.Domain;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.EntityFrameworkCore;
@@ -277,6 +281,144 @@ public sealed partial class ArchitectureTests
 
         var distinctViolations = violations.Distinct(StringComparer.Ordinal).ToArray();
         Assert.True(distinctViolations.Length == 0, string.Join(Environment.NewLine, distinctViolations));
+    }
+
+    [Fact]
+    public void Application_and_domain_layers_use_contracts_for_cross_module_dependencies()
+    {
+        var modulesRoot = Path.Combine(FindRepoRoot(), "src", "server", "EnterpriseAdmin.Api", "Modules");
+        var internalNamespaceReference = new Regex(
+            @"EnterpriseAdmin\.Api\.Modules\.(?<module>[A-Z][A-Za-z0-9_]*)\.(?<layer>Application|Contracts|Controllers|Domain|Dtos|Entities|Jobs|Persistence|Services)\b",
+            RegexOptions.CultureInvariant);
+
+        // AuthService is a known transitional use case with four existing infrastructure/service edges.
+        // Keep these exact edges visible until authentication is moved behind application ports.
+        var legacyAuthReferences = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["Auth/Application/AuthService.cs|Audit.Services"] = 1,
+            ["Auth/Application/AuthService.cs|Organization.Entities"] = 1,
+            ["Auth/Application/AuthService.cs|Permissions.Services"] = 1,
+            ["Auth/Application/AuthService.cs|System.Services"] = 1
+        };
+        var observedLegacyAuthReferences = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        var violations = new List<string>();
+        foreach (var moduleDirectory in Directory.EnumerateDirectories(modulesRoot))
+        {
+            var consumer = Path.GetFileName(moduleDirectory);
+            foreach (var layer in new[] { "Application", "Domain" })
+            {
+                var layerDirectory = Path.Combine(moduleDirectory, layer);
+                if (!Directory.Exists(layerDirectory)) continue;
+
+                foreach (var file in Directory.EnumerateFiles(layerDirectory, "*.cs", SearchOption.AllDirectories))
+                {
+                    var relative = Path.GetRelativePath(modulesRoot, file).Replace('\\', '/');
+                    var source = File.ReadAllText(file);
+                    foreach (Match match in internalNamespaceReference.Matches(source))
+                    {
+                        var dependency = match.Groups["module"].Value;
+                        if (string.Equals(dependency, consumer, StringComparison.Ordinal)) continue;
+
+                        var target = $"{dependency}.{match.Groups["layer"].Value}";
+                        if (layer == "Application" && match.Groups["layer"].Value == "Contracts") continue;
+                        var referenceKey = $"{relative}|{target}";
+                        if (legacyAuthReferences.ContainsKey(referenceKey))
+                        {
+                            observedLegacyAuthReferences[referenceKey] = observedLegacyAuthReferences.GetValueOrDefault(referenceKey) + 1;
+                            continue;
+                        }
+                        violations.Add($"{relative} -> {target}");
+                    }
+                }
+            }
+        }
+
+        foreach (var (reference, expectedCount) in legacyAuthReferences)
+        {
+            Assert.Equal(expectedCount, observedLegacyAuthReferences.GetValueOrDefault(reference));
+        }
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    [Fact]
+    public async Task System_settings_catalog_query_maps_saved_values_and_defaults_without_ef()
+    {
+        var updatedAtUtc = new DateTime(2026, 12, 20, 12, 30, 0, DateTimeKind.Utc);
+        var rowVersion = Guid.NewGuid();
+        var settings = new SystemSettingValidator(
+        [
+            new SettingDefinition("SiteName", "Default name", "string", "Site name", value => value, "Invalid"),
+            new SettingDefinition("Locale", "zh-CN", "string", "Locale", value => value, "Invalid")
+        ]);
+        var reader = new StaticSystemSettingsCatalogReader(new Dictionary<string, SystemSettingValueSnapshot>(StringComparer.Ordinal)
+        {
+            ["SiteName"] = new("Saved name", updatedAtUtc, rowVersion)
+        });
+        var query = new SystemSettingsCatalogQueries(settings, reader);
+
+        var result = await query.GetAllAsync(CancellationToken.None);
+
+        Assert.Collection(
+            result,
+            saved =>
+            {
+                Assert.Equal("SiteName", saved.Key);
+                Assert.Equal("Saved name", saved.Value);
+                Assert.Equal("string", saved.ValueType);
+                Assert.Equal("Site name", saved.Description);
+                Assert.Equal(updatedAtUtc, saved.UpdatedAtUtc);
+                Assert.Equal(rowVersion.ToString(), saved.RowVersion);
+            },
+            fallback =>
+            {
+                Assert.Equal("Locale", fallback.Key);
+                Assert.Equal("zh-CN", fallback.Value);
+                Assert.Null(fallback.UpdatedAtUtc);
+                Assert.Null(fallback.RowVersion);
+            });
+    }
+
+    [Fact]
+    public void Profile_and_system_regional_validation_remain_aligned_without_domain_coupling()
+    {
+        foreach (var locale in new[] { "zh-CN", "en-US", "fr-FR", "" })
+        {
+            Assert.Equal(
+                SystemSettingValidator.SupportedLocales.Contains(locale),
+                PreferenceAccepts("locale", locale));
+        }
+
+        foreach (var format in new[] { "YYYY-MM-DD", "YYYY/MM/DD", "MM/DD/YYYY", "DD-MM-YYYY" })
+        {
+            Assert.Equal(
+                SystemSettingValidator.SupportedDateFormats.Contains(format),
+                PreferenceAccepts("dateFormat", format));
+        }
+
+        foreach (var timezone in new[] { "UTC", "Asia/Tokyo", "China Standard Time", "Not/A_Zone", "" })
+        {
+            var systemAccepts = SystemSettingValidator.TryNormalizeIanaTimezone(timezone, out _);
+            Assert.Equal(systemAccepts, PreferenceAccepts("timezone", timezone));
+        }
+
+        static bool PreferenceAccepts(string key, string value) =>
+            PreferenceSchemaValidator.TryValidateField(
+                PreferenceSchemaValidator.GroupLocale,
+                key,
+                JsonSerializer.SerializeToElement(value),
+                out _,
+                out _);
+    }
+
+    private sealed class StaticSystemSettingsCatalogReader(
+        IReadOnlyDictionary<string, SystemSettingValueSnapshot> values) : ISystemSettingsCatalogReader
+    {
+        public Task<IReadOnlyDictionary<string, SystemSettingValueSnapshot>> ReadAllAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(values);
+        }
     }
 
     [Fact]

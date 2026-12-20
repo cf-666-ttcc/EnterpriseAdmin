@@ -4,6 +4,7 @@ using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
+using EnterpriseAdmin.Api.Modules.System.Application;
 using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,11 +19,16 @@ namespace EnterpriseAdmin.Api.Modules.System.Controllers;
 public sealed class SettingsController : ControllerBase
 {
     private readonly SystemSettingAdminService _settingAdminService;
+    private readonly SystemSettingsCatalogQueries _settingsCatalogQueries;
     private readonly SystemSettingsService _settingsService;
 
-    public SettingsController(SystemSettingAdminService settingAdminService, SystemSettingsService settingsService)
+    public SettingsController(
+        SystemSettingAdminService settingAdminService,
+        SystemSettingsCatalogQueries settingsCatalogQueries,
+        SystemSettingsService settingsService)
     {
         _settingAdminService = settingAdminService;
+        _settingsCatalogQueries = settingsCatalogQueries;
         _settingsService = settingsService;
     }
 
@@ -44,7 +50,15 @@ public sealed class SettingsController : ControllerBase
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<SystemSettingDto>>> GetAll(CancellationToken ct) =>
-        Ok(await _settingAdminService.GetAllAsync(ct));
+        Ok((await _settingsCatalogQueries.GetAllAsync(ct))
+            .Select(setting => new SystemSettingDto(
+                setting.Key,
+                setting.Value,
+                setting.ValueType,
+                setting.Description,
+                setting.UpdatedAtUtc,
+                setting.RowVersion))
+            .ToArray());
 
     [HttpGet("defaults")]
     public async Task<ActionResult<SiteDefaultsDto>> GetDefaults(CancellationToken ct) =>
@@ -58,7 +72,25 @@ public sealed class SettingsController : ControllerBase
     [HttpGet("groups")]
     [RequirePermission(SystemModule.SettingsManage)]
     public async Task<ActionResult<IReadOnlyList<SettingGroupDto>>> GetGroups(CancellationToken ct) =>
-        Ok(await _settingsService.GetGroupsAsync(User.GetRequiredUserId(), ct));
+        Ok((await _settingsService.GetGroupsAsync(User.GetRequiredUserId(), ct))
+            .Select(group => new SettingGroupDto(
+                group.Group,
+                group.DisplayName,
+                group.VersionNumber,
+                group.RowVersion,
+                group.Items.Select(item => new GroupedSettingItemDto(
+                    item.Key,
+                    item.DisplayName,
+                    item.Value,
+                    item.DefaultValue,
+                    item.Source,
+                    item.ValueType,
+                    item.Description,
+                    item.AllowedRange,
+                    item.EffectiveTiming,
+                    item.IsPublic,
+                    item.UpdatedAtUtc)).ToArray()))
+            .ToArray());
 
     [HttpPatch("groups/{group}")]
     [RequirePermission(SystemModule.SettingsManage)]
@@ -73,9 +105,25 @@ public sealed class SettingsController : ControllerBase
     [RequirePermission(SystemModule.SettingsManage)]
     public async Task<ActionResult<PagedResult<SettingRevisionDto>>> GetHistory(
         [FromQuery] SettingHistoryFilters filters,
-        CancellationToken ct) =>
-        Ok(await _settingsService.GetHistoryAsync(new SettingHistoryCommand(
-            User.GetRequiredUserId(), filters.Group, filters.Page, filters.PageSize), ct));
+        CancellationToken ct)
+    {
+        var history = await _settingsService.GetHistoryAsync(new SettingHistoryCommand(
+            User.GetRequiredUserId(), filters.Group, filters.Page, filters.PageSize), ct);
+        var items = history.Items.Select(item => new SettingRevisionDto(
+            item.Id,
+            item.Group,
+            item.VersionNumber,
+            item.Values,
+            item.Diff.Select(diff => new SettingDiffEntry(diff.Key, diff.OldValue, diff.NewValue)).ToArray(),
+            item.Reason,
+            item.RestoredFromRevisionId,
+            item.ActorId,
+            item.ActorName,
+            item.TraceId,
+            item.CreatedAtUtc)).ToArray();
+
+        return Ok(new PagedResult<SettingRevisionDto>(items, history.Page, history.PageSize, history.Total));
+    }
 
     [HttpPost("revisions/{id:guid}/restore")]
     [RequirePermission(SystemModule.SettingsManage)]

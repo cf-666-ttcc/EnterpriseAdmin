@@ -11,7 +11,7 @@ async function login(page: Page, userName: string): Promise<void> {
   await page.goto('/login');
   await page.getByPlaceholder('请输入用户名').fill(userName);
   await page.getByPlaceholder('请输入密码').fill(SEED_PASSWORD);
-  await page.getByRole('button', { name: '登 录' }).click();
+  await page.getByRole('button', { name: /登\s*录/ }).click();
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('heading', { name: /欢迎回来/ })).toBeVisible();
 }
@@ -226,16 +226,18 @@ test.describe('S1 岗位调岗、文件中心与通用组件回归', () => {
     await previewModal.getByRole('button', { name: '关 闭' }).click();
 
     // Delete to recycle bin, then restore back to Active
-    await row.getByRole('button', { name: /删\s*除/ }).click();
-    await page.getByRole('tooltip').getByRole('button', { name: /确\s*认/ }).click();
+    await row.getByRole('button', { name: /更多操作/ }).click();
+    await page.getByRole('menuitem', { name: '删除' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /确\s*认/ }).click();
     await expect(row).toContainText('回收站');
 
     await row.getByRole('button', { name: /恢\s*复/ }).click();
     await expect(row).toContainText('有效');
 
     // Clean up by deleting back to recycle bin
-    await row.getByRole('button', { name: /删\s*除/ }).click();
-    await page.getByRole('tooltip').getByRole('button', { name: /确\s*认/ }).click();
+    await row.getByRole('button', { name: /更多操作/ }).click();
+    await page.getByRole('menuitem', { name: '删除' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /确\s*认/ }).click();
     await expect(row).toContainText('回收站');
   });
 });

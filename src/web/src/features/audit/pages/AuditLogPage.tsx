@@ -2,7 +2,7 @@ import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
 import type { ProFormInstance } from '@ant-design/pro-components/form';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { App as AntdApp, Button, Empty, Space, Tag } from 'antd';
+import { Alert, App as AntdApp, Button, Empty, Space, Tag } from 'antd';
 import { DownloadOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -15,6 +15,7 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
+import { ApiError } from '@/api/client';
 
 interface AuditSearchValues {
   action?: string;
@@ -304,6 +305,17 @@ export const AuditLogPage: React.FC = () => {
       }
     >
       <div className="page-stack">
+        {query.error instanceof ApiError && (
+          <Alert
+            type="error"
+            showIcon
+            message={query.error.localizedMessage}
+            description={[
+              query.error.code,
+              query.error.traceId ? t('errors.traceLabel', { traceId: query.error.traceId }) : undefined,
+            ].filter(Boolean).join(' · ') || undefined}
+          />
+        )}
         <ProTable<AuditEventDto, AuditSearchValues>
           headerTitle={t('audit.tableTitle')}
           formRef={formRef}

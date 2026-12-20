@@ -21,6 +21,7 @@ using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System;
+using EnterpriseAdmin.Api.Modules.System.Application;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
@@ -231,6 +232,8 @@ public sealed class Phase6OpsControlUnitTests
             new AllowAllAuthScope(),
             new AuditWriter(db),
             validator,
+            new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
+            new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)),
             httpContextAccessor: httpAccessor);
 
         var exLockout = await Assert.ThrowsAsync<ApiException>(() =>

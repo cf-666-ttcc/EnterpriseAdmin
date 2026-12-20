@@ -1,10 +1,13 @@
 import type { components } from '@openapi-schema';
+import type {
+  DepartmentNodeDto,
+  UserListParams as SharedUserListParams,
+  UserSummaryDto as SharedUserSummaryDto,
+} from '@/api/types';
 
 type Schemas = components['schemas'];
 
-export type DepartmentNode = Omit<Schemas['DepartmentNodeDto'], 'children'> & {
-  children: DepartmentNode[];
-};
+export type DepartmentNode = DepartmentNodeDto;
 
 export interface CreateDepartmentInput {
   name: string;
@@ -58,17 +61,8 @@ export interface UpdatePositionInput {
 }
 
 export type UserAssignmentHistoryDto = Schemas['UserAssignmentHistoryDto'];
-export type UserSummaryDto = Schemas['UserSummaryDto'];
-
-export interface UserListParams {
-  page?: number;
-  pageSize?: number;
-  keyword?: string;
-  departmentId?: string;
-  positionId?: string;
-  isActive?: boolean;
-  isLockedOut?: boolean;
-}
+export type UserSummaryDto = SharedUserSummaryDto;
+export type UserListParams = SharedUserListParams;
 
 export interface CreateUserInput {
   userName: string;

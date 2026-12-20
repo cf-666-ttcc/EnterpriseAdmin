@@ -60,7 +60,10 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
     public static void RegisterServices(IServiceCollection services)
     {
         services.AddScoped<UserQueries>();
+        services.AddScoped<UserLifecycleService>();
         services.AddScoped<UserWriteService>();
+        services.AddScoped<UserRoleAssignmentService>();
+        services.AddScoped<UserCredentialService>();
         services.AddScoped<DepartmentService>();
         services.AddScoped<PositionService>();
         services.AddScoped<IPositionOperations>(sp => sp.GetRequiredService<PositionService>());

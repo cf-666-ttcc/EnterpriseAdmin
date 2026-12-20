@@ -180,12 +180,14 @@ export function translateBreadcrumbTitle(
 
 interface I18nContextValue {
   locale: AppLocale;
+  resourceRevision: number;
   t: (key: string, params?: MessageParams) => string;
   translateMenuTitle: (code: string | null | undefined, dbTitle: string) => string;
 }
 
 const I18nContext = createContext<I18nContextValue>({
   locale: 'zh-CN',
+  resourceRevision: 0,
   t: (key, params) => translate(key, params, 'zh-CN'),
   translateMenuTitle: (code, dbTitle) => translateMenuTitle(code, dbTitle, 'zh-CN'),
 });
@@ -194,7 +196,7 @@ export const I18nProvider: React.FC<{
   locale: AppLocale;
   children: React.ReactNode;
 }> = ({ locale, children }) => {
-  const [, bumpLocaleVersion] = useState(0);
+  const [resourceRevision, bumpLocaleVersion] = useState(0);
 
   useEffect(() => {
     setActiveLocale(locale);
@@ -207,19 +209,24 @@ export const I18nProvider: React.FC<{
     };
   }, [locale]);
 
+  const translationContext = useMemo(
+    () => ({ locale, resourceRevision }),
+    [locale, resourceRevision],
+  );
   const t = useCallback(
-    (key: string, params?: MessageParams) => translate(key, params, locale),
-    [locale],
+    (key: string, params?: MessageParams) => translate(key, params, translationContext.locale),
+    [translationContext],
   );
 
   const translateMenu = useCallback(
-    (code: string | null | undefined, dbTitle: string) => translateMenuTitle(code, dbTitle, locale),
-    [locale],
+    (code: string | null | undefined, dbTitle: string) =>
+      translateMenuTitle(code, dbTitle, translationContext.locale),
+    [translationContext],
   );
 
   const value = useMemo<I18nContextValue>(
-    () => ({ locale, t, translateMenuTitle: translateMenu }),
-    [locale, t, translateMenu],
+    () => ({ locale, resourceRevision, t, translateMenuTitle: translateMenu }),
+    [locale, resourceRevision, t, translateMenu],
   );
 
   return React.createElement(

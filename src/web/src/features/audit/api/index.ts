@@ -1,5 +1,5 @@
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
-import type { EnqueuedJobResponse } from '@/features/jobs/types';
+import type { EnqueuedJobResponse } from '@/api/types';
 import type {
   AuditEventDetailDto,
   AuditEventDto,

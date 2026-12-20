@@ -62,6 +62,7 @@
 ### 2.6 前端页面与交互（Pages & UI）
 - [ ] 在 `src/web/src/features/<module>/` 按统一子目录分类补充 `types/index.ts`、`api/index.ts`、`api/queryKeys.ts` 与 `constants/buttonCodes.ts`，对照 OpenAPI 检查类型与接口方法，复用统一 API 客户端（自动携带同源 Cookie、`X-CSRF-TOKEN`、解析 `ProblemDetails`）。
 - [ ] 在功能的 `routes.ts` 声明路径、组件键、所需权限和惰性导入。在 `app/router/features.ts`（或 `features.core.ts` / `features.full.ts`）引入该声明。侧栏读取已授权的数据库菜单。
+- [ ] Feature 之间默认不互相导入内部实现；确有跨 feature 依赖时，只能导入经审查的 public API，并在 `src/web/scripts/check-feature-boundaries.mjs` 登记具体调用方、目标和理由。检查会拒绝未登记边、过期登记和依赖环；`shared` 不得依赖 feature。
 - [ ] 页面与局部组件分别置于 `src/web/src/features/<module>/pages/` 与 `components/`，覆盖：
   - 列表页（URL 同步筛选/分页、空态/加载态/错误态、状态标签图标+文案非纯颜色表达）；
   - 创建/编辑表单（`400 errors` 字段映射、无自动重试非幂等写操作）；
@@ -149,6 +150,8 @@ npm --prefix src/web run build
 ## 跨模块 Contracts
 
 - 模块对外事件与调用接口放在 `Modules/<Module>/Contracts/`。事件使用不可变 record 和带版本号的稳定名称，载荷只包含处理所需的标识与快照。消费方通过 DI 注册处理器，禁止直接引用其他业务模块的 Controller、实体或写入服务。
+- 后端 `Application` 跨模块只允许引用目标模块的 `Contracts`；`Domain` 不得依赖其他模块。过渡例外必须限制到明确文件/依赖并由 `ArchitectureTests` 覆盖，不能以 Manifest 声明替代类型边界检查。
 - Controller 负责路由、权限声明与 HTTP 响应（禁止直接引用 `AppDbContext` 或 EF Core）。Application / Service 负责操作范围、用例编排和事务，Query 负责只读投影。编辑端回传上一次读取的字符串 `rowVersion`，收到 409 后刷新。
+- 模块内不同用例可按变化原因使用独立 handler/service（例如生命周期、角色授权、凭据会话）；多个用例共享的稳定策略放在模块内明确命名的 policy/mapper，不通过一个超大 service 承担所有写路径，也不把 EF 查询或 HTTP DTO 放进通用 helper。
 - 实体、领域、应用、服务和持久化层不得依赖 MVC，`Application` 与 `Domain`/`Entities`/`Dtos` 不得依赖 EF Core。新增业务模块应扩充 `ArchitectureTests` 中的模块隔离与分层守卫用例，CI 随单元测试自动执行。
 - 在 ModuleManifest 声明内置角色菜单。菜单控制展示，PermissionCatalog 决定授权，范围校验仍须落在操作层。

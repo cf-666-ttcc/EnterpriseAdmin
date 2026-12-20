@@ -9,13 +9,12 @@ test('登录后返回原角色页并显示菜单关联的 API 权限', async ({ 
   await expect(page).toHaveURL('/login');
   await page.getByPlaceholder('请输入用户名').fill(process.env.E2E_SYSADMIN ?? 'sysadmin');
   await page.getByPlaceholder('请输入密码').fill(password);
-  await page.getByRole('button', { name: '登 录' }).click();
+  await page.getByRole('button', { name: /登\s*录/ }).click();
   await expect(page).toHaveURL(target);
 
   const role = page.getByRole('row').filter({ hasText: 'DeptManager' });
   await role.getByRole('button', { name: '配置菜单与权限' }).click();
-  const menu = page.getByRole('dialog').getByRole('row').filter({ hasText: 'btn.roles.edit' });
-  await expect(menu.getByRole('cell', { name: 'roles.manage', exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('checkbox', { name: '启用权限 roles.manage' })).toBeVisible();
 });
 
 test('布局与主题设置实时作用于真实业务页并在刷新后保留', async ({ page }) => {
@@ -30,7 +29,7 @@ test('布局与主题设置实时作用于真实业务页并在刷新后保留',
   await expect(page.locator('.ant-pro-setting-drawer-handle')).toHaveCount(0);
   await page.getByPlaceholder('请输入用户名').fill(empUser);
   await page.getByPlaceholder('请输入密码').fill(password);
-  await page.getByRole('button', { name: '登 录' }).click();
+  await page.getByRole('button', { name: /登\s*录/ }).click();
   await expect(page).not.toHaveURL(/\/login$/);
 
   await page.goto('/expenses');
@@ -77,7 +76,7 @@ test('布局与主题设置实时作用于真实业务页并在刷新后保留',
 
   await page.getByPlaceholder('请输入用户名').fill(mgrUser);
   await page.getByPlaceholder('请输入密码').fill(password);
-  await page.getByRole('button', { name: '登 录' }).click();
+  await page.getByRole('button', { name: /登\s*录/ }).click();
   await expect(page).not.toHaveURL(/\/login$/);
   await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('data-pro-layout', 'mix');
@@ -89,7 +88,7 @@ test('布局与主题设置实时作用于真实业务页并在刷新后保留',
 
   await page.getByPlaceholder('请输入用户名').fill(empUser);
   await page.getByPlaceholder('请输入密码').fill(password);
-  await page.getByRole('button', { name: '登 录' }).click();
+  await page.getByRole('button', { name: /登\s*录/ }).click();
   await expect(page).not.toHaveURL(/\/login$/);
   await expect(page.locator('html')).toHaveAttribute('data-nav-theme', 'realDark');
 

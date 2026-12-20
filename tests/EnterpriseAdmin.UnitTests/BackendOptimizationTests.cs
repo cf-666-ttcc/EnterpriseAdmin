@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using System.Text.Json;
 using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Validation;
 using EnterpriseAdmin.Api.Data;
@@ -17,6 +18,7 @@ using EnterpriseAdmin.Api.Modules.Organization.Validators;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
+using EnterpriseAdmin.Api.Modules.System.Application;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 using EnterpriseAdmin.Api.Modules.System.Entities;
@@ -160,7 +162,14 @@ public sealed class BackendOptimizationTests
                 SystemSettingValidator.GroupBrand,
                 IsPublic: true)
         ]);
-        var service = new SystemSettingsService(db, new AllowAllAuthScope(), new NoopAuditWriter(), validator, cache: cache);
+        var service = new SystemSettingsService(
+            db,
+            new AllowAllAuthScope(),
+            new NoopAuditWriter(),
+            validator,
+            new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
+            new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)),
+            cache: cache);
 
         var initial = await service.GetPublicBrandAsync(CancellationToken.None);
         Assert.Equal("企业后台管理框架", initial.SiteName);
@@ -182,6 +191,179 @@ public sealed class BackendOptimizationTests
         await service.InvalidatePublicBrandCacheAsync(CancellationToken.None);
         var refreshed = await service.GetPublicBrandAsync(CancellationToken.None);
         Assert.Equal("New Brand", refreshed.SiteName);
+    }
+
+    [Fact]
+    public async Task SystemSettingsHistory_UsesNormalizedFilterAndStablePagedSnapshotMapping()
+    {
+        await using var db = CreateInMemoryDb();
+        var actorId = Guid.NewGuid();
+        var earlier = new SettingRevision
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            Group = "regional",
+            VersionNumber = 1,
+            ValuesJson = JsonSerializer.Serialize(new Dictionary<string, string?> { ["locale"] = "zh-CN" }),
+            DiffJson = JsonSerializer.Serialize(new[] { new SettingDiffEntry("locale", null, "zh-CN") }),
+            Reason = "initial regional settings",
+            ActorId = actorId,
+            ActorName = "admin",
+            TraceId = "trace-v1",
+            CreatedAtUtc = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc)
+        };
+        var latest = new SettingRevision
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
+            Group = "regional",
+            VersionNumber = 2,
+            ValuesJson = JsonSerializer.Serialize(new Dictionary<string, string?> { ["locale"] = "en-US" }),
+            DiffJson = JsonSerializer.Serialize(new[] { new SettingDiffEntry("locale", "zh-CN", "en-US") }),
+            Reason = "change locale",
+            RestoredFromRevisionId = earlier.Id,
+            ActorId = actorId,
+            ActorName = "admin",
+            TraceId = "trace-v2",
+            CreatedAtUtc = new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc)
+        };
+        db.Set<SettingRevision>().AddRange(earlier, latest, new SettingRevision
+        {
+            Id = Guid.NewGuid(),
+            Group = "brand",
+            VersionNumber = 1,
+            ValuesJson = "{}",
+            DiffJson = "[]",
+            Reason = "brand settings",
+            ActorId = actorId,
+            ActorName = "admin",
+            CreatedAtUtc = new DateTime(2026, 12, 21, 10, 0, 0, DateTimeKind.Utc)
+        });
+        await db.SaveChangesAsync();
+
+        var service = new SystemSettingsService(
+            db,
+            new AllowAllAuthScope(),
+            new NoopAuditWriter(),
+            new SystemSettingValidator([]),
+            new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
+            new SystemSettingsGroupQueries(new SystemSettingValidator([]), new EfSystemSettingsGroupReader(db)));
+
+        var page = await service.GetHistoryAsync(
+            new SettingHistoryCommand(Guid.NewGuid(), " REGIONAL ", 0, 1),
+            CancellationToken.None);
+
+        Assert.Equal(1, page.Page);
+        Assert.Equal(1, page.PageSize);
+        Assert.Equal(2, page.Total);
+        var item = Assert.Single(page.Items);
+        Assert.Equal(latest.Id, item.Id);
+        Assert.Equal(2, item.VersionNumber);
+        Assert.Equal("change locale", item.Reason);
+        Assert.Equal(earlier.Id, item.RestoredFromRevisionId);
+        Assert.Equal("trace-v2", item.TraceId);
+        Assert.Equal("en-US", item.Values["locale"]);
+        Assert.Equal(new SystemSettingRevisionDiff("locale", "zh-CN", "en-US"), Assert.Single(item.Diff));
+    }
+
+    [Fact]
+    public async Task SystemSettingsGroups_PreservesOrderLatestVersionsAndSavedDefaults()
+    {
+        await using var db = CreateInMemoryDb();
+        var updatedAtUtc = new DateTime(2026, 12, 20, 12, 30, 0, DateTimeKind.Utc);
+        var validator = new SystemSettingValidator(
+        [
+            new SettingDefinition(
+                SystemSettingValidator.SiteName,
+                "Default site",
+                "string",
+                "Site name",
+                value => string.IsNullOrWhiteSpace(value) ? null : value,
+                "Invalid site name",
+                SystemSettingValidator.GroupBrand,
+                DisplayName: "站点名称",
+                IsPublic: true),
+            new SettingDefinition(
+                SystemSettingValidator.DefaultLocale,
+                "zh-CN",
+                "string",
+                "Default locale",
+                value => SystemSettingValidator.SupportedLocales.Contains(value) ? value : null,
+                "Invalid locale",
+                SystemSettingValidator.GroupRegional,
+                DisplayName: "默认语言")
+        ]);
+
+        db.SystemSettings.Add(new SystemSetting
+        {
+            Key = SystemSettingValidator.SiteName,
+            Value = "Configured site",
+            UpdatedAtUtc = updatedAtUtc,
+            UpdatedById = Guid.NewGuid(),
+            RowVersion = Guid.NewGuid()
+        });
+        var actorId = Guid.NewGuid();
+        db.Set<SettingRevision>().AddRange(
+            new SettingRevision
+            {
+                Id = Guid.NewGuid(),
+                Group = SystemSettingValidator.GroupBrand,
+                VersionNumber = 4,
+                ValuesJson = "{}",
+                DiffJson = "[]",
+                Reason = "brand revision",
+                ActorId = actorId,
+                ActorName = "admin",
+                CreatedAtUtc = updatedAtUtc
+            },
+            new SettingRevision
+            {
+                Id = Guid.NewGuid(),
+                Group = SystemSettingValidator.GroupRegional,
+                VersionNumber = 2,
+                ValuesJson = "{}",
+                DiffJson = "[]",
+                Reason = "regional revision",
+                ActorId = actorId,
+                ActorName = "admin",
+                CreatedAtUtc = updatedAtUtc
+            });
+        await db.SaveChangesAsync();
+
+        var service = new SystemSettingsService(
+            db,
+            new AllowAllAuthScope(),
+            new NoopAuditWriter(),
+            validator,
+            new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
+            new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)));
+
+        var groups = await service.GetGroupsAsync(Guid.NewGuid(), CancellationToken.None);
+
+        Assert.Equal([SystemSettingValidator.GroupBrand, SystemSettingValidator.GroupRegional], groups.Select(group => group.Group));
+        Assert.Collection(
+            groups,
+            brand =>
+            {
+                Assert.Equal("品牌与外观", brand.DisplayName);
+                Assert.Equal(4, brand.VersionNumber);
+                Assert.Equal("4", brand.RowVersion);
+                var siteName = Assert.Single(brand.Items);
+                Assert.Equal("站点名称", siteName.DisplayName);
+                Assert.Equal("Configured site", siteName.Value);
+                Assert.Equal("Default site", siteName.DefaultValue);
+                Assert.Equal("Saved", siteName.Source);
+                Assert.Equal(updatedAtUtc, siteName.UpdatedAtUtc);
+                Assert.True(siteName.IsPublic);
+            },
+            regional =>
+            {
+                Assert.Equal("区域与格式", regional.DisplayName);
+                Assert.Equal(2, regional.VersionNumber);
+                var locale = Assert.Single(regional.Items);
+                Assert.Equal("zh-CN", locale.Value);
+                Assert.Equal("zh-CN", locale.DefaultValue);
+                Assert.Equal("Default", locale.Source);
+                Assert.Null(locale.UpdatedAtUtc);
+            });
     }
 
     [Fact]
@@ -233,6 +415,8 @@ public sealed class BackendOptimizationTests
             new AllowAllAuthScope(),
             new NoopAuditWriter(),
             validator,
+            new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
+            new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)),
             fileStorage: storage,
             brandFileAccess: access);
 
@@ -263,7 +447,13 @@ public sealed class BackendOptimizationTests
                 SystemSettingValidator.GroupBrand,
                 IsPublic: true)
         ]);
-        var publicSettings = new SystemSettingsService(db, new AllowAllAuthScope(), new NoopAuditWriter(), validator);
+        var publicSettings = new SystemSettingsService(
+            db,
+            new AllowAllAuthScope(),
+            new NoopAuditWriter(),
+            validator,
+            new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
+            new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)));
         var admin = new SystemSettingAdminService(
             db,
             new AllowAllAuthScope(),

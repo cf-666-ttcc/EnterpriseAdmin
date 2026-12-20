@@ -232,6 +232,10 @@ public sealed class ProfileService
     {
         await _authScope.GetCurrentUserContextAsync(userId, ct);
         var (siteDefaults, brandPrimaryColor) = await _settingsReader.GetSiteDefaultsWithBrandAsync(ct);
+        var preferenceDefaults = new ProfileSiteDefaults(
+            siteDefaults.DefaultLocale,
+            siteDefaults.DefaultTimezone,
+            siteDefaults.DefaultDateFormat);
         var rows = await _dbContext.UserPreferences
             .AsNoTracking()
             .Where(p => p.UserId == userId)
@@ -239,11 +243,11 @@ public sealed class ProfileService
 
         return new UserPreferencesDto(
             siteDefaults,
-            PreferenceSchemaValidator.BuildGroupDto(GroupAppearance, rows.GetValueOrDefault(GroupAppearance), siteDefaults, brandPrimaryColor),
-            PreferenceSchemaValidator.BuildGroupDto(GroupLocale, rows.GetValueOrDefault(GroupLocale), siteDefaults, brandPrimaryColor),
-            PreferenceSchemaValidator.BuildGroupDto(GroupHome, rows.GetValueOrDefault(GroupHome), siteDefaults, brandPrimaryColor),
-            PreferenceSchemaValidator.BuildGroupDto(GroupNotifications, rows.GetValueOrDefault(GroupNotifications), siteDefaults, brandPrimaryColor),
-            PreferenceSchemaValidator.BuildGroupDto(GroupTables, rows.GetValueOrDefault(GroupTables), siteDefaults, brandPrimaryColor));
+            PreferenceSchemaValidator.BuildGroupDto(GroupAppearance, rows.GetValueOrDefault(GroupAppearance), preferenceDefaults, brandPrimaryColor),
+            PreferenceSchemaValidator.BuildGroupDto(GroupLocale, rows.GetValueOrDefault(GroupLocale), preferenceDefaults, brandPrimaryColor),
+            PreferenceSchemaValidator.BuildGroupDto(GroupHome, rows.GetValueOrDefault(GroupHome), preferenceDefaults, brandPrimaryColor),
+            PreferenceSchemaValidator.BuildGroupDto(GroupNotifications, rows.GetValueOrDefault(GroupNotifications), preferenceDefaults, brandPrimaryColor),
+            PreferenceSchemaValidator.BuildGroupDto(GroupTables, rows.GetValueOrDefault(GroupTables), preferenceDefaults, brandPrimaryColor));
     }
 
     public async Task<PreferenceGroupDto> PatchPreferenceGroupAsync(
@@ -348,7 +352,11 @@ public sealed class ProfileService
         await _dbContext.SaveChangesAsync(ct);
 
         var (siteDefaults, brandPrimaryColor) = await _settingsReader.GetSiteDefaultsWithBrandAsync(ct);
-        return PreferenceSchemaValidator.BuildGroupDto(normalizedGroup, existing, siteDefaults, brandPrimaryColor);
+        var preferenceDefaults = new ProfileSiteDefaults(
+            siteDefaults.DefaultLocale,
+            siteDefaults.DefaultTimezone,
+            siteDefaults.DefaultDateFormat);
+        return PreferenceSchemaValidator.BuildGroupDto(normalizedGroup, existing, preferenceDefaults, brandPrimaryColor);
     }
 
     private static string? FormatAvatarUrl(Guid? avatarFileId) =>

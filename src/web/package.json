@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "lint": "eslint . --max-warnings=0",
+    "lint": "node --test scripts/check-feature-boundaries.test.mjs && node scripts/check-feature-boundaries.mjs && eslint . --max-warnings=0",
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "tsc --noEmit && vite build",

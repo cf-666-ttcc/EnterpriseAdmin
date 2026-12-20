@@ -158,6 +158,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
   // Stable per previewed batch so failed retries / duplicate clicks reuse backend batch idempotency
   const [batchKey, setBatchKey] = useState<string>(createBatchKey);
   const [serverRowErrors, setServerRowErrors] = useState<Map<number, string[]>>(() => new Map());
+  const [serverErrorTraceId, setServerErrorTraceId] = useState<string | null>(null);
   const [enqueuedJobId, setEnqueuedJobId] = useState<string | null>(null);
 
   const resetModalState = () => {
@@ -168,6 +169,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
     setParsedRows([]);
     setBatchKey(createBatchKey());
     setServerRowErrors(new Map());
+    setServerErrorTraceId(null);
     setEnqueuedJobId(null);
   };
 
@@ -181,6 +183,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
       expenseApi.importDrafts({ batchKey: key, rows }),
     onSuccess: async (res) => {
       setServerRowErrors(new Map());
+      setServerErrorTraceId(null);
       setEnqueuedJobId(res.jobId);
       setStep(2);
       message.success(t('expenses.import.queued', { id: res.jobId.slice(0, 8) }));
@@ -189,6 +192,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
     onError: (err) => {
       const rowErrs = extractServerRowErrors(err);
       setServerRowErrors(rowErrs);
+      setServerErrorTraceId(err instanceof ApiError ? err.traceId ?? null : null);
     },
   });
 
@@ -208,6 +212,7 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
     }
     setParseError(null);
     setServerRowErrors(new Map());
+    setServerErrorTraceId(null);
     setInputText(csvText);
     setParsedRows(rows);
     setBatchKey(createBatchKey());
@@ -401,6 +406,14 @@ export const ExpenseImportModal: React.FC<ExpenseImportModalProps> = ({ open, on
                   : t('expenses.import.validSummary', { total: parsedRows.length, batchKey })
               }
             />
+            {serverErrorTraceId && (
+              <Alert
+                type="error"
+                showIcon
+                message={t('errors.requestFailed')}
+                description={t('errors.traceLabel', { traceId: serverErrorTraceId })}
+              />
+            )}
 
             <Table<ParsedImportRow>
               size="small"

@@ -1,4 +1,5 @@
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
+import { listRoles } from '@/api/permissions';
 import type {
   AddRoleMembersInput,
   AddRoleMembersResultDto,
@@ -23,11 +24,7 @@ export const permissionsApi = {
       'GET',
     ),
 
-  listRoles: (signal?: AbortSignal) =>
-    unwrapOpenApi<RoleDto[]>(
-      openapiClient.GET('/api/v1/roles', { signal }),
-      'GET',
-    ),
+  listRoles,
 
   createRole: (input: CreateRoleInput) =>
     unwrapOpenApi<RoleDto>(

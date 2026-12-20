@@ -20,7 +20,7 @@ const coreRoutes = [
   ['/system/settings', 'settings', '系统参数', 'SettingsPage'],
   ['/system/announcements', 'announcements', '公告管理', 'AnnouncementsPage'],
   ['/system/modules', 'modules', '模块管理', 'ModulesPage'],
-  ['/operations/schedules', 'schedules', '计划管理', 'SchedulesPage'],
+  ['/jobs/recurring', 'schedules', '定时任务', 'RecurringJobsPage'],
   ['/audit', 'audit', '审计日志', 'AuditLogPage'],
 ] as const;
 
@@ -33,7 +33,13 @@ const examples = [
 
 export const routes = full ? [...coreRoutes, ...examples] : coreRoutes;
 const accessibleRoutes = routes.map(([path, key, title, componentKey]) => ({
-  path, title, componentKey, menuId: key, code: `menu.${key}`, parentTitles: [], isVisible: path !== '/expenses/:id',
+  path,
+  title,
+  componentKey,
+  menuId: path === '/jobs/recurring' ? 'recurring_jobs' : key,
+  code: path === '/jobs/recurring' ? 'menu.recurring_jobs' : `menu.${key}`,
+  parentTitles: [],
+  isVisible: path !== '/expenses/:id',
 }));
 const operator: MockUserProfile = {
   id: 'operator', userName: 'operator', displayName: '林晓岚', roles: ['Owner'],
@@ -41,11 +47,11 @@ const operator: MockUserProfile = {
   permissions: [
     'departments.read', 'departments.manage', 'positions.read', 'users.read', 'users.manage',
     'roles.read', 'menus.read', 'dictionaries.manage', 'settings.manage', 'announcements.publish',
-    'modules.read', 'modules.manage', 'schedules.read', 'schedules.manage', 'audit.read',
+    'modules.read', 'modules.manage', 'jobs.recurring.manage', 'audit.read',
     ...(full ? ['expenses.read', 'expenses.create', 'expenses.approve', 'assets.read', 'assets.manage'] : []),
   ],
   buttonCodes: [
-    'btn.modules.manage', 'btn.departments.create', 'btn.users.create', 'btn.users.toggle', 'btn.settings.save', 'btn.schedules.manage', 'btn.announcements.publish',
+    'btn.modules.manage', 'btn.departments.create', 'btn.users.create', 'btn.users.toggle', 'btn.settings.save', 'btn.announcements.publish',
     ...(full ? ['btn.assets.create', 'btn.expenses.create', 'btn.expenses.approve', 'btn.expenses.reject'] : []),
   ],
   accessibleRoutes,
@@ -65,7 +71,7 @@ const personal = {
 };
 const notifications = [
   personal,
-  { id: 'expired', title: '', messageKey: 'schedule.expired', messageParams: { name: '月末归档' }, linkUrl: '/operations/schedules' },
+  { id: 'expired', title: '', messageKey: 'schedule.expired', messageParams: { name: '月末归档' }, linkUrl: '/jobs/recurring' },
   { id: 'legacy', title: '计划任务「旧报表」已过期未执行', messageKey: null, messageParams: {} },
   { id: 'unknown', title: '保留原始通知', messageKey: 'custom.notice', messageParams: {} },
   ...(full ? [{
@@ -73,8 +79,7 @@ const notifications = [
     messageParams: { applicantName: '顾南乔', amount: '328.50', currency: 'CNY' },
   }] : []),
 ].map((item) => ({ isRead: false, createdAtUtc: now, pendingAcknowledgement: false, ...item }));
-const scheduledJob = 'transfers.scheduled_positions_export';
-const jobs = [scheduledJob, ...(full ? ['ExpenseImport', 'ExpenseExport'] : [])].map((jobType, index) => ({
+const jobs = ['positions.export', ...(full ? ['ExpenseImport', 'ExpenseExport'] : [])].map((jobType, index) => ({
   id: `job-${index}`, jobType, status: 'Succeeded', progress: 100, attempts: 1, maxAttempts: 3, createdAtUtc: now,
 }));
 const draft = {
@@ -87,6 +92,10 @@ function list(items: unknown[]) {
 }
 
 const reads: Record<string, unknown> = {
+  '/setup/status': {
+    requiresSetup: false, setupWizardEnabled: false, requiresSetupToken: false,
+    edition: full ? 'Full' : 'Framework',
+  },
   '/auth/me': operator,
   '/auth/csrf': { token: 'mock-csrf', headerName: 'X-CSRF-TOKEN' },
   '/settings/public': { ...defaults, primaryColor: '#1890ff', hasCustomLogo: false },
@@ -136,14 +145,16 @@ const reads: Record<string, unknown> = {
     dependencies: ['core'], dependents: [], inFlightJobCount: 0, activeScheduleCount: 0,
     updatedAtUtc: now, updatedByName: '方清', reason: '部门扩容',
   }],
-  '/schedules/catalog': [{
-    jobType: scheduledJob, displayName: '定时导出岗位清单', moduleKey: 'transfers', currentPayloadVersion: 1,
-    executionIdentity: 'Owner', defaultMisfirePolicy: 'Skip', supportsOverlap: false, allowManualCreate: true,
+  '/recurring-tasks/templates': [{
+    templateKey: 'positions.export', displayName: '岗位导出', description: '导出岗位清单',
+    defaultCron: '0 9 * * 5', defaultPayloadJson: '{}', ownerModuleKey: 'organization', moduleEnabled: true,
   }],
-  '/schedules': list([{
-    id: 'schedule', name: '周五岗位汇总', jobType: scheduledJob, payloadVersion: 1, scheduleKind: 'Cron',
-    cronExpression: '0 9 * * 5', timezone: 'Asia/Shanghai', ownerId: operator.id, ownerName: operator.displayName,
-    executionIdentity: 'Owner', overlapPolicy: 'Skip', misfirePolicy: 'Skip', status: 'Active',
+  '/recurring-tasks': list([{
+    id: 'schedule', taskKey: 'positions.weekly-export', name: '周五岗位汇总', description: null,
+    templateKey: 'positions.export', templateDisplayName: '岗位导出', ownerModuleKey: 'organization',
+    templateAvailable: true, cronExpression: '0 9 * * 5', timezone: 'Asia/Shanghai', payloadJson: '{}',
+    isEnabled: true, isBuiltIn: false, lastTriggeredAtUtc: now, nextExecutionUtc: now,
+    createdAtUtc: now, updatedAtUtc: now,
   }]),
   '/audit-events': list([{
     id: 'audit', actorName: '邵一凡', action: 'users.create', resourceType: 'User', outcome: 'Success', traceId: 'audit-ok', createdAtUtc: now,
@@ -194,7 +205,8 @@ export const test = base.extend({
           return route.fulfill({ json: list(items) });
         }
         if (full && path === '/expenses') {
-          const pending = searchParams.get('pendingApproval') === 'true';
+          const pending = searchParams.get('PendingApproval') === 'true'
+            || searchParams.get('pendingApproval') === 'true';
           return route.fulfill({ json: list([pending ? {
             ...draft, id: 'pending-01', applicantId: 'other', applicantName: '顾南乔', status: 'PendingApproval',
             reason: '会务材料采购', submittedAtUtc: now,

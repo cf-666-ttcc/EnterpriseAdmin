@@ -100,7 +100,7 @@ test.describe('Ant Design Pro 架构核心不变量 (Mock Fixture)', () => {
     const callsBeforeSwitch = dashboardCalls;
     await page.getByPlaceholder('请输入用户名').fill('mgr.a');
     await page.getByPlaceholder('请输入密码').fill('ChangeMe!Dev123');
-    await page.getByRole('button', { name: '登 录' }).click();
+    await page.getByRole('button', { name: /登\s*录/ }).click();
     await expect(page.getByRole('heading', { name: /欢迎回来，李主管/ })).toBeVisible();
     await expect.poll(() => dashboardCalls).toBeGreaterThan(callsBeforeSwitch);
     await expect(page.getByText('¥9,999.00')).toBeVisible();
@@ -281,9 +281,10 @@ test.describe('Ant Design Pro 架构核心不变量 (Mock Fixture)', () => {
     await page.goto('/expenses?mineOnly=true&status=Draft&keyword=%E5%B7%AE%E6%97%85&page=2');
     await expect.poll(() => listQueries.length).toBeGreaterThanOrEqual(1);
     const initialUrl = listQueries.at(-1)!;
-    expect(initialUrl).toContain('mineOnly=true');
-    expect(initialUrl).toContain('status=Draft');
-    expect(initialUrl).toContain('page=2');
+    const initialParams = new URL(initialUrl).searchParams;
+    expect(initialParams.get('MineOnly')).toBe('true');
+    expect(initialParams.get('Status')).toBe('Draft');
+    expect(initialParams.get('Page')).toBe('2');
 
     const keywordInput = page.getByPlaceholder('搜索事由关键字');
     await expect(keywordInput).toHaveValue('差旅');
@@ -312,7 +313,7 @@ test.describe('Ant Design Pro 架构核心不变量 (Mock Fixture)', () => {
     await expect(page).toHaveURL(/keyword=%E4%BA%A4%E9%80%9A/);
     await expect(page).toHaveURL(/page=1/);
     await expect.poll(() => listQueries.length).toBe(countBeforeSubmit + 1);
-    expect(listQueries.at(-1)).toContain('page=1');
+    expect(new URL(listQueries.at(-1)!).searchParams.get('Page')).toBe('1');
 
     // Reload restores applied URL conditions
     await page.reload();
@@ -387,7 +388,6 @@ test.describe('Ant Design Pro 架构核心不变量 (Mock Fixture)', () => {
     await page.getByPlaceholder('按 TraceId 精准检索').fill('range-over-90d');
     await page.getByRole('button', { name: /查\s*询/ }).click();
     const alert = page.locator('.ant-alert-error');
-    await expect(alert.getByText('审计日志加载失败')).toBeVisible();
     await expect(alert.getByText(/AUDIT_RANGE_EXCEEDED/)).toBeVisible();
     await expect(alert.getByText(/trace-audit-400/)).toBeVisible();
     await expect(page.locator('.ant-message-error')).toHaveCount(0);

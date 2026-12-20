@@ -24,7 +24,7 @@ export interface UpdateSystemSettingsInput {
   rowVersions: Record<string, string | null>;
 }
 
-export type SiteDefaultsDto = Schemas['SiteDefaultsDto'];
+export type { SiteDefaultsDto } from '@/api/types';
 
 export type SettingGroupKey =
   | 'brand'
@@ -63,7 +63,7 @@ export type PublicBrandDto = Schemas['PublicBrandDto'];
 export type DictionaryReferenceSummaryDto = Schemas['DictionaryReferenceSummary'];
 export type DictionaryItemReferencesDto = Schemas['DictionaryItemReferencesDto'];
 
-export type UserSessionDto = Schemas['UserSessionDto'];
+export type { UserSessionDto } from '@/api/types';
 export type SessionSummaryDto = Schemas['SessionSummaryDto'];
 export type RevokeSessionsResultDto = Schemas['RevokeSessionsResultDto'];
 export type ClientIpInfoDto = Schemas['ClientIpInfoDto'];

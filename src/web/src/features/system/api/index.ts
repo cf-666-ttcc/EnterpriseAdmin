@@ -4,7 +4,7 @@ import {
   unwrapOpenApi,
 } from '@/api/openapiClient';
 import type { PagedResult } from '@/api/types';
-import type { StoredFileDto } from '@/features/profile/types';
+import type { StoredFileDto } from '@/api/types';
 import type {
   ClientIpInfoDto,
   CreateDictionaryTypeInput,
@@ -224,23 +224,4 @@ export const systemApi = {
       'POST',
     ),
 
-  listMySessions: (signal?: AbortSignal) =>
-    unwrapOpenApi<UserSessionDto[]>(
-      openapiClient.GET('/api/v1/me/sessions', { signal }),
-      'GET',
-    ),
-
-  revokeMySession: (id: string) =>
-    unwrapOpenApi<void>(
-      openapiClient.POST('/api/v1/me/sessions/{id}/revoke', {
-        params: { path: { id } },
-      }),
-      'POST',
-    ),
-
-  revokeMyOtherSessions: () =>
-    unwrapOpenApi<RevokeSessionsResultDto>(
-      openapiClient.POST('/api/v1/me/sessions/revoke-others'),
-      'POST',
-    ),
 };

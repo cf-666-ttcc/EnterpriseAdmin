@@ -18,7 +18,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useI18n } from '@/shared/i18n';
 import { formatApiErrorDescription } from '@/shared/utils/formErrors';
 import { useAuth } from '@/app/providers/AuthContext';
-import { organizationApi } from '@/features/organization/api';
+import { organizationDirectoryApi } from '@/api/organization';
 import { permissionsApi } from '../api';
 import { rolesKeys } from '../api/queryKeys';
 import type { RoleDto, RoleMemberDto } from '../types';
@@ -60,7 +60,7 @@ export const RoleMembersDrawer: React.FC<RoleMembersDrawerProps> = ({
     queryKey: ['roles', 'member-candidates', userSearch],
     enabled: Boolean(role) && canManageMembers,
     queryFn: ({ signal }) =>
-      organizationApi.listUsers(
+      organizationDirectoryApi.listUsers(
         { page: 1, pageSize: 30, keyword: userSearch.trim() || undefined, isActive: true },
         signal,
       ),

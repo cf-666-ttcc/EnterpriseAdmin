@@ -110,6 +110,12 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         services.AddScoped<NotificationService>();
         services.AddScoped<IInbox>(sp => sp.GetRequiredService<NotificationWriter>());
         services.AddScoped<SystemSettingsService>();
+        services.AddScoped<SystemSettingsCatalogQueries>();
+        services.AddScoped<ISystemSettingsCatalogReader, EfSystemSettingsCatalogReader>();
+        services.AddScoped<SystemSettingsHistoryQueries>();
+        services.AddScoped<ISystemSettingRevisionHistoryReader, EfSystemSettingRevisionHistoryReader>();
+        services.AddScoped<SystemSettingsGroupQueries>();
+        services.AddScoped<ISystemSettingsGroupReader, EfSystemSettingsGroupReader>();
         services.AddScoped<SystemSettingAdminService>();
         services.AddScoped<EfSystemSettingsReader>();
         services.AddScoped<ISystemSettingsReader>(sp => sp.GetRequiredService<EfSystemSettingsReader>());
@@ -289,6 +295,7 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         services.AddSingleton<ICacheRegionRegistration, SecurityPolicyCacheRegion>();
         services.AddScoped<UserSessionService>();
         services.AddScoped<IUserDeactivationHook, UserSessionDeactivationHook>();
+        services.AddScoped<IUserSessionCacheInvalidator, UserSessionCacheInvalidator>();
         services.AddSingleton<ICacheRegionRegistration, AuthSessionsCacheRegion>();
         services.AddSingleton<SetupStateCache>();
         services.AddScoped<SetupWizardService>();

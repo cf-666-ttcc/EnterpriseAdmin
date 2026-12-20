@@ -1,5 +1,6 @@
 import { openapiClient, unwrapOpenApi } from '@/api/openapiClient';
-import type { EnqueuedJobResponse } from '@/features/jobs/types';
+import { organizationDirectoryApi } from '@/api/organization';
+import type { EnqueuedJobResponse } from '@/api/types';
 import type {
   ImportPreview,
   PositionTask,
@@ -17,17 +18,13 @@ import type {
   UpdateUserInput,
   UpdateUserRolesInput,
   UserAssignmentHistoryDto,
-  UserListParams,
   UserSummaryDto,
 } from '../types';
 import type { PagedResult } from '@/api/types';
 
 export const organizationApi = {
-  getDepartmentTree: (signal?: AbortSignal) =>
-    unwrapOpenApi<DepartmentNode[]>(
-      openapiClient.GET('/api/v1/departments/tree', { signal }),
-      'GET',
-    ),
+  getDepartmentTree: organizationDirectoryApi.getDepartmentTree,
+  listUsers: organizationDirectoryApi.listUsers,
 
   createDepartment: (input: CreateDepartmentInput) =>
     unwrapOpenApi<DepartmentNode>(
@@ -203,25 +200,6 @@ export const organizationApi = {
         },
       }),
       'PATCH',
-    ),
-
-  listUsers: (params: UserListParams, signal?: AbortSignal) =>
-    unwrapOpenApi<PagedResult<UserSummaryDto>>(
-      openapiClient.GET('/api/v1/users', {
-        params: {
-          query: {
-            page: params.page ?? 1,
-            pageSize: params.pageSize ?? 20,
-            keyword: params.keyword,
-            departmentId: params.departmentId,
-            positionId: params.positionId,
-            isActive: params.isActive,
-            isLockedOut: params.isLockedOut,
-          },
-        },
-        signal,
-      }),
-      'GET',
     ),
 
   getUser: (id: string, signal?: AbortSignal) =>

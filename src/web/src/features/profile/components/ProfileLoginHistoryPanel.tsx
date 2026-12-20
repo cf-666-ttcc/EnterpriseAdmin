@@ -3,9 +3,8 @@ import { ProCard } from '@ant-design/pro-components/card';
 import { Button, Empty, Table, Tag, type TableColumnsType } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { auditApi } from '@/features/audit/api';
-import { loginLogsKeys } from '@/features/audit/api/queryKeys';
-import type { LoginLogDto } from '@/features/audit/types';
+import { auditApi, loginLogsKeys } from '@/features/audit';
+import type { LoginLogDto } from '@/features/audit';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
 

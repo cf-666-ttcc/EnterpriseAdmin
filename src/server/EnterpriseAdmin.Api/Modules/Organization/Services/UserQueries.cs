@@ -134,7 +134,7 @@ public sealed class UserQueries(
         }
 
         var roles = await userManager.GetRolesAsync(user);
-        return UserWriteService.MapUser(new UserSummaryMappingInput(
+        return UserSummaryMapper.Map(new UserSummaryMappingInput(
             user, user.Department?.Name, user.Position?.Name, roles, (timeProvider ?? TimeProvider.System).GetUtcNow()));
     }
 

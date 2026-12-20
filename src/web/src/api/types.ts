@@ -31,6 +31,27 @@ export type MenuNodeType = UserMenuNodeDto['type'];
 export type AccessibleRouteDto = Schemas['AccessibleRouteDto'];
 export type ModuleRuntimeStatus = Schemas['ModuleStatusDto']['status'];
 export type PublicBrandDto = Schemas['PublicBrandDto'];
+export type EnqueuedJobResponse = Schemas['EnqueuedJobResponse'];
+export type StoredFileDto = Schemas['StoredFileDto'];
+export type SiteDefaultsDto = Schemas['SiteDefaultsDto'];
+export type UserSessionDto = Schemas['UserSessionDto'];
+export type RevokeSessionsResultDto = Schemas['RevokeSessionsResultDto'];
+export type RoleDto = Schemas['RoleSummaryDto'];
+export type UserSummaryDto = Schemas['UserSummaryDto'];
+
+export type DepartmentNodeDto = Omit<Schemas['DepartmentNodeDto'], 'children'> & {
+  children: DepartmentNodeDto[];
+};
+
+export interface UserListParams {
+  page?: number;
+  pageSize?: number;
+  keyword?: string;
+  departmentId?: string;
+  positionId?: string;
+  isActive?: boolean;
+  isLockedOut?: boolean;
+}
 
 /**
  * Current authenticated user, dynamic DB menus, button codes, and UI permission codes from GET /api/v1/auth/me.

@@ -1,5 +1,7 @@
 import type { components } from '@openapi-schema';
-import type { SiteDefaultsDto } from '@/features/system/types';
+import type { SiteDefaultsDto } from '@/api/types';
+
+export type { StoredFileDto } from '@/api/types';
 
 type Schemas = components['schemas'];
 
@@ -37,5 +39,3 @@ export type PatchPreferenceGroupInput = Omit<Schemas['PatchPreferenceGroupReques
   resetToDefault?: boolean;
   values?: Record<string, unknown> | null;
 };
-
-export type StoredFileDto = Schemas['StoredFileDto'];

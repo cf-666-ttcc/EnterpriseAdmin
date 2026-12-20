@@ -5,7 +5,7 @@
 import type { components } from './openapi.generated';
 import type { Expect, IsAssignable, IsRequestContract, IsResponseContract, Widen } from './contractCheck';
 import type { PagedResult } from '@/api/types';
-import type { JobEnqueuedResponse } from '@/features/jobs/types';
+import type { EnqueuedJobResponse as JobEnqueuedResponse } from '@/api/types';
 import type {
   CreateExpenseInput,
   ExpenseActionDto,

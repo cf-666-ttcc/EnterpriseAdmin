@@ -16,53 +16,41 @@ namespace EnterpriseAdmin.Api.Modules;
 /// <summary>Static composition registry. Kept separate from business-only module manifests.</summary>
 public static class ModuleRegistrationCatalog
 {
-    public static void RegisterServices(string moduleKey, IServiceCollection services)
-    {
-        switch (moduleKey)
-        {
-            case "core": return;
-            case "announcements": AnnouncementsModule.RegisterServices(services); break;
-            case "audit": AuditModule.RegisterServices(services); break;
-            case "files": FilesModule.RegisterServices(services); break;
-            case "jobs": JobsModule.RegisterServices(services); break;
-            case "monitoring": MonitoringModule.RegisterServices(services); break;
-            case "organization": OrganizationModule.RegisterServices(services); break;
-            case "permissions": PermissionsModule.RegisterServices(services); break;
-            case "profile": ProfileModule.RegisterServices(services); break;
-            case "system": SystemModule.RegisterServices(services); break;
-            case "transfers": TransfersModule.RegisterServices(services); break;
-#if INCLUDE_EXAMPLE_MODULES
-            case "assets": Assets.AssetsModule.RegisterServices(services); break;
-            case "expenses": Expenses.ExpensesModule.RegisterServices(services); break;
-#endif
-            default: throw new InvalidOperationException($"No service registration exists for module '{moduleKey}'.");
-        }
-    }
+    private sealed record ModuleRegistration(
+        Action<IServiceCollection> RegisterServices,
+        Action<ModelBuilder> ConfigureModel);
 
-    public static void ConfigureModel(string moduleKey, ModelBuilder model)
-    {
-        switch (moduleKey)
+    private static readonly IReadOnlyDictionary<string, ModuleRegistration> Registrations =
+        new Dictionary<string, ModuleRegistration>(StringComparer.Ordinal)
         {
-            case "core":
-                break;
-            case "announcements": AnnouncementsModule.ConfigureModel(model); break;
-            case "audit": AuditModule.ConfigureModel(model); break;
-            case "jobs": JobsModule.ConfigureModel(model); break;
-            case "monitoring": MonitoringModule.ConfigureModel(model); break;
-            case "organization": OrganizationModule.ConfigureModel(model); break;
-            case "permissions": PermissionsModule.ConfigureModel(model); break;
-            case "profile": ProfileModule.ConfigureModel(model); break;
-            case "system": SystemModule.ConfigureModel(model); break;
+            ["core"] = new(static _ => { }, static _ => { }),
+            ["announcements"] = new(AnnouncementsModule.RegisterServices, AnnouncementsModule.ConfigureModel),
+            ["audit"] = new(AuditModule.RegisterServices, AuditModule.ConfigureModel),
+            ["files"] = new(FilesModule.RegisterServices, static _ => { }),
+            ["jobs"] = new(JobsModule.RegisterServices, JobsModule.ConfigureModel),
+            ["monitoring"] = new(MonitoringModule.RegisterServices, MonitoringModule.ConfigureModel),
+            ["organization"] = new(OrganizationModule.RegisterServices, OrganizationModule.ConfigureModel),
+            ["permissions"] = new(PermissionsModule.RegisterServices, PermissionsModule.ConfigureModel),
+            ["profile"] = new(ProfileModule.RegisterServices, ProfileModule.ConfigureModel),
+            ["system"] = new(SystemModule.RegisterServices, SystemModule.ConfigureModel),
+            ["transfers"] = new(TransfersModule.RegisterServices, TransfersModule.ConfigureModel),
 #if INCLUDE_EXAMPLE_MODULES
-            case "assets": Assets.AssetsModule.ConfigureModel(model); break;
-            case "expenses": Expenses.ExpensesModule.ConfigureModel(model); break;
+            ["assets"] = new(Assets.AssetsModule.RegisterServices, Assets.AssetsModule.ConfigureModel),
+            ["expenses"] = new(Expenses.ExpensesModule.RegisterServices, Expenses.ExpensesModule.ConfigureModel),
 #endif
-            case "files":
-                break;
-            case "transfers":
-                TransfersModule.ConfigureModel(model);
-                break;
-            default: throw new InvalidOperationException($"No model registration exists for module '{moduleKey}'.");
-        }
-    }
+        };
+
+    public static IReadOnlyCollection<string> RegisteredModuleKeys { get; } =
+        Array.AsReadOnly(Registrations.Keys.ToArray());
+
+    public static void RegisterServices(string moduleKey, IServiceCollection services) =>
+        GetRegistration(moduleKey).RegisterServices(services);
+
+    public static void ConfigureModel(string moduleKey, ModelBuilder model) =>
+        GetRegistration(moduleKey).ConfigureModel(model);
+
+    private static ModuleRegistration GetRegistration(string moduleKey) =>
+        Registrations.TryGetValue(moduleKey, out var registration)
+            ? registration
+            : throw new InvalidOperationException($"No module registration exists for '{moduleKey}'.");
 }

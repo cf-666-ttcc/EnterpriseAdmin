@@ -3,6 +3,7 @@ import {
   openapiClient,
   unwrapOpenApi,
 } from '@/api/openapiClient';
+import type { RevokeSessionsResultDto, UserSessionDto } from '@/api/types';
 import type {
   PatchPreferenceGroupInput,
   PreferenceGroupDto,
@@ -78,5 +79,25 @@ export const profileApi = {
         suppressUnauthorizedHandler: options?.suppressUnauthorizedHandler,
         suppressGlobalError: options?.suppressGlobalError,
       },
+    ),
+
+  listMySessions: (signal?: AbortSignal) =>
+    unwrapOpenApi<UserSessionDto[]>(
+      openapiClient.GET('/api/v1/me/sessions', { signal }),
+      'GET',
+    ),
+
+  revokeMySession: (id: string) =>
+    unwrapOpenApi<void>(
+      openapiClient.POST('/api/v1/me/sessions/{id}/revoke', {
+        params: { path: { id } },
+      }),
+      'POST',
+    ),
+
+  revokeMyOtherSessions: () =>
+    unwrapOpenApi<RevokeSessionsResultDto>(
+      openapiClient.POST('/api/v1/me/sessions/revoke-others'),
+      'POST',
     ),
 };

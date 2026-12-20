@@ -91,7 +91,7 @@ test('费用导入分步流程校验错误行、支持文件/粘贴并在失败�
   await submit.click();
   await expect.poll(() => requests.length).toBe(1);
   await expect(dialog.getByText('事由触发服务端复核')).toBeVisible();
-  await expect(dialog.getByText(/trace-import-retry-1/)).toBeVisible();
+  await expect(dialog.getByText('追踪编号：trace-import-retry-1')).toBeVisible();
   await expect(page.locator('.ant-message-error')).toHaveCount(0);
 
   await submit.click();

@@ -3,11 +3,11 @@ import React, { useMemo, useState } from 'react';
 import { ModalForm, ProFormSelect } from '@ant-design/pro-components/form';
 import { Alert, App as AntdApp } from 'antd';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { listRoles } from '@/api/permissions';
+import { rolesKeys } from '@/api/queryKeys';
 import { organizationApi } from '../api';
 import type { UserSummaryDto } from '../types';
 import { usersKeys } from '../api/queryKeys';
-import { permissionsApi } from '@/features/permissions/api';
-import { rolesKeys } from '@/features/permissions/api/queryKeys';
 
 export interface UserRolesModalProps {
   user: UserSummaryDto | null;
@@ -38,7 +38,7 @@ export const UserRolesModal: React.FC<UserRolesModalProps> = React.memo(({
   // Load roles on demand when role-assignment modal is open
   const rolesQuery = useQuery({
     queryKey: rolesKeys.all,
-    queryFn: ({ signal }) => permissionsApi.listRoles(signal),
+    queryFn: ({ signal }) => listRoles(signal),
     enabled: Boolean(user) && canManage && canReadRoles,
   });
 

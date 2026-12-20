@@ -19,14 +19,6 @@ public sealed class SystemSettingAdminService(
     TimeProvider clock,
     ISystemSettingsReader settingsReader)
 {
-    public async Task<IReadOnlyList<SystemSettingDto>> GetAllAsync(CancellationToken ct)
-    {
-        var saved = await db.SystemSettings
-            .AsNoTracking()
-            .ToDictionaryAsync(setting => setting.Key, ct);
-        return BuildDtos(saved);
-    }
-
     public Task<SiteDefaultsDto> GetSiteDefaultsAsync(CancellationToken ct) =>
         settingsReader.GetSiteDefaultsAsync(ct);
 

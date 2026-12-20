@@ -284,7 +284,10 @@ jobs:
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_framework_e2e;Username=ea_fw_user;Password=ea_fw_test_password
           Scheduler__PollIntervalSeconds: '2'
           ASPNETCORE_URLS: http://127.0.0.1:5000
-          RateLimiting__LoginPermitLimit: "100"
+          RateLimiting__LoginPermitLimit: "1000"
+          RateLimiting__ApiPermitLimit: "1000"
+          RateLimiting__ExportPermitLimit: "1000"
+          RateLimiting__ImportPermitLimit: "1000"
           E2E_BASE_URL: http://127.0.0.1:5000
           E2E_EDITION: framework
           E2E_SEED_PASSWORD: ${{ env.SEED_DEFAULT_PASSWORD }}
@@ -398,7 +401,10 @@ jobs:
           ASPNETCORE_ENVIRONMENT: Development
           ASPNETCORE_URLS: http://127.0.0.1:5000
           OpenApi__Enabled: 'true'
-          RateLimiting__LoginPermitLimit: '100'
+          RateLimiting__LoginPermitLimit: '1000'
+          RateLimiting__ApiPermitLimit: '1000'
+          RateLimiting__ExportPermitLimit: '1000'
+          RateLimiting__ImportPermitLimit: '1000'
           ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5432;Database=enterprise_admin_e2e;Username=ea_e2e_user;Password=ea_e2e_test_password
           SEED_DEFAULT_PASSWORD: ChangeMe!Dev123
         run: |
