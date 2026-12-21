@@ -4,9 +4,9 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Application;
 using EnterpriseAdmin.Api.Modules.Audit.Controllers;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Persistence;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
@@ -171,13 +171,11 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         await db.SaveChangesAsync();
 
         var auth = new TogglePermissionAuthScope(ownerId, allowAuditRead: true);
-        var auditWriter = new AuditWriter(db, timeProvider: clock);
         var queries = new AuditEventQueries(new EfAuditEventReader(db), auth, clock);
         var exportJob = new AuditExportJob(
             runner: null!,
             dispatcher: null!,
             authScope: auth,
-            auditWriter: auditWriter,
             queries: queries,
             options: Options.Create(new ExportsOptions { MaxRows = 100 }),
             timeProvider: clock);
@@ -206,7 +204,8 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         // Revoking audit.read blocks both download and execution
         auth.AllowAuditRead = false;
         var dlErr = await Assert.ThrowsAsync<ApiException>(() =>
-            exportJob.EvaluateDownloadsAsync(ownerId, AuditExportJob.JobType, [new JobResultRequest(job.Id, job.PayloadJson)], CancellationToken.None));
+            exportJob.EvaluateDownloadsAsync(ownerId, AuditExportJob.JobType,
+                [new JobResultRequest(job.Id, job.PayloadJson)], CancellationToken.None));
         Assert.Equal("EXPORT_PERMISSION_REVOKED", dlErr.Code);
 
         await Assert.ThrowsAsync<PermanentJobException>(() => exportJob.ExecuteAsync(job, CancellationToken.None));
@@ -221,12 +220,15 @@ public sealed class Phase4AuditAndLoginLogUnitTests
         var userId = Guid.CreateVersion7();
 
         var writer = new LoginLogWriter(db, timeProvider: clock);
-        await writer.WriteAsync(userId, "alice", "Alice", LoginEventTypes.LoginSuccess, null, "10.1.1.1",
-            "Mozilla/5.0 (Windows NT 10.0) Chrome/132.0.0.0", Guid.CreateVersion7(), "tr-1");
-        await writer.WriteAsync(userId, "alice", "Alice", LoginEventTypes.LoginFailure, "INVALID_CREDENTIALS", "10.1.1.9",
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/131.0", null, "tr-2");
-        await writer.WriteAsync(userId, "alice", "Alice", LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", "10.1.1.9",
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/131.0", null, "tr-3");
+        await writer.WriteAsync(new LoginLogWriteCommand(
+            userId, "alice", "Alice", LoginEventTypes.LoginSuccess, null, "10.1.1.1",
+            "Mozilla/5.0 (Windows NT 10.0) Chrome/132.0.0.0", Guid.CreateVersion7(), "tr-1"));
+        await writer.WriteAsync(new LoginLogWriteCommand(
+            userId, "alice", "Alice", LoginEventTypes.LoginFailure, "INVALID_CREDENTIALS", "10.1.1.9",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/131.0", null, "tr-2"));
+        await writer.WriteAsync(new LoginLogWriteCommand(
+            userId, "alice", "Alice", LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", "10.1.1.9",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Firefox/131.0", null, "tr-3"));
 
         var auth = new TogglePermissionAuthScope(userId, allowAuditRead: true);
         var queries = new LoginLogQueries(new EfLoginLogReader(db), auth, clock);

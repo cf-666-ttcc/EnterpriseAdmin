@@ -68,17 +68,16 @@ public sealed class IpAllowlistMiddleware(RequestDelegate next, IConfiguration c
             var loginLogWriter = context.RequestServices.GetService<ILoginLogWriter>();
             if (loginLogWriter is not null)
             {
-                await loginLogWriter.WriteAsync(
-                    userId: null,
-                    userName: string.Empty,
-                    displayName: null,
-                    eventType: LoginEventTypes.LoginFailure,
-                    failureCode: "IP_BLOCKED",
-                    clientIp: clientIp,
-                    userAgent: context.Request.Headers.UserAgent.ToString(),
-                    sessionId: null,
-                    traceId: context.TraceIdentifier,
-                    ct: context.RequestAborted);
+                await loginLogWriter.WriteAsync(new LoginLogWriteCommand(
+                    null,
+                    string.Empty,
+                    null,
+                    LoginEventTypes.LoginFailure,
+                    "IP_BLOCKED",
+                    clientIp,
+                    context.Request.Headers.UserAgent.ToString(),
+                    null,
+                    context.TraceIdentifier), context.RequestAborted);
             }
             return;
         }

@@ -70,8 +70,6 @@ public sealed class AuthController(AuthService authService, IAntiforgery antifor
         var userId = User.GetRequiredUserId();
         User.TryGetSessionId(out var currentSessionId);
         return Ok(await authService.GetCurrentUserAsync(
-            userId,
-            ct,
-            currentSessionId == Guid.Empty ? null : currentSessionId));
+            userId, ct, currentSessionId == Guid.Empty ? null : currentSessionId));
     }
 }

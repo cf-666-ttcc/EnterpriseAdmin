@@ -1,6 +1,5 @@
 using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.CacheManagement.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System;
@@ -9,7 +8,6 @@ namespace EnterpriseAdmin.Api.Modules.CacheManagement.Services;
 
 public sealed class CacheManagementService(
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     ICacheRegionRegistry registry,
     ICacheBackendDiagnostics diagnostics,
     ICacheTelemetryTracker telemetry,
@@ -108,25 +106,7 @@ public sealed class CacheManagementService(
 
         await region.EvictAllAsync(serviceProvider, ct);
         telemetry.RecordManualEviction(region.Descriptor.Key, nowUtc, actor.UserName);
-
-        await auditWriter.WriteImmediateAsync(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.UserName,
-                "cache.evict_region",
-                "CacheRegion",
-                region.Descriptor.Key,
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["cacheRegion"] = region.Descriptor.Key,
-                    ["cacheEvictScope"] = "region"
-                }
-            ),
-
-            ct
-        );
+        _ = traceId;
 
         return new CacheOperationResultDto(
             Operation: "evict_region",
@@ -171,26 +151,7 @@ public sealed class CacheManagementService(
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         telemetry.RecordManualEviction(region.Descriptor.Key, nowUtc, actor.UserName);
-
-        await auditWriter.WriteImmediateAsync(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.UserName,
-                "cache.evict_target",
-                "CacheRegion",
-                region.Descriptor.Key,
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["cacheRegion"] = region.Descriptor.Key,
-                    ["cacheTargetId"] = targetId,
-                    ["cacheEvictScope"] = "target"
-                }
-            ),
-
-            ct
-        );
+        _ = traceId;
 
         return new CacheOperationResultDto(
             Operation: "evict_target",
@@ -219,25 +180,7 @@ public sealed class CacheManagementService(
         await region.WarmupAsync(serviceProvider, ct);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         telemetry.RecordWarmup(region.Descriptor.Key);
-
-        await auditWriter.WriteImmediateAsync(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.UserName,
-                "cache.warmup_region",
-                "CacheRegion",
-                region.Descriptor.Key,
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["cacheRegion"] = region.Descriptor.Key,
-                    ["cacheEvictScope"] = "warmup"
-                }
-            ),
-
-            ct
-        );
+        _ = (actor, traceId);
 
         return new CacheOperationResultDto(
             Operation: "warmup_region",
@@ -263,25 +206,7 @@ public sealed class CacheManagementService(
         }
 
         await diagnostics.CompactAsync(ct);
-
-        await auditWriter.WriteImmediateAsync(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.UserName,
-                "cache.evict_all",
-                "CacheRegion",
-                "*",
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["cacheEvictScope"] = "all",
-                    ["cacheAffectedRegions"] = string.Join(',', affected)
-                }
-            ),
-
-            ct
-        );
+        _ = traceId;
 
         return new CacheOperationResultDto(
             Operation: "evict_all",
@@ -311,25 +236,7 @@ public sealed class CacheManagementService(
             warmed.Add(region.Descriptor.Key);
         }
 
-        await auditWriter.WriteImmediateAsync(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.UserName,
-                "cache.warmup_all",
-                "CacheRegion",
-                "*",
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["cacheEvictScope"] = "warmup_all",
-                    ["cacheAffectedRegions"] = string.Join(',', warmed)
-                }
-            ),
-
-            ct
-        );
-
+        _ = (actor, traceId);
         return new CacheOperationResultDto(
             Operation: "warmup_all",
             AffectedRegions: warmed,

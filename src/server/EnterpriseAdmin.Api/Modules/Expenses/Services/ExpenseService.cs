@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Modules.Expenses.Contracts;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Expenses.Domain;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
@@ -28,7 +27,6 @@ public sealed class ExpenseService : IExpenseService
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly IIntegrationEventBus _eventBus;
     private readonly IInbox _notifications;
     private readonly TimeProvider _timeProvider;
@@ -36,14 +34,12 @@ public sealed class ExpenseService : IExpenseService
     public ExpenseService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         IInbox notifications,
         IIntegrationEventBus eventBus,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _notifications = notifications;
         _eventBus = eventBus;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -90,24 +86,7 @@ public sealed class ExpenseService : IExpenseService
             ActorName = userContext.DisplayName,
             CreatedAtUtc = utcNow
         });
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.create",
-                "ExpenseRequest",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["amount"] = MoneyValidator.FormatAmount(amount),
-                    ["currency"] = currency,
-                    ["departmentId"] = entity.DepartmentIdSnapshot
-                }
-            )
-        );
+        _ = traceId;
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -143,24 +122,7 @@ public sealed class ExpenseService : IExpenseService
         expense.Reason = request.Reason.Trim();
         expense.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         expense.RowVersion = Guid.NewGuid();
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.update",
-                "ExpenseRequest",
-                expense.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["amount"] = MoneyValidator.FormatAmount(expense.Amount),
-                    ["currency"] = expense.Currency,
-                    ["departmentId"] = expense.DepartmentIdSnapshot
-                }
-            )
-        );
+        _ = (userContext, traceId);
 
         await _dbContext.SaveChangesAsync(ct);
         return MapToDto(expense);
@@ -191,7 +153,6 @@ public sealed class ExpenseService : IExpenseService
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
 
-        var fromStatus = expense.Status.ToString();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         ExpenseStateMachine.Submit(expense, currentUserId, userContext.DepartmentId.Value, request.RowVersion, utcNow);
 
@@ -204,24 +165,7 @@ public sealed class ExpenseService : IExpenseService
             ActorName = userContext.DisplayName,
             CreatedAtUtc = utcNow
         });
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.submit",
-                "ExpenseRequest",
-                expense.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fromStatus"] = fromStatus,
-                    ["toStatus"] = expense.Status.ToString(),
-                    ["departmentId"] = expense.DepartmentIdSnapshot
-                }
-            )
-        );
+        _ = traceId;
 
         await _eventBus.SaveAndPublishAsync(
             _dbContext,
@@ -257,34 +201,8 @@ public sealed class ExpenseService : IExpenseService
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
 
-        var fromStatus = expense.Status.ToString();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        try
-        {
-            ExpenseStateMachine.Approve(expense, currentUserId, request.RowVersion, utcNow);
-        }
-        catch (ApiException ex) when (ex.Code == "EXPENSE_SELF_APPROVAL_FORBIDDEN")
-        {
-            await _auditWriter.WriteImmediateAsync(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    currentUserId,
-                    userContext.DisplayName,
-                    "expenses.approve",
-                    "ExpenseRequest",
-                    expense.Id.ToString(),
-                    "Denied",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["failureCode"] = ex.Code,
-                        ["departmentId"] = expense.DepartmentIdSnapshot
-                    }
-                ),
-
-                ct
-            );
-            throw;
-        }
+        ExpenseStateMachine.Approve(expense, currentUserId, request.RowVersion, utcNow);
 
         _dbContext.ExpenseActions.Add(new ExpenseAction
         {
@@ -296,24 +214,7 @@ public sealed class ExpenseService : IExpenseService
             Reason = request.Reason?.Trim(),
             CreatedAtUtc = utcNow
         });
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.approve",
-                "ExpenseRequest",
-                expense.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fromStatus"] = fromStatus,
-                    ["toStatus"] = expense.Status.ToString(),
-                    ["departmentId"] = expense.DepartmentIdSnapshot
-                }
-            )
-        );
+        _ = traceId;
 
         _notifications.Stage(new StageNotificationCommand(
             expense.ApplicantId,
@@ -347,34 +248,8 @@ public sealed class ExpenseService : IExpenseService
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
 
-        var fromStatus = expense.Status.ToString();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
-        try
-        {
-            ExpenseStateMachine.Reject(expense, currentUserId, request.Reason, request.RowVersion, utcNow);
-        }
-        catch (ApiException ex) when (ex.Code == "EXPENSE_SELF_APPROVAL_FORBIDDEN")
-        {
-            await _auditWriter.WriteImmediateAsync(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    currentUserId,
-                    userContext.DisplayName,
-                    "expenses.reject",
-                    "ExpenseRequest",
-                    expense.Id.ToString(),
-                    "Denied",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["failureCode"] = ex.Code,
-                        ["departmentId"] = expense.DepartmentIdSnapshot
-                    }
-                ),
-
-                ct
-            );
-            throw;
-        }
+        ExpenseStateMachine.Reject(expense, currentUserId, request.Reason, request.RowVersion, utcNow);
 
         _dbContext.ExpenseActions.Add(new ExpenseAction
         {
@@ -386,24 +261,7 @@ public sealed class ExpenseService : IExpenseService
             Reason = request.Reason!.Trim(),
             CreatedAtUtc = utcNow
         });
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.reject",
-                "ExpenseRequest",
-                expense.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fromStatus"] = fromStatus,
-                    ["toStatus"] = expense.Status.ToString(),
-                    ["reason"] = request.Reason!.Trim()
-                }
-            )
-        );
+        _ = traceId;
 
         _notifications.Stage(new StageNotificationCommand(
             expense.ApplicantId,
@@ -443,7 +301,6 @@ public sealed class ExpenseService : IExpenseService
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
 
-        var fromStatus = expense.Status.ToString();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         ExpenseStateMachine.Withdraw(expense, currentUserId, request.RowVersion, utcNow);
 
@@ -457,23 +314,7 @@ public sealed class ExpenseService : IExpenseService
             Reason = request.Reason?.Trim(),
             CreatedAtUtc = utcNow
         });
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.withdraw",
-                "ExpenseRequest",
-                expense.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fromStatus"] = fromStatus,
-                    ["toStatus"] = expense.Status.ToString()
-                }
-            )
-        );
+        _ = traceId;
 
         await _dbContext.SaveChangesAsync(ct);
         return MapToDto(expense);
@@ -497,7 +338,6 @@ public sealed class ExpenseService : IExpenseService
             throw ApiException.NotFound("EXPENSE_NOT_FOUND", "费用申请不存在或无权访问");
         }
 
-        var fromStatus = expense.Status.ToString();
         var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         ExpenseStateMachine.SoftDelete(expense, currentUserId, rowVersion, utcNow);
 
@@ -510,23 +350,7 @@ public sealed class ExpenseService : IExpenseService
             ActorName = userContext.DisplayName,
             CreatedAtUtc = utcNow
         });
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                userContext.DisplayName,
-                "expenses.delete",
-                "ExpenseRequest",
-                expense.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["fromStatus"] = fromStatus,
-                    ["departmentId"] = expense.DepartmentIdSnapshot
-                }
-            )
-        );
+        _ = traceId;
 
         await _dbContext.SaveChangesAsync(ct);
     }

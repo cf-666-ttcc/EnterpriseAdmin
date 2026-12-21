@@ -207,10 +207,7 @@ internal sealed class AuditJobTraceReader(
         try
         {
             var decisions = await access.EvaluateDownloadsAsync(
-                viewerUserId,
-                job.JobType,
-                [new JobResultRequest(job.Id, job.PayloadJson)],
-                ct);
+                viewerUserId, job.JobType, [new JobResultRequest(job.Id, job.PayloadJson)], ct);
             if (!decisions.TryGetValue(job.Id, out var decision) || decision.Denial is not null)
             {
                 return new JobResultFileEntryDto(true, file.Id, "Restricted", false, null, null, null);

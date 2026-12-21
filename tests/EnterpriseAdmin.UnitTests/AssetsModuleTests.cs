@@ -31,7 +31,7 @@ public sealed class AssetsModuleTests
 
     private static AssetsController CreateController(AppDbContext db, Guid userId)
     {
-        var controller = new AssetsController(new AssetService(db, new AuthorizationScopeService(db), new AuditWriter(db), new EfDepartmentDirectoryReader(db)));
+        var controller = new AssetsController(new AssetService(db, new AuthorizationScopeService(db), new EfDepartmentDirectoryReader(db)));
         var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, userId.ToString())], "Test");
         controller.ControllerContext = new ControllerContext
         {
@@ -148,11 +148,6 @@ public sealed class AssetsModuleTests
         var assetADeactivated = Assert.IsType<AssetDetailDto>(deactivatedObj.Value);
         Assert.False(assetADeactivated.IsActive);
 
-        var audits = await db.AuditEvents.Where(a => a.ResourceType == "Asset").Select(a => a.Action).ToListAsync();
-        Assert.Contains("asset.created", audits);
-        Assert.Contains("asset.updated", audits);
-        Assert.Contains("asset.deactivated", audits);
-
         // Cross-dept delete -> 404
         var exDeleteB = await Assert.ThrowsAsync<ApiException>(() =>
             mgrAController.Delete(assetB.Id, assetB.RowVersion.ToString(), CancellationToken.None));
@@ -181,6 +176,5 @@ public sealed class AssetsModuleTests
         Assert.True(storedDeleted.IsDeleted);
         Assert.Equal(userA.Id, storedDeleted.DeletedByUserId);
         Assert.NotNull(storedDeleted.DeletedAtUtc);
-        Assert.Contains("asset.deleted", await db.AuditEvents.Where(a => a.ResourceType == "Asset").Select(a => a.Action).ToListAsync());
     }
 }

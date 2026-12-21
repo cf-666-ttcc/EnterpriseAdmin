@@ -247,7 +247,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), new AuditWriter(db, timeProvider: clock), [], fileStorage: null, timeProvider: clock);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), [], fileStorage: null, timeProvider: clock);
         var purposes = fileCenter.GetPurposes();
         Assert.False(purposes.FileStorageEnabled);
 
@@ -353,7 +353,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         Assert.Equal(400, capEx.StatusCode);
 
         // Restore rejects recycled file past its 24h retention window
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), new AuditWriter(db, timeProvider: clock), [], storage, clock);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), [], storage, clock);
         var expEx = await Assert.ThrowsAsync<ApiException>(() =>
             fileCenter.RestoreMineAsync(new UserFileCommand(user.Id, expiredDeleted.Id, "trace-expired-restore"), default));
         Assert.Equal(409, expEx.StatusCode);

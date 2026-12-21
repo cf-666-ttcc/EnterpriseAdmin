@@ -235,9 +235,9 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
 
     public override async ValueTask DisposeAsync()
     {
-        if (_schemaCreated)
+        try
         {
-            if (_hostInitialized)
+            if (_schemaCreated && _hostInitialized)
             {
                 var storage = Services.GetService<IFileStorage>();
                 if (storage is not null)
@@ -249,6 +249,15 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
                     }
                 }
             }
+        }
+        finally
+        {
+            // Stop the app and its structured-log worker before dropping this fixture's schema.
+            await base.DisposeAsync();
+        }
+
+        if (_schemaCreated)
+        {
             // Only this fixture's randomly named schema belongs to the test run.
             await using var connection = new NpgsqlConnection(ConnectionString);
             await connection.OpenAsync();
@@ -262,7 +271,6 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
             NpgsqlConnection.ClearPool(connection);
             _schemaCreated = false;
         }
-        await base.DisposeAsync();
     }
 
     public AppDbContext CreateDb()

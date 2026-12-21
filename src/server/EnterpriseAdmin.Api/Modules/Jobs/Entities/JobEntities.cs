@@ -1,6 +1,8 @@
+using EnterpriseAdmin.Api.Common.Files;
+
 namespace EnterpriseAdmin.Api.Modules.Jobs.Entities;
 
-public sealed class StoredFile
+public sealed class StoredFile : IStoredFileLifecycleSnapshot
 {
     public Guid Id { get; set; }
     public string StorageKey { get; set; } = string.Empty;

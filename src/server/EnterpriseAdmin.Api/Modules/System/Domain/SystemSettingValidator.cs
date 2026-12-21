@@ -44,6 +44,7 @@ public sealed partial class SystemSettingValidator
     public const string GroupMonitoring = "monitoring";
     public const string GroupMaintenance = "maintenance";
     public const string GroupSecurity = "security";
+    public const string GroupLogging = "logging";
     public const string GroupRetention = "retention";
     public const string GroupGeneral = "general";
 
@@ -77,14 +78,30 @@ public sealed partial class SystemSettingValidator
     public const string SessionAbsoluteTimeoutHours = "SessionAbsoluteTimeoutHours";
     public const string AdminIpAllowlist = "AdminIpAllowlist";
 
+    // Logging collection group
+    public const string RequestLogMode = "RequestLogMode";
+    public const string SlowRequestThresholdMs = "SlowRequestThresholdMs";
+    public const string DiffLogEnabled = "DiffLogEnabled";
+    public const string ExceptionLogRecord4xx = "ExceptionLogRecord4xx";
+
     // Data retention group
     public const string RetentionCleanupEnabled = "RetentionCleanupEnabled";
     public const string AuditRetentionDays = "AuditRetentionDays";
     public const string LoginLogRetentionDays = "LoginLogRetentionDays";
+    public const string ExceptionLogRetentionDays = "ExceptionLogRetentionDays";
+    public const string DiffLogRetentionDays = "DiffLogRetentionDays";
+    public const string RequestLogRetentionDays = "RequestLogRetentionDays";
+    public const string MessageLogRetentionDays = "MessageLogRetentionDays";
+    public const string EventLogRetentionDays = "EventLogRetentionDays";
+    public const string FileLogRetentionDays = "FileLogRetentionDays";
     public const string RevokedSessionRetentionDays = "RevokedSessionRetentionDays";
     public const string ReadNotificationRetentionDays = "ReadNotificationRetentionDays";
     public const string JobExecutionRetentionDays = "JobExecutionRetentionDays";
     public const string MonitoringSampleRetentionDays = "MonitoringSampleRetentionDays";
+
+    public const string DefaultRequestLogMode = "mutations_and_errors";
+    public static readonly IReadOnlySet<string> SupportedRequestLogModes =
+        new HashSet<string>(["off", "mutations_and_errors", "all"], StringComparer.OrdinalIgnoreCase);
 
     public const string DefaultMaintenanceMessage = "系统正在例行维护，请稍后再试。";
     public const string DefaultSiteBannerLevel = "info";
@@ -95,7 +112,7 @@ public sealed partial class SystemSettingValidator
     public static readonly Guid BrandLogoResourceId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
     public static readonly IReadOnlyList<string> OrderedGroups =
-        [GroupBrand, GroupRegional, GroupFiles, GroupMessaging, GroupMonitoring, GroupMaintenance, GroupSecurity, GroupRetention];
+        [GroupBrand, GroupRegional, GroupFiles, GroupMessaging, GroupMonitoring, GroupMaintenance, GroupSecurity, GroupLogging, GroupRetention];
 
     public static readonly IReadOnlyDictionary<string, string> GroupDisplayNames =
         new Dictionary<string, string>(StringComparer.Ordinal)
@@ -107,6 +124,7 @@ public sealed partial class SystemSettingValidator
             [GroupMonitoring] = "监控与告警",
             [GroupMaintenance] = "运维与横幅",
             [GroupSecurity] = "安全策略",
+            [GroupLogging] = "日志采集策略",
             [GroupRetention] = "数据保留",
             [GroupGeneral] = "通用参数"
         };

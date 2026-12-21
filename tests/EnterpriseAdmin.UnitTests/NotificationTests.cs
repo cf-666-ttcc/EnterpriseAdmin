@@ -115,13 +115,11 @@ public sealed class NotificationTests
             auth,
             new UserJobDispatcher(db, hangfire, clock),
             hangfire,
-            new AuditWriter(db),
             clock,
             new FileReferences(db, clock),
             inbox,
             new AnnouncementQueries(db, auth, inbox),
             new EfAudienceDirectory(db),
-            new EfUserDirectoryReader(db),
             new EfUserDirectoryReader(db));
 
         await service.ExecuteScheduledPublishAsync(new ExecuteScheduledAnnouncementCommand(item.Id, scheduledVersion), default);

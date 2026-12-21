@@ -72,8 +72,9 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
         Assert.Equal(0, regional0.VersionNumber);
         Assert.Equal(0, brand0.VersionNumber);
 
-        // 1. Atomic all-or-nothing validation (1 valid + 1 invalid -> 400, 0 writes/revisions/audits)
-        var auditsBefore = await db.AuditEvents.CountAsync();
+        // 1. Atomic all-or-nothing validation (1 valid + 1 invalid -> 400, 0 writes/revisions/success audits)
+        var successfulGroupAuditsBefore = await db.AuditEvents.CountAsync(
+            audit => audit.Action == "settings.update_group" && audit.Outcome == "Success");
         var badPatch = await admin.PatchAsJsonAsync(
             "/api/v1/settings/groups/regional",
             new PatchSettingGroupRequest(
@@ -86,7 +87,8 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
                 }));
         Assert.Equal(HttpStatusCode.BadRequest, badPatch.StatusCode);
         Assert.Equal(0, await db.SettingRevisions.CountAsync());
-        Assert.Equal(auditsBefore, await db.AuditEvents.CountAsync());
+        Assert.Equal(successfulGroupAuditsBefore, await db.AuditEvents.CountAsync(
+            audit => audit.Action == "settings.update_group" && audit.Outcome == "Success"));
         var afterBadGroups = (await admin.GetFromJsonAsync<List<SettingGroupDto>>("/api/v1/settings/groups"))!;
         Assert.Equal("zh-CN", afterBadGroups.Single(g => g.Group == "regional").Items.Single(i => i.Key == SystemSettingValidator.DefaultLocale).Value);
 
@@ -359,10 +361,12 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
             $"/api/v1/positions?page=1&pageSize=50&keyword=V05-&createdFromUtc={Uri.EscapeDataString(shFrom.ToString("O"))}&createdToUtc={Uri.EscapeDataString(shTo.ToString("O"))}"))!;
         Assert.Equal(expectedSh, shList.Items.Select(p => p.Code).Order(StringComparer.Ordinal).ToArray());
 
-        var shExportEnq = (await (await admin.PostAsJsonAsync(
+        var shExportResponse = await admin.PostAsJsonAsync(
             "/api/v1/exports",
-            new PositionExport("all", null, null, null, "V05-", null, null, null, shFrom, shTo, "Asia/Shanghai", "zh-CN")))
-            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
+            new PositionExport("all", null, null, null, "V05-", null, null, null, shFrom, shTo, "Asia/Shanghai", "zh-CN"));
+        Assert.True(shExportResponse.StatusCode == HttpStatusCode.Accepted,
+            $"Expected Shanghai export to be accepted, got {(int)shExportResponse.StatusCode}: {await shExportResponse.Content.ReadAsStringAsync()}");
+        var shExportEnq = (await shExportResponse.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
         await RunPositionExportAsync(app, shExportEnq.JobId);
         var shCsv = await admin.GetStringAsync($"/api/v1/jobs/{shExportEnq.JobId}/result");
         Assert.Equal(expectedSh, ParseCsvCodes(shCsv));
@@ -376,10 +380,12 @@ public sealed class S3SettingsExportsAndModulesTests(ITestOutputHelper output)
             $"/api/v1/positions?page=1&pageSize=50&keyword=V05-&createdFromUtc={Uri.EscapeDataString(laFrom.ToString("O"))}&createdToUtc={Uri.EscapeDataString(laTo.ToString("O"))}"))!;
         Assert.Equal(expectedLa, laList.Items.Select(p => p.Code).Order(StringComparer.Ordinal).ToArray());
 
-        var laExportEnq = (await (await admin.PostAsJsonAsync(
+        var laExportResponse = await admin.PostAsJsonAsync(
             "/api/v1/exports",
-            new PositionExport("all", null, null, null, "V05-", null, null, null, laFrom, laTo, "America/Los_Angeles", "en-US")))
-            .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
+            new PositionExport("all", null, null, null, "V05-", null, null, null, laFrom, laTo, "America/Los_Angeles", "en-US"));
+        Assert.True(laExportResponse.StatusCode == HttpStatusCode.Accepted,
+            $"Expected Los Angeles export to be accepted, got {(int)laExportResponse.StatusCode}: {await laExportResponse.Content.ReadAsStringAsync()}");
+        var laExportEnq = (await laExportResponse.Content.ReadFromJsonAsync<EnqueuedJobResponse>())!;
         await RunPositionExportAsync(app, laExportEnq.JobId);
         var laCsv = await admin.GetStringAsync($"/api/v1/jobs/{laExportEnq.JobId}/result");
         Assert.Equal(expectedLa, ParseCsvCodes(laCsv));

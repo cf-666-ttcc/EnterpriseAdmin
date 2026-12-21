@@ -10,6 +10,7 @@ namespace EnterpriseAdmin.Api.Modules.Audit.Services;
 public interface IAuditWriter
 {
     bool HasRecordedDenial { get; }
+    bool HasStagedSuccess { get; }
 
     void Stage(AuditEventCommand command);
 
@@ -40,6 +41,7 @@ public sealed class AuditWriter : IAuditWriter
     private readonly IHttpContextAccessor? _httpContextAccessor;
 
     public bool HasRecordedDenial { get; private set; }
+    public bool HasStagedSuccess { get; private set; }
 
     public AuditWriter(
         AppDbContext dbContext,
@@ -53,7 +55,11 @@ public sealed class AuditWriter : IAuditWriter
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public void Stage(AuditEventCommand command) => _dbContext.AuditEvents.Add(BuildEvent(command));
+    public void Stage(AuditEventCommand command)
+    {
+        _dbContext.AuditEvents.Add(BuildEvent(command));
+        HasStagedSuccess |= string.Equals(command.Outcome, "Success", StringComparison.OrdinalIgnoreCase);
+    }
 
     public async Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default)
     {

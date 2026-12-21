@@ -6,7 +6,6 @@ using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Monitoring.Dtos;
@@ -24,7 +23,6 @@ public sealed class MonitoringQueryAndAlertService(
     MonitoringSnapshotStore snapshotStore,
     MonitoringSamplerService sampler,
     ISystemSettingsReader settings,
-    IAuditWriter auditWriter,
     IUserDirectoryReader userDirectory,
     IOptions<ObservabilityOptions> observabilityOptions,
     IOptions<StorageOptions> storageOptions,
@@ -325,25 +323,7 @@ public sealed class MonitoringQueryAndAlertService(
         }
 
         incident.UpdatedAtUtc = nowUtc;
-
-        auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actorId,
-                actorName,
-                "alerts.acknowledge",
-                "AlertIncident",
-                incident.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["alertIncidentId"] = incident.Id,
-                    ["alertRuleKey"] = incident.RuleKey,
-                    ["alertScope"] = incident.Scope,
-                    ["alertStatus"] = incident.Status.ToString()
-                }
-            )
-        );
+        _ = traceId;
 
         await db.SaveChangesAsync(ct);
         return await MapIncidentDetailAsync(incident, ct);
@@ -440,26 +420,7 @@ public sealed class MonitoringQueryAndAlertService(
         var nowUtc = clock.GetUtcNow().UtcDateTime;
         rule.UpdatedAtUtc = nowUtc;
         rule.UpdatedById = actorId;
-
-        var actorName = await ResolveActorNameAsync(actorId, ct);
-        auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actorId,
-                actorName,
-                "alert_rules.update",
-                "AlertRule",
-                rule.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["alertRuleKey"] = rule.RuleKey,
-                    ["alertScope"] = rule.Scope,
-                    ["alertRuleEnabled"] = rule.IsEnabled,
-                    ["alertThreshold"] = rule.Threshold.ToString(CultureInfo.InvariantCulture)
-                }
-            )
-        );
+        _ = traceId;
 
         await db.SaveChangesAsync(ct);
         return MapRule(rule);

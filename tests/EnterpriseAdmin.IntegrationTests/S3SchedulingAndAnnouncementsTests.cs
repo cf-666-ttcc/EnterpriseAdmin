@@ -186,13 +186,18 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
         Assert.Equal(1, await verifyDb.Notifications.CountAsync(n =>
             n.RecipientId == overlapUser.Id && n.EventKey == $"announcement:{publishedEntity.Version}:inbox"));
 
-        // Trace audit contains scheduledJobId and jobId
-        var pubAudit = await verifyDb.AuditEvents.AsNoTracking()
-            .SingleAsync(a => a.Action == "announcements.scheduled_publish" && a.ResourceId == announcement.Id.ToString());
-        using (var meta = JsonDocument.Parse(pubAudit.MetadataJson!))
+        // Scheduled Hangfire invocation is recorded as a structured job event with its business correlation payload.
+        var publishEvent = Assert.Single(await StructuredLogAssertions.WaitForEventLogsAsync(
+            verifyDb,
+            entry => entry.EventName == "announcements.scheduled_publish"
+                && entry.PayloadJson != null
+                && entry.PayloadJson.Contains(announcement.Id.ToString()),
+            expectedCount: 1));
+        Assert.Equal("Succeeded", publishEvent.Status);
+        using (var payload = JsonDocument.Parse(publishEvent.PayloadJson!))
         {
-            Assert.Equal(publishedEntity.ScheduledJobId, meta.RootElement.GetProperty("scheduledJobId").GetString());
-            Assert.Equal(publishedEntity.JobId!.Value, meta.RootElement.GetProperty("jobId").GetGuid());
+            Assert.Equal(announcement.Id, payload.RootElement.GetProperty("announcementId").GetGuid());
+            Assert.Equal(scheduled.Version, payload.RootElement.GetProperty("scheduledVersion").GetGuid());
         }
 
         // Changing org membership AFTER publish must NOT alter frozen recipients
@@ -271,9 +276,11 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
             new Draft("V01 待取消预约", "取消后不发送", new Audience(false, [deptA.Id], [], []), false, []));
         var ann2 = (await draft2Resp.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AnnouncementDto>())!;
         var due2 = clock.GetUtcNow().UtcDateTime.AddMinutes(20);
-        var sched2 = (await (await adminActive.PostAsJsonAsync(
+        var scheduleResponse = await adminActive.PostAsJsonAsync(
             $"/api/v1/announcements/{ann2.Id}/schedule",
-            new ScheduleAnnouncementInput(ann2.Version, due2, "UTC"))).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AnnouncementSummary>())!;
+            new ScheduleAnnouncementInput(ann2.Version, due2, "UTC"));
+        Assert.True(scheduleResponse.IsSuccessStatusCode, await scheduleResponse.Content.ReadAsStringAsync());
+        var sched2 = (await scheduleResponse.Content.ReadFromJsonAsync<AnnouncementSummary>())!;
         var cancelled2 = (await (await adminActive.PostAsync(
             $"/api/v1/announcements/{ann2.Id}/cancel-schedule?versionId={sched2.Version}", null))
             .EnsureSuccessStatusCode().Content.ReadFromJsonAsync<AnnouncementSummary>())!;
@@ -333,7 +340,13 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
             var entity = await freshDb.Set<Announcement>().AsNoTracking().SingleAsync(a => a.Id == ann.Id);
             Assert.NotNull(entity.PublishedAtUtc);
             Assert.NotNull(entity.JobId);
-            Assert.Equal(1, await freshDb.AuditEvents.CountAsync(a => a.Action == "announcements.scheduled_publish" && a.ResourceId == ann.Id.ToString()));
+            var scheduledEvents = await StructuredLogAssertions.WaitForEventLogsAsync(
+                freshDb,
+                entry => entry.EventName == "announcements.scheduled_publish"
+                    && entry.PayloadJson != null
+                    && entry.PayloadJson.Contains(ann.Id.ToString()),
+                expectedCount: 1);
+            Assert.Contains(scheduledEvents, entry => entry.Status == "Succeeded");
 
             using var scope = app.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<AnnouncementJobs>().RunDeliveryAsync(entity.JobId.Value, default);

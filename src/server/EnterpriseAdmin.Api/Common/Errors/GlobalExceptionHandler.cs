@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using System.Security.Claims;
+using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.System.Services;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -77,11 +80,30 @@ public sealed partial class GlobalExceptionHandler : IExceptionHandler
 
         if (problem.Status >= 500)
         {
+            StructuredExceptionTracker.MarkRecorded(exception);
             LogUnhandledException(_logger, traceId, errorCode, exception);
+            await TryRecordExceptionLogAsync(httpContext, exception, problem.Status ?? 500, errorCode, traceId, "Error", immediate: true, cancellationToken);
         }
         else
         {
+            StructuredExceptionTracker.MarkRecorded(exception);
             LogHandledApplicationError(_logger, problem.Status, traceId, errorCode);
+            var policyProvider = httpContext.RequestServices.GetService<ISecurityPolicyProvider>();
+            if (policyProvider is not null)
+            {
+                try
+                {
+                    var snapshot = await policyProvider.GetSnapshotAsync(cancellationToken);
+                    if (snapshot.ExceptionLogRecord4xx)
+                    {
+                        await TryRecordExceptionLogAsync(httpContext, exception, problem.Status ?? 400, errorCode, traceId, "Warning", immediate: false, cancellationToken);
+                    }
+                }
+                catch
+                {
+                    // Never interfere with ProblemDetails response
+                }
+            }
         }
 
         httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
@@ -181,6 +203,64 @@ public sealed partial class GlobalExceptionHandler : IExceptionHandler
             problem.Extensions["errors"] = errors;
         }
         return problem;
+    }
+
+    private static async Task TryRecordExceptionLogAsync(
+        HttpContext httpContext,
+        Exception exception,
+        int statusCode,
+        string? errorCode,
+        string traceId,
+        string severity,
+        bool immediate,
+        CancellationToken ct)
+    {
+        try
+        {
+            var writer = httpContext.RequestServices.GetService<IStructuredLogWriter>();
+            if (writer is null)
+            {
+                return;
+            }
+
+            Guid? actorId = httpContext.User.TryGetUserId(out var uid) ? uid : null;
+            var actorName = httpContext.User.FindFirst("display_name")?.Value
+                ?? httpContext.User.FindFirst(ClaimTypes.Name)?.Value
+                ?? httpContext.User.Identity?.Name;
+
+            var entry = new ExceptionLog
+            {
+                Id = Guid.CreateVersion7(),
+                TraceId = traceId,
+                Source = ExceptionLogSources.Http,
+                Severity = severity,
+                HttpMethod = httpContext.Request.Method,
+                RequestPath = httpContext.Request.Path.Value,
+                QueryString = httpContext.Request.QueryString.HasValue ? httpContext.Request.QueryString.Value : null,
+                StatusCode = statusCode,
+                ErrorCode = errorCode,
+                ExceptionType = exception.GetType().FullName ?? exception.GetType().Name,
+                Message = exception.Message,
+                StackTrace = exception.ToString(),
+                ActorId = actorId,
+                ActorName = actorName,
+                ClientIp = ClientNetworkHelper.GetClientIp(httpContext),
+                UserAgent = httpContext.Request.Headers.UserAgent.ToString()
+            };
+
+            if (immediate)
+            {
+                await writer.WriteExceptionImmediateAsync(entry, ct);
+            }
+            else
+            {
+                writer.EnqueueException(entry);
+            }
+        }
+        catch
+        {
+            // Logging failures must never shadow or break HTTP exception handling.
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Response already started; skipping ProblemDetails body for {ExceptionType}.")]

@@ -99,6 +99,7 @@ public sealed class BackendOptimizationTests
     private sealed class NoopAuditWriter : IAuditWriter
     {
         public bool HasRecordedDenial => false;
+        public bool HasStagedSuccess => false;
         public void Stage(AuditEventCommand command) { }
         public Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default) => Task.CompletedTask;
     }

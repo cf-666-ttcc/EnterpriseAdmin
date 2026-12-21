@@ -5,10 +5,28 @@ import type {
   AuditEventDto,
   AuditEventListParams,
   AuditReferenceType,
+  DataDiffLogDto,
+  DiffLogListParams,
+  EventLogDto,
+  EventLogListParams,
+  EventLogSummaryDto,
+  ExceptionLogDto,
+  ExceptionLogListParams,
+  ExceptionLogSummaryDto,
   ExportAuditEventsInput,
+  FileLogDto,
+  FileLogListParams,
+  FileLogSummaryDto,
   LoginLogDto,
   LoginLogListParams,
   LoginLogSummaryDto,
+  MessageLogDto,
+  MessageLogListParams,
+  MessageLogSummaryDto,
+  RequestLogDto,
+  RequestLogListParams,
+  RequestLogSummaryDto,
+  TraceTimelineDto,
 } from '../types';
 import type { PagedResult } from '@/api/types';
 
@@ -112,6 +130,194 @@ export const auditApi = {
             pageSize: params.pageSize ?? 20,
           },
         },
+        signal,
+      }),
+      'GET',
+    ),
+
+  listExceptionLogs: (params: ExceptionLogListParams, signal?: AbortSignal) =>
+    unwrapOpenApi<PagedResult<ExceptionLogDto>>(
+      openapiClient.GET('/api/v1/logs/exceptions', {
+        params: {
+          query: {
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            source: params.source,
+            severity: params.severity,
+            exceptionType: params.exceptionType,
+            path: params.requestPath,
+            statusCode: params.statusCode,
+            traceId: params.traceId,
+            fromUtc: params.fromUtc,
+            toUtc: params.toUtc,
+          },
+        },
+        signal,
+      }),
+      'GET',
+    ),
+
+  getExceptionLogSummary: (signal?: AbortSignal) =>
+    unwrapOpenApi<ExceptionLogSummaryDto>(
+      openapiClient.GET('/api/v1/logs/exceptions/summary', { signal }),
+      'GET',
+    ),
+
+  getExceptionLogDetail: (id: string, signal?: AbortSignal) =>
+    unwrapOpenApi<ExceptionLogDto>(
+      openapiClient.GET('/api/v1/logs/exceptions/{id}', {
+        params: { path: { id } },
+        signal,
+      }),
+      'GET',
+    ),
+
+  listDiffLogs: (params: DiffLogListParams, signal?: AbortSignal) =>
+    unwrapOpenApi<PagedResult<DataDiffLogDto>>(
+      openapiClient.GET('/api/v1/logs/diffs', {
+        params: {
+          query: {
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            entityType: params.tableName || params.entityType,
+            entityId: params.entityId,
+            operation: params.operation,
+            actorName: params.actorName,
+            traceId: params.traceId,
+            fromUtc: params.fromUtc,
+            toUtc: params.toUtc,
+          },
+        },
+        signal,
+      }),
+      'GET',
+    ),
+
+  getDiffLogDetail: (id: string, signal?: AbortSignal) =>
+    unwrapOpenApi<DataDiffLogDto>(
+      openapiClient.GET('/api/v1/logs/diffs/{id}', {
+        params: { path: { id } },
+        signal,
+      }),
+      'GET',
+    ),
+
+  listRequestLogs: (params: RequestLogListParams, signal?: AbortSignal) =>
+    unwrapOpenApi<PagedResult<RequestLogDto>>(
+      openapiClient.GET('/api/v1/logs/requests', {
+        params: {
+          query: {
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            method: params.httpMethod,
+            path: params.requestPath,
+            statusClass: params.statusCode !== undefined ? String(params.statusCode) : params.statusClass,
+            slowOnly: params.isSlow,
+            actorName: params.actorName,
+            clientIp: params.clientIp,
+            traceId: params.traceId,
+            fromUtc: params.fromUtc,
+            toUtc: params.toUtc,
+          },
+        },
+        signal,
+      }),
+      'GET',
+    ),
+
+  getRequestLogSummary: (signal?: AbortSignal) =>
+    unwrapOpenApi<RequestLogSummaryDto>(
+      openapiClient.GET('/api/v1/logs/requests/summary', { signal }),
+      'GET',
+    ),
+
+  listMessageLogs: (params: MessageLogListParams, signal?: AbortSignal) =>
+    unwrapOpenApi<PagedResult<MessageLogDto>>(
+      openapiClient.GET('/api/v1/logs/messages', {
+        params: {
+          query: {
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            channel: params.channel,
+            category: params.category,
+            status: params.status,
+            keyword: params.recipientName,
+            traceId: params.traceId,
+            fromUtc: params.fromUtc,
+            toUtc: params.toUtc,
+          },
+        },
+        signal,
+      }),
+      'GET',
+    ),
+
+  getMessageLogSummary: (signal?: AbortSignal) =>
+    unwrapOpenApi<MessageLogSummaryDto>(
+      openapiClient.GET('/api/v1/logs/messages/summary', { signal }),
+      'GET',
+    ),
+
+  listEventLogs: (params: EventLogListParams, signal?: AbortSignal) =>
+    unwrapOpenApi<PagedResult<EventLogDto>>(
+      openapiClient.GET('/api/v1/logs/events', {
+        params: {
+          query: {
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            eventType: params.eventType,
+            eventName: params.eventName,
+            direction: params.direction,
+            status: params.status,
+            sourceModule: params.sourceModule,
+            traceId: params.traceId,
+            fromUtc: params.fromUtc,
+            toUtc: params.toUtc,
+          },
+        },
+        signal,
+      }),
+      'GET',
+    ),
+
+  getEventLogSummary: (signal?: AbortSignal) =>
+    unwrapOpenApi<EventLogSummaryDto>(
+      openapiClient.GET('/api/v1/logs/events/summary', { signal }),
+      'GET',
+    ),
+
+  listFileLogs: (params: FileLogListParams, signal?: AbortSignal) =>
+    unwrapOpenApi<PagedResult<FileLogDto>>(
+      openapiClient.GET('/api/v1/logs/files', {
+        params: {
+          query: {
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            action: params.action,
+            outcome: params.outcome,
+            fileName: params.fileName,
+            purpose: params.purpose,
+            actorName: params.actorName,
+            traceId: params.traceId,
+            fromUtc: params.fromUtc,
+            toUtc: params.toUtc,
+          },
+        },
+        signal,
+      }),
+      'GET',
+    ),
+
+  getFileLogSummary: (signal?: AbortSignal) =>
+    unwrapOpenApi<FileLogSummaryDto>(
+      openapiClient.GET('/api/v1/logs/files/summary', { signal }),
+      'GET',
+    ),
+
+  getTraceTimeline: (traceId: string, signal?: AbortSignal) =>
+    unwrapOpenApi<TraceTimelineDto>(
+      openapiClient.GET('/api/v1/logs/trace/{traceId}', {
+        params: { path: { traceId } },
         signal,
       }),
       'GET',

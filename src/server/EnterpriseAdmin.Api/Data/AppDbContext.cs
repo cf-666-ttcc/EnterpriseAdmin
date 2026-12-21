@@ -28,6 +28,12 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
     public DbSet<RoleMenu> RoleMenus => Set<RoleMenu>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<LoginLog> LoginLogs => Set<LoginLog>();
+    public DbSet<ExceptionLog> ExceptionLogs => Set<ExceptionLog>();
+    public DbSet<DataDiffLog> DataDiffLogs => Set<DataDiffLog>();
+    public DbSet<RequestLog> RequestLogs => Set<RequestLog>();
+    public DbSet<MessageLog> MessageLogs => Set<MessageLog>();
+    public DbSet<AppEventLog> EventLogs => Set<AppEventLog>();
+    public DbSet<FileLog> FileLogs => Set<FileLog>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<FileLink> FileLinks => Set<FileLink>();

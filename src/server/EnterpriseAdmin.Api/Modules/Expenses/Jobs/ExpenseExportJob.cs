@@ -4,7 +4,6 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
@@ -29,7 +28,6 @@ internal sealed class ExpenseExportJob(
     AppDbContext db,
     JobExecutionHelper runner,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     IOptions<ExportsOptions> options,
     TimeProvider? timeProvider = null) : IJobResultAccess
 {
@@ -132,23 +130,7 @@ internal sealed class ExpenseExportJob(
             await writer.FlushAsync(ct);
             content.Position = 0;
             var fileId = Guid.CreateVersion7();
-            var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
-            auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    job.OwnerId,
-                    ctx.DisplayName,
-                    ExpensesModule.Export,
-                    "BackgroundJob",
-                    job.Id.ToString(),
-                    "Success",
-                    auditTraceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["fileId"] = fileId,
-                        ["jobType"] = job.JobType
-                    }
-                )
-            );
+            _ = ctx;
             return new JobFile(fileId, $"expenses-export-{_timeProvider.GetUtcNow().UtcDateTime:yyyyMMddHHmmss}.csv", "text/csv; charset=utf-8", content);
         }
         catch

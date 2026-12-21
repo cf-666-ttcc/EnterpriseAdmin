@@ -1,12 +1,17 @@
 using System.Diagnostics;
 using DotNetCore.CAP;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Entities;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace EnterpriseAdmin.Api.Common.IntegrationEvents;
 
-internal sealed class CapIntegrationEventBus(ICapPublisher capPublisher) : IIntegrationEventBus
+internal sealed class CapIntegrationEventBus(
+    ICapPublisher capPublisher,
+    IStructuredLogWriter? logWriter = null,
+    TimeProvider? timeProvider = null) : IIntegrationEventBus
 {
     public Task SaveAndPublishAsync<TEvent>(
         AppDbContext db,
@@ -28,6 +33,7 @@ internal sealed class CapIntegrationEventBus(ICapPublisher capPublisher) : IInte
         {
             await db.SaveChangesAsync(ct);
             await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
+            RecordPublished(TEvent.EventName, integrationEvent, enriched);
             return;
         }
 
@@ -35,6 +41,7 @@ internal sealed class CapIntegrationEventBus(ICapPublisher capPublisher) : IInte
         {
             await db.SaveChangesAsync(ct);
             await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
+            RecordPublished(TEvent.EventName, integrationEvent, enriched);
             return;
         }
 
@@ -42,6 +49,7 @@ internal sealed class CapIntegrationEventBus(ICapPublisher capPublisher) : IInte
         await db.SaveChangesAsync(ct);
         await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
         await transaction.CommitAsync(ct);
+        RecordPublished(TEvent.EventName, integrationEvent, enriched);
     }
 
     public Task<IDbContextTransaction?> BeginTransactionAsync(AppDbContext db, CancellationToken ct = default)
@@ -55,12 +63,47 @@ internal sealed class CapIntegrationEventBus(ICapPublisher capPublisher) : IInte
         return Task.FromResult<IDbContextTransaction?>(transaction);
     }
 
-    public Task PublishInTransactionAsync<TEvent>(
+    public async Task PublishInTransactionAsync<TEvent>(
         TEvent integrationEvent,
         IDictionary<string, string?>? headers = null,
         CancellationToken ct = default)
-        where TEvent : IIntegrationEvent =>
-        capPublisher.PublishAsync(TEvent.EventName, integrationEvent, EnrichHeaders(headers), ct);
+        where TEvent : IIntegrationEvent
+    {
+        var enriched = EnrichHeaders(headers);
+        await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
+        RecordPublished(TEvent.EventName, integrationEvent, enriched);
+    }
+
+    private void RecordPublished<TEvent>(string eventName, TEvent integrationEvent, Dictionary<string, string?> headers)
+    {
+        if (logWriter is null) return;
+        headers.TryGetValue(IntegrationEventScope.CorrelationIdHeader, out var correlationId);
+        var clock = timeProvider ?? TimeProvider.System;
+        logWriter.EnqueueEvent(new AppEventLog
+        {
+            Id = Guid.CreateVersion7(),
+            EventType = EventLogTypes.IntegrationEvent,
+            EventName = eventName,
+            Direction = EventLogDirections.Published,
+            SourceModule = ResolveModuleName(typeof(TEvent).FullName),
+            Status = EventLogStatuses.Succeeded,
+            PayloadJson = LogRedactor.SerializeRedactedPayload(integrationEvent, 4000),
+            CorrelationId = correlationId,
+            TraceId = correlationId ?? Activity.Current?.TraceId.ToString() ?? string.Empty,
+            CreatedAtUtc = clock.GetUtcNow().UtcDateTime
+        });
+    }
+
+    private static string? ResolveModuleName(string? fullTypeName)
+    {
+        if (string.IsNullOrWhiteSpace(fullTypeName)) return null;
+        const string marker = ".Modules.";
+        var idx = fullTypeName.IndexOf(marker, StringComparison.Ordinal);
+        if (idx < 0) return null;
+        var rest = fullTypeName[(idx + marker.Length)..];
+        var dot = rest.IndexOf('.');
+        return dot > 0 ? rest[..dot] : rest;
+    }
 
     private static Dictionary<string, string?> EnrichHeaders(IDictionary<string, string?>? headers)
     {

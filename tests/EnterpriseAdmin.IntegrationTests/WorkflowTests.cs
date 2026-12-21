@@ -59,8 +59,11 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
         Assert.Equal(ExpenseStatus.Approved, expense.Status);
         Assert.NotEqual(request.RowVersion, expense.RowVersion);
         Assert.Equal(1, await db.ExpenseActions.CountAsync(a => a.ExpenseRequestId == expense.Id && a.Action == "Approved"));
-        Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.ResourceId == expense.Id.ToString()
-            && a.Action == "expenses.approve" && a.Outcome == "Success"));
+        var approvalAudit = await StructuredLogAssertions.WaitForAuditEventsAsync(
+            db,
+            a => a.ResourceId == expense.Id.ToString() && a.Action == "expenses.approve" && a.Outcome == "Success",
+            expectedCount: 1);
+        Assert.Single(approvalAudit);
         Assert.Equal(1, await db.Notifications.CountAsync(n => n.RecipientId == applicant.Id && n.LinkUrl == $"/expenses/{expense.Id}"));
     }
 
@@ -96,7 +99,14 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
         await db.Entry(job).ReloadAsync();
         Assert.Equal(BackgroundJobStatus.Succeeded, job.Status);
         Assert.Equal(new[] { "Edited", row.Reason }, await imported.Select(e => e.Reason).ToArrayAsync());
-        Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.ResourceId == jobId.ToString() && a.Action == "expenses.import"));
+        var importEvents = await StructuredLogAssertions.WaitForEventLogsAsync(
+            db,
+            entry => entry.EventType == "BackgroundJob"
+                && entry.EventName == ExpenseImportJob.JobType
+                && entry.CorrelationId == job.CorrelationId
+                && entry.Status == "Succeeded",
+            expectedCount: 2);
+        Assert.Equal(2, importEvents.Count);
         var dto = await client.GetFromJsonAsync<JsonElement>($"/api/v1/expenses/{drafts[0].Id}");
         Assert.False(dto.TryGetProperty("importJobId", out _));
         Assert.False(dto.TryGetProperty("importRowNumber", out _));
@@ -197,7 +207,15 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
                 await scope.ServiceProvider.GetRequiredService<ExpenseExportJob>().RunAsync(id, default);
             }
             var job = await db.Jobs.SingleAsync(j => j.Id == id);
-            var audits = await db.AuditEvents.CountAsync(a => a.ResourceId == id.ToString() && a.Action == "expenses.export");
+            var expectedEventStatus = count > 100 ? "Failed" : "Succeeded";
+            var jobEvents = await StructuredLogAssertions.WaitForEventLogsAsync(
+                db,
+                entry => entry.EventType == "BackgroundJob"
+                    && entry.EventName == ExpenseExportJob.JobType
+                    && entry.CorrelationId == job.CorrelationId
+                    && entry.Status == expectedEventStatus,
+                expectedCount: 1);
+            Assert.Single(jobEvents);
             if (count > 100)
             {
                 Assert.Equal(BackgroundJobStatus.Failed, job.Status);
@@ -205,12 +223,10 @@ public sealed class WorkflowTests(PostgresApp app) : IClassFixture<PostgresApp>
                 Assert.Contains("缩小筛选范围", job.ErrorMessage);
                 Assert.Null(job.ResultFileId);
                 Assert.False(await db.Files.AnyAsync(f => f.RelatedResourceId == id.ToString()));
-                Assert.Equal(0, audits);
             }
             else
             {
                 Assert.Equal(BackgroundJobStatus.Succeeded, job.Status);
-                Assert.Equal(1, audits);
                 var csv = await client.GetStringAsync($"/api/v1/jobs/{id}/result");
                 Assert.Equal(count + 1, csv.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
             }

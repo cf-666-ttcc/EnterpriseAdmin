@@ -240,8 +240,18 @@ public static partial class ProductionMenuInitializer
 
         foreach (var spec in SystemMenuSpecs)
         {
-            if (existingByCode.ContainsKey(spec.Code))
+            if (existingByCode.TryGetValue(spec.Code, out var existing))
             {
+                // Smoothly adopt legacy top-level audit/login_logs into dir.logs when still ungrouped.
+                if (existing.ParentId is null
+                    && spec.ParentCode is not null
+                    && existingByCode.TryGetValue(spec.ParentCode, out var targetParent)
+                    && spec.Code is "menu.audit" or "menu.login_logs")
+                {
+                    existing.ParentId = targetParent.Id;
+                    existing.SortOrder = spec.SortOrder;
+                    existing.UpdatedAtUtc = utcNow;
+                }
                 continue;
             }
 

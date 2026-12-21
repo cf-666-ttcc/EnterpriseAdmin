@@ -60,8 +60,8 @@ public sealed class PostgresIntegrationTests
         Assert.Equal("EXPENSE_SELF_APPROVAL_FORBIDDEN", problem.GetProperty("code").GetString());
         var trace = problem.GetProperty("traceId").GetString();
         var audit = Assert.Single(await db.AuditEvents.Where(a => a.TraceId == trace).ToListAsync());
-        Assert.Equal("expenses.approve", audit.Action);
-        Assert.Equal(expense.Id.ToString(), audit.ResourceId);
+        Assert.Equal("security.permission_denied", audit.Action);
+        Assert.Equal($"/api/v1/expenses/{expense.Id}/approve", audit.ResourceId);
         Assert.Equal("Denied", audit.Outcome);
     }
 

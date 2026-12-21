@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Common.Files;
+
 namespace EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 
 public sealed record StoredFileDto(
@@ -6,7 +8,7 @@ public sealed record StoredFileDto(
     string ContentType,
     long SizeBytes,
     DateTime CreatedAtUtc,
-    string Purpose = "general");
+    string Purpose = "general") : IFileMetadataSnapshot;
 
 public sealed record FilePurposeSpecDto(
     string Purpose,

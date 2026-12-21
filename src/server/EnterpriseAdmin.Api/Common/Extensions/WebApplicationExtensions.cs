@@ -47,6 +47,7 @@ public static class WebApplicationExtensions
             await next();
         });
         app.UseMiddleware<RequestMetricsMiddleware>();
+        app.UseMiddleware<RequestLoggingMiddleware>();
         app.UseExceptionHandler();
 
         app.UseStatusCodePages(async statusCodeContext =>

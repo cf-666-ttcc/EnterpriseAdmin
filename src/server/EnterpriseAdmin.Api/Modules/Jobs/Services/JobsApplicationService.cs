@@ -2,8 +2,6 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +10,6 @@ namespace EnterpriseAdmin.Api.Modules.Jobs.Services;
 
 public sealed class JobsApplicationService(
     AppDbContext db,
-    IAuditWriter auditWriter,
     IServiceProvider services,
     IFileStorage? fileStorage = null,
     TimeProvider? timeProvider = null,
@@ -71,6 +68,7 @@ public sealed class JobsApplicationService(
         string traceId,
         CancellationToken ct)
     {
+        _ = traceId;
         var job = await db.Jobs.AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == jobId && item.OwnerId == ownerId, ct)
             ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
@@ -79,7 +77,7 @@ public sealed class JobsApplicationService(
 
         var access = services.GetKeyedService<IJobResultAccess>(job.JobType)
             ?? throw ApiException.NotFound("JOB_RESULT_NOT_READY", "该任务没有可下载结果");
-        var actorName = await access.AuthorizeDownloadAsync(job, ct);
+        _ = await access.AuthorizeDownloadAsync(job, ct);
 
         if (job.Status != BackgroundJobStatus.Succeeded || !job.ResultFileId.HasValue)
         {
@@ -101,30 +99,13 @@ public sealed class JobsApplicationService(
 
         var stream = await fileStorage.OpenReadAsync(file.StorageKey, ct)
             ?? throw ApiException.NotFound("FILE_CONTENT_MISSING", "结果文件已清理");
-        try
-        {
-            auditWriter.Stage(new AuditEventCommand(
-                ownerId,
-                actorName,
-                "jobs.download_result",
-                "BackgroundJob",
-                job.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?> { ["fileId"] = file.Id, ["jobType"] = job.JobType }));
-            await db.SaveChangesAsync(ct);
-        }
-        catch
-        {
-            await stream.DisposeAsync();
-            throw;
-        }
 
         return new JobDownloadResult(stream, file.ContentType, file.OriginalFileName);
     }
 
     public async Task<Guid> RetryAsync(Guid ownerId, Guid jobId, string traceId, CancellationToken ct)
     {
+        _ = traceId;
         var probe = await db.Jobs.AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == jobId && item.OwnerId == ownerId, ct)
             ?? throw ApiException.NotFound("JOB_NOT_FOUND", "任务不存在或无权访问");
@@ -163,23 +144,6 @@ public sealed class JobsApplicationService(
             lockedJob.ErrorMessage = null;
             lockedJob.LastRetryById = ownerId;
             lockedJob.UpdatedAtUtc = now;
-
-            auditWriter.Stage(new AuditEventCommand(
-                ownerId,
-                dispatch.ActorName,
-                "jobs.retry",
-                "BackgroundJob",
-                lockedJob.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["jobId"] = lockedJob.Id,
-                    ["jobType"] = lockedJob.JobType,
-                    ["retryGeneration"] = lockedJob.RetryGeneration,
-                    ["originalTraceId"] = lockedJob.CorrelationId
-                }));
-
             await db.SaveChangesAsync(ct);
             if (transaction is not null)
             {

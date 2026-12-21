@@ -31,9 +31,6 @@ internal sealed class DataRetentionRecurringHandler(IDataRetentionMaintenance re
             }
         }
 
-        return retention.RunScheduledCleanupAsync(
-            force,
-            $"recurring:{context.TaskKey}:{context.TaskId:N}",
-            ct);
+        return retention.RunScheduledCleanupAsync(force, $"recurring:{context.TaskKey}:{context.TaskId:N}", ct);
     }
 }

@@ -101,9 +101,8 @@ public sealed class Phase3SessionUnitTests
         Assert.True((await userManager.AddToRoleAsync(deptAdmin, "DeptSessionAdmin")).Succeeded);
 
         var authScope = new AuthorizationScopeService(db);
-        var audit = new AuditWriter(db, timeProvider: clock);
         var appCache = sp.GetRequiredService<IAppCache>();
-        var sessionSvc = new UserSessionService(db, authScope, audit, appCache, realtime, clock);
+        var sessionSvc = new UserSessionService(db, authScope, appCache, realtime, clock);
 
         return (sp, db, sessionSvc, clock, realtime, sysAdmin, deptAdmin, empA, empB);
     }
@@ -135,8 +134,7 @@ public sealed class Phase3SessionUnitTests
             "10.0.0.1",
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/132.0.0.0 Safari/537.36",
             TimeSpan.FromMinutes(30),
-            TimeSpan.FromHours(12),
-            CancellationToken.None);
+            TimeSpan.FromHours(12), CancellationToken.None);
 
         var initialSeen = created.LastSeenAtUtc;
 

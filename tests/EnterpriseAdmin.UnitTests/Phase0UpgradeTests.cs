@@ -449,14 +449,13 @@ public sealed class Phase0UpgradeTests
     }
 
     [Fact]
-    public async Task FilesController_Upload_ValidatesMagicBytes_AndStagesUploadAudit()
+    public async Task FilesController_Upload_ValidatesMagicBytes_AndStoresFileMetadata()
     {
         await using var db = CreateDb();
         var userId = Guid.CreateVersion7();
         var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 12, 0, 0, TimeSpan.Zero));
         var storage = new CapturingFileStorage();
-        var auditWriter = new AuditWriter(db, timeProvider: fakeTime);
-        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), auditWriter, [], storage, fakeTime);
+        var fileCenter = new FileCenterService(db, new AuthorizationScopeService(db), new EfUserDirectoryReader(db), [], storage, fakeTime);
         var controller = new FilesController(fileCenter)
         {
             ControllerContext = CreateControllerContext(userId, "emp.a")
@@ -467,7 +466,7 @@ public sealed class Phase0UpgradeTests
         using var services = new ServiceCollection().AddSingleton<IAuthorizationScopeService>(new AuthorizationScopeService(db)).BuildServiceProvider();
         controller.HttpContext.RequestServices = services;
 
-        // 1. Valid PNG succeeds and records files.upload audit with allowlisted metadata
+        // 1. Valid PNG succeeds and stores file metadata
         var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02 };
         var validFormFile = new FormFile(new MemoryStream(pngBytes), 0, pngBytes.Length, "file", "receipt.png");
         var uploadResult = await controller.Upload(validFormFile, CancellationToken.None);
@@ -476,11 +475,8 @@ public sealed class Phase0UpgradeTests
         Assert.Equal(7, dto.Id.Version);
         Assert.Equal(fakeTime.GetUtcNow().UtcDateTime, dto.CreatedAtUtc);
 
-        var audit = await db.AuditEvents.SingleAsync(a => a.Action == "files.upload");
-        Assert.NotNull(audit.MetadataJson);
-        Assert.Equal("员工甲", audit.ActorName);
-        Assert.Contains("\"fileName\":\"receipt.png\"", audit.MetadataJson);
-        Assert.Contains("\"sizeBytes\":10", audit.MetadataJson);
+        Assert.Equal("receipt.png", dto.OriginalFileName);
+        Assert.Equal(10, dto.SizeBytes);
 
         // 2. Spoofed PNG fails BEFORE saving to storage
         var fakePngBytes = "plain text masquerading as png"u8.ToArray();

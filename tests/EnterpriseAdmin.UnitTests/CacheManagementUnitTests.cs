@@ -46,6 +46,7 @@ public sealed class CacheManagementUnitTests
     {
         public List<(Guid? ActorId, string ActorName, string Action, string ResourceType, string? ResourceId, string Outcome, IDictionary<string, object?>? Metadata)> ImmediateEvents { get; } = [];
         public bool HasRecordedDenial => false;
+        public bool HasStagedSuccess => false;
 
         public void Stage(AuditEventCommand command) { }
 
@@ -307,7 +308,7 @@ public sealed class CacheManagementUnitTests
     }
 
     [Fact]
-    public async Task EvictTarget_Warmup_AndEvictAll_ValidateInputs_IncrementGeneration_AndWriteAudit()
+    public async Task EvictTarget_Warmup_AndEvictAll_ValidateInputs_AndIncrementGeneration()
     {
         var audit = new RecordingAuditWriter();
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 30, 0, TimeSpan.Zero));
@@ -347,9 +348,6 @@ public sealed class CacheManagementUnitTests
         Assert.Equal(9, evictAllResult.AffectedRegions.Count);
         Assert.True(authCache.Generation > genBeforeEvictAll);
 
-        Assert.Contains(audit.ImmediateEvents, e => e.Action == "cache.evict_target");
-        Assert.Contains(audit.ImmediateEvents, e => e.Action == "cache.warmup_all");
-        Assert.Contains(audit.ImmediateEvents, e => e.Action == "cache.evict_all");
     }
 
     [Fact]

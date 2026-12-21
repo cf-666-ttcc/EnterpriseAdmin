@@ -5,7 +5,6 @@ using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
 using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -43,7 +42,6 @@ public sealed class AuthService(
     SignInManager<ApplicationUser> signInManager,
     IAuthorizationScopeService authScope,
     IMenuAuthorizationService menuAuthorization,
-    IAuditWriter auditWriter,
     IAppUnitOfWork unitOfWork,
     IModuleStateProvider? moduleStates = null,
     UserSessionService? sessionService = null,
@@ -63,14 +61,16 @@ public sealed class AuthService(
         if (user is null || !user.IsActive)
         {
             var failureCode = user is null ? "INVALID_CREDENTIALS" : "ACCOUNT_INACTIVE";
-            await WriteLoginFailureAsync(
+            await WriteLoginFailureAsync(new LoginLogWriteCommand(
                 user?.Id,
                 user?.UserName ?? userName,
                 user?.DisplayName,
+                LoginEventTypes.LoginFailure,
                 failureCode,
-                command,
-                user is null ? LoginEventTypes.LoginFailure : LoginEventTypes.LoginFailure,
-                ct);
+                command.ClientIp,
+                command.UserAgent,
+                null,
+                command.TraceId), ct);
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
@@ -83,9 +83,10 @@ public sealed class AuthService(
 
         if (user.LockoutEnabled && user.LockoutEnd.HasValue && user.LockoutEnd.Value > now)
         {
-            await WriteLoginFailureAsync(
-                user.Id, user.UserName ?? userName, user.DisplayName, "ACCOUNT_LOCKED", command,
-                LoginEventTypes.AccountLocked, ct);
+            await WriteLoginFailureAsync(new LoginLogWriteCommand(
+                user.Id, user.UserName ?? userName, user.DisplayName,
+                LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", command.ClientIp,
+                command.UserAgent, null, command.TraceId), ct);
             throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
         }
 
@@ -108,15 +109,17 @@ public sealed class AuthService(
 
             if (lockedNow || passwordResult.IsLockedOut)
             {
-                await WriteLoginFailureAsync(
-                    user.Id, user.UserName ?? userName, user.DisplayName, "ACCOUNT_LOCKED", command,
-                    LoginEventTypes.AccountLocked, ct);
+                await WriteLoginFailureAsync(new LoginLogWriteCommand(
+                    user.Id, user.UserName ?? userName, user.DisplayName,
+                    LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", command.ClientIp,
+                    command.UserAgent, null, command.TraceId), ct);
                 throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
             }
 
-            await WriteLoginFailureAsync(
-                user.Id, user.UserName ?? userName, user.DisplayName, "INVALID_CREDENTIALS", command,
-                LoginEventTypes.LoginFailure, ct);
+            await WriteLoginFailureAsync(new LoginLogWriteCommand(
+                user.Id, user.UserName ?? userName, user.DisplayName,
+                LoginEventTypes.LoginFailure, "INVALID_CREDENTIALS", command.ClientIp,
+                command.UserAgent, null, command.TraceId), ct);
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
@@ -135,8 +138,7 @@ public sealed class AuthService(
                 command.ClientIp,
                 command.UserAgent,
                 TimeSpan.FromMinutes(idleMinutes),
-                TimeSpan.FromHours(absoluteHours),
-                ct);
+                TimeSpan.FromHours(absoluteHours), ct);
             sessionId = session.Id;
             await signInManager.SignInWithClaimsAsync(
                 user,
@@ -150,7 +152,7 @@ public sealed class AuthService(
 
         if (loginLogWriter is not null)
         {
-            await loginLogWriter.WriteAsync(
+            await loginLogWriter.WriteAsync(new LoginLogWriteCommand(
                 user.Id,
                 user.UserName ?? userName,
                 user.DisplayName,
@@ -159,18 +161,9 @@ public sealed class AuthService(
                 command.ClientIp,
                 command.UserAgent,
                 sessionId,
-                command.TraceId,
-                ct);
+                command.TraceId), ct);
         }
 
-        auditWriter.Stage(new AuditEventCommand(
-            user.Id,
-            user.DisplayName,
-            "auth.login",
-            "Session",
-            (sessionId ?? user.Id).ToString(),
-            "Success",
-            command.TraceId));
         await unitOfWork.SaveChangesAsync(ct);
 
         return await BuildCurrentUserAsync(user.Id, user.Email, sessionId, ct);
@@ -202,7 +195,7 @@ public sealed class AuthService(
         await signInManager.SignOutAsync();
         if (loginLogWriter is not null)
         {
-            await loginLogWriter.WriteAsync(
+            await loginLogWriter.WriteAsync(new LoginLogWriteCommand(
                 command.UserId,
                 user?.UserName ?? command.UserName ?? string.Empty,
                 actorName,
@@ -211,18 +204,9 @@ public sealed class AuthService(
                 command.ClientIp,
                 command.UserAgent,
                 command.CurrentSessionId,
-                command.TraceId,
-                ct);
+                command.TraceId), ct);
         }
 
-        auditWriter.Stage(new AuditEventCommand(
-            command.UserId,
-            actorName,
-            "auth.logout",
-            "Session",
-            command.UserId.ToString(),
-            "Success",
-            command.TraceId));
         await unitOfWork.SaveChangesAsync(ct);
     }
 
@@ -233,15 +217,6 @@ public sealed class AuthService(
 
         if (string.Equals(command.Request.CurrentPassword, command.Request.NewPassword, StringComparison.Ordinal))
         {
-            await auditWriter.WriteImmediateAsync(new AuditEventCommand(
-                user.Id,
-                user.DisplayName,
-                "auth.change_password",
-                "User",
-                user.Id.ToString(),
-                "Failure",
-                command.TraceId,
-                new Dictionary<string, object?> { ["failureCode"] = "PASSWORD_SAME_AS_CURRENT" }), ct);
             throw ApiException.BadRequest("PASSWORD_SAME_AS_CURRENT", "新密码不能与当前密码相同",
                 new Dictionary<string, string[]> { ["newPassword"] = ["新密码不能与当前密码相同"] });
         }
@@ -252,16 +227,6 @@ public sealed class AuthService(
             command.Request.NewPassword);
         if (!result.Succeeded)
         {
-            await auditWriter.WriteImmediateAsync(new AuditEventCommand(
-                user.Id,
-                user.DisplayName,
-                "auth.change_password",
-                "User",
-                user.Id.ToString(),
-                "Failure",
-                command.TraceId,
-                new Dictionary<string, object?> { ["failureCode"] = "PASSWORD_CHANGE_FAILED" }), ct);
-
             throw ApiException.BadRequest("PASSWORD_CHANGE_FAILED", "修改密码失败",
                 new Dictionary<string, string[]> { ["password"] = result.Errors.Select(error => error.Description).ToArray() });
         }
@@ -300,14 +265,6 @@ public sealed class AuthService(
             await signInManager.RefreshSignInAsync(user);
         }
 
-        auditWriter.Stage(new AuditEventCommand(
-            user.Id,
-            user.DisplayName,
-            "auth.change_password",
-            "User",
-            user.Id.ToString(),
-            "Success",
-            command.TraceId));
         await unitOfWork.SaveChangesAsync(ct);
     }
 
@@ -347,38 +304,11 @@ public sealed class AuthService(
             currentSessionId);
     }
 
-    private async Task WriteLoginFailureAsync(
-        Guid? userId,
-        string userName,
-        string? displayName,
-        string failureCode,
-        LoginCommand command,
-        string eventType,
-        CancellationToken ct)
+    private async Task WriteLoginFailureAsync(LoginLogWriteCommand command, CancellationToken ct)
     {
-        await auditWriter.WriteImmediateAsync(new AuditEventCommand(
-            userId,
-            displayName ?? userName,
-            "auth.login",
-            "Session",
-            userId?.ToString(),
-            "Failure",
-            command.TraceId,
-            new Dictionary<string, object?> { ["failureCode"] = failureCode }), ct);
-
         if (loginLogWriter is not null)
         {
-            await loginLogWriter.WriteAsync(
-                userId,
-                userName,
-                displayName,
-                eventType,
-                failureCode,
-                command.ClientIp,
-                command.UserAgent,
-                null,
-                command.TraceId,
-                ct);
+            await loginLogWriter.WriteAsync(command, ct);
         }
     }
 

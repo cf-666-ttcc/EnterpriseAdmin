@@ -81,13 +81,13 @@ public sealed class CacheManagementIntegrationTests
         var overviewAfterEvictAll = await sysadmin.GetFromJsonAsync<CacheOverviewDto>("/api/v1/cache/overview");
         Assert.True((overviewAfterEvictAll!.Backend.AuthGeneration ?? 0) > genBefore);
 
-        var actions = await db.AuditEvents
-            .AsNoTracking()
-            .Where(a => a.Action.StartsWith("cache."))
-            .Select(a => a.Action)
-            .ToListAsync();
-        Assert.Contains("cache.evict_target", actions);
-        Assert.Contains("cache.warmup_all", actions);
-        Assert.Contains("cache.evict_all", actions);
+        var cacheAudits = await StructuredLogAssertions.WaitForAuditEventsAsync(
+            db,
+            audit => audit.Action.StartsWith("cache."),
+            expectedCount: 3);
+        var actions = cacheAudits.Select(audit => audit.Action).ToList();
+        Assert.Contains("cache.evicttarget", actions);
+        Assert.Contains("cache.warmupall", actions);
+        Assert.Contains("cache.evictall", actions);
     }
 }

@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Configuration;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Dtos;
@@ -27,7 +26,6 @@ public sealed class ModuleStateService
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly ModulesOptions _modulesOptions;
     private readonly IReadOnlyList<IModulePreconditionCheck> _preconditionChecks;
     private readonly TimeProvider _timeProvider;
@@ -36,7 +34,6 @@ public sealed class ModuleStateService
     public ModuleStateService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         IOptions<ModulesOptions> modulesOptions,
         IEnumerable<IModulePreconditionCheck>? preconditionChecks = null,
         TimeProvider? timeProvider = null,
@@ -44,7 +41,6 @@ public sealed class ModuleStateService
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _modulesOptions = modulesOptions.Value;
         _preconditionChecks = (preconditionChecks ?? []).ToList();
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -254,26 +250,7 @@ public sealed class ModuleStateService
                     state.UpdatedByName = actor.DisplayName;
                     state.UpdatedAtUtc = utcNow;
                 }
-
-                _auditWriter.Stage(
-                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                        userId,
-                        actor.DisplayName,
-                        "modules.state_change",
-                        "ModuleState",
-                        manifest.Key,
-                        "Success",
-                        traceId,
-                        new Dictionary<string, object?>
-                        {
-                            ["moduleKey"] = manifest.Key,
-                            ["fromStatus"] = previousStatus.ToString(),
-                            ["toStatus"] = nextStatus.ToString(),
-                            ["targetStatus"] = targetStatus.ToString(),
-                            ["reason"] = reason
-                        }
-                    )
-                );
+                _ = traceId;
 
                 await _dbContext.SaveChangesAsync(token);
 

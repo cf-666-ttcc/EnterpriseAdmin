@@ -295,7 +295,6 @@ public sealed partial class ArchitectureTests
         // Keep these exact edges visible until authentication is moved behind application ports.
         var legacyAuthReferences = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["Auth/Application/AuthService.cs|Audit.Services"] = 1,
             ["Auth/Application/AuthService.cs|Organization.Entities"] = 1,
             ["Auth/Application/AuthService.cs|Permissions.Services"] = 1,
             ["Auth/Application/AuthService.cs|System.Services"] = 1

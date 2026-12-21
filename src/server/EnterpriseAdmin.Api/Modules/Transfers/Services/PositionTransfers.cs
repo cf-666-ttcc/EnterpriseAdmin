@@ -147,7 +147,8 @@ public sealed class PositionTransfers(AppDbContext db, IPositionOperations posit
         if (preview.Invalid == 0 || preview.ExpiresAtUtc <= Now)
             throw ApiException.Conflict("REPORT_UNAVAILABLE", "没有错误或预览已过期");
         return await queue.EnqueueAsync<Jobs.PositionsTransferJobs>(
-            owner, Report, id, id.ToString(), (j, jid, token) => j.RunErrorReportAsync(jid, token), ct, correlationId: command.TraceId);
+            owner, Report, id, id.ToString(), (j, jid, token) => j.RunErrorReportAsync(jid, token), ct,
+            correlationId: command.TraceId);
     }
 
     public async Task<Guid> ConfirmAsync(ConfirmPositionImportCommand command, CancellationToken ct)

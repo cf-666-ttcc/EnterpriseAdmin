@@ -7,7 +7,13 @@ public sealed record DataRetentionPolicySnapshot(
     int RevokedSessionRetentionDays,
     int ReadNotificationRetentionDays,
     int JobExecutionRetentionDays,
-    int MonitoringSampleRetentionDays);
+    int MonitoringSampleRetentionDays,
+    int ExceptionLogRetentionDays = 90,
+    int DiffLogRetentionDays = 90,
+    int RequestLogRetentionDays = 30,
+    int MessageLogRetentionDays = 90,
+    int EventLogRetentionDays = 90,
+    int FileLogRetentionDays = 90);
 
 public sealed record DataRetentionTableSnapshot(
     string TableKey,

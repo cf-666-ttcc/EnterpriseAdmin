@@ -1,33 +1,9 @@
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Auth.Services;
 
 namespace EnterpriseAdmin.Api.Modules.Audit.Services;
-
-public static class LoginEventTypes
-{
-    public const string LoginSuccess = "LoginSuccess";
-    public const string LoginFailure = "LoginFailure";
-    public const string AccountLocked = "AccountLocked";
-    public const string Logout = "Logout";
-    public const string SessionRevoked = "SessionRevoked";
-}
-
-public interface ILoginLogWriter
-{
-    Task WriteAsync(
-        Guid? userId,
-        string userName,
-        string? displayName,
-        string eventType,
-        string? failureCode,
-        string? clientIp,
-        string? userAgent,
-        Guid? sessionId,
-        string traceId,
-        CancellationToken ct = default);
-}
 
 /// <summary>
 /// Persists login/logout/session-revocation records via an isolated scope so failed login entries
@@ -52,36 +28,26 @@ public sealed class LoginLogWriter : ILoginLogWriter
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public async Task WriteAsync(
-        Guid? userId,
-        string userName,
-        string? displayName,
-        string eventType,
-        string? failureCode,
-        string? clientIp,
-        string? userAgent,
-        Guid? sessionId,
-        string traceId,
-        CancellationToken ct = default)
+    public async Task WriteAsync(LoginLogWriteCommand command, CancellationToken ct = default)
     {
-        var resolvedIp = clientIp ?? ClientNetworkHelper.GetClientIp(_httpContextAccessor?.HttpContext);
-        var resolvedUa = userAgent ?? _httpContextAccessor?.HttpContext?.Request.Headers.UserAgent.ToString();
+        var resolvedIp = command.ClientIp ?? ClientNetworkHelper.GetClientIp(_httpContextAccessor?.HttpContext);
+        var resolvedUa = command.UserAgent ?? _httpContextAccessor?.HttpContext?.Request.Headers.UserAgent.ToString();
         var parsedUa = UserAgentParser.Parse(resolvedUa);
 
         var entry = new LoginLog
         {
             Id = Guid.CreateVersion7(),
-            UserId = userId,
-            UserName = Truncate(userName, 100) ?? string.Empty,
-            DisplayName = Truncate(displayName, 100),
-            EventType = Truncate(eventType, 32) ?? LoginEventTypes.LoginFailure,
-            FailureCode = Truncate(failureCode, 64),
+            UserId = command.UserId,
+            UserName = Truncate(command.UserName, 100) ?? string.Empty,
+            DisplayName = Truncate(command.DisplayName, 100),
+            EventType = Truncate(command.EventType, 32) ?? LoginEventTypes.LoginFailure,
+            FailureCode = Truncate(command.FailureCode, 64),
             ClientIp = Truncate(resolvedIp, 64),
             UserAgent = Truncate(resolvedUa, 512),
             Browser = parsedUa.Browser,
             OperatingSystem = parsedUa.OperatingSystem,
-            SessionId = sessionId,
-            TraceId = Truncate(traceId, 128) ?? string.Empty,
+            SessionId = command.SessionId,
+            TraceId = Truncate(command.TraceId, 128) ?? string.Empty,
             CreatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime
         };
 

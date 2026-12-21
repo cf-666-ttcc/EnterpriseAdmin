@@ -128,7 +128,10 @@ internal sealed class PositionsTransferJobs(
 internal sealed class PositionsTransferResultAccess(PositionTransfers transfers) : IJobResultAccess
 {
     public Task<IReadOnlyDictionary<Guid, JobResultDecision>> EvaluateDownloadsAsync(
-        Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct) =>
+        Guid ownerId,
+        string jobType,
+        IReadOnlyList<JobResultRequest> results,
+        CancellationToken ct) =>
         transfers.EvaluateDownloadsAsync(new PositionJobResultAccessQuery(ownerId, jobType, results), ct);
 }
 

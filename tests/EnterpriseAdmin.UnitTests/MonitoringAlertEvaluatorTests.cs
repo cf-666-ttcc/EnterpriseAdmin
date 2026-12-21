@@ -35,6 +35,7 @@ public sealed class MonitoringAlertEvaluatorTests
     private sealed class NoopAuditWriter : IAuditWriter
     {
         public bool HasRecordedDenial => false;
+        public bool HasStagedSuccess => false;
 
         public void Stage(AuditEventCommand command) { }
 

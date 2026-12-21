@@ -2,7 +2,7 @@ import { PageContainer } from '@ant-design/pro-components/layout';
 import { ProTable, type ProColumns } from '@ant-design/pro-components/table';
 import type { ProFormInstance } from '@ant-design/pro-components/form';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App as AntdApp, Button, Empty, Space, Tag } from 'antd';
+import { Alert, App as AntdApp, Button, Empty, Space, Tag, Typography } from 'antd';
 import { DownloadOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -10,6 +10,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { auditApi } from '../api';
 import { auditKeys } from '../api/queryKeys';
 import { AuditDetailDrawer, type AuditDetailTarget } from '../components/AuditDetailDrawer';
+import { TraceTimelineDrawer } from '../components/TraceTimelineDrawer';
 import { isAuditReferenceType, type AuditEventDto } from '../types';
 import { useAuth } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
@@ -79,6 +80,7 @@ export const AuditLogPage: React.FC = () => {
     toUtc?: string;
   }>(() => (initialTraceId ? { traceId: initialTraceId } : {}));
   const [selectedEvent, setSelectedEvent] = useState<AuditDetailTarget | null>(null);
+  const [activeTraceId, setActiveTraceId] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialTraceId) {
@@ -246,6 +248,14 @@ export const AuditLogPage: React.FC = () => {
           placeholder: t('audit.tracePlaceholder'),
           allowClear: true,
         },
+        render: (_, record) =>
+          record.traceId ? (
+            <Typography.Link onClick={() => setActiveTraceId(record.traceId)}>
+              {record.traceId}
+            </Typography.Link>
+          ) : (
+            '-'
+          ),
       },
       {
         title: t('audit.colTimeRange'),
@@ -375,6 +385,7 @@ export const AuditLogPage: React.FC = () => {
           onClose={handleCloseDetail}
           onSelectEventId={(eventId) => setSelectedEvent({ kind: 'event', eventId })}
         />
+        <TraceTimelineDrawer traceId={activeTraceId} onClose={() => setActiveTraceId(null)} />
       </div>
     </PageContainer>
   );

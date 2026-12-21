@@ -1,10 +1,6 @@
 using System.Diagnostics;
-using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Authorization;
-using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Persistence;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Dtos;
 
@@ -24,20 +20,17 @@ public sealed class DataRetentionService : IDataRetentionMaintenance
 
     private readonly ISecurityPolicyProvider _policyProvider;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly IReadOnlyList<IDataRetentionStore> _stores;
     private readonly TimeProvider _timeProvider;
 
     public DataRetentionService(
         ISecurityPolicyProvider policyProvider,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         IEnumerable<IDataRetentionStore> stores,
         TimeProvider? timeProvider = null)
     {
         _policyProvider = policyProvider;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _stores = stores.ToArray();
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -79,12 +72,12 @@ public sealed class DataRetentionService : IDataRetentionMaintenance
         string traceId = "system.retention",
         CancellationToken ct = default)
     {
+        _ = traceId;
         var timer = Stopwatch.StartNew();
         var policy = ToRetentionPolicy(await _policyProvider.GetSnapshotAsync(ct));
         if (!policy.CleanupEnabled && !force)
         {
             timer.Stop();
-            await WriteCleanupAuditAsync(traceId, true, 0, timer.ElapsedMilliseconds, null, ct);
             return new DataRetentionRunResult(true, 0, new Dictionary<string, long>(StringComparer.Ordinal), timer.ElapsedMilliseconds);
         }
 
@@ -101,44 +94,11 @@ public sealed class DataRetentionService : IDataRetentionMaintenance
 
         var total = counts.Values.Sum();
         timer.Stop();
-        await WriteCleanupAuditAsync(traceId, false, total, timer.ElapsedMilliseconds, counts, ct);
         return new DataRetentionRunResult(false, total, counts, timer.ElapsedMilliseconds);
     }
 
-    public async Task RunScheduledCleanupAsync(bool force, string traceId, CancellationToken ct)
-    {
+    public async Task RunScheduledCleanupAsync(bool force, string traceId, CancellationToken ct) =>
         _ = await RunCleanupAsync(force: force, traceId: traceId, ct: ct);
-    }
-
-    private async Task WriteCleanupAuditAsync(
-        string traceId,
-        bool skipped,
-        long deleted,
-        long durationMs,
-        IReadOnlyDictionary<string, long>? counts,
-        CancellationToken ct)
-    {
-        var metadata = new Dictionary<string, object?>
-        {
-            ["skipped"] = skipped,
-            ["deletedTotal"] = deleted,
-            ["durationMs"] = durationMs
-        };
-        if (counts is not null)
-        {
-            metadata["retentionSummary"] = JsonSerializer.Serialize(counts);
-        }
-
-        await _auditWriter.WriteImmediateAsync(new AuditEventCommand(
-            null,
-            "System",
-            "system.retention_cleanup",
-            "DataRetention",
-            TemplateKey,
-            "Success",
-            traceId,
-            metadata), ct);
-    }
 
     private static DataRetentionPolicySnapshot ToRetentionPolicy(SecurityPolicySnapshot policy) => new(
         policy.RetentionCleanupEnabled,
@@ -147,5 +107,11 @@ public sealed class DataRetentionService : IDataRetentionMaintenance
         Math.Max(7, policy.RevokedSessionRetentionDays),
         Math.Max(7, policy.ReadNotificationRetentionDays),
         Math.Max(7, policy.JobExecutionRetentionDays),
-        Math.Max(7, policy.MonitoringSampleRetentionDays));
+        Math.Max(7, policy.MonitoringSampleRetentionDays),
+        Math.Max(7, policy.ExceptionLogRetentionDays),
+        Math.Max(7, policy.DiffLogRetentionDays),
+        Math.Max(3, policy.RequestLogRetentionDays),
+        Math.Max(7, policy.MessageLogRetentionDays),
+        Math.Max(7, policy.EventLogRetentionDays),
+        Math.Max(7, policy.FileLogRetentionDays));
 }

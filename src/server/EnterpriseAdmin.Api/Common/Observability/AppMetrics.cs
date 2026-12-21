@@ -18,6 +18,8 @@ public sealed class AppMetrics : IDisposable
     private readonly Counter<long> _jobPollErrors;
     private readonly Counter<long> _cacheRequests;
     private readonly Counter<long> _cacheEvictions;
+    private readonly Counter<long> _logsPersisted;
+    private readonly Counter<long> _logsDropped;
     private long _queueBacklog;
 
     public AppMetrics()
@@ -30,6 +32,8 @@ public sealed class AppMetrics : IDisposable
         _jobPollErrors = _meter.CreateCounter<long>("jobs.worker.poll_errors", "{error}", "Count of background job worker polling failures");
         _cacheRequests = _meter.CreateCounter<long>("cache.requests", "{request}", "Count of application cache lookups by region and outcome");
         _cacheEvictions = _meter.CreateCounter<long>("cache.evictions", "{eviction}", "Count of application cache evictions by region and trigger");
+        _logsPersisted = _meter.CreateCounter<long>("logs.ingested", "{record}", "Count of structured log records persisted to database");
+        _logsDropped = _meter.CreateCounter<long>("logs.dropped", "{record}", "Count of structured log records dropped due to saturation or failure");
         _meter.CreateObservableGauge("jobs.queue.backlog", () => Interlocked.Read(ref _queueBacklog), "{job}", "Current pending background jobs");
     }
 
@@ -76,6 +80,12 @@ public sealed class AppMetrics : IDisposable
             { "cache.region", region },
             { "cache.trigger", trigger }
         });
+
+    public void RecordLogPersisted(string logKind, long count = 1) =>
+        _logsPersisted.Add(count, new KeyValuePair<string, object?>("log.kind", logKind));
+
+    public void RecordLogDropped(string logKind, long count = 1) =>
+        _logsDropped.Add(count, new KeyValuePair<string, object?>("log.kind", logKind));
 
     public void Dispose() => _meter.Dispose();
 }

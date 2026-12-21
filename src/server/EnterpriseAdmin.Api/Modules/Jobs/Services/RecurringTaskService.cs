@@ -1,10 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using EnterpriseAdmin.Api.Common.Errors;
-using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Audit.Entities;
 using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
@@ -57,7 +58,8 @@ public sealed partial class RecurringTaskExecutor(
     IEnumerable<IRecurringTaskHandler> handlers,
     TimeProvider clock,
     ILogger<RecurringTaskExecutor> logger,
-    IModuleStateProvider? moduleStates = null)
+    IModuleStateProvider? moduleStates = null,
+    IStructuredLogWriter? structuredLogWriter = null)
 {
     public async Task ExecuteAsync(Guid taskId, CancellationToken ct)
     {
@@ -81,12 +83,68 @@ public sealed partial class RecurringTaskExecutor(
             return;
         }
 
-        task.LastTriggeredAtUtc = clock.GetUtcNow().UtcDateTime;
+        var startedAt = clock.GetUtcNow().UtcDateTime;
+        var sw = Stopwatch.GetTimestamp();
+        var traceId = $"recurring:{task.TaskKey}:{Guid.NewGuid():N}";
+        task.LastTriggeredAtUtc = startedAt;
         await db.SaveChangesAsync(ct);
 
-        await handler.ExecuteAsync(
-            new RecurringTaskExecutionContext(task.Id, task.TaskKey, task.CreatedById, task.PayloadJson),
-            ct);
+        try
+        {
+            await handler.ExecuteAsync(
+                new RecurringTaskExecutionContext(task.Id, task.TaskKey, task.CreatedById, task.PayloadJson),
+                ct);
+
+            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            {
+                Id = Guid.CreateVersion7(),
+                EventType = EventLogTypes.RecurringJob,
+                EventName = task.TaskKey,
+                Direction = EventLogDirections.Executed,
+                SourceModule = handler.Descriptor.OwnerModuleKey,
+                HandlerName = handler.GetType().Name,
+                Status = EventLogStatuses.Succeeded,
+                DurationMs = Math.Max(0, (long)Math.Round(Stopwatch.GetElapsedTime(sw).TotalMilliseconds)),
+                PayloadJson = LogRedactor.SerializeRedactedPayload(task.PayloadJson, 4000),
+                TraceId = traceId,
+                CreatedAtUtc = clock.GetUtcNow().UtcDateTime
+            });
+        }
+        catch (Exception ex)
+        {
+            var failedAt = clock.GetUtcNow().UtcDateTime;
+            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            {
+                Id = Guid.CreateVersion7(),
+                EventType = EventLogTypes.RecurringJob,
+                EventName = task.TaskKey,
+                Direction = EventLogDirections.Executed,
+                SourceModule = handler.Descriptor.OwnerModuleKey,
+                HandlerName = handler.GetType().Name,
+                Status = EventLogStatuses.Failed,
+                DurationMs = Math.Max(0, (long)Math.Round(Stopwatch.GetElapsedTime(sw).TotalMilliseconds)),
+                PayloadJson = LogRedactor.SerializeRedactedPayload(task.PayloadJson, 4000),
+                ErrorMessage = LogRedactor.Truncate(ex.Message, 2000),
+                TraceId = traceId,
+                CreatedAtUtc = failedAt
+            });
+            StructuredExceptionTracker.MarkRecorded(ex);
+            structuredLogWriter?.EnqueueException(new ExceptionLog
+            {
+                Id = Guid.CreateVersion7(),
+                TraceId = traceId,
+                Source = ExceptionLogSources.Hangfire,
+                Severity = "Error",
+                RequestPath = $"recurring:{task.TaskKey}",
+                ErrorCode = "RECURRING_TASK_ERROR",
+                ExceptionType = ex.GetType().FullName ?? ex.GetType().Name,
+                Message = ex.Message,
+                StackTrace = ex.ToString(),
+                ActorName = "Hangfire",
+                CreatedAtUtc = failedAt
+            });
+            throw;
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Recurring task {TaskKey} skipped because template {TemplateKey} is not registered.")]
@@ -100,9 +158,7 @@ public sealed partial class RecurringTaskService(
     AppDbContext db,
     IRecurringJobManager recurringJobs,
     IEnumerable<IRecurringTaskHandler> handlers,
-    IAuditWriter audit,
     TimeProvider clock,
-    IUserDirectoryReader userDirectory,
     IModuleStateProvider? moduleStates = null)
 {
     private static readonly Regex TaskKeyRegex = GeneratedTaskKeyRegex();
@@ -192,7 +248,6 @@ public sealed partial class RecurringTaskService(
             throw ApiException.Conflict("RECURRING_TASK_KEY_CONFLICT", $"任务标识 '{taskKey}' 已存在");
         }
 
-        var actorName = await ResolveActorNameAsync(actorId, ct);
         var now = clock.GetUtcNow().UtcDateTime;
         var entity = new RecurringTask
         {
@@ -212,22 +267,7 @@ public sealed partial class RecurringTaskService(
         };
 
         db.RecurringTasks.Add(entity);
-        audit.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actorId,
-                actorName,
-                "jobs.recurring.create",
-                "RecurringTask",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["taskKey"] = entity.TaskKey,
-                    ["templateKey"] = entity.TemplateKey
-                }
-            )
-        );
+        _ = traceId;
 
         try
         {
@@ -253,13 +293,13 @@ public sealed partial class RecurringTaskService(
         var entity = await db.RecurringTasks.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("RECURRING_TASK_NOT_FOUND", "定时任务配置不存在");
 
-        var descriptor = await RequireAvailableTemplateAsync(entity.TemplateKey, ct);
+        _ = await RequireAvailableTemplateAsync(entity.TemplateKey, ct);
         var cron = ValidateCron(request.CronExpression);
         var timezone = ValidateTimezone(request.Timezone);
         var payloadJson = ValidatePayloadJson(request.PayloadJson);
         var name = ValidateRequiredText(request.Name, "name", "任务名称", 120);
         var description = TrimOptional(request.Description, 500);
-        var actorName = await ResolveActorNameAsync(actorId, ct);
+        _ = (actorId, traceId);
 
         entity.Name = name;
         entity.Description = description;
@@ -268,23 +308,6 @@ public sealed partial class RecurringTaskService(
         entity.PayloadJson = payloadJson;
         entity.IsEnabled = request.IsEnabled;
         entity.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
-
-        audit.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actorId,
-                actorName,
-                "jobs.recurring.update",
-                "RecurringTask",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["taskKey"] = entity.TaskKey,
-                    ["templateKey"] = descriptor.TemplateKey
-                }
-            )
-        );
 
         await db.SaveChangesAsync(ct);
         SyncHangfire(recurringJobs, entity);
@@ -297,8 +320,7 @@ public sealed partial class RecurringTaskService(
     {
         var id = command.TaskId;
         var isEnabled = command.IsEnabled;
-        var actorId = command.ActorId;
-        var traceId = command.TraceId;
+        _ = (command.ActorId, command.TraceId);
         var entity = await db.RecurringTasks.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("RECURRING_TASK_NOT_FOUND", "定时任务配置不存在");
 
@@ -307,26 +329,8 @@ public sealed partial class RecurringTaskService(
             await RequireAvailableTemplateAsync(entity.TemplateKey, ct);
         }
 
-        var actorName = await ResolveActorNameAsync(actorId, ct);
         entity.IsEnabled = isEnabled;
         entity.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
-
-        audit.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actorId,
-                actorName,
-                "jobs.recurring.toggle",
-                "RecurringTask",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["taskKey"] = entity.TaskKey,
-                    ["templateKey"] = entity.TemplateKey
-                }
-            )
-        );
 
         await db.SaveChangesAsync(ct);
         SyncHangfire(recurringJobs, entity);
@@ -336,8 +340,7 @@ public sealed partial class RecurringTaskService(
     public async Task TriggerAsync(RecurringTaskActionCommand command, CancellationToken ct)
     {
         var id = command.TaskId;
-        var actorId = command.ActorId;
-        var traceId = command.TraceId;
+        _ = (command.ActorId, command.TraceId);
         var entity = await db.RecurringTasks.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("RECURRING_TASK_NOT_FOUND", "定时任务配置不存在");
 
@@ -348,26 +351,8 @@ public sealed partial class RecurringTaskService(
 
         await RequireAvailableTemplateAsync(entity.TemplateKey, ct);
 
-        var actorName = await ResolveActorNameAsync(actorId, ct);
         entity.LastTriggeredAtUtc = clock.GetUtcNow().UtcDateTime;
         entity.UpdatedAtUtc = entity.LastTriggeredAtUtc.Value;
-
-        audit.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actorId,
-                actorName,
-                "jobs.recurring.trigger",
-                "RecurringTask",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["taskKey"] = entity.TaskKey,
-                    ["templateKey"] = entity.TemplateKey
-                }
-            )
-        );
 
         await db.SaveChangesAsync(ct);
         SyncHangfire(recurringJobs, entity);
@@ -377,8 +362,7 @@ public sealed partial class RecurringTaskService(
     public async Task DeleteAsync(RecurringTaskActionCommand command, CancellationToken ct)
     {
         var id = command.TaskId;
-        var actorId = command.ActorId;
-        var traceId = command.TraceId;
+        _ = (command.ActorId, command.TraceId);
         var entity = await db.RecurringTasks.FirstOrDefaultAsync(x => x.Id == id, ct)
             ?? throw ApiException.NotFound("RECURRING_TASK_NOT_FOUND", "定时任务配置不存在");
 
@@ -387,31 +371,11 @@ public sealed partial class RecurringTaskService(
             throw ApiException.Conflict("BUILTIN_TASK_PROTECTED", "系统内置维护任务不允许删除，仅支持调整计划或停用");
         }
 
-        var actorName = await ResolveActorNameAsync(actorId, ct);
         db.RecurringTasks.Remove(entity);
-        audit.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actorId,
-                actorName,
-                "jobs.recurring.delete",
-                "RecurringTask",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["taskKey"] = entity.TaskKey,
-                    ["templateKey"] = entity.TemplateKey
-                }
-            )
-        );
 
         await db.SaveChangesAsync(ct);
         recurringJobs.RemoveIfExists(entity.TaskKey);
     }
-
-    private Task<string> ResolveActorNameAsync(Guid actorId, CancellationToken ct) =>
-        userDirectory.GetDisplayNameAsync(actorId, ct);
 
     internal static void SyncHangfire(IRecurringJobManager manager, RecurringTask task)
     {

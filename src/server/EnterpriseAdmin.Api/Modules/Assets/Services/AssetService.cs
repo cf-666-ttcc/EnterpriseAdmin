@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Assets.Dtos;
 using EnterpriseAdmin.Api.Modules.Assets.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
@@ -16,20 +15,17 @@ public sealed class AssetService
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly IDepartmentDirectoryReader _departments;
     private readonly TimeProvider _timeProvider;
 
     public AssetService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         IDepartmentDirectoryReader departments,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _departments = departments;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -162,21 +158,7 @@ public sealed class AssetService
         };
 
         _dbContext.Assets.Add(entity);
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.DisplayName,
-                "asset.created",
-                "Asset",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["departmentId"] = entity.DepartmentId
-                }
-            )
-        );
+        _ = traceId;
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -224,22 +206,7 @@ public sealed class AssetService
         entity.Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim();
         entity.RowVersion = Guid.NewGuid();
         entity.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.DisplayName,
-                "asset.updated",
-                "Asset",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["departmentId"] = entity.DepartmentId
-                }
-            )
-        );
+        _ = traceId;
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -300,23 +267,7 @@ public sealed class AssetService
         entity.IsActive = false;
         entity.RowVersion = Guid.NewGuid();
         entity.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.DisplayName,
-                "asset.deactivated",
-                "Asset",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["departmentId"] = entity.DepartmentId,
-                    ["reason"] = request.Reason
-                }
-            )
-        );
+        _ = traceId;
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -362,23 +313,7 @@ public sealed class AssetService
         entity.DeletedByUserId = actor.UserId;
         entity.RowVersion = Guid.NewGuid();
         entity.UpdatedAtUtc = utcNow;
-
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                actor.UserId,
-                actor.DisplayName,
-                "asset.deleted",
-                "Asset",
-                entity.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["assetCode"] = entity.AssetCode,
-                    ["departmentId"] = entity.DepartmentId
-                }
-            )
-        );
+        _ = traceId;
 
         await _dbContext.SaveChangesAsync(ct);
     }

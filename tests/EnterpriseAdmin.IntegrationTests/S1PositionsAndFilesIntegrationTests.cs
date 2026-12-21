@@ -317,9 +317,13 @@ public sealed class S1PositionsAndFilesIntegrationTests
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var missingRow = await db.Files.AsNoTracking().SingleAsync(f => f.Id == uploaded.Id);
             Assert.Equal("Missing", missingRow.Status);
-            var failedAudit = await db.AuditEvents.AsNoTracking()
-                .AnyAsync(a => a.Action == "files.restore" && a.ResourceId == uploaded.Id.ToString() && a.Outcome == "Failed");
-            Assert.True(failedAudit);
+            var failedAudits = await StructuredLogAssertions.WaitForAuditEventsAsync(
+                db,
+                audit => audit.Action == "files.restore"
+                    && audit.ResourceId == uploaded.Id.ToString()
+                    && audit.Outcome == "Failure",
+                expectedCount: 1);
+            Assert.Single(failedAudits);
         }
 
         // Upload second unlinked file, expire it, run cleanup twice -> idempotent (1 then 0)

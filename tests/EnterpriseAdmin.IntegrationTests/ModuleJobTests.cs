@@ -194,7 +194,11 @@ public sealed class ModuleJobTests
         await db.SaveChangesAsync();
         await CheckAvailabilityAsync(false);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"{path}/result")).StatusCode);
-        Assert.Equal(1, await db.AuditEvents.CountAsync(a => a.Action == "jobs.download_result"));
+        var downloadAudits = await StructuredLogAssertions.WaitForAuditEventsAsync(
+            db,
+            audit => audit.Action == "jobs.downloadresult" && audit.Outcome == "Success",
+            expectedCount: 1);
+        Assert.Single(downloadAudits);
     }
 
     [PostgresFact]

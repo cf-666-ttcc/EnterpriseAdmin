@@ -104,3 +104,22 @@ public static class FileStorageRetention
 {
     public const int StagingHours = 24;
 }
+
+/// <summary>
+/// Cross-module contract implemented by stored file entities and upload DTOs
+/// so automatic logging filters and EF interceptors can inspect file metadata without coupling to module internals.
+/// </summary>
+public interface IFileMetadataSnapshot
+{
+    Guid Id { get; }
+    string OriginalFileName { get; }
+    string ContentType { get; }
+    long SizeBytes { get; }
+    string Purpose { get; }
+}
+
+public interface IStoredFileLifecycleSnapshot : IFileMetadataSnapshot
+{
+    string StorageKey { get; }
+    string Status { get; }
+}

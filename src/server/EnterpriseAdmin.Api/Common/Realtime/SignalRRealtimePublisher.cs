@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Api.Modules.Audit.Entities;
+using EnterpriseAdmin.Api.Modules.Audit.Services;
 using Microsoft.AspNetCore.SignalR;
 
 namespace EnterpriseAdmin.Api.Common.Realtime;
@@ -5,7 +7,8 @@ namespace EnterpriseAdmin.Api.Common.Realtime;
 internal sealed partial class SignalRRealtimePublisher(
     IHubContext<AppRealtimeHub> hubContext,
     TimeProvider timeProvider,
-    ILogger<SignalRRealtimePublisher> logger) : IRealtimePublisher
+    ILogger<SignalRRealtimePublisher> logger,
+    IStructuredLogWriter? logWriter = null) : IRealtimePublisher
 {
     public Task PublishToUserAsync(
         Guid userId,
@@ -89,10 +92,36 @@ internal sealed partial class SignalRRealtimePublisher(
         try
         {
             await send();
+            if (logWriter is not null && string.Equals(channel, RealtimeChannels.Notifications, StringComparison.OrdinalIgnoreCase))
+            {
+                logWriter.EnqueueMessage(new MessageLog
+                {
+                    Id = Guid.CreateVersion7(),
+                    Channel = MessageLogChannels.SignalR,
+                    Category = channel,
+                    EventKey = $"{channel}.{eventName}",
+                    Title = $"SignalR {channel}:{eventName}",
+                    RecipientTarget = target,
+                    Status = MessageLogStatuses.Sent,
+                    CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
+                });
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             LogRealtimePushFailed(logger, channel, eventName, target, ex);
+            logWriter?.EnqueueMessage(new MessageLog
+            {
+                Id = Guid.CreateVersion7(),
+                Channel = MessageLogChannels.SignalR,
+                Category = channel,
+                EventKey = $"{channel}.{eventName}",
+                Title = $"SignalR {channel}:{eventName}",
+                RecipientTarget = target,
+                Status = MessageLogStatuses.Failed,
+                ErrorMessage = ex.Message,
+                CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
+            });
         }
     }
 

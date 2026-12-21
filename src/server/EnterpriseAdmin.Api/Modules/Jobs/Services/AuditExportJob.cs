@@ -4,7 +4,6 @@ using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Modules.Audit.Application;
 using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using Hangfire;
 using Microsoft.Extensions.Options;
@@ -16,7 +15,6 @@ internal sealed class AuditExportJob(
     JobExecutionHelper runner,
     UserJobDispatcher dispatcher,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     AuditEventQueries queries,
     IOptions<ExportsOptions> options,
     TimeProvider? timeProvider = null) : IJobResultAccess, IJobRetryDispatcher
@@ -29,7 +27,10 @@ internal sealed class AuditExportJob(
         runner.RunAsync(jobId, ExecuteAsync, ct);
 
     public async Task<IReadOnlyDictionary<Guid, JobResultDecision>> EvaluateDownloadsAsync(
-        Guid ownerId, string jobType, IReadOnlyList<JobResultRequest> results, CancellationToken ct)
+        Guid ownerId,
+        string jobType,
+        IReadOnlyList<JobResultRequest> results,
+        CancellationToken ct)
     {
         try
         {
@@ -125,16 +126,7 @@ internal sealed class AuditExportJob(
             await writer.FlushAsync(ct);
             content.Position = 0;
             var fileId = Guid.CreateVersion7();
-            var auditTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : job.Id.ToString();
-            auditWriter.Stage(new AuditEventCommand(
-                job.OwnerId,
-                ctx.DisplayName,
-                "audit.export",
-                "BackgroundJob",
-                job.Id.ToString(),
-                "Success",
-                auditTraceId,
-                new Dictionary<string, object?> { ["fileId"] = fileId, ["jobType"] = job.JobType }));
+            _ = ctx;
 
             return new JobFile(
                 fileId,

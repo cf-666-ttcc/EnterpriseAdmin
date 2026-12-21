@@ -26,9 +26,14 @@ public sealed class EfLoginLogReader(AppDbContext db) : ILoginLogReader
         await Project(db.LoginLogs.AsNoTracking().Where(log => log.CreatedAtUtc >= sinceUtc)).ToListAsync(ct);
 
     public async Task<PagedResult<LoginLogDto>> ListMineAsync(
-        Guid userId, int page, int pageSize, DateTime sinceUtc, CancellationToken ct)
+        Guid userId,
+        int page,
+        int pageSize,
+        DateTime sinceUtc,
+        CancellationToken ct)
     {
-        var logs = db.LoginLogs.AsNoTracking().Where(log => log.UserId == userId && log.CreatedAtUtc >= sinceUtc);
+        var logs = db.LoginLogs.AsNoTracking()
+            .Where(log => log.UserId == userId && log.CreatedAtUtc >= sinceUtc);
         var total = await logs.CountAsync(ct);
         var items = await Project(logs
             .OrderByDescending(log => log.CreatedAtUtc)

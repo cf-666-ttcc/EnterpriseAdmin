@@ -5,7 +5,6 @@ using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -29,7 +28,6 @@ public sealed class FileCenterService
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IUserDirectoryReader _users;
-    private readonly IAuditWriter _auditWriter;
     private readonly IFileStorage? _fileStorage;
     private readonly TimeProvider _timeProvider;
 
@@ -39,7 +37,6 @@ public sealed class FileCenterService
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IUserDirectoryReader users,
-        IAuditWriter auditWriter,
         IEnumerable<FilePurpose> purposes,
         IFileStorage? fileStorage = null,
         TimeProvider? timeProvider = null)
@@ -51,7 +48,6 @@ public sealed class FileCenterService
         _dbContext = dbContext;
         _authScope = authScope;
         _users = users;
-        _auditWriter = auditWriter;
         _fileStorage = fileStorage;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -156,20 +152,6 @@ public sealed class FileCenterService
             };
 
             _dbContext.Files.Add(entity);
-            _auditWriter.Stage(new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                command.UserId,
-                await GetActorDisplayNameAsync(command.UserId, ct),
-                "files.upload",
-                "StoredFile",
-                entity.Id.ToString(),
-                "Success",
-                command.TraceId,
-                new Dictionary<string, object?>
-                {
-                    ["fileId"] = entity.Id,
-                    ["fileName"] = originalFileName,
-                    ["sizeBytes"] = entity.SizeBytes
-                }));
             await _dbContext.SaveChangesAsync(ct);
 
             return new StoredFileDto(
@@ -412,8 +394,7 @@ public sealed class FileCenterService
     {
         var userId = command.UserId;
         var id = command.FileId;
-        var traceId = command.TraceId;
-        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
+        _ = command.TraceId;
 
         await PostgresRetry.ExecuteSerializableAsync(_dbContext, async token =>
         {
@@ -447,24 +428,6 @@ public sealed class FileCenterService
             file.DeletedById = userId;
             file.ExpiresAtUtc = utcNow.AddHours(RecycleRetentionHours);
 
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    userId,
-                    actor.DisplayName,
-                    "files.delete",
-                    "StoredFile",
-                    file.Id.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["fileId"] = file.Id,
-                        ["fileName"] = file.OriginalFileName,
-                        ["sizeBytes"] = file.SizeBytes
-                    }
-                )
-            );
-
             await _dbContext.SaveChangesAsync(token);
         }, ct);
     }
@@ -473,13 +436,11 @@ public sealed class FileCenterService
     {
         var userId = command.UserId;
         var id = command.FileId;
-        var traceId = command.TraceId;
+        _ = command.TraceId;
         if (_fileStorage is null)
         {
             throw ApiException.Conflict("FILE_STORAGE_DISABLED", "当前环境未启用文件服务，无法恢复文件");
         }
-
-        var actor = await _authScope.GetCurrentUserContextAsync(userId, ct);
 
         var restored = await PostgresRetry.ExecuteSerializableAsync<FileListItemDto?>(_dbContext, async token =>
         {
@@ -511,25 +472,8 @@ public sealed class FileCenterService
             if (!contentExists)
             {
                 file.Status = "Missing";
-                _auditWriter.Stage(
-                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                        userId,
-                        actor.DisplayName,
-                        "files.restore",
-                        "StoredFile",
-                        file.Id.ToString(),
-                        "Failed",
-                        traceId,
-                        new Dictionary<string, object?>
-                        {
-                            ["fileId"] = file.Id,
-                            ["fileName"] = file.OriginalFileName,
-                            ["sizeBytes"] = file.SizeBytes
-                        }
-                    )
-                );
                 await _dbContext.SaveChangesAsync(token);
-                // Return null so the serializable transaction commits the Missing status and failed audit before throwing 409.
+                // Return null so the serializable transaction commits the Missing status before throwing 409.
                 return null;
             }
 
@@ -537,24 +481,6 @@ public sealed class FileCenterService
             file.DeletedAtUtc = null;
             file.DeletedById = null;
             file.ExpiresAtUtc = utcNow.AddHours(GetPurpose(file.Purpose).RetentionHours);
-
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    userId,
-                    actor.DisplayName,
-                    "files.restore",
-                    "StoredFile",
-                    file.Id.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["fileId"] = file.Id,
-                        ["fileName"] = file.OriginalFileName,
-                        ["sizeBytes"] = file.SizeBytes
-                    }
-                )
-            );
 
             await _dbContext.SaveChangesAsync(token);
 

@@ -30,7 +30,17 @@ public sealed record SecurityPolicySnapshot(
     int RevokedSessionRetentionDays,
     int ReadNotificationRetentionDays,
     int JobExecutionRetentionDays,
-    int MonitoringSampleRetentionDays)
+    int MonitoringSampleRetentionDays,
+    string RequestLogMode = SystemSettingValidator.DefaultRequestLogMode,
+    int SlowRequestThresholdMs = 1000,
+    bool DiffLogEnabled = true,
+    bool ExceptionLogRecord4xx = false,
+    int ExceptionLogRetentionDays = 90,
+    int DiffLogRetentionDays = 90,
+    int RequestLogRetentionDays = 30,
+    int MessageLogRetentionDays = 90,
+    int EventLogRetentionDays = 90,
+    int FileLogRetentionDays = 90)
 {
     public static SecurityPolicySnapshot Default { get; } = new(
         PasswordMinLength: 8,
@@ -55,7 +65,17 @@ public sealed record SecurityPolicySnapshot(
         RevokedSessionRetentionDays: 30,
         ReadNotificationRetentionDays: 90,
         JobExecutionRetentionDays: 90,
-        MonitoringSampleRetentionDays: 30);
+        MonitoringSampleRetentionDays: 30,
+        RequestLogMode: SystemSettingValidator.DefaultRequestLogMode,
+        SlowRequestThresholdMs: 1000,
+        DiffLogEnabled: true,
+        ExceptionLogRecord4xx: false,
+        ExceptionLogRetentionDays: 90,
+        DiffLogRetentionDays: 90,
+        RequestLogRetentionDays: 30,
+        MessageLogRetentionDays: 90,
+        EventLogRetentionDays: 90,
+        FileLogRetentionDays: 90);
 }
 
 public interface ISecurityPolicyProvider
@@ -91,10 +111,20 @@ public sealed class SecurityPolicyProvider : ISecurityPolicyProvider
         SystemSettingValidator.RetentionCleanupEnabled,
         SystemSettingValidator.AuditRetentionDays,
         SystemSettingValidator.LoginLogRetentionDays,
+        SystemSettingValidator.ExceptionLogRetentionDays,
+        SystemSettingValidator.DiffLogRetentionDays,
+        SystemSettingValidator.RequestLogRetentionDays,
+        SystemSettingValidator.MessageLogRetentionDays,
+        SystemSettingValidator.EventLogRetentionDays,
+        SystemSettingValidator.FileLogRetentionDays,
         SystemSettingValidator.RevokedSessionRetentionDays,
         SystemSettingValidator.ReadNotificationRetentionDays,
         SystemSettingValidator.JobExecutionRetentionDays,
-        SystemSettingValidator.MonitoringSampleRetentionDays
+        SystemSettingValidator.MonitoringSampleRetentionDays,
+        SystemSettingValidator.RequestLogMode,
+        SystemSettingValidator.SlowRequestThresholdMs,
+        SystemSettingValidator.DiffLogEnabled,
+        SystemSettingValidator.ExceptionLogRecord4xx
     ];
 
     private readonly AppDbContext _dbContext;
@@ -192,7 +222,17 @@ public sealed class SecurityPolicyProvider : ISecurityPolicyProvider
             RevokedSessionRetentionDays: ResolveInt(SystemSettingValidator.RevokedSessionRetentionDays, d.RevokedSessionRetentionDays, 7, 365),
             ReadNotificationRetentionDays: ResolveInt(SystemSettingValidator.ReadNotificationRetentionDays, d.ReadNotificationRetentionDays, 7, 365),
             JobExecutionRetentionDays: ResolveInt(SystemSettingValidator.JobExecutionRetentionDays, d.JobExecutionRetentionDays, 7, 365),
-            MonitoringSampleRetentionDays: ResolveInt(SystemSettingValidator.MonitoringSampleRetentionDays, d.MonitoringSampleRetentionDays, 7, 365));
+            MonitoringSampleRetentionDays: ResolveInt(SystemSettingValidator.MonitoringSampleRetentionDays, d.MonitoringSampleRetentionDays, 7, 365),
+            RequestLogMode: ResolveStr(SystemSettingValidator.RequestLogMode, d.RequestLogMode),
+            SlowRequestThresholdMs: ResolveInt(SystemSettingValidator.SlowRequestThresholdMs, d.SlowRequestThresholdMs, 100, 30000),
+            DiffLogEnabled: ResolveBool(SystemSettingValidator.DiffLogEnabled, d.DiffLogEnabled),
+            ExceptionLogRecord4xx: ResolveBool(SystemSettingValidator.ExceptionLogRecord4xx, d.ExceptionLogRecord4xx),
+            ExceptionLogRetentionDays: ResolveInt(SystemSettingValidator.ExceptionLogRetentionDays, d.ExceptionLogRetentionDays, 7, 3650),
+            DiffLogRetentionDays: ResolveInt(SystemSettingValidator.DiffLogRetentionDays, d.DiffLogRetentionDays, 7, 3650),
+            RequestLogRetentionDays: ResolveInt(SystemSettingValidator.RequestLogRetentionDays, d.RequestLogRetentionDays, 3, 365),
+            MessageLogRetentionDays: ResolveInt(SystemSettingValidator.MessageLogRetentionDays, d.MessageLogRetentionDays, 7, 3650),
+            EventLogRetentionDays: ResolveInt(SystemSettingValidator.EventLogRetentionDays, d.EventLogRetentionDays, 7, 3650),
+            FileLogRetentionDays: ResolveInt(SystemSettingValidator.FileLogRetentionDays, d.FileLogRetentionDays, 7, 3650));
     }
 }
 

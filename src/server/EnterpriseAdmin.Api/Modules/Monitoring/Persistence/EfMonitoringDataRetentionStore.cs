@@ -8,17 +8,23 @@ namespace EnterpriseAdmin.Api.Modules.Monitoring.Persistence;
 public sealed class EfMonitoringDataRetentionStore(AppDbContext db) : IDataRetentionStore
 {
     public async Task<IReadOnlyList<DataRetentionTableSnapshot>> PreviewAsync(
-        DataRetentionPolicySnapshot policy, DateTime evaluatedAtUtc, CancellationToken ct)
+        DataRetentionPolicySnapshot policy,
+        DateTime evaluatedAtUtc,
+        CancellationToken ct)
     {
         var days = Math.Max(7, policy.MonitoringSampleRetentionDays);
         var cutoff = evaluatedAtUtc.AddDays(-days);
-        var query = Eligible(cutoff).AsNoTracking();
+        var candidates = Eligible(cutoff).AsNoTracking();
         return [new DataRetentionTableSnapshot("alert_incidents", "已解决监控告警事件", days, cutoff,
-            await query.LongCountAsync(ct), await query.OrderBy(row => row.TriggeredAtUtc).Select(row => (DateTime?)row.TriggeredAtUtc).FirstOrDefaultAsync(ct))];
+            await candidates.LongCountAsync(ct), await candidates.OrderBy(row => row.TriggeredAtUtc).Select(row => (DateTime?)row.TriggeredAtUtc).FirstOrDefaultAsync(ct))];
     }
 
     public async Task<IReadOnlyDictionary<string, long>> CleanupAsync(
-        DataRetentionPolicySnapshot policy, DateTime evaluatedAtUtc, int batchSize, int maxRowsPerTable, CancellationToken ct)
+        DataRetentionPolicySnapshot policy,
+        DateTime evaluatedAtUtc,
+        int batchSize,
+        int maxRowsPerTable,
+        CancellationToken ct)
     {
         var cutoff = evaluatedAtUtc.AddDays(-Math.Max(7, policy.MonitoringSampleRetentionDays));
         return new Dictionary<string, long>(StringComparer.Ordinal)
