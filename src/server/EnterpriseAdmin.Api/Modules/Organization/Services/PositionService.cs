@@ -4,7 +4,6 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -17,20 +16,17 @@ public sealed class PositionService : IPositionOperations
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly IPositionCategoryReader _categoryReader;
     private readonly TimeProvider _timeProvider;
 
     public PositionService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         IPositionCategoryReader categoryReader,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _categoryReader = categoryReader;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -277,23 +273,7 @@ public sealed class PositionService : IPositionOperations
         };
 
         _dbContext.Positions.Add(position);
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                actorName,
-                "positions.create",
-                "Position",
-                position.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["positionId"] = position.Id,
-                    ["positionCode"] = position.Code,
-                    ["departmentId"] = position.DepartmentId
-                }
-            )
-        );
+        _ = (currentUserId, actorName, traceId);
         return position;
     }
 
@@ -522,24 +502,7 @@ public sealed class PositionService : IPositionOperations
             }
 
             position.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    currentUserId,
-                    actor.DisplayName,
-                    auditAction,
-                    "Position",
-                    position.Id.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["positionId"] = position.Id,
-                        ["positionCode"] = position.Code,
-                        ["departmentId"] = position.DepartmentId
-                    }
-                )
-            );
-
+            _ = (actor, auditAction, traceId);
             await _dbContext.SaveChangesAsync(token);
 
             if (resolvedCategoryLabel is null && !string.IsNullOrWhiteSpace(position.Category))

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.System.Services;
 
-/// <summary>Stages notifications for the caller's transaction, just like IAuditWriter.Stage.</summary>
+/// <summary>Stages notifications for the caller's transaction.</summary>
 public sealed class NotificationWriter(AppDbContext db, IEnumerable<INotificationReceipts> receipts) : IInbox
 {
     public Guid Stage(StageNotificationCommand command)

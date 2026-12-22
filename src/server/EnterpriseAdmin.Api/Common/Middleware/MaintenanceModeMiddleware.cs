@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Services;
 
 namespace EnterpriseAdmin.Api.Common.Middleware;
@@ -46,6 +47,16 @@ public sealed class MaintenanceModeMiddleware(RequestDelegate next)
                 return;
             }
         }
+
+        context.RequestServices?.GetService<ILogPublisher>()?.Publish(new PolicyHitLogEvent
+        {
+            PolicyType = PolicyHitTypes.MaintenanceMode,
+            PolicyName = "MaintenanceModeGuard",
+            Decision = PolicyDecisions.Deny,
+            DenyReasonCode = "SERVICE_IN_MAINTENANCE",
+            HttpMethod = context.Request.Method,
+            RequestPath = path.Value
+        });
 
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         context.Response.Headers.RetryAfter = "300";

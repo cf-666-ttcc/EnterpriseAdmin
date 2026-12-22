@@ -28,7 +28,7 @@ const messages: LocaleMessages = {
   'jobs.cardRecentEmpty': 'No recent jobs',
   'jobs.cardRecentError': 'Failed to load recent jobs',
   'jobs.label.announcements.deliver': 'Announcement Delivery',
-  'jobs.label.audit.export': 'Audit Log Export',
+  'jobs.label.logging.operations.export': 'Operation Log Export',
   'jobs.label.positions.import': 'Position Import',
   'jobs.label.positions.export': 'Position Export',
   'jobs.label.positions.errors': 'Position Import Error Report',
@@ -80,6 +80,8 @@ const messages: LocaleMessages = {
   'jobs.recurringFieldKeyPlaceholder': 'e.g. positions.daily-export',
   'jobs.recurringFieldPayloadPlaceholder': 'e.g. {"isActive": true}',
   'jobs.recurringTotal': '{total} tasks total',
+  'jobs.actionDiagnoseWithAi': 'AI Diagnose',
+  'jobs.aiDiagnosePrompt': 'Background job {id} (type: {type}) failed with error: {error}. Please help diagnose the root cause and recommend next steps.',
 };
 
 export default messages;

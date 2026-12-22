@@ -17,7 +17,7 @@ public static class ProfileModule
 
 AuditMetadataKeys: ["avatarFileId", "previousAvatarFileId"],
         IsRequired: true,
-        Dependencies: ["core", "system", "audit", "organization", "jobs"]);
+        Dependencies: ["core", "system", "logging", "organization", "jobs"]);
     public static void RegisterServices(IServiceCollection services) => services.AddScoped<ProfileService>();
 
     public static void ConfigureModel(ModelBuilder model) => model.ApplyConfiguration(new UserPreferenceConfiguration());

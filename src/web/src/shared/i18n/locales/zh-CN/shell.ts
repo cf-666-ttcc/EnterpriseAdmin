@@ -156,6 +156,8 @@ const messages: LocaleMessages = {
   'shell.setupGoLogin': '立即前往登录',
   'shell.setupPreflightFailed': '环境预检失败',
   'shell.setupCompleteFailed': '初始化提交失败',
+  'shell.copilotTrigger': '打开 AI 助手',
+  'shell.copilotShortcut': '快捷键 Ctrl+J / ⌘J',
 };
 
 export default messages;

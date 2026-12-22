@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Security.Claims;
-using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.System.Services;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
+using EnterpriseAdmin.Api.Modules.Logging.Domain;
+using EnterpriseAdmin.Api.Modules.Logging.Domain.Policies;
+using EnterpriseAdmin.Api.Modules.Logging.Pipeline;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,17 +15,10 @@ namespace EnterpriseAdmin.Api.Common.Errors;
 
 /// <summary>
 /// Maps known domain exceptions, concurrency conflicts, bad HTTP requests, and unexpected errors
-/// into RFC 9457 ProblemDetails with stable error codes and traceId.
+/// into RFC 9457 ProblemDetails with stable error codes and traceId, and records structured ExceptionLogs.
 /// </summary>
-public sealed partial class GlobalExceptionHandler : IExceptionHandler
+public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
-    private readonly ILogger<GlobalExceptionHandler> _logger;
-
-    public GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger)
-    {
-        _logger = logger;
-    }
-
     public async ValueTask<bool> TryHandleAsync(
         HttpContext httpContext,
         Exception exception,
@@ -33,87 +26,53 @@ public sealed partial class GlobalExceptionHandler : IExceptionHandler
     {
         if (httpContext.Response.HasStarted)
         {
-            LogResponseAlreadyStarted(_logger, exception.GetType().Name);
+            LogResponseAlreadyStarted(logger, exception.GetType().Name);
             return false;
         }
 
         if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
         {
-            LogRequestAborted(_logger, httpContext.Request.Method, httpContext.Request.Path.Value ?? string.Empty);
+            LogRequestAborted(logger, httpContext.Request.Method, httpContext.Request.Path.Value ?? string.Empty);
             httpContext.Response.StatusCode = 499;
             return true;
         }
 
         var traceId = !string.IsNullOrWhiteSpace(httpContext.TraceIdentifier)
             ? httpContext.TraceIdentifier
-            : Activity.Current?.Id ?? Guid.NewGuid().ToString("N");
+            : Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
         var problem = MapException(exception, traceId);
         var errorCode = problem.Extensions["code"]?.ToString();
 
-        if (exception is ApiException { StatusCode: StatusCodes.Status403Forbidden } denial)
-        {
-            var audit = httpContext.RequestServices.GetRequiredService<IAuditWriter>();
-            // Domain-specific denials (such as self-approval) already carry their resource and action.
-            if (!audit.HasRecordedDenial)
-            {
-                var auth = httpContext.RequestServices.GetRequiredService<IAuthorizationScopeService>();
-                var actor = await auth.GetCurrentUserContextAsync(httpContext.User.GetRequiredUserId(), cancellationToken);
-                await audit.WriteImmediateAsync(
-                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                        actor.UserId,
-                        actor.DisplayName,
-                        "security.permission_denied",
-                        "HttpRequest",
-                        httpContext.Request.Path.Value,
-                        "Denied",
-                        traceId,
-                        new Dictionary<string, object?>
-                        {
-                            ["failureCode"] = denial.Code
-                        }
-                    ),
-
-                    cancellationToken
-                );
-            }
-        }
+        ExceptionDeduplicator.MarkCaptured(exception);
 
         if (problem.Status >= 500)
         {
-            StructuredExceptionTracker.MarkRecorded(exception);
-            LogUnhandledException(_logger, traceId, errorCode, exception);
-            await TryRecordExceptionLogAsync(httpContext, exception, problem.Status ?? 500, errorCode, traceId, "Error", immediate: true, cancellationToken);
+            LogUnhandledException(logger, traceId, errorCode, exception);
+            await TryRecordExceptionLogAsync(
+                httpContext, exception, problem.Status ?? 500, errorCode, traceId, "Error", immediate: true, cancellationToken);
         }
         else
         {
-            StructuredExceptionTracker.MarkRecorded(exception);
-            LogHandledApplicationError(_logger, problem.Status, traceId, errorCode);
-            var policyProvider = httpContext.RequestServices.GetService<ISecurityPolicyProvider>();
-            if (policyProvider is not null)
+            LogHandledApplicationError(logger, problem.Status, traceId, errorCode);
+            var policyHolder = httpContext.RequestServices.GetService<LogRuntimePolicyHolder>();
+            if (policyHolder?.Current.ExceptionLogRecord4xx == true)
             {
-                try
-                {
-                    var snapshot = await policyProvider.GetSnapshotAsync(cancellationToken);
-                    if (snapshot.ExceptionLogRecord4xx)
-                    {
-                        await TryRecordExceptionLogAsync(httpContext, exception, problem.Status ?? 400, errorCode, traceId, "Warning", immediate: false, cancellationToken);
-                    }
-                }
-                catch
-                {
-                    // Never interfere with ProblemDetails response
-                }
+                await TryRecordExceptionLogAsync(
+                    httpContext, exception, problem.Status ?? 400, errorCode, traceId, "Warning", immediate: false, cancellationToken);
             }
         }
 
         httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
-        await httpContext.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json; charset=utf-8", cancellationToken: cancellationToken);
+        await httpContext.Response.WriteAsJsonAsync(
+            problem,
+            options: null,
+            contentType: "application/problem+json; charset=utf-8",
+            cancellationToken: cancellationToken);
         return true;
     }
 
-    public static ProblemDetails MapException(Exception exception, string traceId)
-    {
-        return exception switch
+    public static ProblemDetails MapException(Exception exception, string traceId) =>
+        exception switch
         {
             ApiException apiEx => CreateProblem(
                 apiEx.StatusCode,
@@ -151,7 +110,6 @@ public sealed partial class GlobalExceptionHandler : IExceptionHandler
                 "服务器内部错误",
                 traceId)
         };
-    }
 
     private static bool IsUniqueConstraintViolation(DbUpdateException exception) =>
         exception.InnerException is PostgresException pgEx && pgEx.SqlState == PostgresErrorCodes.UniqueViolation;
@@ -217,8 +175,8 @@ public sealed partial class GlobalExceptionHandler : IExceptionHandler
     {
         try
         {
-            var writer = httpContext.RequestServices.GetService<IStructuredLogWriter>();
-            if (writer is null)
+            var publisher = httpContext.RequestServices.GetService<ILogPublisher>();
+            if (publisher is null)
             {
                 return;
             }
@@ -228,11 +186,11 @@ public sealed partial class GlobalExceptionHandler : IExceptionHandler
                 ?? httpContext.User.FindFirst(ClaimTypes.Name)?.Value
                 ?? httpContext.User.Identity?.Name;
 
-            var entry = new ExceptionLog
+            var ev = new ExceptionLogEvent
             {
-                Id = Guid.CreateVersion7(),
                 TraceId = traceId,
-                Source = ExceptionLogSources.Http,
+                SpanId = Activity.Current?.SpanId.ToString(),
+                Source = ExceptionSources.Http,
                 Severity = severity,
                 HttpMethod = httpContext.Request.Method,
                 RequestPath = httpContext.Request.Path.Value,
@@ -250,11 +208,11 @@ public sealed partial class GlobalExceptionHandler : IExceptionHandler
 
             if (immediate)
             {
-                await writer.WriteExceptionImmediateAsync(entry, ct);
+                await publisher.PublishImmediateAsync(ev, ct);
             }
             else
             {
-                writer.EnqueueException(entry);
+                publisher.Publish(ev);
             }
         }
         catch

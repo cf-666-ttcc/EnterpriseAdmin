@@ -1,6 +1,5 @@
 using System.Text.Json;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
@@ -13,7 +12,7 @@ using static EnterpriseAdmin.Api.Modules.Transfers.TransfersModule;
 namespace EnterpriseAdmin.Api.Modules.Transfers.Services;
 
 internal sealed class PositionImportService(AppDbContext db, PositionTransfers transfers, IPositionOperations positions,
-    IFileReferences files, IAuditWriter audit, TimeProvider clock)
+    IFileReferences files, TimeProvider clock)
 {
     // This commit is the recovery boundary. A later lease may only rebuild the result from WrittenJson.
     internal async Task<WrittenRow[]> CommitAsync(PositionImportCommitCommand command, CancellationToken ct)
@@ -44,25 +43,6 @@ internal sealed class PositionImportService(AppDbContext db, PositionTransfers t
         batch.WrittenJson = JsonSerializer.Serialize(written);
         batch.ErrorsJson = "[]";
         await files.ReleaseSourceAsync(new ReleaseFileSourceCommand(batch.FileId, PositionTransfers.Source(command.BatchId)), ct);
-        audit.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                command.OwnerId,
-                actor.DisplayName,
-                PositionsImport,
-                "TransferBatch",
-                command.BatchId.ToString(),
-                "Success",
-                trace,
-                new Dictionary<string, object?>
-                {
-                    ["jobId"] = command.JobId,
-                    ["jobType"] = PositionsImport,
-                    ["batchId"] = command.BatchId,
-                    ["rowCount"] = written.Length,
-                    ["fileId"] = batch.FileId
-                }
-            )
-        );
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return written;

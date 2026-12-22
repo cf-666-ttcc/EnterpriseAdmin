@@ -28,7 +28,7 @@ const messages: LocaleMessages = {
   'jobs.cardRecentEmpty': '暂无最近任务',
   'jobs.cardRecentError': '最近任务加载失败',
   'jobs.label.announcements.deliver': '公告投递',
-  'jobs.label.audit.export': '审计日志导出',
+  'jobs.label.logging.operations.export': '操作日志导出',
   'jobs.label.positions.import': '岗位导入',
   'jobs.label.positions.export': '岗位导出',
   'jobs.label.positions.errors': '岗位导入错误报告',
@@ -80,6 +80,8 @@ const messages: LocaleMessages = {
   'jobs.recurringFieldKeyPlaceholder': '例如：positions.daily-export',
   'jobs.recurringFieldPayloadPlaceholder': '例如：{"isActive": true}',
   'jobs.recurringTotal': '共 {total} 条配置',
+  'jobs.actionDiagnoseWithAi': 'AI 排查',
+  'jobs.aiDiagnosePrompt': '后台任务 {id}（类型：{type}）执行失败，错误信息：{error}。请帮我定位原因并给出修复或重试建议。',
 };
 
 export default messages;

@@ -6,7 +6,6 @@ using EnterpriseAdmin.Api.Common.Middleware;
 using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Entities;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
@@ -163,11 +162,10 @@ public sealed class Phase2AccountOpsUnitTests
         Assert.True((await userManager.AddToRoleAsync(deptAdmin, "DeptAdmin")).Succeeded);
 
         var authScope = new AuthorizationScopeService(db);
-        var auditWriter = new AuditWriter(db, timeProvider: clock);
         var identityRoles = new EfIdentityRoleReader(db);
-        var lifecycle = new UserLifecycleService(db, userManager, authScope, identityRoles, auditWriter, clock);
-        var roleAssignments = new UserRoleAssignmentService(db, userManager, authScope, identityRoles, auditWriter, clock);
-        var credentials = new UserCredentialService(db, userManager, authScope, auditWriter, sessionCache, clock, realtime);
+        var lifecycle = new UserLifecycleService(db, userManager, authScope, identityRoles, clock);
+        var roleAssignments = new UserRoleAssignmentService(db, userManager, authScope, identityRoles, clock);
+        var credentials = new UserCredentialService(db, userManager, authScope, sessionCache, clock, realtime);
         return (sp, db, userManager, roleAssignments, lifecycle, credentials, realtime, sessionCache, deptA, deptB, sysAdmin, deptAdmin, target);
     }
 
@@ -188,9 +186,6 @@ public sealed class Phase2AccountOpsUnitTests
 
         Assert.Contains("DeptAdmin", assigned.Roles, StringComparer.OrdinalIgnoreCase);
         Assert.NotEqual(originalStamp, target.SecurityStamp);
-        var audit = await db.AuditEvents.SingleAsync(
-            item => item.Action == "users.assign_roles" && item.ResourceId == target.Id.ToString());
-        Assert.Contains("DeptAdmin", audit.MetadataJson ?? string.Empty, StringComparison.Ordinal);
 
         var selfError = await Assert.ThrowsAsync<ApiException>(() =>
             roleAssignments.AssignRolesAsync(
@@ -302,11 +297,6 @@ public sealed class Phase2AccountOpsUnitTests
         Assert.Equal(sysAdmin.Id, revokedSession.RevokedByUserId);
         Assert.Equal("PasswordReset", revokedSession.RevokeReason);
 
-        var audit = await db.AuditEvents.SingleAsync(a => a.Action == "users.reset_password" && a.ResourceId == target.Id.ToString());
-        Assert.DoesNotContain("NewStrong9", audit.MetadataJson ?? string.Empty);
-        Assert.Contains("requirePasswordChange", audit.MetadataJson ?? string.Empty);
-        Assert.Contains("unlocked", audit.MetadataJson ?? string.Empty);
-
         var evt = Assert.Single(realtime.UserEvents);
         Assert.Equal(target.Id, evt.UserId);
         Assert.Equal(RealtimeChannels.Sessions, evt.Channel);
@@ -376,7 +366,6 @@ public sealed class Phase2AccountOpsUnitTests
 
         // Idempotent second call
         await credentials.UnlockAsync(new UnlockUserCommand(sysAdmin.Id, target.Id, "trace-unlock-2"), CancellationToken.None);
-        Assert.Equal(2, await db.AuditEvents.CountAsync(a => a.Action == "users.unlock" && a.ResourceId == target.Id.ToString()));
 
         // Non-SystemAdmin cannot unlock SystemAdmin
         var sysEx = await Assert.ThrowsAsync<ApiException>(() =>

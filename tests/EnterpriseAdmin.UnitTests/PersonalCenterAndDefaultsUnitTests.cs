@@ -3,7 +3,6 @@ using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Extensions;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Persistence;
@@ -63,7 +62,6 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             db,
             new AuthorizationScopeService(db),
             new EfSystemSettingsReader(db, CreateValidator()),
-            new AuditWriter(db, timeProvider: clock),
             new EfAvatarFileManager(db),
             new EfProfileAccountAccess(db),
             fileStorage: null,
@@ -128,8 +126,6 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         Assert.Empty(afterSiteUpdate.Locale.Overrides);
         // Appearance dark theme still preserved
         Assert.Equal("realDark", afterSiteUpdate.Appearance.Effective["navTheme"].GetString());
-        // Preference edits must not write to global audit_events
-        Assert.Empty(await db.AuditEvents.ToListAsync());
     }
 
     [Fact]
@@ -185,19 +181,17 @@ public sealed class PersonalCenterAndDefaultsUnitTests
             db,
             new AuthorizationScopeService(db),
             new EfSystemSettingsReader(db, CreateValidator()),
-            new AuditWriter(db, timeProvider: clock),
             new EfAvatarFileManager(db),
             new EfProfileAccountAccess(db),
             storage,
             clock);
 
-        // 1. Save file1 as avatar -> linked, ExpiresAtUtc cleared, audit written
+        // 1. Save file1 as avatar -> linked, ExpiresAtUtc cleared
         var saved1 = await service.UpdateAvatarAsync(
             new UpdateAvatarCommand(user.Id, new UpdateAvatarRequest(file1.Id, user.AvatarRowVersion), "trace-1"), default);
         Assert.Equal(file1.Id, saved1.AvatarFileId);
         Assert.Single(await db.FileLinks.ToListAsync());
         Assert.Null((await db.Files.SingleAsync(f => f.Id == file1.Id)).ExpiresAtUtc);
-        Assert.Single(await db.AuditEvents.Where(a => a.Action == "me.avatar.update").ToListAsync());
 
         // 2. Stale rowVersion conflict keeps file1 intact and leaves file2 unlinked (F01-C)
         var conflict = await Assert.ThrowsAsync<ApiException>(() =>
@@ -257,7 +251,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         Assert.Equal("FILE_STORAGE_DISABLED", restoreEx.Code);
 
         // Profile preferences still work without IFileStorage
-        var profileService = new ProfileService(db, new AuthorizationScopeService(db), new EfSystemSettingsReader(db, CreateValidator()), new AuditWriter(db, timeProvider: clock), new EfAvatarFileManager(db), new EfProfileAccountAccess(db), fileStorage: null, timeProvider: clock);
+        var profileService = new ProfileService(db, new AuthorizationScopeService(db), new EfSystemSettingsReader(db, CreateValidator()), new EfAvatarFileManager(db), new EfProfileAccountAccess(db), fileStorage: null, timeProvider: clock);
         var profile = await profileService.GetProfileAsync(user.Id, default);
         Assert.False(profile.FileStorageEnabled);
         var patched = await profileService.PatchPreferenceGroupAsync(new PatchPreferenceGroupCommand(
@@ -306,7 +300,7 @@ public sealed class PersonalCenterAndDefaultsUnitTests
         db.Files.Add(expiredDeleted);
         await db.SaveChangesAsync();
 
-        var profileService = new ProfileService(db, new AuthorizationScopeService(db), new EfSystemSettingsReader(db, CreateValidator()), new AuditWriter(db, timeProvider: clock), new EfAvatarFileManager(db), new EfProfileAccountAccess(db), storage, clock);
+        var profileService = new ProfileService(db, new AuthorizationScopeService(db), new EfSystemSettingsReader(db, CreateValidator()), new EfAvatarFileManager(db), new EfProfileAccountAccess(db), storage, clock);
 
         // Windows timezone ID must be rejected
         var tzEx = await Assert.ThrowsAsync<ApiException>(() =>

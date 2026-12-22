@@ -7,7 +7,6 @@ using EnterpriseAdmin.Api.Common.Middleware;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Expenses.Contracts;
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
@@ -109,7 +108,7 @@ public sealed class RemediationTests
         );
         await db.SaveChangesAsync();
 
-        var controller = new DepartmentsController(new DepartmentService(db, new AuthorizationScopeService(db), new AuditWriter(db)));
+        var controller = new DepartmentsController(new DepartmentService(db, new AuthorizationScopeService(db)));
 
         // 1. DeptManager only sees Dept A in tree
         controller.ControllerContext = CreateControllerContext(mgrA.Id, mgrA.UserName!);

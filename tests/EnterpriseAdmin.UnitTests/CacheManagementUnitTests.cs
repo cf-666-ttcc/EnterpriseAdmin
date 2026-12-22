@@ -6,8 +6,6 @@ using EnterpriseAdmin.Api.Common.Extensions;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.CacheManagement.Dtos;
 using EnterpriseAdmin.Api.Modules.CacheManagement.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -41,22 +39,6 @@ public sealed class CacheManagementUnitTests
         "system.public-brand",
         "system.security-policy",
     ];
-
-    private sealed class RecordingAuditWriter : IAuditWriter
-    {
-        public List<(Guid? ActorId, string ActorName, string Action, string ResourceType, string? ResourceId, string Outcome, IDictionary<string, object?>? Metadata)> ImmediateEvents { get; } = [];
-        public bool HasRecordedDenial => false;
-        public bool HasStagedSuccess => false;
-
-        public void Stage(AuditEventCommand command) { }
-
-        public Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default)
-        {
-            ImmediateEvents.Add((command.ActorId, command.ActorName, command.Action, command.ResourceType,
-                command.ResourceId, command.Outcome, command.Metadata));
-            return Task.CompletedTask;
-        }
-    }
 
     private sealed class PermissionFilteringAuthScope(IReadOnlySet<string> grantedPermissions) : IAuthorizationScopeService
     {
@@ -126,7 +108,6 @@ public sealed class CacheManagementUnitTests
     private static ServiceProvider BuildCacheServiceProvider(
         string dbName,
         IReadOnlySet<string>? permissions = null,
-        RecordingAuditWriter? auditWriter = null,
         FakeTimeProvider? clock = null)
     {
         var granted = permissions ?? new HashSet<string>(StringComparer.Ordinal)
@@ -134,7 +115,6 @@ public sealed class CacheManagementUnitTests
             SystemModule.CacheRead,
             SystemModule.CacheManage,
         };
-        var recorder = auditWriter ?? new RecordingAuditWriter();
         var time = clock ?? new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 10, 0, 0, TimeSpan.Zero));
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -174,8 +154,6 @@ public sealed class CacheManagementUnitTests
         services.AddSingleton<IAuthCacheDiagnostics>(sp => sp.GetRequiredService<AuthCache>());
         services.AddSingleton<ICacheBackendDiagnostics, InMemoryCacheBackendDiagnostics>();
         services.AddSingleton<ICacheRegionRegistry, CacheRegionRegistry>();
-        services.AddSingleton(recorder);
-        services.AddScoped<IAuditWriter>(_ => recorder);
         services.AddScoped<IAuthorizationScopeService>(_ => new PermissionFilteringAuthScope(granted));
         services.AddScoped<AuthorizationScopeService>(sp =>
             new AuthorizationScopeService(sp.GetRequiredService<AppDbContext>(), sp.GetRequiredService<AuthCache>()));
@@ -310,9 +288,8 @@ public sealed class CacheManagementUnitTests
     [Fact]
     public async Task EvictTarget_Warmup_AndEvictAll_ValidateInputs_AndIncrementGeneration()
     {
-        var audit = new RecordingAuditWriter();
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 30, 0, TimeSpan.Zero));
-        await using var sp = BuildCacheServiceProvider($"CacheOps_{Guid.NewGuid():N}", auditWriter: audit, clock: clock);
+        await using var sp = BuildCacheServiceProvider($"CacheOps_{Guid.NewGuid():N}", clock: clock);
         using var scope = sp.CreateScope();
 
         var service = scope.ServiceProvider.GetRequiredService<CacheManagementService>();
@@ -379,7 +356,7 @@ public sealed class CacheManagementUnitTests
     {
         Assert.Contains(SystemModule.CacheRead, ProductionAdminBootstrap.SystemAdminPermissions);
         Assert.Contains(SystemModule.CacheManage, ProductionAdminBootstrap.SystemAdminPermissions);
-        Assert.Contains("audit.read", ProductionAdminBootstrap.SystemAdminPermissions);
+        Assert.Contains("logging.read", ProductionAdminBootstrap.SystemAdminPermissions);
         Assert.Contains("monitoring.read", ProductionAdminBootstrap.SystemAdminPermissions);
         Assert.Contains("menu.cache", SystemModule.Manifest.BuiltInRoleMenus!["SYSTEMADMIN"]);
         Assert.Contains("btn.cache.manage", SystemModule.Manifest.BuiltInRoleMenus!["SYSTEMADMIN"]);

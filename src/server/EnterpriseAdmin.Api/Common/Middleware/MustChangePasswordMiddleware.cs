@@ -1,6 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
-using EnterpriseAdmin.Api.Modules.Permissions.Services;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 
 namespace EnterpriseAdmin.Api.Common.Middleware;
 
@@ -38,6 +38,18 @@ public sealed class MustChangePasswordMiddleware
             var userCtx = await authScope.GetCurrentUserContextAsync(userId, context.RequestAborted);
             if (userCtx.MustChangePassword)
             {
+                context.RequestServices?.GetService<ILogPublisher>()?.Publish(new PolicyHitLogEvent
+                {
+                    PolicyType = PolicyHitTypes.MustChangePassword,
+                    PolicyName = "MustChangePasswordGuard",
+                    Decision = PolicyDecisions.Deny,
+                    DenyReasonCode = "PASSWORD_CHANGE_REQUIRED",
+                    HttpMethod = context.Request.Method,
+                    RequestPath = context.Request.Path.Value,
+                    ActorId = userId,
+                    ActorName = userCtx.DisplayName
+                });
+
                 var problem = GlobalExceptionHandler.CreateProblem(
                     StatusCodes.Status403Forbidden,
                     "PASSWORD_CHANGE_REQUIRED",

@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -17,7 +16,6 @@ public sealed class UserCredentialService(
     AppDbContext db,
     UserManager<ApplicationUser> userManager,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     IUserSessionCacheInvalidator sessionCacheInvalidator,
     TimeProvider? timeProvider = null,
     IRealtimePublisher? realtime = null)
@@ -78,20 +76,7 @@ public sealed class UserCredentialService(
                 sessionIds.Add(session.Id);
             }
 
-            auditWriter.Stage(new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                actor.DisplayName,
-                "users.reset_password",
-                "User",
-                user.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["targetUserId"] = user.Id,
-                    ["requirePasswordChange"] = request.RequirePasswordChange,
-                    ["unlocked"] = request.UnlockAccount
-                }));
+            _ = traceId;
             await db.SaveChangesAsync(token);
             return sessionIds;
         }, ct);
@@ -123,20 +108,7 @@ public sealed class UserCredentialService(
             user.LockoutEnd = null;
             user.AccessFailedCount = 0;
             user.UpdatedAtUtc = utcNow;
-
-            auditWriter.Stage(new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                actor.DisplayName,
-                "users.unlock",
-                "User",
-                user.Id.ToString(),
-                "Success",
-                command.TraceId,
-                new Dictionary<string, object?>
-                {
-                    ["targetUserId"] = user.Id,
-                    ["previousLockoutEndUtc"] = previousLockoutEndUtc?.ToString("O")
-                }));
+            _ = previousLockoutEndUtc;
             await db.SaveChangesAsync(token);
         }, ct);
     }

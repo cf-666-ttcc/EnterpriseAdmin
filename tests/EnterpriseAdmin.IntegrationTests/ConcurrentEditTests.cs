@@ -105,9 +105,10 @@ public sealed class ConcurrentEditTests(PostgresApp app) : IClassFixture<Postgre
         Assert.Equal("New site", persisted[site.Key].Value);
         Assert.Equal("5", persisted[days].Value);
         Assert.Equal(current[site.Key].RowVersion, persisted[site.Key].RowVersion.ToString());
-        Assert.Single(await db.AuditEvents
-            .Where(a => a.Action == "settings.update" && a.Outcome == "Success")
-            .ToListAsync());
+        Assert.Single(await StructuredLogAssertions.WaitForOperationLogsAsync(
+            db,
+            a => a.Action == "Settings.Update" && a.Outcome == "Success",
+            expectedCount: 1));
     }
 
     private static async Task AssertErrorAsync(HttpResponseMessage response, HttpStatusCode status, string code)

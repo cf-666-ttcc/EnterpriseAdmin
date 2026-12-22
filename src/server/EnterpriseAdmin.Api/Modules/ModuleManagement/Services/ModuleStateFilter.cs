@@ -1,5 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -48,6 +49,7 @@ public sealed class ModuleStateFilter(IModuleStateProvider moduleStates) : IAsyn
         if (isBlocked)
         {
             var title = $"模块 {owner.ModuleKey} 当前已停用，无法访问该功能";
+            PublishModuleStateDeny(context, owner.ModuleKey, "MODULE_DISABLED", title);
             if (context.HttpContext.User.Identity?.IsAuthenticated == true)
             {
                 throw ApiException.Forbidden("MODULE_DISABLED", title);
@@ -68,12 +70,32 @@ public sealed class ModuleStateFilter(IModuleStateProvider moduleStates) : IAsyn
 
         if (status == ModuleRuntimeStatus.Draining && IsWriteMethod(context.HttpContext.Request.Method))
         {
-            throw ApiException.Conflict(
-                "MODULE_DRAINING",
-                $"模块 {owner.ModuleKey} 正在停用排空中，已拒绝新的写入或提交请求");
+            var drainingTitle = $"模块 {owner.ModuleKey} 正在停用排空中，已拒绝新的写入或提交请求";
+            PublishModuleStateDeny(context, owner.ModuleKey, "MODULE_DRAINING", drainingTitle);
+            throw ApiException.Conflict("MODULE_DRAINING", drainingTitle);
         }
 
         await next();
+    }
+
+    private static void PublishModuleStateDeny(
+        ResourceExecutingContext context,
+        string moduleKey,
+        string code,
+        string reason)
+    {
+        context.HttpContext.RequestServices.GetService<ILogPublisher>()?.Publish(new PolicyHitLogEvent
+        {
+            PolicyType = PolicyHitTypes.ModuleState,
+            PolicyName = moduleKey,
+            Decision = PolicyDecisions.Deny,
+            DenyReasonCode = code,
+            ResourceType = "Module",
+            ResourceId = moduleKey,
+            RequestPath = context.HttpContext.Request.Path.Value,
+            HttpMethod = context.HttpContext.Request.Method
+        });
+        _ = reason;
     }
 
     private static bool IsWriteMethod(string method) =>

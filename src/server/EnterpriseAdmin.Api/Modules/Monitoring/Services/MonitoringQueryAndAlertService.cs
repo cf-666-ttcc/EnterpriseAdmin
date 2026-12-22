@@ -5,7 +5,6 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Monitoring.Dtos;
@@ -32,10 +31,10 @@ public sealed class MonitoringQueryAndAlertService(
     IFileStorage? fileStorage = null)
 {
     private const string AuditLinkedHint =
-        "已关联 F11 审计与追踪记录；具 audit.read 权限的账号可直接打开同对象审计详情。";
+        "已关联链路追踪与操作日志；具 logging.read 权限的账号可直接按 TraceId 打开全链路时间线与流向图。";
 
     private const string AuditUnrecordedHint =
-        "当前告警尚未关联到可追踪的 F11 审计事件（可能为历史遗留记录），仅保留类型化关联标识。";
+        "当前告警尚未关联到可追踪的操作日志，仅保留类型化关联标识。";
 
     private const string InAppLimitationNote =
         "本页运行于 API 进程内部；若整套 API 停机或不可达，站内页面本身无法自观测，需结合独立外部探针覆盖。";
@@ -557,67 +556,44 @@ public sealed class MonitoringQueryAndAlertService(
         var incidentIdText = i.Id.ToString("D");
         var ruleIdText = i.RuleId.ToString("D");
 
-        var incidentEventId = await db.AuditEvents.AsNoTracking()
-            .Where(a => a.ResourceType == "AlertIncident" && a.ResourceId == incidentIdText)
-            .OrderByDescending(a => a.CreatedAtUtc)
-            .ThenByDescending(a => a.Id)
-            .Select(a => (Guid?)a.Id)
-            .FirstOrDefaultAsync(ct);
-
-        if (incidentEventId.HasValue)
-        {
-            return new AuditCorrelationRefDto(
-                ResourceType: resourceType,
-                ResourceId: resourceId,
-                TraceId: i.CorrelationTraceId,
-                AuditDetailLinkEnabled: true,
-                IntegrationHint: AuditLinkedHint,
-                AuditRefType: AuditReferenceTypes.AuditEvent,
-                AuditRefId: incidentEventId.Value.ToString("D"),
-                AuditEventId: incidentEventId.Value);
-        }
-
         if (!string.IsNullOrWhiteSpace(i.CorrelationTraceId))
         {
-            var traceEventId = await db.AuditEvents.AsNoTracking()
+            var traceOpId = await db.OperationLogs.AsNoTracking()
                 .Where(a => a.TraceId == i.CorrelationTraceId)
                 .OrderByDescending(a => a.CreatedAtUtc)
                 .ThenByDescending(a => a.Id)
                 .Select(a => (Guid?)a.Id)
                 .FirstOrDefaultAsync(ct);
 
-            if (traceEventId.HasValue)
-            {
-                return new AuditCorrelationRefDto(
-                    ResourceType: resourceType,
-                    ResourceId: resourceId,
-                    TraceId: i.CorrelationTraceId,
-                    AuditDetailLinkEnabled: true,
-                    IntegrationHint: AuditLinkedHint,
-                    AuditRefType: AuditReferenceTypes.TraceId,
-                    AuditRefId: i.CorrelationTraceId,
-                    AuditEventId: traceEventId.Value);
-            }
-        }
-
-        var ruleEventId = await db.AuditEvents.AsNoTracking()
-            .Where(a => a.ResourceType == "AlertRule" && a.ResourceId == ruleIdText)
-            .OrderByDescending(a => a.CreatedAtUtc)
-            .ThenByDescending(a => a.Id)
-            .Select(a => (Guid?)a.Id)
-            .FirstOrDefaultAsync(ct);
-
-        if (ruleEventId.HasValue)
-        {
             return new AuditCorrelationRefDto(
                 ResourceType: resourceType,
                 ResourceId: resourceId,
                 TraceId: i.CorrelationTraceId,
                 AuditDetailLinkEnabled: true,
                 IntegrationHint: AuditLinkedHint,
-                AuditRefType: AuditReferenceTypes.AuditEvent,
-                AuditRefId: ruleEventId.Value.ToString("D"),
-                AuditEventId: ruleEventId.Value);
+                AuditRefType: "TraceId",
+                AuditRefId: i.CorrelationTraceId,
+                AuditEventId: traceOpId);
+        }
+
+        var relatedOp = await db.OperationLogs.AsNoTracking()
+            .Where(a => a.ResourceId == incidentIdText || a.ResourceId == ruleIdText)
+            .OrderByDescending(a => a.CreatedAtUtc)
+            .ThenByDescending(a => a.Id)
+            .Select(a => new { a.Id, a.TraceId })
+            .FirstOrDefaultAsync(ct);
+
+        if (relatedOp is not null)
+        {
+            return new AuditCorrelationRefDto(
+                ResourceType: resourceType,
+                ResourceId: resourceId,
+                TraceId: relatedOp.TraceId,
+                AuditDetailLinkEnabled: true,
+                IntegrationHint: AuditLinkedHint,
+                AuditRefType: "TraceId",
+                AuditRefId: relatedOp.TraceId,
+                AuditEventId: relatedOp.Id);
         }
 
         return new AuditCorrelationRefDto(

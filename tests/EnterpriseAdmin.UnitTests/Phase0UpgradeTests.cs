@@ -11,12 +11,6 @@ using EnterpriseAdmin.Api.Common.Middleware;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Assets.Entities;
-using EnterpriseAdmin.Api.Modules.Audit;
-using EnterpriseAdmin.Api.Modules.Audit.Application;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Controllers;
-using EnterpriseAdmin.Api.Modules.Audit.Persistence;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Dtos;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
@@ -106,93 +100,6 @@ public sealed class Phase0UpgradeTests
     }
 
     [Fact]
-    public async Task AuditWriter_RetainsModuleRegisteredMetadataKeys_AndDropsUnregisteredSecrets()
-    {
-        await using var db = CreateDb();
-        var writer = new AuditWriter(db);
-
-        writer.Stage(
-            new AuditEventCommand(
-                Guid.CreateVersion7(),
-                "管理员",
-                "menus.create",
-                "MenuItem",
-                "m-1",
-                "Success",
-                "trace-meta",
-                new Dictionary<string, object?>
-                {
-                    ["code"] = "menu.custom",
-                    ["type"] = "Menu",
-                    ["isActive"] = true,
-                    ["grantCount"] = 5,
-                    ["menuCount"] = 12,
-                    ["fileName"] = "report.pdf",
-                    ["sizeBytes"] = 2048,
-                    ["password"] = "SHOULD_BE_STRIPPED",
-                    ["secretToken"] = "SHOULD_BE_STRIPPED"
-                }));
-
-        await db.SaveChangesAsync();
-        var saved = await db.AuditEvents.SingleAsync();
-        Assert.NotNull(saved.MetadataJson);
-        Assert.Contains("\"code\":\"menu.custom\"", saved.MetadataJson);
-        Assert.Contains("\"type\":\"Menu\"", saved.MetadataJson);
-        Assert.Contains("\"isActive\":true", saved.MetadataJson);
-        Assert.Contains("\"grantCount\":5", saved.MetadataJson);
-        Assert.Contains("\"menuCount\":12", saved.MetadataJson);
-        Assert.Contains("\"fileName\":\"report.pdf\"", saved.MetadataJson);
-        Assert.Contains("\"sizeBytes\":2048", saved.MetadataJson);
-        Assert.DoesNotContain("SHOULD_BE_STRIPPED", saved.MetadataJson);
-        Assert.DoesNotContain("password", saved.MetadataJson);
-    }
-
-    [Fact]
-    public async Task AuditWriter_WriteImmediateAsync_PersistsIndependentlyOfOuterUncommittedContext()
-    {
-        var dbName = $"IsolatedAudit_{Guid.NewGuid()}";
-        var fakeTime = new FakeTimeProvider(new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.Zero));
-        var services = new ServiceCollection();
-        services.AddDbContext<AppDbContext>(opt => opt.UseInMemoryDatabase(dbName));
-        services.AddSingleton<TimeProvider>(fakeTime);
-        services.AddScoped<IAuditWriter, AuditWriter>();
-        await using var provider = services.BuildServiceProvider();
-
-        using var outerScope = provider.CreateScope();
-        var outerDb = outerScope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var writer = outerScope.ServiceProvider.GetRequiredService<IAuditWriter>();
-
-        // Stage an entity on the outer context that is NEVER saved (simulating rollback / exception).
-        outerDb.Departments.Add(new Department
-        {
-            Id = Guid.CreateVersion7(),
-            Code = "UNSAVED",
-            Name = "未提交部门",
-            CreatedAtUtc = fakeTime.GetUtcNow().UtcDateTime,
-            UpdatedAtUtc = fakeTime.GetUtcNow().UtcDateTime
-        });
-
-        await writer.WriteImmediateAsync(
-            new AuditEventCommand(
-                null,
-                "anonymous",
-                "security.csrf_rejected",
-                "HttpRequest",
-                "/api/v1/expenses",
-                "Denied",
-                "trace-csrf",
-                new Dictionary<string, object?> { ["failureCode"] = "CSRF_VALIDATION_FAILED" }));
-
-        await using var verifyDb = CreateDb(dbName);
-        Assert.Empty(await verifyDb.Departments.ToListAsync());
-        var audit = await verifyDb.AuditEvents.SingleAsync();
-        Assert.Equal("security.csrf_rejected", audit.Action);
-        Assert.Equal("Denied", audit.Outcome);
-        Assert.Equal(fakeTime.GetUtcNow().UtcDateTime, audit.CreatedAtUtc);
-        Assert.Equal(7, audit.Id.Version);
-    }
-
-    [Fact]
     public void GlobalExceptionHandler_MapsPostgres40001SerializationFailure_To409()
     {
         var pgEx = new PostgresException(
@@ -246,7 +153,7 @@ public sealed class Phase0UpgradeTests
         deptB.ParentId = deptA.Id;
         await db.SaveChangesAsync();
 
-        var controller = new DepartmentsController(new DepartmentService(db, authScope, new AuditWriter(db)))
+        var controller = new DepartmentsController(new DepartmentService(db, authScope))
         {
             ControllerContext = CreateControllerContext(admin.Id, "admin")
         };
@@ -291,7 +198,6 @@ public sealed class Phase0UpgradeTests
         services.AddSingleton<AppMetrics>();
         services.AddSingleton<Hangfire.IBackgroundJobClient>(hangfire);
         services.AddDbContext<AppDbContext>(opt => opt.UseInMemoryDatabase(dbName));
-        services.AddScoped<IAuditWriter, AuditWriter>();
         services.AddSingleton(new SystemSettingValidator([]));
         services.AddScoped<ISystemSettingsReader, EfSystemSettingsReader>();
         services.AddScoped<UserJobDispatcher>();
@@ -315,77 +221,20 @@ public sealed class Phase0UpgradeTests
             Assert.Single(hangfire.Created);
         }
 
+        string? capturedCorrelationId = null;
         using (var scope = provider.CreateScope())
         {
             var runner = scope.ServiceProvider.GetRequiredService<JobExecutionHelper>();
-            var auditWriter = scope.ServiceProvider.GetRequiredService<IAuditWriter>();
             await runner.RunAsync(jobId, (job, _) =>
             {
-                auditWriter.Stage(
-                    new AuditEventCommand(
-                        job.OwnerId,
-                        "worker",
-                        "jobs.trace_echo",
-                        "BackgroundJob",
-                        job.Id.ToString(),
-                        "Success",
-                        job.CorrelationId ?? job.Id.ToString()));
+                capturedCorrelationId = job.CorrelationId;
                 return Task.FromResult<JobFile?>(null);
             }, CancellationToken.None);
         }
 
         var jobSpan = Assert.Single(exportedActivities, a => a.DisplayName == "job.execute TraceEcho");
         Assert.Equal("corr-otel-1", jobSpan.GetTagItem("correlation.id"));
-
-        await using var verifyDb = CreateDb(dbName);
-        var audit = await verifyDb.AuditEvents.SingleAsync(a => a.Action == "jobs.trace_echo");
-        Assert.Equal("corr-otel-1", audit.TraceId);
-    }
-
-    [Fact]
-    public async Task AuditEventsController_UsesInjectedTimeProviderFor90DayRangeValidation()
-    {
-        await using var db = CreateDb();
-        var fixedNow = new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
-        var fakeTime = new FakeTimeProvider(fixedNow);
-
-        var role = new ApplicationRole { Id = Guid.CreateVersion7(), Name = "Auditor", NormalizedName = "AUDITOR" };
-        var auditor = new ApplicationUser { Id = Guid.CreateVersion7(), UserName = "auditor", DisplayName = "审计员", IsActive = true };
-        db.Roles.Add(role);
-        db.Users.Add(auditor);
-        db.UserRoles.Add(new IdentityUserRole<Guid> { UserId = auditor.Id, RoleId = role.Id });
-        db.RolePermissionGrants.Add(new RolePermissionGrant
-        {
-            Id = Guid.CreateVersion7(),
-            RoleId = role.Id,
-            PermissionCode = AuditModule.Read,
-            ScopeType = DataScopeType.Company
-        });
-        await db.SaveChangesAsync();
-
-        var authScope = new AuthorizationScopeService(db);
-        var controller = new AuditEventsController(
-            new AuditEventQueries(new EfAuditEventReader(db), authScope, fakeTime),
-            authScope,
-            new AuditTraceService(db, []),
-            null)
-        {
-            ControllerContext = CreateControllerContext(auditor.Id, "auditor")
-        };
-
-        var from89DaysAgo = fixedNow.UtcDateTime.AddDays(-89);
-        var okResult = await controller.List(
-            new AuditEventListFilters(Page: 1, PageSize: 20, FromUtc: from89DaysAgo),
-            CancellationToken.None);
-        Assert.IsType<OkObjectResult>(okResult.Result);
-
-        // Advance FakeTimeProvider by 2 days -> from89DaysAgo is now 91 days old -> must fail deterministically
-        fakeTime.Advance(TimeSpan.FromDays(2));
-        var rangeEx = await Assert.ThrowsAsync<ApiException>(() =>
-            controller.List(
-                new AuditEventListFilters(Page: 1, PageSize: 20, FromUtc: from89DaysAgo),
-                CancellationToken.None));
-        Assert.Equal("AUDIT_RANGE_TOO_LARGE", rangeEx.Code);
+        Assert.Equal("corr-otel-1", capturedCorrelationId);
     }
 
     [Fact]

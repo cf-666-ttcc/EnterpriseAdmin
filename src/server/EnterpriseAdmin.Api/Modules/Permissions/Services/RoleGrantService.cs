@@ -1,7 +1,6 @@
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Application;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
@@ -13,7 +12,6 @@ namespace EnterpriseAdmin.Api.Modules.Permissions.Services;
 public sealed class RoleGrantService(
     AppDbContext dbContext,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
@@ -151,23 +149,7 @@ public sealed class RoleGrantService(
 
         role.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         role.RowVersion = Guid.NewGuid();
-        auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actor.DisplayName,
-                "roles.update_grants",
-                "Role",
-                role.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["roleName"] = role.Name,
-                    ["grantCount"] = request.Grants.Count,
-                    ["menuCount"] = distinctMenuIds?.Count ?? role.RoleMenus.Count
-                }
-            )
-        );
+        _ = (distinctMenuIds, traceId);
         await dbContext.SaveChangesAsync(ct);
 
         var memberCount = await dbContext.UserRoles.AsNoTracking().CountAsync(ur => ur.RoleId == role.Id, ct);

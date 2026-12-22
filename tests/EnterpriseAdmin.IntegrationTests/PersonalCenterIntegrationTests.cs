@@ -172,7 +172,11 @@ public sealed class PersonalCenterIntegrationTests
         var expected = current.AvatarFileId is Guid id ? new[] { id } : Array.Empty<Guid>();
         Assert.Equal(expected, await db.FileLinks.Select(l => l.FileId).ToArrayAsync());
         Assert.Equal(expected, await db.Files.Where(f => f.ExpiresAtUtc == null).Select(f => f.Id).ToArrayAsync());
-        Assert.Equal(replace ? 2 : 1, await db.AuditEvents.CountAsync(a => a.Action.StartsWith("me.avatar.")));
+        var avatarOps = await StructuredLogAssertions.WaitForOperationLogsAsync(
+            db,
+            a => a.RequestPath == "/api/v1/me/avatar" && a.Outcome == "Success",
+            expectedCount: replace ? 2 : 1);
+        Assert.Equal(replace ? 2 : 1, avatarOps.Count);
         Assert.Equal(2 - expected.Length, await MaintenanceJobs.CleanupExpiredFilesAsync(db,
             app.Services.GetRequiredService<IFileStorage>(), DateTime.UtcNow.AddDays(2), default));
     }

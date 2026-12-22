@@ -137,23 +137,71 @@ public sealed partial class ArchitectureTests
     }
 
     [Fact]
-    public void Audit_application_query_does_not_depend_on_data_or_entity_framework()
+    public void Logging_module_respects_domain_isolation_and_business_module_decoupling()
     {
-        var data = Types.InAssembly(typeof(AppDbContext).Assembly)
+        var assembly = typeof(AppDbContext).Assembly;
+
+        // 1. Logging.Domain must remain pure (no ASP.NET Core, EF Core, Npgsql, or AppDbContext)
+        foreach (var forbidden in new[]
+        {
+            "Microsoft.AspNetCore.Http",
+            "Microsoft.AspNetCore.Mvc",
+            "Microsoft.EntityFrameworkCore",
+            "Npgsql",
+            "EnterpriseAdmin.Api.Data"
+        })
+        {
+            var domainRes = Types.InAssembly(assembly)
+                .That()
+                .ResideInNamespaceMatching(@"^EnterpriseAdmin\.Api\.Modules\.Logging\.Domain(\..*)?$")
+                .ShouldNot()
+                .HaveDependencyOn(forbidden)
+                .GetResult();
+            Assert.True(domainRes.IsSuccessful, $"Logging.Domain must not depend on {forbidden}: {string.Join(", ", domainRes.FailingTypeNames ?? [])}");
+        }
+
+        // 2. Logging API controller must not depend directly on AppDbContext or EF Core
+        var ctrlData = Types.InAssembly(assembly)
             .That()
-            .HaveName("AuditEventQueries")
+            .HaveName("LoggingController")
             .ShouldNot()
             .HaveDependencyOn("EnterpriseAdmin.Api.Data")
             .GetResult();
-        var ef = Types.InAssembly(typeof(AppDbContext).Assembly)
+        var ctrlEf = Types.InAssembly(assembly)
             .That()
-            .HaveName("AuditEventQueries")
+            .HaveName("LoggingController")
             .ShouldNot()
             .HaveDependencyOn("Microsoft.EntityFrameworkCore")
             .GetResult();
+        Assert.True(ctrlData.IsSuccessful, string.Join(", ", ctrlData.FailingTypeNames ?? []));
+        Assert.True(ctrlEf.IsSuccessful, string.Join(", ", ctrlEf.FailingTypeNames ?? []));
 
-        Assert.True(data.IsSuccessful, string.Join(", ", data.FailingTypeNames ?? []));
-        Assert.True(ef.IsSuccessful, string.Join(", ", ef.FailingTypeNames ?? []));
+        // 3. Business modules must NOT manually depend on Modules.Logging (automatic collection only)
+        var modulesRoot = Path.Combine(FindRepoRoot(), "src", "server", "EnterpriseAdmin.Api", "Modules");
+        var allowedLoggingConsumers = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Logging",
+            "Auth",
+            "Profile",
+            "System",
+            "Jobs",
+            "Monitoring",
+            "ModuleManagement"
+        };
+
+        foreach (var dir in Directory.EnumerateDirectories(modulesRoot))
+        {
+            var moduleName = Path.GetFileName(dir);
+            Assert.NotEqual("Audit", moduleName);
+            if (allowedLoggingConsumers.Contains(moduleName)) continue;
+
+            foreach (var file in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
+            {
+                var source = File.ReadAllText(file);
+                Assert.DoesNotContain("Modules.Logging", source, StringComparison.Ordinal);
+                Assert.DoesNotContain("ILogPublisher", source, StringComparison.Ordinal);
+            }
+        }
     }
 
     [Fact]

@@ -2,8 +2,6 @@ using System.Data.Common;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using EnterpriseAdmin.Api.Common.Realtime;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -31,11 +29,10 @@ public sealed record RealtimeNotificationPayload(
 
 /// <summary>
 /// Automatically pushes newly staged inbox notifications over SignalR only after the enclosing
-/// SaveChanges or explicit DbTransaction has committed, and records InApp MessageLog entries.
+/// SaveChanges or explicit DbTransaction has committed.
 /// </summary>
 public sealed class NotificationCommitInterceptor(
-    IRealtimePublisher realtime,
-    IStructuredLogWriter? logWriter = null) : ISaveChangesInterceptor, IDbTransactionInterceptor
+    IRealtimePublisher realtime) : ISaveChangesInterceptor, IDbTransactionInterceptor
 {
     private readonly ConditionalWeakTable<DbContext, List<PendingNotificationPush>> _savePending = new();
     private readonly ConditionalWeakTable<DbTransaction, List<PendingNotificationPush>> _txPending = new();
@@ -182,41 +179,6 @@ public sealed class NotificationCommitInterceptor(
                 group.Key.CreatedAtUtc);
 
             await realtime.PublishToUsersAsync(recipients, RealtimeChannels.Notifications, "received", payload, ct);
-
-            if (logWriter is not null)
-            {
-                var isAnnouncement = group.Key.EventKey.StartsWith("announcement:", StringComparison.OrdinalIgnoreCase);
-                var channel = isAnnouncement ? MessageLogChannels.Announcement : MessageLogChannels.InApp;
-                var category = ResolveCategory(group.Key.EventKey);
-                var titleText = !string.IsNullOrWhiteSpace(group.Key.Title)
-                    ? group.Key.Title
-                    : message?.Key ?? group.Key.EventKey;
-
-                foreach (var item in group)
-                {
-                    logWriter.EnqueueMessage(new MessageLog
-                    {
-                        Id = Guid.CreateVersion7(),
-                        Channel = channel,
-                        Category = category,
-                        EventKey = item.EventKey,
-                        Title = titleText,
-                        RecipientId = item.RecipientId,
-                        RecipientTarget = $"user:{item.RecipientId:D}",
-                        Status = MessageLogStatuses.Sent,
-                        ReferenceType = "Notification",
-                        ReferenceId = item.NotificationId.ToString(),
-                        CreatedAtUtc = item.CreatedAtUtc
-                    });
-                }
-            }
         }
-    }
-
-    private static string ResolveCategory(string eventKey)
-    {
-        if (string.IsNullOrWhiteSpace(eventKey)) return "system";
-        var sep = eventKey.IndexOfAny([':', '.']);
-        return sep > 0 ? eventKey[..sep] : eventKey;
     }
 }

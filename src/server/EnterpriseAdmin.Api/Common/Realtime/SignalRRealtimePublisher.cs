@@ -1,5 +1,5 @@
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
+using System.Diagnostics;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using Microsoft.AspNetCore.SignalR;
 
 namespace EnterpriseAdmin.Api.Common.Realtime;
@@ -8,7 +8,7 @@ internal sealed partial class SignalRRealtimePublisher(
     IHubContext<AppRealtimeHub> hubContext,
     TimeProvider timeProvider,
     ILogger<SignalRRealtimePublisher> logger,
-    IStructuredLogWriter? logWriter = null) : IRealtimePublisher
+    ILogPublisher? logPublisher = null) : IRealtimePublisher
 {
     public Task PublishToUserAsync(
         Guid userId,
@@ -88,40 +88,38 @@ internal sealed partial class SignalRRealtimePublisher(
 
     private async Task SendBestEffortAsync(Func<Task> send, string channel, string eventName, string target)
     {
-        // Realtime push runs post-commit; transport failures must not roll back or retry committed business work.
+        var sw = Stopwatch.StartNew();
         try
         {
             await send();
-            if (logWriter is not null && string.Equals(channel, RealtimeChannels.Notifications, StringComparison.OrdinalIgnoreCase))
+            sw.Stop();
+            logPublisher?.Publish(new SystemEventLogEvent
             {
-                logWriter.EnqueueMessage(new MessageLog
-                {
-                    Id = Guid.CreateVersion7(),
-                    Channel = MessageLogChannels.SignalR,
-                    Category = channel,
-                    EventKey = $"{channel}.{eventName}",
-                    Title = $"SignalR {channel}:{eventName}",
-                    RecipientTarget = target,
-                    Status = MessageLogStatuses.Sent,
-                    CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
-                });
-            }
+                EventCategory = SystemEventCategories.RealtimePush,
+                EventName = $"{channel}/{eventName}",
+                Direction = SystemEventDirections.Sent,
+                Status = SystemEventStatuses.Succeeded,
+                DurationMs = sw.ElapsedMilliseconds,
+                Target = target,
+                Summary = $"SignalR 推送成功 (channel={channel}, event={eventName}, target={target})"
+            });
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            LogRealtimePushFailed(logger, channel, eventName, target, ex);
-            logWriter?.EnqueueMessage(new MessageLog
+            sw.Stop();
+            logPublisher?.Publish(new SystemEventLogEvent
             {
-                Id = Guid.CreateVersion7(),
-                Channel = MessageLogChannels.SignalR,
-                Category = channel,
-                EventKey = $"{channel}.{eventName}",
-                Title = $"SignalR {channel}:{eventName}",
-                RecipientTarget = target,
-                Status = MessageLogStatuses.Failed,
-                ErrorMessage = ex.Message,
-                CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
+                EventCategory = SystemEventCategories.RealtimePush,
+                EventName = $"{channel}/{eventName}",
+                Direction = SystemEventDirections.Sent,
+                Status = SystemEventStatuses.Failed,
+                DurationMs = sw.ElapsedMilliseconds,
+                Target = target,
+                Summary = $"SignalR 推送失败 (channel={channel}, event={eventName}, target={target})",
+                ErrorCode = ex.GetType().Name,
+                ErrorMessage = ex.Message
             });
+            LogRealtimePushFailed(logger, channel, eventName, target, ex);
         }
     }
 

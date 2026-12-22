@@ -165,7 +165,9 @@ public sealed class ApiSurfaceIntegrationTests
                     method.Name.ToUpperInvariant(),
                     path.Name,
                     contentTypes.Contains("application/json", StringComparer.OrdinalIgnoreCase),
-                    contentTypes.Any(type => type.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase))));
+                    contentTypes.Any(type =>
+                        type.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase)
+                        || type.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))));
             }
         }
 
@@ -192,7 +194,9 @@ public sealed class ApiSurfaceIntegrationTests
         "\\{([^}:]+)(?::[^}]+)?\\}",
         match => match.Groups[1].Value switch
         {
-            "id" or "userId" or "itemId" or "fileId" => Guid.NewGuid().ToString("D"),
+            "id" or "userId" or "itemId" or "fileId"
+                or "alertId" or "collectionId" or "documentId" or "runId" or "messageId" => Guid.NewGuid().ToString("D"),
+            "targetVersion" => "1",
             _ => Uri.EscapeDataString($"codex-surface-probe-{Guid.NewGuid():N}")
         });
 

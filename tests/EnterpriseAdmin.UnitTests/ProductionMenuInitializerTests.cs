@@ -148,7 +148,7 @@ public sealed class ProductionMenuInitializerTests
         var fullAdminNav = await service.GetUserNavigationAsync(new UserNavigationQuery([sysAdminRole.Id], adminPerms), CancellationToken.None);
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/permissions/roles");
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/permissions/menus");
-        Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/audit");
+        Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/logging/operations");
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/operations/monitoring");
         Assert.Contains(fullAdminNav.AccessibleRoutes, r => r.Path == "/operations/alerts");
         Assert.Contains("btn.alerts.handle", fullAdminNav.ButtonCodes);
@@ -169,7 +169,7 @@ public sealed class ProductionMenuInitializerTests
         Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/expenses");
 #endif
         Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/permissions/roles");
-        Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/audit");
+        Assert.DoesNotContain(fullEmpNav.AccessibleRoutes, r => r.Path == "/logging/operations");
     }
 
     [Fact]

@@ -21,7 +21,7 @@ public static class FilesModule
         
         AuditMetadataKeys: ["fileId", "fileName", "sizeBytes"],
         IsRequired: false,
-        Dependencies: ["core", "system", "audit"]);
+        Dependencies: ["core", "system"]);
     public static void RegisterServices(IServiceCollection services)
     {
         services.AddScoped<IModulePreconditionCheck, FilesModulePreconditionCheck>();

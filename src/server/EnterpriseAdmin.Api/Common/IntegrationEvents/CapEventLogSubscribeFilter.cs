@@ -1,128 +1,128 @@
 using System.Diagnostics;
-using System.Globalization;
 using DotNetCore.CAP.Filter;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
+using DotNetCore.CAP.Messages;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
+using EnterpriseAdmin.Api.Modules.Logging.Domain.Policies;
 
 namespace EnterpriseAdmin.Api.Common.IntegrationEvents;
 
 /// <summary>
-/// Records CAP integration event consumption outcomes and exceptions into EventLog and ExceptionLog.
+/// Global CAP subscribe filter that automatically captures integration event consumption
+/// into partitioned <c>log_system_events</c> (and <c>log_exceptions</c> on handler failure),
+/// preserving the originating HTTP request's TraceId from CAP headers.
 /// </summary>
-internal sealed class CapEventLogSubscribeFilter(
-    IStructuredLogWriter logWriter,
-    TimeProvider timeProvider) : SubscribeFilter
+internal sealed class CapEventLogSubscribeFilter(ILogPublisher? logPublisher = null) : SubscribeFilter
 {
-    private const string StartTickKey = "ea.cap.start_tick";
+    private static readonly AsyncLocal<Stopwatch?> CurrentTimer = new();
 
     public override Task OnSubscribeExecutingAsync(ExecutingContext context)
     {
-        context.DeliverMessage.Headers[StartTickKey] = Stopwatch.GetTimestamp().ToString(CultureInfo.InvariantCulture);
+        CurrentTimer.Value = Stopwatch.StartNew();
         return Task.CompletedTask;
     }
 
     public override Task OnSubscribeExecutedAsync(ExecutedContext context)
     {
-        var durationMs = ResolveDurationMs(context.DeliverMessage.Headers);
-        var traceId = ResolveTraceId(context.DeliverMessage.Headers);
-        var correlationId = context.DeliverMessage.Headers.TryGetValue(IntegrationEventScope.CorrelationIdHeader, out var corr) ? corr : null;
-
-        logWriter.EnqueueEvent(new AppEventLog
+        var elapsedMs = StopTimer();
+        if (logPublisher is null)
         {
-            Id = Guid.CreateVersion7(),
-            EventType = EventLogTypes.IntegrationEvent,
-            EventName = context.DeliverMessage.Headers.TryGetValue("cap-msg-name", out var name) && !string.IsNullOrWhiteSpace(name)
-                ? name
-                : context.ConsumerDescriptor.Attribute.Name,
-            Direction = EventLogDirections.Consumed,
-            SourceModule = ResolveModuleName(context.ConsumerDescriptor.ImplTypeInfo.FullName),
-            HandlerName = $"{context.ConsumerDescriptor.ImplTypeInfo.Name}.{context.ConsumerDescriptor.MethodInfo.Name}",
-            Status = EventLogStatuses.Succeeded,
-            DurationMs = durationMs,
-            PayloadJson = LogRedactor.SerializeRedactedPayload(context.DeliverMessage.Value, 4000),
-            CorrelationId = correlationId,
-            TraceId = traceId,
-            CreatedAtUtc = timeProvider.GetUtcNow().UtcDateTime
-        });
+            return Task.CompletedTask;
+        }
 
+        var (eventName, traceId, target, summary) = ExtractMetadata(context);
+        logPublisher.Publish(new SystemEventLogEvent
+        {
+            TraceId = traceId,
+            EventCategory = SystemEventCategories.IntegrationEvent,
+            EventName = eventName,
+            Direction = SystemEventDirections.Consumed,
+            Status = SystemEventStatuses.Succeeded,
+            DurationMs = elapsedMs,
+            Target = target,
+            Summary = summary,
+            ActorName = "CAP"
+        });
         return Task.CompletedTask;
     }
 
     public override Task OnSubscribeExceptionAsync(ExceptionContext context)
     {
-        var durationMs = ResolveDurationMs(context.DeliverMessage.Headers);
-        var traceId = ResolveTraceId(context.DeliverMessage.Headers);
-        var correlationId = context.DeliverMessage.Headers.TryGetValue(IntegrationEventScope.CorrelationIdHeader, out var corr) ? corr : null;
-        var eventName = context.DeliverMessage.Headers.TryGetValue("cap-msg-name", out var name) && !string.IsNullOrWhiteSpace(name)
-            ? name
-            : context.ConsumerDescriptor.Attribute.Name;
-        var handlerName = $"{context.ConsumerDescriptor.ImplTypeInfo.Name}.{context.ConsumerDescriptor.MethodInfo.Name}";
-        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-
-        logWriter.EnqueueEvent(new AppEventLog
+        var elapsedMs = StopTimer();
+        if (logPublisher is null)
         {
-            Id = Guid.CreateVersion7(),
-            EventType = EventLogTypes.IntegrationEvent,
+            return Task.CompletedTask;
+        }
+
+        var (eventName, traceId, target, summary) = ExtractMetadata(context);
+        var ex = context.Exception;
+        var errorCode = ex.GetType().Name;
+
+        logPublisher.Publish(new SystemEventLogEvent
+        {
+            TraceId = traceId,
+            EventCategory = SystemEventCategories.IntegrationEvent,
             EventName = eventName,
-            Direction = EventLogDirections.Consumed,
-            SourceModule = ResolveModuleName(context.ConsumerDescriptor.ImplTypeInfo.FullName),
-            HandlerName = handlerName,
-            Status = EventLogStatuses.Failed,
-            DurationMs = durationMs,
-            PayloadJson = LogRedactor.SerializeRedactedPayload(context.DeliverMessage.Value, 4000),
-            ErrorMessage = LogRedactor.Truncate(context.Exception.Message, 2000),
-            CorrelationId = correlationId,
-            TraceId = traceId,
-            CreatedAtUtc = utcNow
+            Direction = SystemEventDirections.Consumed,
+            Status = SystemEventStatuses.Failed,
+            DurationMs = elapsedMs,
+            Target = target,
+            Summary = summary,
+            ErrorCode = errorCode,
+            ErrorMessage = ex.Message,
+            ActorName = "CAP"
         });
 
-        StructuredExceptionTracker.MarkRecorded(context.Exception);
-        logWriter.EnqueueException(new ExceptionLog
+        if (ExceptionDeduplicator.TryMarkCaptured(ex))
         {
-            Id = Guid.CreateVersion7(),
-            TraceId = traceId,
-            Source = ExceptionLogSources.Cap,
-            Severity = "Error",
-            RequestPath = $"{eventName} -> {handlerName}",
-            ErrorCode = "CAP_SUBSCRIBE_ERROR",
-            ExceptionType = context.Exception.GetType().FullName ?? context.Exception.GetType().Name,
-            Message = context.Exception.Message,
-            StackTrace = context.Exception.ToString(),
-            ActorName = "CAP",
-            CreatedAtUtc = utcNow
-        });
+            logPublisher.Publish(new ExceptionLogEvent
+            {
+                TraceId = traceId,
+                Source = ExceptionSources.Cap,
+                Severity = "Error",
+                RequestPath = $"cap:{eventName}",
+                ErrorCode = errorCode,
+                ExceptionType = ex.GetType().FullName ?? ex.GetType().Name,
+                Message = ex.Message,
+                StackTrace = ex.ToString(),
+                ActorName = "CAP"
+            });
+        }
 
         return Task.CompletedTask;
     }
 
-    private static long? ResolveDurationMs(IDictionary<string, string?> headers)
+    private static long? StopTimer()
     {
-        if (headers.TryGetValue(StartTickKey, out var raw) && long.TryParse(raw, out var start))
-        {
-            return Math.Max(0, (long)Math.Round(Stopwatch.GetElapsedTime(start).TotalMilliseconds));
-        }
-
-        return null;
+        var sw = CurrentTimer.Value;
+        CurrentTimer.Value = null;
+        if (sw is null) return null;
+        sw.Stop();
+        return sw.ElapsedMilliseconds;
     }
 
-    private static string ResolveTraceId(IDictionary<string, string?> headers)
+    private static (string EventName, string TraceId, string Target, string Summary) ExtractMetadata(FilterContext context)
     {
-        if (headers.TryGetValue(IntegrationEventScope.CorrelationIdHeader, out var corr) && !string.IsNullOrWhiteSpace(corr))
-        {
-            return corr;
-        }
+        var headers = context.DeliverMessage?.Headers;
+        var eventName = (headers is not null && headers.TryGetValue(Headers.MessageName, out var name) && !string.IsNullOrWhiteSpace(name))
+            ? name!
+            : context.ConsumerDescriptor?.Attribute?.Name ?? "unknown";
 
-        return Activity.Current?.TraceId.ToString() ?? string.Empty;
-    }
+        var messageId = headers is not null && headers.TryGetValue(Headers.MessageId, out var id) ? id : null;
+        var traceId = headers is not null && headers.TryGetValue(IntegrationEventScope.CorrelationIdHeader, out var corr) && !string.IsNullOrWhiteSpace(corr)
+            ? corr!
+            : Activity.Current?.TraceId.ToString() ?? $"cap:{messageId ?? Guid.NewGuid().ToString("N")}";
 
-    private static string? ResolveModuleName(string? fullTypeName)
-    {
-        if (string.IsNullOrWhiteSpace(fullTypeName)) return null;
-        const string marker = ".Modules.";
-        var idx = fullTypeName.IndexOf(marker, StringComparison.Ordinal);
-        if (idx < 0) return null;
-        var rest = fullTypeName[(idx + marker.Length)..];
-        var dot = rest.IndexOf('.');
-        return dot > 0 ? rest[..dot] : rest;
+        var consumerType = context.ConsumerDescriptor?.ImplTypeInfo?.Name;
+        var methodName = context.ConsumerDescriptor?.MethodInfo?.Name;
+        var group = context.ConsumerDescriptor?.Attribute?.Group;
+        var target = !string.IsNullOrWhiteSpace(consumerType) && !string.IsNullOrWhiteSpace(methodName)
+            ? $"{consumerType}.{methodName}"
+            : group ?? "subscriber";
+
+        var summary = messageId is not null
+            ? $"messageId={messageId}{(group is not null ? $", group={group}" : string.Empty)}"
+            : (group is not null ? $"group={group}" : "consumed");
+
+        return (eventName, traceId, target, summary);
     }
 }

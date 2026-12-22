@@ -3,9 +3,9 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
 using EnterpriseAdmin.Api.Modules.Auth.Entities;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System;
 using Microsoft.EntityFrameworkCore;
@@ -43,7 +43,7 @@ public sealed class UserSessionService
     private readonly IAppCache? _cache;
     private readonly IRealtimePublisher _realtime;
     private readonly TimeProvider _timeProvider;
-    private readonly ILoginLogWriter? _loginLogWriter;
+    private readonly ILogPublisher? _logPublisher;
 
     public UserSessionService(
         AppDbContext dbContext,
@@ -51,14 +51,14 @@ public sealed class UserSessionService
         IAppCache? cache = null,
         IRealtimePublisher? realtime = null,
         TimeProvider? timeProvider = null,
-        ILoginLogWriter? loginLogWriter = null)
+        ILogPublisher? logPublisher = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _cache = cache;
         _realtime = realtime ?? NullRealtimePublisher.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _loginLogWriter = loginLogWriter;
+        _logPublisher = logPublisher;
     }
 
     public static string SessionTag(Guid sessionId) => $"auth:session:{sessionId:N}";
@@ -384,18 +384,22 @@ public sealed class UserSessionService
         await _dbContext.SaveChangesAsync(ct);
 
         await InvalidateSessionsAsync(row.UserId, [row.Id], ct);
-        if (_loginLogWriter is not null)
+        if (_logPublisher is not null)
         {
-            await _loginLogWriter.WriteAsync(new LoginLogWriteCommand(
-                row.UserId,
-                row.User.UserName ?? string.Empty,
-                row.User.DisplayName,
-                LoginEventTypes.SessionRevoked,
-                "AdminRevoked",
-                row.LastSeenIp ?? row.ClientIp,
-                row.UserAgent,
-                row.Id,
-                traceId), ct);
+            await _logPublisher.PublishImmediateAsync(new AuthLogEvent
+            {
+                ActorId = row.UserId,
+                ActorName = row.User.DisplayName,
+                UserName = row.User.UserName ?? string.Empty,
+                DisplayName = row.User.DisplayName,
+                EventType = AuthLogEventTypes.SessionRevoked,
+                IsSuccess = true,
+                Reason = "AdminRevoked",
+                SessionId = row.Id,
+                ClientIp = row.LastSeenIp ?? row.ClientIp,
+                UserAgent = row.UserAgent,
+                TraceId = traceId
+            }, ct);
         }
         await _realtime.PublishToUserAsync(
             row.UserId,

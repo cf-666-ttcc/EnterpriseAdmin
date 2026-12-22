@@ -61,11 +61,11 @@ public sealed class MenuUpgradeTests
             .ToHashSet(StringComparer.Ordinal);
         Assert.Contains("/permissions/roles", adminRoutes);
         Assert.Contains("/permissions/menus", adminRoutes);
-        Assert.Contains("/audit", adminRoutes);
+        Assert.Contains("/logging/operations", adminRoutes);
         Assert.Contains("/operations/monitoring", adminRoutes);
         Assert.Contains("/operations/alerts", adminRoutes);
         Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/v1/roles")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/v1/audit-events?page=1&pageSize=10")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/v1/logging/operations?page=1&pageSize=10")).StatusCode);
 #if INCLUDE_EXAMPLE_MODULES
         Assert.Contains("/expenses", adminRoutes);
         Assert.Equal(HttpStatusCode.OK, (await adminClient.GetAsync("/api/v1/expenses")).StatusCode);
@@ -167,7 +167,7 @@ public sealed class MenuUpgradeTests
                 .ToHashSet(StringComparer.Ordinal);
             Assert.Contains("/permissions/roles", routesAfter);
             Assert.Contains("/permissions/menus", routesAfter);
-            Assert.Contains("/audit", routesAfter);
+            Assert.Contains("/logging/operations", routesAfter);
             Assert.Contains("/operations/monitoring", routesAfter);
 #if INCLUDE_EXAMPLE_MODULES
             Assert.Contains("/expenses", routesAfter);

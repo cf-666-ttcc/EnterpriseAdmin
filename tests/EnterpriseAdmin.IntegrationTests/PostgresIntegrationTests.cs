@@ -18,29 +18,30 @@ namespace EnterpriseAdmin.IntegrationTests;
 public sealed class PostgresIntegrationTests
 {
     [PostgresFact]
-    public async Task PermissionDenied_WritesOneImmediateAuditWithActorAndTrace()
+    public async Task PermissionDenied_WritesPolicyHitLogWithActorAndTrace()
     {
         await using var app = new PostgresApp();
         using var client = await app.LoginAsync("emp.a");
         await using var db = app.CreateDb();
         var employee = await db.Users.SingleAsync(u => u.UserName == "emp.a");
-        var response = await client.GetAsync("/api/v1/audit-events");
+        var response = await client.GetAsync("/api/v1/logging/operations");
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("PERMISSION_DENIED", problem.GetProperty("code").GetString());
         var trace = problem.GetProperty("traceId").GetString();
-        var audit = Assert.Single(await db.AuditEvents.Where(a => a.TraceId == trace).ToListAsync());
-        Assert.Equal(employee.Id, audit.ActorId);
-        Assert.Equal(employee.DisplayName, audit.ActorName);
-        Assert.Equal("Denied", audit.Outcome);
-        Assert.Equal("security.permission_denied", audit.Action);
-        Assert.Equal("/api/v1/audit-events", audit.ResourceId);
-        var metadata = JsonSerializer.Deserialize<JsonElement>(audit.MetadataJson!);
-        Assert.Equal("PERMISSION_DENIED", metadata.GetProperty("failureCode").GetString());
+        var hits = await StructuredLogAssertions.WaitForPolicyHitLogsAsync(
+            db,
+            h => h.TraceId == trace && h.Decision == "Deny",
+            expectedCount: 1);
+        var hit = Assert.Single(hits);
+        Assert.Equal(employee.Id, hit.ActorId);
+        Assert.Equal(employee.UserName, hit.ActorName);
+        Assert.Equal("PERMISSION_DENIED", hit.DenyReasonCode);
+        Assert.Equal("/api/v1/logging/operations", hit.RequestPath);
     }
 
     [PostgresFact]
-    public async Task SelfApprovalDenied_KeepsSingleBusinessAudit()
+    public async Task SelfApprovalDenied_RecordsDeniedOperationLog()
     {
         await using var app = new PostgresApp();
         using var client = await app.LoginAsync("mgr.a");
@@ -59,10 +60,14 @@ public sealed class PostgresIntegrationTests
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("EXPENSE_SELF_APPROVAL_FORBIDDEN", problem.GetProperty("code").GetString());
         var trace = problem.GetProperty("traceId").GetString();
-        var audit = Assert.Single(await db.AuditEvents.Where(a => a.TraceId == trace).ToListAsync());
-        Assert.Equal("security.permission_denied", audit.Action);
-        Assert.Equal($"/api/v1/expenses/{expense.Id}/approve", audit.ResourceId);
-        Assert.Equal("Denied", audit.Outcome);
+        var ops = await StructuredLogAssertions.WaitForOperationLogsAsync(
+            db,
+            op => op.TraceId == trace,
+            expectedCount: 1);
+        var opLog = Assert.Single(ops);
+        Assert.Equal("Denied", opLog.Outcome);
+        Assert.Equal("EXPENSE_SELF_APPROVAL_FORBIDDEN", opLog.FailureCode);
+        Assert.Equal($"/api/v1/expenses/{expense.Id}/approve", opLog.RequestPath);
     }
 
     [PostgresFact]

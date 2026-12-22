@@ -156,6 +156,8 @@ const messages: LocaleMessages = {
   'shell.setupGoLogin': 'Proceed to Sign In',
   'shell.setupPreflightFailed': 'Preflight check failed',
   'shell.setupCompleteFailed': 'Setup submission failed',
+  'shell.copilotTrigger': 'Open AI Copilot',
+  'shell.copilotShortcut': 'Shortcut Ctrl+J / ⌘J',
 };
 
 export default messages;

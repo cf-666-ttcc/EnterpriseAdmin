@@ -1,8 +1,8 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit;
 using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Logging;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -64,7 +64,7 @@ public sealed class MenuAuthorizationTests
         var btnActive = new MenuItem { Id = Guid.NewGuid(), ParentId = menuA.Id, Type = MenuType.Button, Code = "btn.a.create", Title = "新建", PermissionCode = ExpensesModule.Create, SortOrder = 10, IsVisible = false, IsActive = true };
         var btnDisabled = new MenuItem { Id = Guid.NewGuid(), ParentId = menuA.Id, Type = MenuType.Button, Code = "btn.a.disabled", Title = "已停用按钮", PermissionCode = ExpensesModule.Create, SortOrder = 20, IsVisible = false, IsActive = false };
 
-        var menuUnderEmpty = new MenuItem { Id = Guid.NewGuid(), ParentId = dirEmpty.Id, Type = MenuType.Menu, Code = "menu.ungranted", Title = "无权菜单", Path = "/no", PermissionCode = AuditModule.Read, SortOrder = 1, IsVisible = true, IsActive = true };
+        var menuUnderEmpty = new MenuItem { Id = Guid.NewGuid(), ParentId = dirEmpty.Id, Type = MenuType.Menu, Code = "menu.ungranted", Title = "无权菜单", Path = "/no", PermissionCode = LoggingModule.Read, SortOrder = 1, IsVisible = true, IsActive = true };
         var menuUnderDisabled = new MenuItem { Id = Guid.NewGuid(), ParentId = dirDisabled.Id, Type = MenuType.Menu, Code = "menu.under.off", Title = "子菜单", Path = "/off", SortOrder = 1, IsVisible = true, IsActive = true, IsPublic = true };
         var btnUnderDisabled = new MenuItem { Id = Guid.NewGuid(), ParentId = menuUnderDisabled.Id, Type = MenuType.Button, Code = "btn.under.off", Title = "子按钮", SortOrder = 1, IsVisible = false, IsActive = true, IsPublic = true };
 
@@ -200,9 +200,9 @@ public sealed class MenuAuthorizationTests
             new IdentityUserRole<Guid> { UserId = adminUserId, RoleId = sysAdminRoleId },
             new IdentityUserRole<Guid> { UserId = ordinaryUserId, RoleId = ordinaryRoleId });
 
-        var auditMenu = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Menu, Code = "menu.audit", Title = "审计日志", Path = "/audit", PermissionCode = AuditModule.Read, IsVisible = true, IsActive = true };
-        var disabledMenu = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Menu, Code = "menu.disabled", Title = "已停用菜单", Path = "/disabled", PermissionCode = AuditModule.Read, IsVisible = true, IsActive = false };
-        var customBtn = new MenuItem { Id = Guid.NewGuid(), ParentId = auditMenu.Id, Type = MenuType.Button, Code = "btn.audit.export", Title = "导出审计", PermissionCode = AuditModule.Read, IsVisible = false, IsActive = true };
+        var auditMenu = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Menu, Code = "menu.audit", Title = "审计日志", Path = "/audit", PermissionCode = LoggingModule.Read, IsVisible = true, IsActive = true };
+        var disabledMenu = new MenuItem { Id = Guid.NewGuid(), Type = MenuType.Menu, Code = "menu.disabled", Title = "已停用菜单", Path = "/disabled", PermissionCode = LoggingModule.Read, IsVisible = true, IsActive = false };
+        var customBtn = new MenuItem { Id = Guid.NewGuid(), ParentId = auditMenu.Id, Type = MenuType.Button, Code = "btn.audit.export", Title = "导出审计", PermissionCode = LoggingModule.Read, IsVisible = false, IsActive = true };
         db.MenuItems.AddRange(auditMenu, disabledMenu, customBtn);
         // Intentionally add zero RolePermissionGrants and zero RoleMenus rows
         await db.SaveChangesAsync();
@@ -212,12 +212,12 @@ public sealed class MenuAuthorizationTests
             PermissionCatalog.AllCodes.OrderBy(c => c, StringComparer.Ordinal),
             adminCtx.PermissionCodes);
 
-        var (_, auditScope) = await scopeService.RequirePermissionWithContextAsync(new PermissionScopeQuery(adminUserId, AuditModule.Read), CancellationToken.None);
+        var (_, auditScope) = await scopeService.RequirePermissionWithContextAsync(new PermissionScopeQuery(adminUserId, LoggingModule.Read), CancellationToken.None);
         Assert.True(auditScope.HasPermission);
         Assert.True(auditScope.IsCompanyWide);
 
         var denied = await Assert.ThrowsAsync<ApiException>(() =>
-            scopeService.RequirePermissionWithContextAsync(new PermissionScopeQuery(ordinaryUserId, AuditModule.Read), CancellationToken.None));
+            scopeService.RequirePermissionWithContextAsync(new PermissionScopeQuery(ordinaryUserId, LoggingModule.Read), CancellationToken.None));
         Assert.Equal("PERMISSION_DENIED", denied.Code);
 
         var adminNav = await menuService.GetUserNavigationAsync(new UserNavigationQuery([sysAdminRoleId], []), CancellationToken.None);

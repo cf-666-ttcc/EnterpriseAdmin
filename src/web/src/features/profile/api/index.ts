@@ -3,9 +3,10 @@ import {
   openapiClient,
   unwrapOpenApi,
 } from '@/api/openapiClient';
-import type { RevokeSessionsResultDto, UserSessionDto } from '@/api/types';
+import type { PagedResult, RevokeSessionsResultDto, UserSessionDto } from '@/api/types';
 import type {
   PatchPreferenceGroupInput,
+  PersonalAuthHistoryItemDto,
   PreferenceGroupDto,
   PreferenceGroupKey,
   StoredFileDto,
@@ -99,5 +100,14 @@ export const profileApi = {
     unwrapOpenApi<RevokeSessionsResultDto>(
       openapiClient.POST('/api/v1/me/sessions/revoke-others'),
       'POST',
+    ),
+
+  listMyAuthHistory: (params: { page?: number; pageSize?: number }, signal?: AbortSignal) =>
+    unwrapOpenApi<PagedResult<PersonalAuthHistoryItemDto>>(
+      openapiClient.GET('/api/v1/me/auth-history', {
+        params: { query: params },
+        signal,
+      }),
+      'GET',
     ),
 };

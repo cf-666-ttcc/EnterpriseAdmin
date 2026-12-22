@@ -6,7 +6,6 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Application;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
@@ -35,7 +34,6 @@ public sealed class SystemSettingsService
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly SystemSettingValidator _settings;
     private readonly SystemSettingsHistoryQueries _historyQueries;
     private readonly SystemSettingsGroupQueries _groupQueries;
@@ -51,7 +49,6 @@ public sealed class SystemSettingsService
     public SystemSettingsService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         SystemSettingValidator settings,
         SystemSettingsHistoryQueries historyQueries,
         SystemSettingsGroupQueries groupQueries,
@@ -66,7 +63,6 @@ public sealed class SystemSettingsService
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _settings = settings;
         _historyQueries = historyQueries;
         _groupQueries = groupQueries;
@@ -389,30 +385,6 @@ public sealed class SystemSettingsService
                 CreatedAtUtc = utcNow
             };
             _dbContext.Set<SettingRevision>().Add(revision);
-
-            var changedKeys = diff.Count > 0
-                ? string.Join(",", diff.Select(d => d.Key).OrderBy(k => k, StringComparer.Ordinal))
-                : string.Join(",", normalizedValues.Keys.OrderBy(k => k, StringComparer.Ordinal));
-
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    userId,
-                    actor.DisplayName,
-                    "settings.update_group",
-                    "SettingGroup",
-                    normalizedGroup,
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["settingGroup"] = normalizedGroup,
-                        ["settingVersion"] = nextVersion,
-                        ["settingKey"] = changedKeys,
-                        ["reason"] = reason
-                    }
-                )
-            );
-
             await _dbContext.SaveChangesAsync(token);
             return BuildGroupDto(normalizedGroup, nextVersion, existingRows);
         }, ct);
@@ -581,27 +553,6 @@ public sealed class SystemSettingsService
                 CreatedAtUtc = utcNow
             };
             _dbContext.Set<SettingRevision>().Add(newRevision);
-
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    userId,
-                    actor.DisplayName,
-                    "settings.restore_revision",
-                    "SettingGroup",
-                    targetGroup,
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["settingGroup"] = targetGroup,
-                        ["settingVersion"] = nextVersion,
-                        ["restoredFromRevisionId"] = targetRevision.Id,
-                        ["settingKey"] = string.Join(",", diff.Select(d => d.Key).OrderBy(k => k, StringComparer.Ordinal)),
-                        ["reason"] = reason
-                    }
-                )
-            );
-
             await _dbContext.SaveChangesAsync(token);
             return BuildGroupDto(targetGroup, nextVersion, existingRows);
         }, ct);

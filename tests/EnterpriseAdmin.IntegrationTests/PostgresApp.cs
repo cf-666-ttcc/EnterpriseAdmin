@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
+using EnterpriseAdmin.Api.Modules.Logging.Collectors;
+using EnterpriseAdmin.Api.Modules.Logging.Infrastructure.Partitioning;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Services;
@@ -207,6 +209,7 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
                 .AddInterceptors(
                     sp.GetRequiredService<AuthCommitInterceptor>(),
                     sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(),
+                    sp.GetRequiredService<EntityChangeLogInterceptor>(),
                     sp.GetRequiredService<NotificationCommitInterceptor>(),
                     _saveBarrier));
         });
@@ -223,6 +226,7 @@ public sealed class PostgresApp : WebApplicationFactory<Program>
         command.ExecuteNonQuery();
         _schemaCreated = true;
         db.Database.Migrate();
+        host.Services.GetRequiredService<LogPartitionManager>().EnsurePartitionsAsync(ct: default).GetAwaiter().GetResult();
         host.Services.GetRequiredService<ModuleStartupReconciler>().ReconcileAsync(default).GetAwaiter().GetResult();
         if (_seedDatabase)
         {

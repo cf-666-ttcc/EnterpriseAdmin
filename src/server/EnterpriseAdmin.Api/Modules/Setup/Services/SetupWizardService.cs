@@ -6,8 +6,6 @@ using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -44,7 +42,6 @@ public sealed class SetupWizardService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<ApplicationRole> _roleManager;
     private readonly SystemSettingValidator _settingValidator;
-    private readonly IAuditWriter _auditWriter;
     private readonly IConfiguration _configuration;
     private readonly IHostEnvironment _environment;
     private readonly SetupStateCache _stateCache;
@@ -59,7 +56,6 @@ public sealed class SetupWizardService
         UserManager<ApplicationUser> userManager,
         RoleManager<ApplicationRole> roleManager,
         SystemSettingValidator settingValidator,
-        IAuditWriter auditWriter,
         IConfiguration configuration,
         IHostEnvironment environment,
         SetupStateCache stateCache,
@@ -73,7 +69,6 @@ public sealed class SetupWizardService
         _userManager = userManager;
         _roleManager = roleManager;
         _settingValidator = settingValidator;
-        _auditWriter = auditWriter;
         _configuration = configuration;
         _environment = environment;
         _stateCache = stateCache;
@@ -291,23 +286,6 @@ public sealed class SetupWizardService
                 ct: token);
 
             var enabledModulesList = enabledModuleSet.OrderBy(k => k, StringComparer.Ordinal).ToList();
-
-            // 5. Stage setup.complete audit event
-            _auditWriter.Stage(new AuditEventCommand(
-                adminUserId,
-                adminDisplayName,
-                "setup.complete",
-                "SystemSetup",
-                adminUserId.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["edition"] = ModuleCatalog.Edition,
-                    ["initializedMenusCount"] = menuInit.MenusCreated,
-                    ["enabledModules"] = string.Join(",", enabledModulesList)
-                }));
-
             await _dbContext.SaveChangesAsync(token);
 
             return new CompleteSetupResultDto(

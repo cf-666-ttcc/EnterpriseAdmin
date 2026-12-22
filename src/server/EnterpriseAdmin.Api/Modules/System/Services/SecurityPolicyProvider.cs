@@ -1,6 +1,7 @@
 using System.Globalization;
 using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Logging.Pipeline;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -25,22 +26,27 @@ public sealed record SecurityPolicySnapshot(
     string SiteBannerMessage,
     string SiteBannerLevel,
     bool RetentionCleanupEnabled,
-    int AuditRetentionDays,
-    int LoginLogRetentionDays,
+    int OperationLogRetentionDays,
+    int AuthLogRetentionDays,
     int RevokedSessionRetentionDays,
     int ReadNotificationRetentionDays,
     int JobExecutionRetentionDays,
     int MonitoringSampleRetentionDays,
-    string RequestLogMode = SystemSettingValidator.DefaultRequestLogMode,
+    string AccessLogMode = SystemSettingValidator.DefaultAccessLogMode,
     int SlowRequestThresholdMs = 1000,
-    bool DiffLogEnabled = true,
+    bool DataChangeLogEnabled = true,
+    string PolicyHitLogMode = SystemSettingValidator.DefaultPolicyHitLogMode,
     bool ExceptionLogRecord4xx = false,
+    bool OutboundHttpLogEnabled = true,
+    int OutboundHttpBodyMaxLength = 2048,
+    int AccessLogRetentionDays = 30,
     int ExceptionLogRetentionDays = 90,
-    int DiffLogRetentionDays = 90,
-    int RequestLogRetentionDays = 30,
-    int MessageLogRetentionDays = 90,
-    int EventLogRetentionDays = 90,
-    int FileLogRetentionDays = 90)
+    int DataChangeLogRetentionDays = 180,
+    int FieldChangeLogRetentionDays = 180,
+    int PermissionChangeLogRetentionDays = 365,
+    int PolicyHitLogRetentionDays = 90,
+    int OutboundHttpLogRetentionDays = 30,
+    int SystemEventLogRetentionDays = 90)
 {
     public static SecurityPolicySnapshot Default { get; } = new(
         PasswordMinLength: 8,
@@ -60,22 +66,27 @@ public sealed record SecurityPolicySnapshot(
         SiteBannerMessage: string.Empty,
         SiteBannerLevel: SystemSettingValidator.DefaultSiteBannerLevel,
         RetentionCleanupEnabled: false,
-        AuditRetentionDays: 180,
-        LoginLogRetentionDays: 180,
+        OperationLogRetentionDays: 180,
+        AuthLogRetentionDays: 180,
         RevokedSessionRetentionDays: 30,
         ReadNotificationRetentionDays: 90,
         JobExecutionRetentionDays: 90,
         MonitoringSampleRetentionDays: 30,
-        RequestLogMode: SystemSettingValidator.DefaultRequestLogMode,
+        AccessLogMode: SystemSettingValidator.DefaultAccessLogMode,
         SlowRequestThresholdMs: 1000,
-        DiffLogEnabled: true,
+        DataChangeLogEnabled: true,
+        PolicyHitLogMode: SystemSettingValidator.DefaultPolicyHitLogMode,
         ExceptionLogRecord4xx: false,
+        OutboundHttpLogEnabled: true,
+        OutboundHttpBodyMaxLength: 2048,
+        AccessLogRetentionDays: 30,
         ExceptionLogRetentionDays: 90,
-        DiffLogRetentionDays: 90,
-        RequestLogRetentionDays: 30,
-        MessageLogRetentionDays: 90,
-        EventLogRetentionDays: 90,
-        FileLogRetentionDays: 90);
+        DataChangeLogRetentionDays: 180,
+        FieldChangeLogRetentionDays: 180,
+        PermissionChangeLogRetentionDays: 365,
+        PolicyHitLogRetentionDays: 90,
+        OutboundHttpLogRetentionDays: 30,
+        SystemEventLogRetentionDays: 90);
 }
 
 public interface ISecurityPolicyProvider
@@ -109,39 +120,47 @@ public sealed class SecurityPolicyProvider : ISecurityPolicyProvider
         SystemSettingValidator.SiteBannerMessage,
         SystemSettingValidator.SiteBannerLevel,
         SystemSettingValidator.RetentionCleanupEnabled,
-        SystemSettingValidator.AuditRetentionDays,
-        SystemSettingValidator.LoginLogRetentionDays,
+        SystemSettingValidator.AccessLogRetentionDays,
+        SystemSettingValidator.OperationLogRetentionDays,
+        SystemSettingValidator.AuthLogRetentionDays,
         SystemSettingValidator.ExceptionLogRetentionDays,
-        SystemSettingValidator.DiffLogRetentionDays,
-        SystemSettingValidator.RequestLogRetentionDays,
-        SystemSettingValidator.MessageLogRetentionDays,
-        SystemSettingValidator.EventLogRetentionDays,
-        SystemSettingValidator.FileLogRetentionDays,
+        SystemSettingValidator.DataChangeLogRetentionDays,
+        SystemSettingValidator.FieldChangeLogRetentionDays,
+        SystemSettingValidator.PermissionChangeLogRetentionDays,
+        SystemSettingValidator.PolicyHitLogRetentionDays,
+        SystemSettingValidator.OutboundHttpLogRetentionDays,
+        SystemSettingValidator.SystemEventLogRetentionDays,
         SystemSettingValidator.RevokedSessionRetentionDays,
         SystemSettingValidator.ReadNotificationRetentionDays,
         SystemSettingValidator.JobExecutionRetentionDays,
         SystemSettingValidator.MonitoringSampleRetentionDays,
-        SystemSettingValidator.RequestLogMode,
+        SystemSettingValidator.AccessLogMode,
         SystemSettingValidator.SlowRequestThresholdMs,
-        SystemSettingValidator.DiffLogEnabled,
-        SystemSettingValidator.ExceptionLogRecord4xx
+        SystemSettingValidator.DataChangeLogEnabled,
+        SystemSettingValidator.PolicyHitLogMode,
+        SystemSettingValidator.ExceptionLogRecord4xx,
+        SystemSettingValidator.OutboundHttpLogEnabled,
+        SystemSettingValidator.OutboundHttpBodyMaxLength
     ];
 
     private readonly AppDbContext _dbContext;
     private readonly SystemSettingValidator _validator;
     private readonly IAppCache? _appCache;
     private readonly HybridCache? _hybridCache;
+    private readonly LogRuntimePolicyHolder? _logPolicyHolder;
 
     public SecurityPolicyProvider(
         AppDbContext dbContext,
         SystemSettingValidator validator,
         IAppCache? appCache = null,
-        HybridCache? hybridCache = null)
+        HybridCache? hybridCache = null,
+        LogRuntimePolicyHolder? logPolicyHolder = null)
     {
         _dbContext = dbContext;
         _validator = validator;
         _appCache = appCache;
         _hybridCache = hybridCache;
+        _logPolicyHolder = logPolicyHolder;
     }
 
     public async Task<SecurityPolicySnapshot> GetSnapshotAsync(CancellationToken ct = default)
@@ -199,7 +218,7 @@ public sealed class SecurityPolicyProvider : ISecurityPolicyProvider
                 : fallback;
 
         var d = SecurityPolicySnapshot.Default;
-        return new SecurityPolicySnapshot(
+        var snapshot = new SecurityPolicySnapshot(
             PasswordMinLength: ResolveInt(SystemSettingValidator.PasswordMinLength, d.PasswordMinLength, 8, 64),
             PasswordRequireDigit: ResolveBool(SystemSettingValidator.PasswordRequireDigit, d.PasswordRequireDigit),
             PasswordRequireLowercase: ResolveBool(SystemSettingValidator.PasswordRequireLowercase, d.PasswordRequireLowercase),
@@ -217,22 +236,40 @@ public sealed class SecurityPolicyProvider : ISecurityPolicyProvider
             SiteBannerMessage: ResolveStr(SystemSettingValidator.SiteBannerMessage, d.SiteBannerMessage),
             SiteBannerLevel: ResolveStr(SystemSettingValidator.SiteBannerLevel, d.SiteBannerLevel),
             RetentionCleanupEnabled: ResolveBool(SystemSettingValidator.RetentionCleanupEnabled, d.RetentionCleanupEnabled),
-            AuditRetentionDays: ResolveInt(SystemSettingValidator.AuditRetentionDays, d.AuditRetentionDays, 30, 3650),
-            LoginLogRetentionDays: ResolveInt(SystemSettingValidator.LoginLogRetentionDays, d.LoginLogRetentionDays, 30, 3650),
+            OperationLogRetentionDays: ResolveInt(SystemSettingValidator.OperationLogRetentionDays, d.OperationLogRetentionDays, 30, 3650),
+            AuthLogRetentionDays: ResolveInt(SystemSettingValidator.AuthLogRetentionDays, d.AuthLogRetentionDays, 30, 3650),
             RevokedSessionRetentionDays: ResolveInt(SystemSettingValidator.RevokedSessionRetentionDays, d.RevokedSessionRetentionDays, 7, 365),
             ReadNotificationRetentionDays: ResolveInt(SystemSettingValidator.ReadNotificationRetentionDays, d.ReadNotificationRetentionDays, 7, 365),
             JobExecutionRetentionDays: ResolveInt(SystemSettingValidator.JobExecutionRetentionDays, d.JobExecutionRetentionDays, 7, 365),
             MonitoringSampleRetentionDays: ResolveInt(SystemSettingValidator.MonitoringSampleRetentionDays, d.MonitoringSampleRetentionDays, 7, 365),
-            RequestLogMode: ResolveStr(SystemSettingValidator.RequestLogMode, d.RequestLogMode),
+            AccessLogMode: ResolveStr(SystemSettingValidator.AccessLogMode, d.AccessLogMode),
             SlowRequestThresholdMs: ResolveInt(SystemSettingValidator.SlowRequestThresholdMs, d.SlowRequestThresholdMs, 100, 30000),
-            DiffLogEnabled: ResolveBool(SystemSettingValidator.DiffLogEnabled, d.DiffLogEnabled),
+            DataChangeLogEnabled: ResolveBool(SystemSettingValidator.DataChangeLogEnabled, d.DataChangeLogEnabled),
+            PolicyHitLogMode: ResolveStr(SystemSettingValidator.PolicyHitLogMode, d.PolicyHitLogMode),
             ExceptionLogRecord4xx: ResolveBool(SystemSettingValidator.ExceptionLogRecord4xx, d.ExceptionLogRecord4xx),
+            OutboundHttpLogEnabled: ResolveBool(SystemSettingValidator.OutboundHttpLogEnabled, d.OutboundHttpLogEnabled),
+            OutboundHttpBodyMaxLength: ResolveInt(SystemSettingValidator.OutboundHttpBodyMaxLength, d.OutboundHttpBodyMaxLength, 256, 8192),
+            AccessLogRetentionDays: ResolveInt(SystemSettingValidator.AccessLogRetentionDays, d.AccessLogRetentionDays, 3, 365),
             ExceptionLogRetentionDays: ResolveInt(SystemSettingValidator.ExceptionLogRetentionDays, d.ExceptionLogRetentionDays, 7, 3650),
-            DiffLogRetentionDays: ResolveInt(SystemSettingValidator.DiffLogRetentionDays, d.DiffLogRetentionDays, 7, 3650),
-            RequestLogRetentionDays: ResolveInt(SystemSettingValidator.RequestLogRetentionDays, d.RequestLogRetentionDays, 3, 365),
-            MessageLogRetentionDays: ResolveInt(SystemSettingValidator.MessageLogRetentionDays, d.MessageLogRetentionDays, 7, 3650),
-            EventLogRetentionDays: ResolveInt(SystemSettingValidator.EventLogRetentionDays, d.EventLogRetentionDays, 7, 3650),
-            FileLogRetentionDays: ResolveInt(SystemSettingValidator.FileLogRetentionDays, d.FileLogRetentionDays, 7, 3650));
+            DataChangeLogRetentionDays: ResolveInt(SystemSettingValidator.DataChangeLogRetentionDays, d.DataChangeLogRetentionDays, 7, 3650),
+            FieldChangeLogRetentionDays: ResolveInt(SystemSettingValidator.FieldChangeLogRetentionDays, d.FieldChangeLogRetentionDays, 7, 3650),
+            PermissionChangeLogRetentionDays: ResolveInt(SystemSettingValidator.PermissionChangeLogRetentionDays, d.PermissionChangeLogRetentionDays, 30, 3650),
+            PolicyHitLogRetentionDays: ResolveInt(SystemSettingValidator.PolicyHitLogRetentionDays, d.PolicyHitLogRetentionDays, 7, 3650),
+            OutboundHttpLogRetentionDays: ResolveInt(SystemSettingValidator.OutboundHttpLogRetentionDays, d.OutboundHttpLogRetentionDays, 3, 365),
+            SystemEventLogRetentionDays: ResolveInt(SystemSettingValidator.SystemEventLogRetentionDays, d.SystemEventLogRetentionDays, 7, 365));
+
+        _logPolicyHolder?.Update(new LogRuntimePolicy
+        {
+            AccessLogMode = snapshot.AccessLogMode,
+            SlowRequestThresholdMs = snapshot.SlowRequestThresholdMs,
+            DataChangeLogEnabled = snapshot.DataChangeLogEnabled,
+            PolicyHitLogMode = snapshot.PolicyHitLogMode,
+            ExceptionLogRecord4xx = snapshot.ExceptionLogRecord4xx,
+            OutboundHttpLogEnabled = snapshot.OutboundHttpLogEnabled,
+            OutboundHttpBodyMaxLength = snapshot.OutboundHttpBodyMaxLength
+        });
+
+        return snapshot;
     }
 }
 
@@ -243,7 +280,7 @@ internal sealed class SecurityPolicyCacheRegion : ICacheRegionRegistration
         DisplayName: "安全策略与运维配置",
         ModuleKey: "system",
         Tag: SecurityPolicyProvider.CacheTag,
-        Description: "缓存动态密码复杂度、登录锁定阈值、会话超时、维护模式开关及数据保留天数快照。",
+        Description: "缓存动态密码复杂度、登录锁定阈值、会话超时、维护模式开关、日志采集策略及数据保留天数快照。",
         AutoInvalidationNote: "保存或回滚系统参数分组后自动按 Tag 精准失效。",
         SupportsTargetEviction: false,
         SupportsWarmup: true,
@@ -273,7 +310,8 @@ internal sealed class SecurityPolicyCacheRegion : ICacheRegionRegistration
             new("lockout", "登录锁定", $"连续失败 {s.LockoutMaxFailedAttempts} 次锁定 {s.LockoutMinutes} 分钟"),
             new("session", "会话超时", $"空闲 {s.SessionIdleTimeoutMinutes} 分钟 / 绝对 {s.SessionAbsoluteTimeoutHours} 小时"),
             new("ipAllowlist", "IP 白名单", string.IsNullOrWhiteSpace(s.AdminIpAllowlist) ? "未启用（不限制）" : $"已配置 {s.AdminIpAllowlist.Split(',', StringSplitOptions.RemoveEmptyEntries).Length} 条规则"),
-            new("retention", "数据保留清理", s.RetentionCleanupEnabled ? $"已启用（审计 {s.AuditRetentionDays} 天 / 登录 {s.LoginLogRetentionDays} 天）" : "未启用")
+            new("logging", "日志采集策略", $"访问:{s.AccessLogMode} / 策略命中:{s.PolicyHitLogMode} / 出站:{(s.OutboundHttpLogEnabled ? "开" : "关")}"),
+            new("retention", "数据保留清理", s.RetentionCleanupEnabled ? $"已启用（操作 {s.OperationLogRetentionDays} 天 / 登录 {s.AuthLogRetentionDays} 天 / 权限 {s.PermissionChangeLogRetentionDays} 天）" : "未启用")
         };
 
         return new CacheRegionPreview(

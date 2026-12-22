@@ -111,7 +111,10 @@ public sealed class ModuleJobTests
         var patch = await admin.PatchAsJsonAsync("/api/v1/settings", new { settings = new Dictionary<string, string> { [key] = "3" } });
         Assert.Equal(HttpStatusCode.OK, patch.StatusCode);
         await VerifyDays(3);
-        Assert.Single(await db.AuditEvents.Where(a => a.Action == "settings.update").ToListAsync());
+        Assert.Single(await StructuredLogAssertions.WaitForOperationLogsAsync(
+            db,
+            a => a.Action == "Settings.Update" && a.Outcome == "Success",
+            expectedCount: 1));
     }
 
     [PostgresFact]
@@ -194,11 +197,11 @@ public sealed class ModuleJobTests
         await db.SaveChangesAsync();
         await CheckAvailabilityAsync(false);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"{path}/result")).StatusCode);
-        var downloadAudits = await StructuredLogAssertions.WaitForAuditEventsAsync(
+        var downloadOps = await StructuredLogAssertions.WaitForOperationLogsAsync(
             db,
-            audit => audit.Action == "jobs.downloadresult" && audit.Outcome == "Success",
+            op => op.Action == "Jobs.DownloadResult" && op.Outcome == "Success",
             expectedCount: 1);
-        Assert.Single(downloadAudits);
+        Assert.Single(downloadOps);
     }
 
     [PostgresFact]

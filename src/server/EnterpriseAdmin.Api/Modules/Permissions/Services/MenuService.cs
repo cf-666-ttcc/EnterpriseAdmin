@@ -1,6 +1,5 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Domain;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -15,20 +14,17 @@ public sealed class MenuService
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IMenuAuthorizationService _menuAuth;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public MenuService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         IMenuAuthorizationService menuAuth,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
         _menuAuth = menuAuth;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -100,22 +96,7 @@ public sealed class MenuService
         };
 
         _dbContext.MenuItems.Add(item);
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actor.DisplayName,
-                "menus.create",
-                "MenuItem",
-                item.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["code"] = item.Code,
-                    ["type"] = item.Type.ToString()
-                }
-            )
-        );
+        _ = (actor, traceId);
         await _dbContext.SaveChangesAsync(ct);
 
         return MapSingleNode(item);
@@ -278,22 +259,7 @@ public sealed class MenuService
 
         item.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         item.RowVersion = Guid.NewGuid();
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actor.DisplayName,
-                "menus.update",
-                "MenuItem",
-                item.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["code"] = item.Code,
-                    ["isActive"] = item.IsActive
-                }
-            )
-        );
+        _ = (actor, traceId);
         await _dbContext.SaveChangesAsync(ct);
 
         return MapSingleNode(item);
@@ -321,21 +287,7 @@ public sealed class MenuService
         }
 
         _dbContext.MenuItems.Remove(item);
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actor.DisplayName,
-                "menus.delete",
-                "MenuItem",
-                item.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["code"] = item.Code
-                }
-            )
-        );
+        _ = (actor, traceId);
         await _dbContext.SaveChangesAsync(ct);
 
     }

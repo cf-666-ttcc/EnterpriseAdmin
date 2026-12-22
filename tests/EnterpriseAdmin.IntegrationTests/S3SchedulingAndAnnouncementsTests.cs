@@ -186,19 +186,14 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
         Assert.Equal(1, await verifyDb.Notifications.CountAsync(n =>
             n.RecipientId == overlapUser.Id && n.EventKey == $"announcement:{publishedEntity.Version}:inbox"));
 
-        // Scheduled Hangfire invocation is recorded as a structured job event with its business correlation payload.
-        var publishEvent = Assert.Single(await StructuredLogAssertions.WaitForEventLogsAsync(
+        // Scheduled Hangfire invocation automatically records DataChangeLog for Announcement status transition.
+        var publishChanges = await StructuredLogAssertions.WaitForDataChangeLogsAsync(
             verifyDb,
-            entry => entry.EventName == "announcements.scheduled_publish"
-                && entry.PayloadJson != null
-                && entry.PayloadJson.Contains(announcement.Id.ToString()),
-            expectedCount: 1));
-        Assert.Equal("Succeeded", publishEvent.Status);
-        using (var payload = JsonDocument.Parse(publishEvent.PayloadJson!))
-        {
-            Assert.Equal(announcement.Id, payload.RootElement.GetProperty("announcementId").GetGuid());
-            Assert.Equal(scheduled.Version, payload.RootElement.GetProperty("scheduledVersion").GetGuid());
-        }
+            entry => entry.EntityType == "Announcement"
+                && entry.EntityId == announcement.Id.ToString()
+                && entry.Operation == "Update",
+            expectedCount: 1);
+        Assert.NotEmpty(publishChanges);
 
         // Changing org membership AFTER publish must NOT alter frozen recipients
         await verifyDb.Users.Where(u => u.Id == moverIn.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.DepartmentId, deptB.Id));
@@ -340,13 +335,13 @@ public sealed class S3SchedulingAndAnnouncementsTests(ITestOutputHelper output)
             var entity = await freshDb.Set<Announcement>().AsNoTracking().SingleAsync(a => a.Id == ann.Id);
             Assert.NotNull(entity.PublishedAtUtc);
             Assert.NotNull(entity.JobId);
-            var scheduledEvents = await StructuredLogAssertions.WaitForEventLogsAsync(
+            var scheduledChanges = await StructuredLogAssertions.WaitForDataChangeLogsAsync(
                 freshDb,
-                entry => entry.EventName == "announcements.scheduled_publish"
-                    && entry.PayloadJson != null
-                    && entry.PayloadJson.Contains(ann.Id.ToString()),
+                entry => entry.EntityType == "Announcement"
+                    && entry.EntityId == ann.Id.ToString()
+                    && entry.Operation == "Update",
                 expectedCount: 1);
-            Assert.Contains(scheduledEvents, entry => entry.Status == "Succeeded");
+            Assert.NotEmpty(scheduledChanges);
 
             using var scope = app.Services.CreateScope();
             await scope.ServiceProvider.GetRequiredService<AnnouncementJobs>().RunDeliveryAsync(entity.JobId.Value, default);

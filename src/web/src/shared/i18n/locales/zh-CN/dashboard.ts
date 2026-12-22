@@ -18,6 +18,7 @@ const messages: LocaleMessages = {
   'dashboard.cardRecentAnnouncementsTitle': '最新公告',
   'dashboard.cardPendingAckTitle': '待确认通知',
   'dashboard.cardRecentJobsTitle': '我的最近任务',
+  'dashboard.cardAiOverviewTitle': 'AI 智能助手与巡检概览',
   'dashboard.cardErrorTitle': '卡片「{title}」加载失败',
   'dashboard.allCardsHidden': '当前所有工作台卡片已隐藏，可点击右上角“自定义工作台”重新开启。',
   'dashboard.moveUp': '上移',

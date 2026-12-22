@@ -1,8 +1,7 @@
 using System.Diagnostics;
 using DotNetCore.CAP;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -10,8 +9,8 @@ namespace EnterpriseAdmin.Api.Common.IntegrationEvents;
 
 internal sealed class CapIntegrationEventBus(
     ICapPublisher capPublisher,
-    IStructuredLogWriter? logWriter = null,
-    TimeProvider? timeProvider = null) : IIntegrationEventBus
+    IHttpContextAccessor? httpContextAccessor = null,
+    ILogPublisher? logPublisher = null) : IIntegrationEventBus
 {
     public Task SaveAndPublishAsync<TEvent>(
         AppDbContext db,
@@ -28,28 +27,37 @@ internal sealed class CapIntegrationEventBus(
         where TEvent : IIntegrationEvent
     {
         var enriched = EnrichHeaders(headers);
+        var sw = Stopwatch.StartNew();
 
-        if (!db.Database.IsRelational())
+        try
         {
-            await db.SaveChangesAsync(ct);
-            await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
-            RecordPublished(TEvent.EventName, integrationEvent, enriched);
-            return;
-        }
+            if (!db.Database.IsRelational())
+            {
+                await db.SaveChangesAsync(ct);
+                await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
+            }
+            else if (db.Database.CurrentTransaction is not null)
+            {
+                await db.SaveChangesAsync(ct);
+                await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
+            }
+            else
+            {
+                await using var transaction = db.Database.BeginTransaction(capPublisher, autoCommit: false);
+                await db.SaveChangesAsync(ct);
+                await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
+                await transaction.CommitAsync(ct);
+            }
 
-        if (db.Database.CurrentTransaction is not null)
+            sw.Stop();
+            PublishSystemEvent(TEvent.EventName, enriched, sw.ElapsedMilliseconds, SystemEventStatuses.Succeeded, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            await db.SaveChangesAsync(ct);
-            await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
-            RecordPublished(TEvent.EventName, integrationEvent, enriched);
-            return;
+            sw.Stop();
+            PublishSystemEvent(TEvent.EventName, enriched, sw.ElapsedMilliseconds, SystemEventStatuses.Failed, ex);
+            throw;
         }
-
-        await using var transaction = db.Database.BeginTransaction(capPublisher, autoCommit: false);
-        await db.SaveChangesAsync(ct);
-        await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
-        await transaction.CommitAsync(ct);
-        RecordPublished(TEvent.EventName, integrationEvent, enriched);
     }
 
     public Task<IDbContextTransaction?> BeginTransactionAsync(AppDbContext db, CancellationToken ct = default)
@@ -70,58 +78,75 @@ internal sealed class CapIntegrationEventBus(
         where TEvent : IIntegrationEvent
     {
         var enriched = EnrichHeaders(headers);
-        await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
-        RecordPublished(TEvent.EventName, integrationEvent, enriched);
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            await capPublisher.PublishAsync(TEvent.EventName, integrationEvent, enriched, ct);
+            sw.Stop();
+            PublishSystemEvent(TEvent.EventName, enriched, sw.ElapsedMilliseconds, SystemEventStatuses.Succeeded, null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            sw.Stop();
+            PublishSystemEvent(TEvent.EventName, enriched, sw.ElapsedMilliseconds, SystemEventStatuses.Failed, ex);
+            throw;
+        }
     }
 
-    private void RecordPublished<TEvent>(string eventName, TEvent integrationEvent, Dictionary<string, string?> headers)
+    private void PublishSystemEvent(
+        string eventName,
+        Dictionary<string, string?> headers,
+        long elapsedMs,
+        string status,
+        Exception? exception)
     {
-        if (logWriter is null) return;
-        headers.TryGetValue(IntegrationEventScope.CorrelationIdHeader, out var correlationId);
-        var clock = timeProvider ?? TimeProvider.System;
-        logWriter.EnqueueEvent(new AppEventLog
+        if (logPublisher is null)
         {
-            Id = Guid.CreateVersion7(),
-            EventType = EventLogTypes.IntegrationEvent,
+            return;
+        }
+
+        headers.TryGetValue(IntegrationEventScope.CorrelationIdHeader, out var traceId);
+        logPublisher.Publish(new SystemEventLogEvent
+        {
+            TraceId = traceId ?? string.Empty,
+            EventCategory = SystemEventCategories.IntegrationEvent,
             EventName = eventName,
-            Direction = EventLogDirections.Published,
-            SourceModule = ResolveModuleName(typeof(TEvent).FullName),
-            Status = EventLogStatuses.Succeeded,
-            PayloadJson = LogRedactor.SerializeRedactedPayload(integrationEvent, 4000),
-            CorrelationId = correlationId,
-            TraceId = correlationId ?? Activity.Current?.TraceId.ToString() ?? string.Empty,
-            CreatedAtUtc = clock.GetUtcNow().UtcDateTime
+            Direction = SystemEventDirections.Published,
+            Status = status,
+            DurationMs = elapsedMs,
+            Target = "outbox",
+            Summary = status == SystemEventStatuses.Succeeded
+                ? "已写入 CAP Outbox 并提交发布"
+                : "发布集成事件失败",
+            ErrorCode = exception?.GetType().Name,
+            ErrorMessage = exception?.Message
         });
     }
 
-    private static string? ResolveModuleName(string? fullTypeName)
-    {
-        if (string.IsNullOrWhiteSpace(fullTypeName)) return null;
-        const string marker = ".Modules.";
-        var idx = fullTypeName.IndexOf(marker, StringComparison.Ordinal);
-        if (idx < 0) return null;
-        var rest = fullTypeName[(idx + marker.Length)..];
-        var dot = rest.IndexOf('.');
-        return dot > 0 ? rest[..dot] : rest;
-    }
-
-    private static Dictionary<string, string?> EnrichHeaders(IDictionary<string, string?>? headers)
+    private Dictionary<string, string?> EnrichHeaders(IDictionary<string, string?>? headers)
     {
         var result = headers is null
             ? new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string?>(headers, StringComparer.OrdinalIgnoreCase);
 
+        var httpTraceId = httpContextAccessor?.HttpContext?.TraceIdentifier;
         var activity = Activity.Current;
-        if (activity is not null)
+        if (!result.ContainsKey(IntegrationEventScope.CorrelationIdHeader))
         {
-            if (!result.ContainsKey(IntegrationEventScope.TraceParentHeader) && !string.IsNullOrWhiteSpace(activity.Id))
+            var resolvedTraceId = !string.IsNullOrWhiteSpace(httpTraceId)
+                ? httpTraceId
+                : activity?.TraceId.ToString();
+            if (!string.IsNullOrWhiteSpace(resolvedTraceId))
             {
-                result[IntegrationEventScope.TraceParentHeader] = activity.Id;
+                result[IntegrationEventScope.CorrelationIdHeader] = resolvedTraceId;
             }
-            if (!result.ContainsKey(IntegrationEventScope.CorrelationIdHeader))
-            {
-                result[IntegrationEventScope.CorrelationIdHeader] = activity.TraceId.ToString();
-            }
+        }
+
+        if (activity is not null
+            && !result.ContainsKey(IntegrationEventScope.TraceParentHeader)
+            && !string.IsNullOrWhiteSpace(activity.Id))
+        {
+            result[IntegrationEventScope.TraceParentHeader] = activity.Id;
         }
 
         return result;

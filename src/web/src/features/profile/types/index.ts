@@ -16,6 +16,7 @@ export interface TablePreference {
 
 export type UserProfileDto = Schemas['UserProfileDto'];
 export type UpdateAvatarInput = Schemas['UpdateAvatarRequest'];
+export type PersonalAuthHistoryItemDto = Schemas['PersonalAuthHistoryItemDto'];
 
 // OpenAPI maps free-form JSON dictionary values to Record<string, never>; narrow back to unknown
 export type PreferenceGroupDto = Omit<Schemas['PreferenceGroupDto'], 'overrides' | 'effective'> & {

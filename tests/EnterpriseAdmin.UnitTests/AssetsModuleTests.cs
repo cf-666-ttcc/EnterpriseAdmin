@@ -8,7 +8,6 @@ using EnterpriseAdmin.Api.Modules.Assets;
 using EnterpriseAdmin.Api.Modules.Assets.Controllers;
 using EnterpriseAdmin.Api.Modules.Assets.Dtos;
 using EnterpriseAdmin.Api.Modules.Assets.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;

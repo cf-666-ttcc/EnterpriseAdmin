@@ -147,8 +147,8 @@ try {
   assert.equal(hasAccessibleRoutePattern(scopedRoutes, '/items/pending'), false);
   assert.equal(hasAccessibleRoutePattern(scopedRoutes, '/items/:id'), true);
   // Unauthorized route: registered in frontend, absent from user's accessibleRoutes
-  assert.equal(findFeatureRoute('/audit')?.componentKey, 'AuditLogPage');
-  assert.equal(findAccessibleRoute([{ path: '/jobs', title: '任务中心', code: 'menu.jobs', parentTitles: [] }], '/audit'), undefined);
+  assert.equal(findFeatureRoute('/logging/operations')?.componentKey, 'OperationLogsPage');
+  assert.equal(findAccessibleRoute([{ path: '/jobs', title: '任务中心', code: 'menu.jobs', parentTitles: [] }], '/logging/operations'), undefined);
   // Unknown path: absent from both
   assert.equal(findFeatureRoute('/does-not-exist'), undefined);
   assert.equal(findAccessibleRoute(dynamicAccessible, '/does-not-exist'), undefined);

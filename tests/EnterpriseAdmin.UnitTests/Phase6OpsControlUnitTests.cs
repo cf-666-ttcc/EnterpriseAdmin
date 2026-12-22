@@ -7,15 +7,17 @@ using EnterpriseAdmin.Api.Common.Middleware;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Persistence;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Auth.Entities;
 using EnterpriseAdmin.Api.Modules.Auth.Persistence;
 using EnterpriseAdmin.Api.Modules.Auth.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
 using EnterpriseAdmin.Api.Modules.Jobs.Persistence;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
+using EnterpriseAdmin.Api.Modules.Logging.Domain;
+using EnterpriseAdmin.Api.Modules.Logging.Domain.Entities;
+using EnterpriseAdmin.Api.Modules.Logging.Infrastructure.Categories;
+using EnterpriseAdmin.Api.Modules.Logging.Infrastructure.Partitioning;
+using EnterpriseAdmin.Api.Modules.Logging.Infrastructure.Queries;
 using EnterpriseAdmin.Api.Modules.Monitoring.Entities;
 using EnterpriseAdmin.Api.Modules.Monitoring.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -33,6 +35,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EnterpriseAdmin.UnitTests;
 
@@ -232,7 +235,6 @@ public sealed class Phase6OpsControlUnitTests
         var settingsService = new SystemSettingsService(
             db,
             new AllowAllAuthScope(),
-            new AuditWriter(db),
             validator,
             new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
             new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)),
@@ -269,26 +271,62 @@ public sealed class Phase6OpsControlUnitTests
     {
         var validator = BuildSystemValidator();
 
-        // Safety floor: AuditRetentionDays < 30 and LoginLogRetentionDays < 30 rejected
-        Assert.Throws<ApiException>(() => validator.Validate(SystemSettingValidator.AuditRetentionDays, "29"));
-        Assert.Throws<ApiException>(() => validator.Validate(SystemSettingValidator.LoginLogRetentionDays, "15"));
-        Assert.Equal("30", validator.Validate(SystemSettingValidator.AuditRetentionDays, "30"));
+        // Safety floor: OperationLogRetentionDays < 30 and AuthLogRetentionDays < 30 rejected
+        Assert.Throws<ApiException>(() => validator.Validate(SystemSettingValidator.OperationLogRetentionDays, "29"));
+        Assert.Throws<ApiException>(() => validator.Validate(SystemSettingValidator.AuthLogRetentionDays, "15"));
+        Assert.Equal("30", validator.Validate(SystemSettingValidator.OperationLogRetentionDays, "30"));
 
         var now = new DateTimeOffset(2026, 12, 18, 3, 0, 0, TimeSpan.Zero);
         var clock = new FakeTimeProvider(now);
         var utcNow = now.UtcDateTime;
 
-        var dbOpts = new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase($"Retention_{Guid.NewGuid()}").Options;
-        await using var db = new AppDbContext(dbOpts);
+        var dbName = $"Retention_{Guid.NewGuid()}";
+        var sp = new ServiceCollection()
+            .AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(dbName))
+            .BuildServiceProvider();
+        await using var scope = sp.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        // Seed old & recent rows across all 12 retained tables
-        db.AuditEvents.AddRange(
-            new AuditEvent { Id = Guid.CreateVersion7(), ActorName = "a", Action = "old", ResourceType = "R", Outcome = "Success", TraceId = "t", CreatedAtUtc = utcNow.AddDays(-200) },
-            new AuditEvent { Id = Guid.CreateVersion7(), ActorName = "a", Action = "recent", ResourceType = "R", Outcome = "Success", TraceId = "t", CreatedAtUtc = utcNow.AddDays(-10) });
+        // Seed old & recent rows across all 14 retained tables (10 partitioned logging tables + 4 operational tables)
+        db.AccessLogs.AddRange(
+            new AccessLog { Id = Guid.CreateVersion7(), TraceId = "t", HttpMethod = "GET", RequestPath = "/api/v1/users", StatusCode = 200, DurationMs = 5, CreatedAtUtc = utcNow.AddDays(-60) },
+            new AccessLog { Id = Guid.CreateVersion7(), TraceId = "t", HttpMethod = "GET", RequestPath = "/api/v1/users", StatusCode = 200, DurationMs = 5, CreatedAtUtc = utcNow.AddDays(-2) });
 
-        db.LoginLogs.AddRange(
-            new LoginLog { Id = Guid.CreateVersion7(), UserName = "u", EventType = LoginEventTypes.LoginSuccess, TraceId = "t", CreatedAtUtc = utcNow.AddDays(-200) },
-            new LoginLog { Id = Guid.CreateVersion7(), UserName = "u", EventType = LoginEventTypes.LoginSuccess, TraceId = "t", CreatedAtUtc = utcNow.AddDays(-5) });
+        db.OperationLogs.AddRange(
+            new OperationLog { Id = Guid.CreateVersion7(), TraceId = "t", ActorName = "a", Action = "users.create", TitleKey = "op.users.create", LocalizedTitle = "新建用户", ModuleKey = "organization", ResourceType = "User", HttpMethod = "POST", RequestPath = "/api/v1/users", StatusCode = 201, Outcome = OperationOutcomes.Success, DurationMs = 10, CreatedAtUtc = utcNow.AddDays(-200) },
+            new OperationLog { Id = Guid.CreateVersion7(), TraceId = "t", ActorName = "a", Action = "users.create", TitleKey = "op.users.create", LocalizedTitle = "新建用户", ModuleKey = "organization", ResourceType = "User", HttpMethod = "POST", RequestPath = "/api/v1/users", StatusCode = 201, Outcome = OperationOutcomes.Success, DurationMs = 10, CreatedAtUtc = utcNow.AddDays(-10) });
+
+        db.AuthLogs.AddRange(
+            new AuthLog { Id = Guid.CreateVersion7(), TraceId = "t", UserName = "u", EventType = AuthLogEventTypes.LoginSuccess, IsSuccess = true, CreatedAtUtc = utcNow.AddDays(-200) },
+            new AuthLog { Id = Guid.CreateVersion7(), TraceId = "t", UserName = "u", EventType = AuthLogEventTypes.LoginSuccess, IsSuccess = true, CreatedAtUtc = utcNow.AddDays(-5) });
+
+        db.ExceptionLogs.AddRange(
+            new ExceptionLog { Id = Guid.CreateVersion7(), TraceId = "t", Source = ExceptionSources.Http, Severity = "Error", ExceptionType = "System.Exception", Message = "old", CreatedAtUtc = utcNow.AddDays(-120) },
+            new ExceptionLog { Id = Guid.CreateVersion7(), TraceId = "t", Source = ExceptionSources.Http, Severity = "Error", ExceptionType = "System.Exception", Message = "recent", CreatedAtUtc = utcNow.AddDays(-2) });
+
+        db.DataChangeLogs.AddRange(
+            new DataChangeLog { Id = Guid.CreateVersion7(), TraceId = "t", EntityType = "User", TableName = "users", EntityId = "1", Operation = DataChangeOperations.Update, ChangedFieldCount = 1, SummaryJson = "[]", CreatedAtUtc = utcNow.AddDays(-200) },
+            new DataChangeLog { Id = Guid.CreateVersion7(), TraceId = "t", EntityType = "User", TableName = "users", EntityId = "2", Operation = DataChangeOperations.Update, ChangedFieldCount = 1, SummaryJson = "[]", CreatedAtUtc = utcNow.AddDays(-5) });
+
+        db.FieldChangeLogs.AddRange(
+            new FieldChangeLog { Id = Guid.CreateVersion7(), ChangeLogId = Guid.CreateVersion7(), TraceId = "t", EntityType = "User", TableName = "users", EntityId = "1", Operation = DataChangeOperations.Update, FieldName = "DisplayName", BeforeValue = "a", AfterValue = "b", CreatedAtUtc = utcNow.AddDays(-200) },
+            new FieldChangeLog { Id = Guid.CreateVersion7(), ChangeLogId = Guid.CreateVersion7(), TraceId = "t", EntityType = "User", TableName = "users", EntityId = "2", Operation = DataChangeOperations.Update, FieldName = "DisplayName", BeforeValue = "c", AfterValue = "d", CreatedAtUtc = utcNow.AddDays(-5) });
+
+        db.PermissionChangeLogs.AddRange(
+            new PermissionChangeLog { Id = Guid.CreateVersion7(), TraceId = "t", ChangeCategory = PermissionChangeCategories.RoleGrant, Operation = DataChangeOperations.Update, TargetType = "Role", TargetId = "r1", CreatedAtUtc = utcNow.AddDays(-400) },
+            new PermissionChangeLog { Id = Guid.CreateVersion7(), TraceId = "t", ChangeCategory = PermissionChangeCategories.RoleGrant, Operation = DataChangeOperations.Update, TargetType = "Role", TargetId = "r2", CreatedAtUtc = utcNow.AddDays(-5) });
+
+        db.PolicyHitLogs.AddRange(
+            new PolicyHitLog { Id = Guid.CreateVersion7(), TraceId = "t", PolicyType = PolicyHitTypes.Permission, Decision = PolicyDecisions.Deny, PolicyName = "users.manage", CreatedAtUtc = utcNow.AddDays(-120) },
+            new PolicyHitLog { Id = Guid.CreateVersion7(), TraceId = "t", PolicyType = PolicyHitTypes.Permission, Decision = PolicyDecisions.Deny, PolicyName = "users.manage", CreatedAtUtc = utcNow.AddDays(-2) });
+
+        db.OutboundHttpLogs.AddRange(
+            new OutboundHttpLog { Id = Guid.CreateVersion7(), TraceId = "t", HttpMethod = "POST", TargetHost = "api.example.com", TargetUrl = "https://api.example.com/hook", StatusCode = 200, IsSuccess = true, DurationMs = 45, CreatedAtUtc = utcNow.AddDays(-60) },
+            new OutboundHttpLog { Id = Guid.CreateVersion7(), TraceId = "t", HttpMethod = "POST", TargetHost = "api.example.com", TargetUrl = "https://api.example.com/hook", StatusCode = 200, IsSuccess = true, DurationMs = 45, CreatedAtUtc = utcNow.AddDays(-2) });
+
+        db.SystemEventLogs.AddRange(
+            new SystemEventLog { Id = Guid.CreateVersion7(), TraceId = "t", EventCategory = SystemEventCategories.BackgroundJob, EventName = "export.positions", Direction = SystemEventDirections.Executed, Status = SystemEventStatuses.Succeeded, DurationMs = 120, CreatedAtUtc = utcNow.AddDays(-120) },
+            new SystemEventLog { Id = Guid.CreateVersion7(), TraceId = "t", EventCategory = SystemEventCategories.BackgroundJob, EventName = "export.positions", Direction = SystemEventDirections.Executed, Status = SystemEventStatuses.Succeeded, DurationMs = 80, CreatedAtUtc = utcNow.AddDays(-2) });
 
         var userId = Guid.CreateVersion7();
         db.UserSessions.AddRange(
@@ -307,36 +345,27 @@ public sealed class Phase6OpsControlUnitTests
             new AlertIncident { Id = Guid.CreateVersion7(), RuleId = Guid.CreateVersion7(), RuleKey = "r", RuleName = "r", Scope = "s", MetricKey = "m", Unit = "u", DataSource = "d", Status = AlertIncidentStatus.Resolved, TriggeredAtUtc = utcNow.AddDays(-50), ResolvedAtUtc = utcNow.AddDays(-40), LastSampleAtUtc = utcNow.AddDays(-40), LastObservedAtUtc = utcNow.AddDays(-40), CreatedAtUtc = utcNow.AddDays(-50), UpdatedAtUtc = utcNow.AddDays(-40) },
             new AlertIncident { Id = Guid.CreateVersion7(), RuleId = Guid.CreateVersion7(), RuleKey = "r", RuleName = "r", Scope = "s", MetricKey = "m", Unit = "u", DataSource = "d", Status = AlertIncidentStatus.Active, TriggeredAtUtc = utcNow.AddDays(-50), LastSampleAtUtc = utcNow, LastObservedAtUtc = utcNow, CreatedAtUtc = utcNow.AddDays(-50), UpdatedAtUtc = utcNow });
 
-        db.ExceptionLogs.AddRange(
-            new ExceptionLog { Id = Guid.CreateVersion7(), TraceId = "t", Source = ExceptionLogSources.Http, Severity = "Error", ExceptionType = "System.Exception", Message = "old", CreatedAtUtc = utcNow.AddDays(-120) },
-            new ExceptionLog { Id = Guid.CreateVersion7(), TraceId = "t", Source = ExceptionLogSources.Http, Severity = "Error", ExceptionType = "System.Exception", Message = "recent", CreatedAtUtc = utcNow.AddDays(-2) });
-
-        db.DataDiffLogs.AddRange(
-            new DataDiffLog { Id = Guid.CreateVersion7(), TraceId = "t", EntityType = "User", TableName = "users", EntityId = "1", Operation = DiffLogOperations.Update, ChangedFieldCount = 1, ChangesJson = "[]", CreatedAtUtc = utcNow.AddDays(-200) },
-            new DataDiffLog { Id = Guid.CreateVersion7(), TraceId = "t", EntityType = "User", TableName = "users", EntityId = "2", Operation = DiffLogOperations.Update, ChangedFieldCount = 1, ChangesJson = "[]", CreatedAtUtc = utcNow.AddDays(-5) });
-
-        db.RequestLogs.AddRange(
-            new RequestLog { Id = Guid.CreateVersion7(), TraceId = "t", HttpMethod = "POST", RequestPath = "/api/v1/users", StatusCode = 200, DurationMs = 10, CreatedAtUtc = utcNow.AddDays(-45) },
-            new RequestLog { Id = Guid.CreateVersion7(), TraceId = "t", HttpMethod = "POST", RequestPath = "/api/v1/users", StatusCode = 200, DurationMs = 10, CreatedAtUtc = utcNow.AddDays(-2) });
-
-        db.MessageLogs.AddRange(
-            new MessageLog { Id = Guid.CreateVersion7(), TraceId = "t", Channel = MessageLogChannels.InApp, Category = "system", Title = "old", Status = MessageLogStatuses.Sent, CreatedAtUtc = utcNow.AddDays(-120) },
-            new MessageLog { Id = Guid.CreateVersion7(), TraceId = "t", Channel = MessageLogChannels.InApp, Category = "system", Title = "recent", Status = MessageLogStatuses.Sent, CreatedAtUtc = utcNow.AddDays(-2) });
-
-        db.EventLogs.AddRange(
-            new AppEventLog { Id = Guid.CreateVersion7(), TraceId = "t", EventType = EventLogTypes.BackgroundJob, EventName = "test.job", Direction = EventLogDirections.Executed, Status = EventLogStatuses.Succeeded, CreatedAtUtc = utcNow.AddDays(-120) },
-            new AppEventLog { Id = Guid.CreateVersion7(), TraceId = "t", EventType = EventLogTypes.BackgroundJob, EventName = "test.job", Direction = EventLogDirections.Executed, Status = EventLogStatuses.Succeeded, CreatedAtUtc = utcNow.AddDays(-2) });
-
-        db.FileLogs.AddRange(
-            new FileLog { Id = Guid.CreateVersion7(), TraceId = "t", OriginalFileName = "old.pdf", Action = FileLogActions.Download, Outcome = FileLogOutcomes.Success, SizeBytes = 10, CreatedAtUtc = utcNow.AddDays(-200) },
-            new FileLog { Id = Guid.CreateVersion7(), TraceId = "t", OriginalFileName = "recent.pdf", Action = FileLogActions.Download, Outcome = FileLogOutcomes.Success, SizeBytes = 10, CreatedAtUtc = utcNow.AddDays(-2) });
-
         await db.SaveChangesAsync();
+
+        ILogCategoryHandler[] handlers =
+        [
+            new AccessLogCategoryHandler(),
+            new OperationLogCategoryHandler(),
+            new AuthLogCategoryHandler(),
+            new ExceptionLogCategoryHandler(),
+            new DataChangeLogCategoryHandler(),
+            new FieldChangeLogCategoryHandler(),
+            new PermissionChangeLogCategoryHandler(),
+            new PolicyHitLogCategoryHandler(),
+            new OutboundHttpLogCategoryHandler(),
+            new SystemEventLogCategoryHandler()
+        ];
+        var partitionManager = new LogPartitionManager(sp.GetRequiredService<IServiceScopeFactory>(), clock, NullLogger<LogPartitionManager>.Instance);
 
         var policyProvider = new StaticPolicyProvider(SecurityPolicySnapshot.Default with { RetentionCleanupEnabled = false });
         var svc = new DataRetentionService(policyProvider, new AllowAllAuthScope(),
             [
-                new EfAuditDataRetentionStore(db),
+                new LoggingDataRetentionStore(db, handlers, partitionManager),
                 new EfSessionDataRetentionStore(db),
                 new EfSystemDataRetentionStore(db),
                 new EfJobDataRetentionStore(db),
@@ -344,10 +373,10 @@ public sealed class Phase6OpsControlUnitTests
             ],
             clock);
 
-        // Preview shows 1 eligible row in each of the 12 tables
+        // Preview shows 1 eligible row in each of the 14 tables
         var preview = await svc.PreviewAsync(Guid.NewGuid(), CancellationToken.None);
         Assert.False(preview.CleanupEnabled);
-        Assert.Equal(12, preview.Tables.Count);
+        Assert.Equal(14, preview.Tables.Count);
         Assert.All(preview.Tables, t => Assert.Equal(1L, t.EligibleCount));
 
         // Disabled -> RunCleanupAsync skips without deleting
@@ -360,16 +389,19 @@ public sealed class Phase6OpsControlUnitTests
         policyProvider.Snapshot = SecurityPolicySnapshot.Default with { RetentionCleanupEnabled = true };
         var activeRun = await svc.RunCleanupAsync(force: false, batchSize: 1, ct: CancellationToken.None);
         Assert.False(activeRun.Skipped);
-        Assert.Equal(12, activeRun.TotalDeleted);
+        Assert.Equal(14, activeRun.TotalDeleted);
 
-        Assert.Single(await db.LoginLogs.ToListAsync());
-        Assert.Single(await db.UserSessions.ToListAsync());
+        Assert.Single(await db.AccessLogs.ToListAsync());
+        Assert.Single(await db.OperationLogs.ToListAsync());
+        Assert.Single(await db.AuthLogs.ToListAsync());
         Assert.Single(await db.ExceptionLogs.ToListAsync());
-        Assert.Single(await db.DataDiffLogs.ToListAsync());
-        Assert.Single(await db.RequestLogs.ToListAsync());
-        Assert.Single(await db.MessageLogs.ToListAsync());
-        Assert.Single(await db.EventLogs.ToListAsync());
-        Assert.Single(await db.FileLogs.ToListAsync());
+        Assert.Single(await db.DataChangeLogs.ToListAsync());
+        Assert.Single(await db.FieldChangeLogs.ToListAsync());
+        Assert.Single(await db.PermissionChangeLogs.ToListAsync());
+        Assert.Single(await db.PolicyHitLogs.ToListAsync());
+        Assert.Single(await db.OutboundHttpLogs.ToListAsync());
+        Assert.Single(await db.SystemEventLogs.ToListAsync());
+        Assert.Single(await db.UserSessions.ToListAsync());
         var remainingNotification = Assert.Single(await db.Notifications.ToListAsync());
         Assert.False(remainingNotification.IsRead);
         var remainingJobExec = Assert.Single(await db.JobExecutions.ToListAsync());

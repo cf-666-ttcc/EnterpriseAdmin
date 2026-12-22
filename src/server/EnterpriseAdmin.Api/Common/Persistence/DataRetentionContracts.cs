@@ -2,18 +2,20 @@ namespace EnterpriseAdmin.Api.Common.Persistence;
 
 public sealed record DataRetentionPolicySnapshot(
     bool CleanupEnabled,
-    int AuditRetentionDays,
-    int LoginLogRetentionDays,
+    int OperationLogRetentionDays,
+    int AuthLogRetentionDays,
     int RevokedSessionRetentionDays,
     int ReadNotificationRetentionDays,
     int JobExecutionRetentionDays,
     int MonitoringSampleRetentionDays,
+    int AccessLogRetentionDays = 30,
     int ExceptionLogRetentionDays = 90,
-    int DiffLogRetentionDays = 90,
-    int RequestLogRetentionDays = 30,
-    int MessageLogRetentionDays = 90,
-    int EventLogRetentionDays = 90,
-    int FileLogRetentionDays = 90);
+    int DataChangeLogRetentionDays = 180,
+    int FieldChangeLogRetentionDays = 180,
+    int PermissionChangeLogRetentionDays = 365,
+    int PolicyHitLogRetentionDays = 90,
+    int OutboundHttpLogRetentionDays = 30,
+    int SystemEventLogRetentionDays = 90);
 
 public sealed record DataRetentionTableSnapshot(
     string TableKey,

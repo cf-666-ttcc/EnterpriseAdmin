@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Domain;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -16,18 +15,15 @@ public sealed class DepartmentService
 {
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
 
     public DepartmentService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -136,21 +132,7 @@ public sealed class DepartmentService
             };
 
             _dbContext.Departments.Add(dept);
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    userId,
-                    actor.DisplayName,
-                    "departments.create",
-                    "Department",
-                    dept.Id.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["departmentId"] = dept.Id
-                    }
-                )
-            );
+            _ = (actor, traceId);
             await _dbContext.SaveChangesAsync(token);
 
             return new DepartmentNodeDto(dept.Id, dept.Name, dept.Code, dept.ParentId, dept.IsActive, dept.SortOrder, [], dept.RowVersion.ToString());
@@ -280,21 +262,7 @@ public sealed class DepartmentService
         }
 
         dept.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actorDisplayName,
-                "departments.update",
-                "Department",
-                dept.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["departmentId"] = dept.Id
-                }
-            )
-        );
+        _ = (actorDisplayName, traceId);
         await _dbContext.SaveChangesAsync(ct);
 
         return new DepartmentNodeDto(dept.Id, dept.Name, dept.Code, dept.ParentId, dept.IsActive, dept.SortOrder, [], dept.RowVersion.ToString());

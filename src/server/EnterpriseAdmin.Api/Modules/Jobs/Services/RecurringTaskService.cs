@@ -5,12 +5,12 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Controllers;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
+using EnterpriseAdmin.Api.Modules.Logging.Domain.Policies;
 using EnterpriseAdmin.Api.Modules.System.Domain;
 using Hangfire;
 using Microsoft.EntityFrameworkCore;
@@ -59,7 +59,7 @@ public sealed partial class RecurringTaskExecutor(
     TimeProvider clock,
     ILogger<RecurringTaskExecutor> logger,
     IModuleStateProvider? moduleStates = null,
-    IStructuredLogWriter? structuredLogWriter = null)
+    ILogPublisher? logPublisher = null)
 {
     public async Task ExecuteAsync(Guid taskId, CancellationToken ct)
     {
@@ -84,64 +84,61 @@ public sealed partial class RecurringTaskExecutor(
         }
 
         var startedAt = clock.GetUtcNow().UtcDateTime;
-        var sw = Stopwatch.GetTimestamp();
         var traceId = $"recurring:{task.TaskKey}:{Guid.NewGuid():N}";
         task.LastTriggeredAtUtc = startedAt;
         await db.SaveChangesAsync(ct);
 
+        var sw = Stopwatch.StartNew();
         try
         {
             await handler.ExecuteAsync(
                 new RecurringTaskExecutionContext(task.Id, task.TaskKey, task.CreatedById, task.PayloadJson),
                 ct);
-
-            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            sw.Stop();
+            logPublisher?.Publish(new SystemEventLogEvent
             {
-                Id = Guid.CreateVersion7(),
-                EventType = EventLogTypes.RecurringJob,
-                EventName = task.TaskKey,
-                Direction = EventLogDirections.Executed,
-                SourceModule = handler.Descriptor.OwnerModuleKey,
-                HandlerName = handler.GetType().Name,
-                Status = EventLogStatuses.Succeeded,
-                DurationMs = Math.Max(0, (long)Math.Round(Stopwatch.GetElapsedTime(sw).TotalMilliseconds)),
-                PayloadJson = LogRedactor.SerializeRedactedPayload(task.PayloadJson, 4000),
                 TraceId = traceId,
-                CreatedAtUtc = clock.GetUtcNow().UtcDateTime
+                EventCategory = SystemEventCategories.RecurringTask,
+                EventName = task.TaskKey,
+                Direction = SystemEventDirections.Executed,
+                Status = SystemEventStatuses.Succeeded,
+                DurationMs = sw.ElapsedMilliseconds,
+                Target = task.TemplateKey,
+                Summary = $"{task.Name} ({task.CronExpression})",
+                ActorId = task.CreatedById,
+                ActorName = "Hangfire"
             });
         }
         catch (Exception ex)
         {
-            var failedAt = clock.GetUtcNow().UtcDateTime;
-            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            sw.Stop();
+            ExceptionDeduplicator.MarkCaptured(ex);
+            logPublisher?.Publish(new SystemEventLogEvent
             {
-                Id = Guid.CreateVersion7(),
-                EventType = EventLogTypes.RecurringJob,
+                TraceId = traceId,
+                EventCategory = SystemEventCategories.RecurringTask,
                 EventName = task.TaskKey,
-                Direction = EventLogDirections.Executed,
-                SourceModule = handler.Descriptor.OwnerModuleKey,
-                HandlerName = handler.GetType().Name,
-                Status = EventLogStatuses.Failed,
-                DurationMs = Math.Max(0, (long)Math.Round(Stopwatch.GetElapsedTime(sw).TotalMilliseconds)),
-                PayloadJson = LogRedactor.SerializeRedactedPayload(task.PayloadJson, 4000),
-                ErrorMessage = LogRedactor.Truncate(ex.Message, 2000),
-                TraceId = traceId,
-                CreatedAtUtc = failedAt
+                Direction = SystemEventDirections.Executed,
+                Status = SystemEventStatuses.Failed,
+                DurationMs = sw.ElapsedMilliseconds,
+                Target = task.TemplateKey,
+                Summary = $"{task.Name} ({task.CronExpression})",
+                ErrorCode = "RECURRING_TASK_ERROR",
+                ErrorMessage = ex.Message,
+                ActorId = task.CreatedById,
+                ActorName = "Hangfire"
             });
-            StructuredExceptionTracker.MarkRecorded(ex);
-            structuredLogWriter?.EnqueueException(new ExceptionLog
+            logPublisher?.Publish(new ExceptionLogEvent
             {
-                Id = Guid.CreateVersion7(),
                 TraceId = traceId,
-                Source = ExceptionLogSources.Hangfire,
+                Source = ExceptionSources.Hangfire,
                 Severity = "Error",
                 RequestPath = $"recurring:{task.TaskKey}",
                 ErrorCode = "RECURRING_TASK_ERROR",
                 ExceptionType = ex.GetType().FullName ?? ex.GetType().Name,
                 Message = ex.Message,
                 StackTrace = ex.ToString(),
-                ActorName = "Hangfire",
-                CreatedAtUtc = failedAt
+                ActorName = "Hangfire"
             });
             throw;
         }

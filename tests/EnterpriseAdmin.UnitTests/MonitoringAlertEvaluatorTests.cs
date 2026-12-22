@@ -1,7 +1,5 @@
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Monitoring.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -21,7 +19,6 @@ public sealed class MonitoringAlertEvaluatorTests
             db,
             new MonitoringSnapshotStore(),
             new RuntimeHttpMetricsStore(),
-            new NoopAuditWriter(),
             NullLogger<MonitoringAlertEvaluator>.Instance);
 
         await evaluator.EnsureDefaultRulesExistAsync(DateTime.UtcNow, CancellationToken.None);
@@ -30,15 +27,5 @@ public sealed class MonitoringAlertEvaluatorTests
 
         Assert.Equal(DefaultAlertRuleCatalog.All.Count, firstCount);
         Assert.Equal(firstCount, await db.AlertRules.CountAsync());
-    }
-
-    private sealed class NoopAuditWriter : IAuditWriter
-    {
-        public bool HasRecordedDenial => false;
-        public bool HasStagedSuccess => false;
-
-        public void Stage(AuditEventCommand command) { }
-
-        public Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default) => Task.CompletedTask;
     }
 }

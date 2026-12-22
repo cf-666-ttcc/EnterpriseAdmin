@@ -6,11 +6,11 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
+using EnterpriseAdmin.Api.Modules.Logging.Domain.Policies;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Hangfire;
 using Hangfire.Dashboard;
@@ -193,7 +193,7 @@ public sealed partial class JobExecutionHelper(
     ILogger<JobExecutionHelper> logger,
     IFileStorage? storage = null,
     IModuleStateProvider? moduleStates = null,
-    IStructuredLogWriter? structuredLogWriter = null)
+    ILogPublisher? logPublisher = null)
 {
     public async Task RunAsync(
         Guid jobId,
@@ -236,6 +236,21 @@ public sealed partial class JobExecutionHelper(
                     FinishedAtUtc = disabledNow
                 });
                 await MarkFailedAsync(job, disabledSummary, ct);
+                logPublisher?.Publish(new SystemEventLogEvent
+                {
+                    TraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : $"job-exec:{disabledExecId:N}",
+                    EventCategory = SystemEventCategories.BackgroundJob,
+                    EventName = job.JobType,
+                    Direction = SystemEventDirections.Executed,
+                    Status = SystemEventStatuses.Failed,
+                    DurationMs = 0,
+                    Target = $"job:{job.Id}",
+                    Summary = disabledSummary,
+                    ErrorCode = "MODULE_DISABLED",
+                    ErrorMessage = disabledSummary,
+                    ActorId = job.OwnerId,
+                    ActorName = "Hangfire"
+                });
                 return;
             }
         }
@@ -285,6 +300,8 @@ public sealed partial class JobExecutionHelper(
         job.UpdatedAtUtc = startedAtUtc;
         await db.SaveChangesAsync(ct);
 
+        var sw = Stopwatch.StartNew();
+        var correlationTraceId = !string.IsNullOrWhiteSpace(job.CorrelationId) ? job.CorrelationId : executionTraceId;
         try
         {
             var result = await execute(job, ct);
@@ -330,26 +347,26 @@ public sealed partial class JobExecutionHelper(
             execution.FinishedAtUtc = finishedAtUtc;
             await db.SaveChangesAsync(ct);
 
+            sw.Stop();
             metrics.RecordJobCompleted(job.JobType);
             activity?.SetStatus(ActivityStatusCode.Ok);
-            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            logPublisher?.Publish(new SystemEventLogEvent
             {
-                Id = Guid.CreateVersion7(),
-                EventType = EventLogTypes.BackgroundJob,
+                TraceId = correlationTraceId,
+                EventCategory = SystemEventCategories.BackgroundJob,
                 EventName = job.JobType,
-                Direction = EventLogDirections.Executed,
-                SourceModule = ModuleCatalog.GetOwnerModuleKeyForJobType(job.JobType),
-                HandlerName = job.JobType,
-                Status = EventLogStatuses.Succeeded,
-                DurationMs = Math.Max(0, (long)Math.Round((finishedAtUtc - startedAtUtc).TotalMilliseconds)),
-                RetryCount = Math.Max(0, attemptNumber - 1),
-                CorrelationId = job.CorrelationId,
-                TraceId = executionTraceId,
-                CreatedAtUtc = finishedAtUtc
+                Direction = SystemEventDirections.Executed,
+                Status = SystemEventStatuses.Succeeded,
+                DurationMs = sw.ElapsedMilliseconds,
+                Target = $"job:{job.Id}",
+                Summary = $"execution={executionId}, attempt={attemptNumber}{(job.ResultFileId.HasValue ? $", resultFile={job.ResultFileId}" : string.Empty)}",
+                ActorId = job.OwnerId,
+                ActorName = "Hangfire"
             });
         }
         catch (PermanentJobException ex)
         {
+            sw.Stop();
             var safeSummary = SafeErrorSummary.Sanitize(ex.Message, SafeErrorSummary.GenericJobExecutionFailure);
             activity?.SetStatus(ActivityStatusCode.Error, safeSummary);
             db.ChangeTracker.Clear();
@@ -359,29 +376,26 @@ public sealed partial class JobExecutionHelper(
             {
                 await MarkFailedAsync(fresh, safeSummary, ct, freshExec, "PERMANENT_JOB_FAILURE");
             }
-            var failedAt = timeProvider.GetUtcNow().UtcDateTime;
-            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            ExceptionDeduplicator.MarkCaptured(ex);
+            logPublisher?.Publish(new SystemEventLogEvent
             {
-                Id = Guid.CreateVersion7(),
-                EventType = EventLogTypes.BackgroundJob,
+                TraceId = correlationTraceId,
+                EventCategory = SystemEventCategories.BackgroundJob,
                 EventName = job.JobType,
-                Direction = EventLogDirections.Executed,
-                SourceModule = ModuleCatalog.GetOwnerModuleKeyForJobType(job.JobType),
-                HandlerName = job.JobType,
-                Status = EventLogStatuses.Failed,
-                DurationMs = Math.Max(0, (long)Math.Round((failedAt - startedAtUtc).TotalMilliseconds)),
-                RetryCount = Math.Max(0, attemptNumber - 1),
+                Direction = SystemEventDirections.Executed,
+                Status = SystemEventStatuses.Failed,
+                DurationMs = sw.ElapsedMilliseconds,
+                Target = $"job:{job.Id}",
+                Summary = $"execution={executionId}, attempt={attemptNumber}",
+                ErrorCode = "PERMANENT_JOB_FAILURE",
                 ErrorMessage = safeSummary,
-                CorrelationId = job.CorrelationId,
-                TraceId = executionTraceId,
-                CreatedAtUtc = failedAt
+                ActorId = job.OwnerId,
+                ActorName = "Hangfire"
             });
-            StructuredExceptionTracker.MarkRecorded(ex);
-            structuredLogWriter?.EnqueueException(new ExceptionLog
+            logPublisher?.Publish(new ExceptionLogEvent
             {
-                Id = Guid.CreateVersion7(),
-                TraceId = executionTraceId,
-                Source = ExceptionLogSources.Hangfire,
+                TraceId = correlationTraceId,
+                Source = ExceptionSources.Hangfire,
                 Severity = "Warning",
                 RequestPath = $"job:{job.JobType}/{job.Id}",
                 ErrorCode = "PERMANENT_JOB_FAILURE",
@@ -389,13 +403,13 @@ public sealed partial class JobExecutionHelper(
                 Message = safeSummary,
                 StackTrace = ex.ToString(),
                 ActorId = job.OwnerId,
-                ActorName = "Hangfire",
-                CreatedAtUtc = failedAt
+                ActorName = "Hangfire"
             });
             LogPermanentJobFailure(logger, jobId, executionId, job.JobType, safeSummary);
         }
         catch (Exception ex)
         {
+            sw.Stop();
             var safeSummary = SafeErrorSummary.GenericJobExecutionFailure;
             activity?.SetStatus(ActivityStatusCode.Error, safeSummary);
             db.ChangeTracker.Clear();
@@ -405,29 +419,26 @@ public sealed partial class JobExecutionHelper(
             {
                 await MarkFailedAsync(fresh, safeSummary, ct, freshExec, "JOB_EXECUTION_ERROR");
             }
-            var failedAt = timeProvider.GetUtcNow().UtcDateTime;
-            structuredLogWriter?.EnqueueEvent(new AppEventLog
+            ExceptionDeduplicator.MarkCaptured(ex);
+            logPublisher?.Publish(new SystemEventLogEvent
             {
-                Id = Guid.CreateVersion7(),
-                EventType = EventLogTypes.BackgroundJob,
+                TraceId = correlationTraceId,
+                EventCategory = SystemEventCategories.BackgroundJob,
                 EventName = job.JobType,
-                Direction = EventLogDirections.Executed,
-                SourceModule = ModuleCatalog.GetOwnerModuleKeyForJobType(job.JobType),
-                HandlerName = job.JobType,
-                Status = EventLogStatuses.Failed,
-                DurationMs = Math.Max(0, (long)Math.Round((failedAt - startedAtUtc).TotalMilliseconds)),
-                RetryCount = Math.Max(0, attemptNumber - 1),
-                ErrorMessage = LogRedactor.Truncate(ex.Message, 2000),
-                CorrelationId = job.CorrelationId,
-                TraceId = executionTraceId,
-                CreatedAtUtc = failedAt
+                Direction = SystemEventDirections.Executed,
+                Status = SystemEventStatuses.Failed,
+                DurationMs = sw.ElapsedMilliseconds,
+                Target = $"job:{job.Id}",
+                Summary = $"execution={executionId}, attempt={attemptNumber}",
+                ErrorCode = "JOB_EXECUTION_ERROR",
+                ErrorMessage = ex.Message,
+                ActorId = job.OwnerId,
+                ActorName = "Hangfire"
             });
-            StructuredExceptionTracker.MarkRecorded(ex);
-            structuredLogWriter?.EnqueueException(new ExceptionLog
+            logPublisher?.Publish(new ExceptionLogEvent
             {
-                Id = Guid.CreateVersion7(),
-                TraceId = executionTraceId,
-                Source = ExceptionLogSources.Hangfire,
+                TraceId = correlationTraceId,
+                Source = ExceptionSources.Hangfire,
                 Severity = "Error",
                 RequestPath = $"job:{job.JobType}/{job.Id}",
                 ErrorCode = "JOB_EXECUTION_ERROR",
@@ -435,8 +446,7 @@ public sealed partial class JobExecutionHelper(
                 Message = ex.Message,
                 StackTrace = ex.ToString(),
                 ActorId = job.OwnerId,
-                ActorName = "Hangfire",
-                CreatedAtUtc = failedAt
+                ActorName = "Hangfire"
             });
             LogUnexpectedJobFailure(logger, jobId, executionId, job.JobType, ex.GetType().Name);
             throw;

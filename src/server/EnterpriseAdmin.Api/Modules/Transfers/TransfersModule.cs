@@ -1,4 +1,3 @@
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -37,14 +36,13 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         },
         AuditMetadataKeys: ["rowCount", "batchId"],
         IsRequired: false,
-        Dependencies: ["organization", "jobs", "files", "audit", "permissions", "system"],
+        Dependencies: ["organization", "jobs", "files", "permissions", "system"],
         JobTypes: [PositionsImport, PositionsExport, Report]);
     public static void RegisterServices(IServiceCollection services)
     {
         services.AddScoped<PositionTransfers>();
         services.AddScoped<PositionImportService>();
         services.AddScoped<PositionsTransferJobs>();
-        services.AddScoped<IAuditTraceProvider, PositionImportAuditTraceProvider>();
         services.AddRecurringTaskHandler<PositionsExportRecurringHandler>();
         services.AddSingleton(new FilePurpose(Purpose, "岗位导入", [".csv"], FileCenterService.StagingRetentionHours,
             true, "CSV_REQUIRED", "岗位导入仅支持 UTF-8 CSV 文件"));

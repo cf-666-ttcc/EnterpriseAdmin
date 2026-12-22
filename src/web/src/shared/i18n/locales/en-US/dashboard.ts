@@ -18,6 +18,7 @@ const messages: LocaleMessages = {
   'dashboard.cardRecentAnnouncementsTitle': 'Latest Announcements',
   'dashboard.cardPendingAckTitle': 'Pending Acknowledgements',
   'dashboard.cardRecentJobsTitle': 'My Recent Jobs',
+  'dashboard.cardAiOverviewTitle': 'AI Assistant & Ops Digest',
   'dashboard.cardErrorTitle': 'Failed to load card "{title}"',
   'dashboard.allCardsHidden': 'All workbench cards are hidden. Click "Customize Workbench" to re-enable them.',
   'dashboard.moveUp': 'Move up',

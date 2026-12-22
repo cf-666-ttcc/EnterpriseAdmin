@@ -41,4 +41,6 @@ export const profileKeys = {
   detail: ['profile', 'detail'] as const,
   preferences: ['profile', 'preferences'] as const,
   sessions: ['profile', 'sessions'] as const,
+  authHistory: (page: number, pageSize: number) =>
+    ['profile', 'auth-history', page, pageSize] as const,
 };

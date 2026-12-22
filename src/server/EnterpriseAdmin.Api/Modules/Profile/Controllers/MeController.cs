@@ -1,5 +1,6 @@
-using EnterpriseAdmin.Api.Common.Modules;
+using EnterpriseAdmin.Api.Common.Models;
 using EnterpriseAdmin.Api.Common.Security;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using EnterpriseAdmin.Api.Modules.Profile.Dtos;
 using EnterpriseAdmin.Api.Modules.Profile.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -13,7 +14,9 @@ namespace EnterpriseAdmin.Api.Modules.Profile.Controllers;
 [Route("api/v{version:apiVersion}/me")]
 [Authorize]
 [ModuleOwner("profile")]
-public sealed class MeController(ProfileService profileService) : ControllerBase
+public sealed class MeController(
+    ProfileService profileService,
+    ILoginHistoryReader? loginHistoryReader = null) : ControllerBase
 {
     [HttpGet("profile")]
     public async Task<ActionResult<UserProfileDto>> GetProfile(CancellationToken ct) =>
@@ -40,4 +43,18 @@ public sealed class MeController(ProfileService profileService) : ControllerBase
         CancellationToken ct) =>
         Ok(await profileService.PatchPreferenceGroupAsync(
             new PatchPreferenceGroupCommand(User.GetRequiredUserId(), group, request), ct));
+
+    [HttpGet("auth-history")]
+    public async Task<ActionResult<PagedResult<PersonalAuthHistoryItemDto>>> ListAuthHistory(
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        CancellationToken ct)
+    {
+        var (p, s) = PaginationHelper.Normalize(page, pageSize);
+        if (loginHistoryReader is null)
+        {
+            return Ok(new PagedResult<PersonalAuthHistoryItemDto>([], p, s, 0));
+        }
+        return Ok(await loginHistoryReader.ListMineAsync(User.GetRequiredUserId(), p, s, ct));
+    }
 }

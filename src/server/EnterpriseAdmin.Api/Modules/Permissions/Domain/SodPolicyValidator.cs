@@ -24,7 +24,7 @@ public static partial class SodPolicyValidator
                 var allowed = role switch
                 {
                     "SYSTEMADMIN" => true,
-                    "AUDITOR" => module.Key == "audit",
+                    "AUDITOR" => module.Key == "logging",
                     "DEPTMANAGER" or "FINANCE" when module.Key == "organization" => menu.PermissionCode is null or "departments.read",
                     _ => false
                 };

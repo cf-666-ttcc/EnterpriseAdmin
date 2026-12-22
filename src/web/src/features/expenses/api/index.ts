@@ -18,14 +18,14 @@ export const expenseApi = {
       openapiClient.GET('/api/v1/expenses', {
         params: {
           query: {
-            Page: params.page ?? 1,
-            PageSize: params.pageSize ?? 20,
-            Status: params.status,
-            MineOnly: params.mineOnly,
-            PendingApproval: params.pendingApproval,
-            Keyword: params.keyword,
-            SortBy: params.sortBy,
-            SortDir: params.sortDir,
+            page: params.page ?? 1,
+            pageSize: params.pageSize ?? 20,
+            status: params.status,
+            mineOnly: params.mineOnly,
+            pendingApproval: params.pendingApproval,
+            keyword: params.keyword,
+            sortBy: params.sortBy,
+            sortDir: params.sortDir,
           },
         },
         signal,

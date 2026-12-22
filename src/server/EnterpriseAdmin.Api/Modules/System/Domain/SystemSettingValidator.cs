@@ -79,29 +79,38 @@ public sealed partial class SystemSettingValidator
     public const string AdminIpAllowlist = "AdminIpAllowlist";
 
     // Logging collection group
-    public const string RequestLogMode = "RequestLogMode";
+    public const string AccessLogMode = "AccessLogMode";
     public const string SlowRequestThresholdMs = "SlowRequestThresholdMs";
-    public const string DiffLogEnabled = "DiffLogEnabled";
+    public const string DataChangeLogEnabled = "DataChangeLogEnabled";
+    public const string PolicyHitLogMode = "PolicyHitLogMode";
     public const string ExceptionLogRecord4xx = "ExceptionLogRecord4xx";
+    public const string OutboundHttpLogEnabled = "OutboundHttpLogEnabled";
+    public const string OutboundHttpBodyMaxLength = "OutboundHttpBodyMaxLength";
 
     // Data retention group
     public const string RetentionCleanupEnabled = "RetentionCleanupEnabled";
-    public const string AuditRetentionDays = "AuditRetentionDays";
-    public const string LoginLogRetentionDays = "LoginLogRetentionDays";
+    public const string AccessLogRetentionDays = "AccessLogRetentionDays";
+    public const string OperationLogRetentionDays = "OperationLogRetentionDays";
+    public const string AuthLogRetentionDays = "AuthLogRetentionDays";
     public const string ExceptionLogRetentionDays = "ExceptionLogRetentionDays";
-    public const string DiffLogRetentionDays = "DiffLogRetentionDays";
-    public const string RequestLogRetentionDays = "RequestLogRetentionDays";
-    public const string MessageLogRetentionDays = "MessageLogRetentionDays";
-    public const string EventLogRetentionDays = "EventLogRetentionDays";
-    public const string FileLogRetentionDays = "FileLogRetentionDays";
+    public const string DataChangeLogRetentionDays = "DataChangeLogRetentionDays";
+    public const string FieldChangeLogRetentionDays = "FieldChangeLogRetentionDays";
+    public const string PermissionChangeLogRetentionDays = "PermissionChangeLogRetentionDays";
+    public const string PolicyHitLogRetentionDays = "PolicyHitLogRetentionDays";
+    public const string OutboundHttpLogRetentionDays = "OutboundHttpLogRetentionDays";
+    public const string SystemEventLogRetentionDays = "SystemEventLogRetentionDays";
     public const string RevokedSessionRetentionDays = "RevokedSessionRetentionDays";
     public const string ReadNotificationRetentionDays = "ReadNotificationRetentionDays";
     public const string JobExecutionRetentionDays = "JobExecutionRetentionDays";
     public const string MonitoringSampleRetentionDays = "MonitoringSampleRetentionDays";
 
-    public const string DefaultRequestLogMode = "mutations_and_errors";
-    public static readonly IReadOnlySet<string> SupportedRequestLogModes =
+    public const string DefaultAccessLogMode = "mutations_and_errors";
+    public static readonly IReadOnlySet<string> SupportedAccessLogModes =
         new HashSet<string>(["off", "mutations_and_errors", "all"], StringComparer.OrdinalIgnoreCase);
+
+    public const string DefaultPolicyHitLogMode = "denies_and_mutations";
+    public static readonly IReadOnlySet<string> SupportedPolicyHitLogModes =
+        new HashSet<string>(["off", "denies_only", "denies_and_mutations", "all"], StringComparer.OrdinalIgnoreCase);
 
     public const string DefaultMaintenanceMessage = "系统正在例行维护，请稍后再试。";
     public const string DefaultSiteBannerLevel = "info";

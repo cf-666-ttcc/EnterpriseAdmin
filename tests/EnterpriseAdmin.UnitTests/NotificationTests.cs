@@ -5,7 +5,6 @@ using EnterpriseAdmin.Api.Common.Realtime;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules.Announcements.Entities;
 using EnterpriseAdmin.Api.Modules.Announcements.Services;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Persistence;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;

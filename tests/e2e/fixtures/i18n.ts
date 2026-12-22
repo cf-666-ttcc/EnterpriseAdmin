@@ -21,7 +21,7 @@ const coreRoutes = [
   ['/system/announcements', 'announcements', '公告管理', 'AnnouncementsPage'],
   ['/system/modules', 'modules', '模块管理', 'ModulesPage'],
   ['/jobs/recurring', 'schedules', '定时任务', 'RecurringJobsPage'],
-  ['/audit', 'audit', '审计日志', 'AuditLogPage'],
+  ['/logging/operations', 'logging.operations', '操作日志', 'OperationLogsPage'],
 ] as const;
 
 const examples = [
@@ -47,7 +47,7 @@ const operator: MockUserProfile = {
   permissions: [
     'departments.read', 'departments.manage', 'positions.read', 'users.read', 'users.manage',
     'roles.read', 'menus.read', 'dictionaries.manage', 'settings.manage', 'announcements.publish',
-    'modules.read', 'modules.manage', 'jobs.recurring.manage', 'audit.read',
+    'modules.read', 'modules.manage', 'jobs.recurring.manage', 'logging.read',
     ...(full ? ['expenses.read', 'expenses.create', 'expenses.approve', 'assets.read', 'assets.manage'] : []),
   ],
   buttonCodes: [
@@ -156,8 +156,8 @@ const reads: Record<string, unknown> = {
     isEnabled: true, isBuiltIn: false, lastTriggeredAtUtc: now, nextExecutionUtc: now,
     createdAtUtc: now, updatedAtUtc: now,
   }]),
-  '/audit-events': list([{
-    id: 'audit', actorName: '邵一凡', action: 'users.create', resourceType: 'User', outcome: 'Success', traceId: 'audit-ok', createdAtUtc: now,
+  '/logging/operations': list([{
+    id: 'op-1', actorName: '邵一凡', action: 'Users.Create', titleKey: 'op.users.create', localizedTitle: '新建用户', moduleKey: 'organization', resourceType: 'User', httpMethod: 'POST', requestPath: '/api/v1/users', statusCode: 201, durationMs: 25, outcome: 'Success', traceId: 'audit-ok', createdAtUtc: now,
   }]),
   ...(full && {
     '/dashboard/summary': {

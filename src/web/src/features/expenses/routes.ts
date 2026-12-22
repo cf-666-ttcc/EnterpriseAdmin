@@ -31,16 +31,19 @@ export const expensesFeature = {
     page('/expenses', 'ExpenseListPage', 'expenses.read', () => import('./pages/ExpenseListPage'), {
       title: '费用申请',
       titleKey: 'expenses.requests',
+      moduleKey: 'expenses',
     }),
     page('/expenses/pending', 'PendingApprovalPage', 'expenses.approve', () => import('./pages/PendingApprovalPage'), {
       title: '待我审批',
       titleKey: 'expenses.pending.title',
+      moduleKey: 'expenses',
     }),
     page('/expenses/:id', 'ExpenseDetailPage', 'expenses.read', () => import('./pages/ExpenseDetailPage'), {
       title: '申请详情',
       titleKey: 'expenses.detail.route',
       activeMenuPath: '/expenses',
       hideInMenu: true,
+      moduleKey: 'expenses',
     }),
   ],
   jobLabels: {

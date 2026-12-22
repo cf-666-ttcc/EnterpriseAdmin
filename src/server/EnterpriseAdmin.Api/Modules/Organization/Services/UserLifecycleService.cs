@@ -2,7 +2,6 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -19,7 +18,6 @@ public sealed class UserLifecycleService
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IAuthorizationScopeService _authScope;
     private readonly IIdentityRoleReader _identityRoles;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
     private readonly IReadOnlyList<IUserDeactivationHook> _deactivationHooks;
 
@@ -28,7 +26,6 @@ public sealed class UserLifecycleService
         UserManager<ApplicationUser> userManager,
         IAuthorizationScopeService authScope,
         IIdentityRoleReader identityRoles,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null,
         IEnumerable<IUserDeactivationHook>? deactivationHooks = null)
     {
@@ -36,7 +33,6 @@ public sealed class UserLifecycleService
         _userManager = userManager;
         _authScope = authScope;
         _identityRoles = identityRoles;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _deactivationHooks = (deactivationHooks ?? []).ToList();
     }
@@ -155,22 +151,7 @@ public sealed class UserLifecycleService
                 });
             }
 
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    currentUserId,
-                    actor.DisplayName,
-                    "users.create",
-                    "User",
-                    user.Id.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["userName"] = user.UserName,
-                        ["targetUserId"] = user.Id
-                    }
-                )
-            );
+            _ = traceId;
             await _dbContext.SaveChangesAsync(token);
 
             var roles = await _userManager.GetRolesAsync(user);
@@ -356,26 +337,7 @@ public sealed class UserLifecycleService
             });
         }
 
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                actor.DisplayName,
-                "users.update",
-                "User",
-                user.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["targetUserId"] = user.Id,
-                    ["departmentId"] = user.DepartmentId,
-                    ["fromDepartmentId"] = oldDepartmentId,
-                    ["toDepartmentId"] = user.DepartmentId,
-                    ["fromPositionId"] = oldPositionId,
-                    ["toPositionId"] = user.PositionId
-                }
-            )
-        );
+        _ = traceId;
         await _dbContext.SaveChangesAsync(token);
 
         return UserSummaryMapper.Map(new UserSummaryMappingInput(user, departmentName, positionName, currentRoles, _timeProvider.GetUtcNow()));
@@ -416,21 +378,6 @@ public sealed class UserLifecycleService
                 await hook.OnUserDisabledAsync(user.Id, currentUserId, actor.DisplayName, traceId, utcNow, token);
             }
 
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    currentUserId,
-                    actor.DisplayName,
-                    "users.disable",
-                    "User",
-                    user.Id.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["targetUserId"] = user.Id
-                    }
-                )
-            );
             await _dbContext.SaveChangesAsync(token);
         }
     }
@@ -480,21 +427,7 @@ public sealed class UserLifecycleService
         if (preview) return;
         user.IsActive = true;
         user.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                actor.DisplayName,
-                "users.enable",
-                "User",
-                user.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["targetUserId"] = user.Id
-                }
-            )
-        );
+        _ = (currentUserId, traceId);
         await _dbContext.SaveChangesAsync(token);
     }
 

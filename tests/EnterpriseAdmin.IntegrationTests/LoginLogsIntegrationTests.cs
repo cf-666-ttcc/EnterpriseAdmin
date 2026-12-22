@@ -1,13 +1,13 @@
-using EnterpriseAdmin.Api.Modules.Audit.Application;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
-using EnterpriseAdmin.Api.Modules.Audit.Persistence;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
+using EnterpriseAdmin.Api.Modules.Logging.Domain.Entities;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EnterpriseAdmin.IntegrationTests;
 
 public sealed class LoginLogsIntegrationTests
 {
     [PostgresFact]
-    public async Task ListAndListMine_SortBeforeProjectionAndReturnPagedRows()
+    public async Task ListAuthLogsAndPersonalHistory_SortDescendingAndReturnPagedRows()
     {
         await using var app = PostgresApp.CreateUnseeded();
         await using var db = app.CreateDb();
@@ -16,35 +16,33 @@ public sealed class LoginLogsIntegrationTests
         var olderId = Guid.CreateVersion7();
         var newerId = Guid.CreateVersion7();
         var now = DateTime.UtcNow;
-        db.LoginLogs.AddRange(
-            new LoginLog
+        db.AuthLogs.AddRange(
+            new AuthLog
             {
                 Id = olderId,
-                UserId = userId,
+                ActorId = userId,
                 UserName = "reader-test",
-                EventType = "LoginSuccess",
+                EventType = AuthLogEventTypes.LoginSuccess,
+                IsSuccess = true,
                 TraceId = "login-list-older",
                 CreatedAtUtc = now.AddMinutes(-1)
             },
-            new LoginLog
+            new AuthLog
             {
                 Id = newerId,
-                UserId = userId,
+                ActorId = userId,
                 UserName = "reader-test",
-                EventType = "LoginSuccess",
+                EventType = AuthLogEventTypes.LoginSuccess,
+                IsSuccess = true,
                 TraceId = "login-list-newer",
                 CreatedAtUtc = now
             });
         await db.SaveChangesAsync();
 
-        var reader = new EfLoginLogReader(db);
-        var query = new LoginLogReadQuery(1, 20, null, null, null, null, null, null);
-        var all = await reader.ListAsync(query, CancellationToken.None);
-        var mine = await reader.ListMineAsync(userId, 1, 20, now.AddDays(-1), CancellationToken.None);
+        using var scope = app.Services.CreateScope();
+        var reader = scope.ServiceProvider.GetRequiredService<ILoginHistoryReader>();
+        var mine = await reader.ListMineAsync(userId, 1, 20, CancellationToken.None);
 
-        Assert.Equal(2, all.Total);
-        Assert.Equal(newerId, all.Items[0].Id);
-        Assert.Equal(olderId, all.Items[1].Id);
         Assert.Equal(2, mine.Total);
         Assert.Equal(newerId, mine.Items[0].Id);
         Assert.Equal(olderId, mine.Items[1].Id);

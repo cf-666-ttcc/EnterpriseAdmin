@@ -3,7 +3,6 @@ using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Organization.Dtos;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -17,7 +16,6 @@ public sealed class UserRoleAssignmentService(
     UserManager<ApplicationUser> userManager,
     IAuthorizationScopeService authScope,
     IIdentityRoleReader identityRoles,
-    IAuditWriter auditWriter,
     TimeProvider? timeProvider = null)
 {
     private const string SystemAdminRoleName = "SystemAdmin";
@@ -95,19 +93,7 @@ public sealed class UserRoleAssignmentService(
                 await userManager.UpdateSecurityStampAsync(user),
                 "USER_STAMP_UPDATE_FAILED",
                 "刷新账号安全令牌失败");
-            auditWriter.Stage(new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                currentUserId,
-                actor.DisplayName,
-                "users.assign_roles",
-                "User",
-                user.Id.ToString(),
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["targetUserId"] = user.Id,
-                    ["roleName"] = string.Join(",", targetRoles)
-                }));
+            _ = traceId;
             await db.SaveChangesAsync(token);
 
             var updatedRoles = await userManager.GetRolesAsync(user);

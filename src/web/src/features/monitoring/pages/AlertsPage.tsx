@@ -59,8 +59,22 @@ export const AlertsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'incidents' | 'rules'>(() =>
     searchParams.get('tab') === 'rules' ? 'rules' : 'incidents',
   );
-  const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(null);
+  const alertIdFromQuery = searchParams.get('alertId')?.trim() || null;
+  const [selectedIncidentId, setSelectedIncidentId] = useState<string | null>(() => alertIdFromQuery);
+  const [consumedAlertId, setConsumedAlertId] = useState<string | null>(() => alertIdFromQuery);
   const [editingRule, setEditingRule] = useState<AlertRuleDto | null>(null);
+
+  if (alertIdFromQuery && alertIdFromQuery !== consumedAlertId) {
+    setConsumedAlertId(alertIdFromQuery);
+    setSelectedIncidentId(alertIdFromQuery);
+  }
+
+  useEffect(() => {
+    if (!alertIdFromQuery) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('alertId');
+    setSearchParams(next, { replace: true });
+  }, [alertIdFromQuery, searchParams, setSearchParams]);
 
   const canReadOverview = hasPermission('monitoring.read');
 

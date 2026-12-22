@@ -2,7 +2,6 @@ using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Dictionaries;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +20,6 @@ public sealed class DictionaryService
 
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
-    private readonly IAuditWriter _auditWriter;
     private readonly TimeProvider _timeProvider;
     private readonly IReadOnlyList<IDictionaryReferenceChecker> _referenceCheckers;
     private readonly HybridCache? _cache;
@@ -30,7 +28,6 @@ public sealed class DictionaryService
     public DictionaryService(
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
-        IAuditWriter auditWriter,
         TimeProvider? timeProvider = null,
         IEnumerable<IDictionaryReferenceChecker>? referenceCheckers = null,
         HybridCache? cache = null,
@@ -38,7 +35,6 @@ public sealed class DictionaryService
     {
         _dbContext = dbContext;
         _authScope = authScope;
-        _auditWriter = auditWriter;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _referenceCheckers = (referenceCheckers ?? []).ToList();
         _cache = cache;
@@ -182,18 +178,7 @@ public sealed class DictionaryService
             UpdatedAtUtc = utcNow
         };
         _dbContext.DictionaryTypes.Add(entity);
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actor.DisplayName,
-                "dictionaries.create",
-                "DictionaryType",
-                entity.Code,
-                "Success",
-                traceId,
-                null
-            )
-        );
+        _ = (actor, traceId);
         await _dbContext.SaveChangesAsync(ct);
         await InvalidateCacheAsync(ct);
 
@@ -230,18 +215,7 @@ public sealed class DictionaryService
             UpdatedAtUtc = utcNow
         };
         _dbContext.DictionaryItems.Add(item);
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actor.DisplayName,
-                "dictionaries.add_item",
-                "DictionaryItem",
-                $"{code}:{item.Value}",
-                "Success",
-                traceId,
-                null
-            )
-        );
+        _ = (actor, traceId);
         await _dbContext.SaveChangesAsync(ct);
         await InvalidateCacheAsync(ct);
 
@@ -276,18 +250,7 @@ public sealed class DictionaryService
             item.IsActive = request.IsActive.Value;
         }
         item.UpdatedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        _auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actor.DisplayName,
-                "dictionaries.update_item",
-                "DictionaryItem",
-                $"{code}:{item.Value}",
-                "Success",
-                traceId,
-                null
-            )
-        );
+        _ = (actor, traceId);
         await _dbContext.SaveChangesAsync(ct);
         await InvalidateCacheAsync(ct);
 

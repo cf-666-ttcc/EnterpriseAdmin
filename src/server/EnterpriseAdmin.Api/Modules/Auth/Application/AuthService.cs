@@ -4,9 +4,9 @@ using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Security;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Auth.Dtos;
 using EnterpriseAdmin.Api.Modules.Auth.Services;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Services;
@@ -45,7 +45,7 @@ public sealed class AuthService(
     IAppUnitOfWork unitOfWork,
     IModuleStateProvider? moduleStates = null,
     UserSessionService? sessionService = null,
-    ILoginLogWriter? loginLogWriter = null,
+    ILogPublisher? logPublisher = null,
     ISecurityPolicyProvider? securityPolicy = null,
     IOptions<AuthOptions>? authOptions = null,
     TimeProvider? timeProvider = null)
@@ -61,16 +61,19 @@ public sealed class AuthService(
         if (user is null || !user.IsActive)
         {
             var failureCode = user is null ? "INVALID_CREDENTIALS" : "ACCOUNT_INACTIVE";
-            await WriteLoginFailureAsync(new LoginLogWriteCommand(
-                user?.Id,
-                user?.UserName ?? userName,
-                user?.DisplayName,
-                LoginEventTypes.LoginFailure,
-                failureCode,
-                command.ClientIp,
-                command.UserAgent,
-                null,
-                command.TraceId), ct);
+            await WriteAuthLogAsync(new AuthLogEvent
+            {
+                ActorId = user?.Id,
+                UserName = user?.UserName ?? userName,
+                DisplayName = user?.DisplayName,
+                EventType = AuthLogEventTypes.LoginFailure,
+                IsSuccess = false,
+                FailureCode = failureCode,
+                Reason = user is null ? "账号不存在" : "账号已停用",
+                ClientIp = command.ClientIp,
+                UserAgent = command.UserAgent,
+                TraceId = command.TraceId
+            }, ct);
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
@@ -83,10 +86,19 @@ public sealed class AuthService(
 
         if (user.LockoutEnabled && user.LockoutEnd.HasValue && user.LockoutEnd.Value > now)
         {
-            await WriteLoginFailureAsync(new LoginLogWriteCommand(
-                user.Id, user.UserName ?? userName, user.DisplayName,
-                LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", command.ClientIp,
-                command.UserAgent, null, command.TraceId), ct);
+            await WriteAuthLogAsync(new AuthLogEvent
+            {
+                ActorId = user.Id,
+                UserName = user.UserName ?? userName,
+                DisplayName = user.DisplayName,
+                EventType = AuthLogEventTypes.AccountLocked,
+                IsSuccess = false,
+                FailureCode = "ACCOUNT_LOCKED",
+                Reason = "账号处于锁定状态",
+                ClientIp = command.ClientIp,
+                UserAgent = command.UserAgent,
+                TraceId = command.TraceId
+            }, ct);
             throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
         }
 
@@ -109,17 +121,35 @@ public sealed class AuthService(
 
             if (lockedNow || passwordResult.IsLockedOut)
             {
-                await WriteLoginFailureAsync(new LoginLogWriteCommand(
-                    user.Id, user.UserName ?? userName, user.DisplayName,
-                    LoginEventTypes.AccountLocked, "ACCOUNT_LOCKED", command.ClientIp,
-                    command.UserAgent, null, command.TraceId), ct);
+                await WriteAuthLogAsync(new AuthLogEvent
+                {
+                    ActorId = user.Id,
+                    UserName = user.UserName ?? userName,
+                    DisplayName = user.DisplayName,
+                    EventType = AuthLogEventTypes.AccountLocked,
+                    IsSuccess = false,
+                    FailureCode = "ACCOUNT_LOCKED",
+                    Reason = "连续登录失败触发锁定",
+                    ClientIp = command.ClientIp,
+                    UserAgent = command.UserAgent,
+                    TraceId = command.TraceId
+                }, ct);
                 throw ApiException.Unauthorized("ACCOUNT_LOCKED", "登录失败次数过多，账号已暂时锁定，请稍后再试");
             }
 
-            await WriteLoginFailureAsync(new LoginLogWriteCommand(
-                user.Id, user.UserName ?? userName, user.DisplayName,
-                LoginEventTypes.LoginFailure, "INVALID_CREDENTIALS", command.ClientIp,
-                command.UserAgent, null, command.TraceId), ct);
+            await WriteAuthLogAsync(new AuthLogEvent
+            {
+                ActorId = user.Id,
+                UserName = user.UserName ?? userName,
+                DisplayName = user.DisplayName,
+                EventType = AuthLogEventTypes.LoginFailure,
+                IsSuccess = false,
+                FailureCode = "INVALID_CREDENTIALS",
+                Reason = "密码校验失败",
+                ClientIp = command.ClientIp,
+                UserAgent = command.UserAgent,
+                TraceId = command.TraceId
+            }, ct);
             throw ApiException.Unauthorized("INVALID_CREDENTIALS", "用户名或密码错误");
         }
 
@@ -150,19 +180,19 @@ public sealed class AuthService(
             await signInManager.SignInAsync(user, isPersistent: request.RememberMe);
         }
 
-        if (loginLogWriter is not null)
+        await WriteAuthLogAsync(new AuthLogEvent
         {
-            await loginLogWriter.WriteAsync(new LoginLogWriteCommand(
-                user.Id,
-                user.UserName ?? userName,
-                user.DisplayName,
-                LoginEventTypes.LoginSuccess,
-                null,
-                command.ClientIp,
-                command.UserAgent,
-                sessionId,
-                command.TraceId), ct);
-        }
+            ActorId = user.Id,
+            ActorName = user.DisplayName,
+            UserName = user.UserName ?? userName,
+            DisplayName = user.DisplayName,
+            EventType = AuthLogEventTypes.LoginSuccess,
+            IsSuccess = true,
+            SessionId = sessionId,
+            ClientIp = command.ClientIp,
+            UserAgent = command.UserAgent,
+            TraceId = command.TraceId
+        }, ct);
 
         await unitOfWork.SaveChangesAsync(ct);
 
@@ -193,19 +223,19 @@ public sealed class AuthService(
         }
 
         await signInManager.SignOutAsync();
-        if (loginLogWriter is not null)
+        await WriteAuthLogAsync(new AuthLogEvent
         {
-            await loginLogWriter.WriteAsync(new LoginLogWriteCommand(
-                command.UserId,
-                user?.UserName ?? command.UserName ?? string.Empty,
-                actorName,
-                LoginEventTypes.Logout,
-                null,
-                command.ClientIp,
-                command.UserAgent,
-                command.CurrentSessionId,
-                command.TraceId), ct);
-        }
+            ActorId = command.UserId,
+            ActorName = actorName,
+            UserName = user?.UserName ?? command.UserName ?? string.Empty,
+            DisplayName = actorName,
+            EventType = AuthLogEventTypes.Logout,
+            IsSuccess = true,
+            SessionId = command.CurrentSessionId,
+            ClientIp = command.ClientIp,
+            UserAgent = command.UserAgent,
+            TraceId = command.TraceId
+        }, ct);
 
         await unitOfWork.SaveChangesAsync(ct);
     }
@@ -304,11 +334,11 @@ public sealed class AuthService(
             currentSessionId);
     }
 
-    private async Task WriteLoginFailureAsync(LoginLogWriteCommand command, CancellationToken ct)
+    private async Task WriteAuthLogAsync(AuthLogEvent ev, CancellationToken ct)
     {
-        if (loginLogWriter is not null)
+        if (logPublisher is not null)
         {
-            await loginLogWriter.WriteAsync(command, ct);
+            await logPublisher.PublishImmediateAsync(ev, ct);
         }
     }
 

@@ -118,10 +118,16 @@ export const SettingsPage: React.FC = () => {
       { value: 'warning', label: t('system.bannerLevelWarning') },
       { value: 'error', label: t('system.bannerLevelError') },
     ],
-    RequestLogMode: [
-      { value: 'off', label: t('system.requestLogModeOff') },
-      { value: 'mutations_and_errors', label: t('system.requestLogModeMutationsAndErrors') },
-      { value: 'all', label: t('system.requestLogModeAll') },
+    AccessLogMode: [
+      { value: 'off', label: t('system.accessLogModeOff') },
+      { value: 'mutations_and_errors', label: t('system.accessLogModeMutationsAndErrors') },
+      { value: 'all', label: t('system.accessLogModeAll') },
+    ],
+    PolicyHitLogMode: [
+      { value: 'off', label: t('system.policyHitLogModeOff') },
+      { value: 'denies_only', label: t('system.policyHitLogModeDeniesOnly') },
+      { value: 'denies_and_mutations', label: t('system.policyHitLogModeDeniesAndMutations') },
+      { value: 'all', label: t('system.policyHitLogModeAll') },
     ],
   };
   const { hasPermission, hasButton, isModuleEnabled } = useAuthAccess();

@@ -102,16 +102,18 @@ public sealed class DataRetentionService : IDataRetentionMaintenance
 
     private static DataRetentionPolicySnapshot ToRetentionPolicy(SecurityPolicySnapshot policy) => new(
         policy.RetentionCleanupEnabled,
-        Math.Max(30, policy.AuditRetentionDays),
-        Math.Max(30, policy.LoginLogRetentionDays),
+        Math.Max(30, policy.OperationLogRetentionDays),
+        Math.Max(30, policy.AuthLogRetentionDays),
         Math.Max(7, policy.RevokedSessionRetentionDays),
         Math.Max(7, policy.ReadNotificationRetentionDays),
         Math.Max(7, policy.JobExecutionRetentionDays),
         Math.Max(7, policy.MonitoringSampleRetentionDays),
+        Math.Max(3, policy.AccessLogRetentionDays),
         Math.Max(7, policy.ExceptionLogRetentionDays),
-        Math.Max(7, policy.DiffLogRetentionDays),
-        Math.Max(3, policy.RequestLogRetentionDays),
-        Math.Max(7, policy.MessageLogRetentionDays),
-        Math.Max(7, policy.EventLogRetentionDays),
-        Math.Max(7, policy.FileLogRetentionDays));
+        Math.Max(7, policy.DataChangeLogRetentionDays),
+        Math.Max(7, policy.FieldChangeLogRetentionDays),
+        Math.Max(30, policy.PermissionChangeLogRetentionDays),
+        Math.Max(7, policy.PolicyHitLogRetentionDays),
+        Math.Max(3, policy.OutboundHttpLogRetentionDays),
+        Math.Max(7, policy.SystemEventLogRetentionDays));
 }

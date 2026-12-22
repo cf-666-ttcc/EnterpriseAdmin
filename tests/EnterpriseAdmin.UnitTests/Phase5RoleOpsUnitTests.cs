@@ -3,8 +3,7 @@ using EnterpriseAdmin.Api.Common.Authorization;
 using EnterpriseAdmin.Api.Common.Modules;
 using EnterpriseAdmin.Api.Data;
 using EnterpriseAdmin.Api.Modules;
-using EnterpriseAdmin.Api.Modules.Audit;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
+using EnterpriseAdmin.Api.Modules.Logging;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -147,8 +146,7 @@ public sealed class Phase5RoleOpsUnitTests
         var authCache = new AuthCache(sp.GetRequiredService<HybridCache>());
         var authScope = new AuthorizationScopeService(db);
         var menuAuth = new MenuAuthorizationService(db, authCache, moduleStatuses is not null ? new StubModuleStateProvider(moduleStatuses) : null);
-        var auditWriter = new AuditWriter(db, timeProvider: clock);
-        var roleManagement = new RoleManagementService(db, roleManager, userManager, authScope, auditWriter, clock);
+        var roleManagement = new RoleManagementService(db, roleManager, userManager, authScope, clock);
         var effectivePermissions = new EffectivePermissionService(
             db,
             authScope,
@@ -215,7 +213,6 @@ public sealed class Phase5RoleOpsUnitTests
         Assert.Null(await f.Db.Roles.FirstOrDefaultAsync(r => r.Id == f.CustomRole.Id));
         Assert.Empty(await f.Db.RolePermissionGrants.Where(g => g.RoleId == f.CustomRole.Id).ToListAsync());
         Assert.Empty(await f.Db.RoleMenus.Where(rm => rm.RoleId == f.CustomRole.Id).ToListAsync());
-        Assert.Contains(await f.Db.AuditEvents.ToListAsync(), a => a.Action == "roles.delete" && a.ResourceId == f.CustomRole.Id.ToString());
     }
 
     [Fact]
@@ -262,7 +259,7 @@ public sealed class Phase5RoleOpsUnitTests
         // DeptAdmin cannot clone a role with wider Company scope or unheld permission
         var wideRole = new ApplicationRole { Id = Guid.CreateVersion7(), Name = "WideAudit", IsSystemProtected = false, RowVersion = Guid.NewGuid() };
         Assert.True((await f.RoleManager.CreateAsync(wideRole)).Succeeded);
-        f.Db.RolePermissionGrants.Add(new RolePermissionGrant { Id = Guid.CreateVersion7(), RoleId = wideRole.Id, PermissionCode = AuditModule.Read, ScopeType = DataScopeType.Company });
+        f.Db.RolePermissionGrants.Add(new RolePermissionGrant { Id = Guid.CreateVersion7(), RoleId = wideRole.Id, PermissionCode = LoggingModule.Read, ScopeType = DataScopeType.Company });
         await f.Db.SaveChangesAsync();
 
         var exEsc = await Assert.ThrowsAsync<ApiException>(() =>
@@ -333,8 +330,7 @@ public sealed class Phase5RoleOpsUnitTests
         // Last active SystemAdmin cannot be removed even by another SystemAdmin-privileged actor
         var externalActorId = Guid.CreateVersion7();
         var stubScope = new ExternalSysAdminScopeStub(externalActorId);
-        var auditWriter = new AuditWriter(f.Db);
-        var svcWithStub = new RoleManagementService(f.Db, f.RoleManager, f.UserManager, stubScope, auditWriter);
+        var svcWithStub = new RoleManagementService(f.Db, f.RoleManager, f.UserManager, stubScope);
         var exLastAdmin = await Assert.ThrowsAsync<ApiException>(() =>
             svcWithStub.RemoveMemberAsync(new RemoveRoleMemberCommand(
                 externalActorId, f.SysAdminRole.Id, f.SysAdmin.Id, "rem-last"), CancellationToken.None));
@@ -375,7 +371,7 @@ public sealed class Phase5RoleOpsUnitTests
     public async Task EffectivePermissions_MergesMultiRoleScopes_FlagsDisabledModule_AndEnforcesScope()
     {
         var statuses = ModuleCatalog.All.ToDictionary(m => m.Key, _ => ModuleRuntimeStatus.Enabled, StringComparer.Ordinal);
-        statuses["audit"] = ModuleRuntimeStatus.Disabled;
+        statuses["logging"] = ModuleRuntimeStatus.Disabled;
 
         using var f = await BuildFixtureAsync(statuses);
 
@@ -408,7 +404,7 @@ public sealed class Phase5RoleOpsUnitTests
             {
                 Id = Guid.CreateVersion7(),
                 RoleId = role2.Id,
-                PermissionCode = AuditModule.Read,
+                PermissionCode = LoggingModule.Read,
                 ScopeType = DataScopeType.Company
             });
         await f.Db.SaveChangesAsync();
@@ -432,7 +428,7 @@ public sealed class Phase5RoleOpsUnitTests
         Assert.Contains(f.DeptA1.Id, resolvedIds);
         Assert.Contains(f.DeptB.Id, resolvedIds);
 
-        var auditRead = Assert.Single(result.EffectivePermissions, p => p.PermissionCode == AuditModule.Read);
+        var auditRead = Assert.Single(result.EffectivePermissions, p => p.PermissionCode == LoggingModule.Read);
         Assert.True(auditRead.BlockedByDisabledModule);
         Assert.Equal("Disabled", auditRead.ModuleStatus);
         Assert.True(auditRead.IsCompanyWide);

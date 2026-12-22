@@ -1,7 +1,7 @@
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit;
 using EnterpriseAdmin.Api.Modules.Expenses;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
+using EnterpriseAdmin.Api.Modules.Logging;
 using EnterpriseAdmin.Api.Modules.Permissions;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -67,7 +67,7 @@ public sealed class ProductionAdminBootstrapTests
 #if INCLUDE_EXAMPLE_MODULES
         Assert.Contains(ExpensesModule.Read, grants);
 #endif
-        Assert.Contains(AuditModule.Read, grants);
+        Assert.Contains(LoggingModule.Read, grants);
 
         // Second execution must be refused (one-time only)
         var second = await ProductionAdminBootstrap.ExecuteAsync(

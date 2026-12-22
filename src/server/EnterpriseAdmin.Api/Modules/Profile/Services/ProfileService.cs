@@ -5,7 +5,6 @@ using EnterpriseAdmin.Api.Common.Files;
 using EnterpriseAdmin.Api.Common.Identity;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Profile.Domain;
 using EnterpriseAdmin.Api.Modules.Profile.Dtos;
 using EnterpriseAdmin.Api.Modules.Profile.Entities;
@@ -36,7 +35,6 @@ public sealed class ProfileService
     private readonly AppDbContext _dbContext;
     private readonly IAuthorizationScopeService _authScope;
     private readonly ISystemSettingsReader _settingsReader;
-    private readonly IAuditWriter _auditWriter;
     private readonly IAvatarFileManager _avatarFiles;
     private readonly IProfileAccountAccess _accountAccess;
     private readonly IFileStorage? _fileStorage;
@@ -46,7 +44,6 @@ public sealed class ProfileService
         AppDbContext dbContext,
         IAuthorizationScopeService authScope,
         ISystemSettingsReader settingsReader,
-        IAuditWriter auditWriter,
         IAvatarFileManager avatarFiles,
         IProfileAccountAccess accountAccess,
         IFileStorage? fileStorage = null,
@@ -55,7 +52,6 @@ public sealed class ProfileService
         _dbContext = dbContext;
         _authScope = authScope;
         _settingsReader = settingsReader;
-        _auditWriter = auditWriter;
         _avatarFiles = avatarFiles;
         _accountAccess = accountAccess;
         _fileStorage = fileStorage;
@@ -128,23 +124,7 @@ public sealed class ProfileService
             var updatedRowVersion = await _accountAccess.SetAvatarAsync(userId, file.Id, request.RowVersion, utcNow, token)
                 ?? throw ApiException.Conflict("AVATAR_VERSION_CONFLICT", "头像已在其他会话中更新，请刷新后再保存");
 
-            _auditWriter.Stage(
-                new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                    userId,
-                    ctx.DisplayName,
-                    "me.avatar.update",
-                    "User",
-                    userId.ToString(),
-                    "Success",
-                    traceId,
-                    new Dictionary<string, object?>
-                    {
-                        ["avatarFileId"] = file.Id,
-                        ["previousAvatarFileId"] = previousAvatarId
-                    }
-                )
-            );
-
+            _ = (previousAvatarId, traceId);
             await _dbContext.SaveChangesAsync(token);
 
             return new UserProfileDto(
@@ -192,22 +172,7 @@ public sealed class ProfileService
                 updatedRowVersion = await _accountAccess.SetAvatarAsync(userId, null, rowVersion, utcNow, token)
                     ?? throw ApiException.Conflict("AVATAR_VERSION_CONFLICT", "头像已在其他会话中更新，请刷新后再保存");
 
-                _auditWriter.Stage(
-                    new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                        userId,
-                        ctx.DisplayName,
-                        "me.avatar.delete",
-                        "User",
-                        userId.ToString(),
-                        "Success",
-                        traceId,
-                        new Dictionary<string, object?>
-                        {
-                            ["previousAvatarFileId"] = previousAvatarId
-                        }
-                    )
-                );
-
+                _ = traceId;
                 await _dbContext.SaveChangesAsync(token);
             }
 

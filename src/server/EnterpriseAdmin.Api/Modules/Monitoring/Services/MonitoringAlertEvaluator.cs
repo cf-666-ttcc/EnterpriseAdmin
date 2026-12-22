@@ -1,8 +1,8 @@
 using System.Globalization;
+using EnterpriseAdmin.Api.Common.IntegrationEvents;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
+using EnterpriseAdmin.Api.Modules.Monitoring.Contracts;
 using EnterpriseAdmin.Api.Modules.Monitoring.Entities;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -13,8 +13,8 @@ public sealed partial class MonitoringAlertEvaluator(
     AppDbContext db,
     MonitoringSnapshotStore snapshotStore,
     RuntimeHttpMetricsStore httpMetricsStore,
-    IAuditWriter? auditWriter,
-    ILogger<MonitoringAlertEvaluator> logger)
+    ILogger<MonitoringAlertEvaluator> logger,
+    IIntegrationEventBus? eventBus = null)
 {
     public async Task EvaluateAsync(AlertEvaluationCommand command, CancellationToken ct)
     {
@@ -34,6 +34,7 @@ public sealed partial class MonitoringAlertEvaluator(
 
             var openByRuleAndScope = openIncidents
                 .ToDictionary(i => (i.RuleId, i.Scope));
+            var newlyTriggeredIncidents = new List<AlertIncident>();
 
             var snap = snapshotStore.GetSnapshot();
 
@@ -133,10 +134,7 @@ public sealed partial class MonitoringAlertEvaluator(
                             };
                             db.AlertIncidents.Add(incident);
                             openByRuleAndScope[openKey] = incident;
-                            StageAlertAudit(
-                                action: "alerts.triggered",
-                                incident: incident,
-                                traceId: traceId);
+                            newlyTriggeredIncidents.Add(incident);
                         }
                     }
                 }
@@ -155,17 +153,39 @@ public sealed partial class MonitoringAlertEvaluator(
                         existingOpen.SampleCount = evalInput.SampleCount;
                         existingOpen.UpdatedAtUtc = sampledAtUtc;
                         openByRuleAndScope.Remove(openKey);
-                        StageAlertAudit(
-                            action: "alerts.resolved",
-                            incident: existingOpen,
-                            traceId: traceId);
                     }
                 }
             }
 
             try
             {
-                await db.SaveChangesAsync(ct);
+                if (newlyTriggeredIncidents.Count > 0 && eventBus is not null)
+                {
+                    await using var tx = await eventBus.BeginTransactionAsync(db, ct);
+                    await db.SaveChangesAsync(ct);
+                    foreach (var triggered in newlyTriggeredIncidents)
+                    {
+                        await eventBus.PublishInTransactionAsync(
+                            new AlertIncidentTriggered(
+                                AlertIncidentId: triggered.Id,
+                                RuleKey: triggered.RuleKey,
+                                RuleName: triggered.RuleName,
+                                Scope: triggered.Scope,
+                                Severity: triggered.Severity,
+                                TraceId: triggered.CorrelationTraceId,
+                                TriggeredAtUtc: triggered.TriggeredAtUtc),
+                            ct: ct);
+                    }
+
+                    if (tx is not null)
+                    {
+                        await tx.CommitAsync(ct);
+                    }
+                }
+                else
+                {
+                    await db.SaveChangesAsync(ct);
+                }
             }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
             {
@@ -198,10 +218,6 @@ public sealed partial class MonitoringAlertEvaluator(
             existingOpen.LastObservedValue = 1m;
             existingOpen.UpdatedAtUtc = recoveredAtUtc;
             openByRuleAndScope.Remove(key);
-            StageAlertAudit(
-                action: "alerts.resolved",
-                incident: existingOpen,
-                traceId: outage.TraceId);
             return;
         }
 
@@ -236,34 +252,7 @@ public sealed partial class MonitoringAlertEvaluator(
             UpdatedAtUtc = recoveredAtUtc
         };
         db.AlertIncidents.Add(resolvedIncident);
-        StageAlertAudit(
-            action: "alerts.resolved",
-            incident: resolvedIncident,
-            traceId: outage.TraceId);
         await Task.CompletedTask;
-    }
-
-    private void StageAlertAudit(string action, AlertIncident incident, string? traceId)
-    {
-        var effectiveTraceId = !string.IsNullOrWhiteSpace(traceId)
-            ? traceId
-            : incident.CorrelationTraceId ?? $"monitoring:{incident.Id:N}";
-        auditWriter?.Stage(
-            new AuditEventCommand(
-                null,
-                "system",
-                action,
-                "AlertIncident",
-                incident.Id.ToString("D"),
-                "Success",
-                effectiveTraceId,
-                new Dictionary<string, object?>
-                {
-                    ["alertIncidentId"] = incident.Id,
-                    ["alertRuleKey"] = incident.RuleKey,
-                    ["alertScope"] = incident.Scope,
-                    ["alertStatus"] = incident.Status.ToString()
-                }));
     }
 
     public async Task EnsureDefaultRulesExistAsync(DateTime utcNow, CancellationToken ct)
@@ -428,5 +417,5 @@ public sealed partial class MonitoringAlertEvaluator(
     private static partial void LogConcurrentIncidentCollision(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Alert rule evaluation failed during monitoring sample cycle.")]
-    private static partial void LogEvaluationFailure(ILogger logger, Exception exception);
+    private static partial void LogEvaluationFailure(ILogger logger, Exception exception);
 }

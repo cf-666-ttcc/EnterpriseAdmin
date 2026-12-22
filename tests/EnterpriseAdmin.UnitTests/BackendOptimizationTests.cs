@@ -3,8 +3,6 @@ using System.Text.Json;
 using EnterpriseAdmin.Api.Common.OpenApi;
 using EnterpriseAdmin.Api.Common.Validation;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 #if INCLUDE_EXAMPLE_MODULES
 using EnterpriseAdmin.Api.Modules.Expenses.Dtos;
 using EnterpriseAdmin.Api.Modules.Expenses.Entities;
@@ -96,20 +94,12 @@ public sealed class BackendOptimizationTests
             Task.FromResult<IReadOnlyList<Guid>>([query.OwnerId]);
     }
 
-    private sealed class NoopAuditWriter : IAuditWriter
-    {
-        public bool HasRecordedDenial => false;
-        public bool HasStagedSuccess => false;
-        public void Stage(AuditEventCommand command) { }
-        public Task WriteImmediateAsync(AuditEventCommand command, CancellationToken ct = default) => Task.CompletedTask;
-    }
-
     [Fact]
     public async Task DictionaryService_CachesListAndInvalidatesOnCreate()
     {
         await using var db = CreateInMemoryDb();
         var cache = CreateHybridCache();
-        var service = new DictionaryService(db, new AllowAllAuthScope(), new NoopAuditWriter(), cache: cache);
+        var service = new DictionaryService(db, new AllowAllAuthScope(), cache: cache);
 
         db.DictionaryTypes.Add(new DictionaryType
         {
@@ -166,7 +156,6 @@ public sealed class BackendOptimizationTests
         var service = new SystemSettingsService(
             db,
             new AllowAllAuthScope(),
-            new NoopAuditWriter(),
             validator,
             new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
             new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)),
@@ -243,7 +232,6 @@ public sealed class BackendOptimizationTests
         var service = new SystemSettingsService(
             db,
             new AllowAllAuthScope(),
-            new NoopAuditWriter(),
             new SystemSettingValidator([]),
             new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
             new SystemSettingsGroupQueries(new SystemSettingValidator([]), new EfSystemSettingsGroupReader(db)));
@@ -332,7 +320,6 @@ public sealed class BackendOptimizationTests
         var service = new SystemSettingsService(
             db,
             new AllowAllAuthScope(),
-            new NoopAuditWriter(),
             validator,
             new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
             new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)));
@@ -414,7 +401,6 @@ public sealed class BackendOptimizationTests
         var settings = new SystemSettingsService(
             db,
             new AllowAllAuthScope(),
-            new NoopAuditWriter(),
             validator,
             new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
             new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)),
@@ -451,14 +437,12 @@ public sealed class BackendOptimizationTests
         var publicSettings = new SystemSettingsService(
             db,
             new AllowAllAuthScope(),
-            new NoopAuditWriter(),
             validator,
             new SystemSettingsHistoryQueries(new EfSystemSettingRevisionHistoryReader(db)),
             new SystemSettingsGroupQueries(validator, new EfSystemSettingsGroupReader(db)));
         var admin = new SystemSettingAdminService(
             db,
             new AllowAllAuthScope(),
-            new NoopAuditWriter(),
             validator,
             publicSettings,
             TimeProvider.System,

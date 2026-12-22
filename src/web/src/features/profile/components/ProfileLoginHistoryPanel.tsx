@@ -3,10 +3,11 @@ import { ProCard } from '@ant-design/pro-components/card';
 import { Button, Empty, Table, Tag, type TableColumnsType } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { auditApi, loginLogsKeys } from '@/features/audit';
-import type { LoginLogDto } from '@/features/audit';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
 import { useI18n } from '@/shared/i18n';
+import { profileApi } from '../api';
+import { profileKeys } from '../api/queryKeys';
+import type { PersonalAuthHistoryItemDto } from '../types';
 
 export const ProfileLoginHistoryPanel: React.FC = () => {
   const { t } = useI18n();
@@ -15,23 +16,12 @@ export const ProfileLoginHistoryPanel: React.FC = () => {
   const pageSize = 10;
 
   const query = useQuery({
-    queryKey: loginLogsKeys.mine(page, pageSize),
-    queryFn: ({ signal }) => auditApi.listMyLoginLogs({ page, pageSize }, signal),
+    queryKey: profileKeys.authHistory(page, pageSize),
+    queryFn: ({ signal }) => profileApi.listMyAuthHistory({ page, pageSize }, signal),
     placeholderData: keepPreviousData,
   });
 
-  const eventMeta = useMemo<Record<string, { label: string; color: string }>>(
-    () => ({
-      LoginSuccess: { label: t('audit.loginEventSuccess'), color: 'success' },
-      LoginFailure: { label: t('audit.loginEventFailure'), color: 'error' },
-      AccountLocked: { label: t('audit.loginEventLocked'), color: 'volcano' },
-      Logout: { label: t('audit.loginEventLogout'), color: 'default' },
-      SessionRevoked: { label: t('audit.loginEventRevoked'), color: 'warning' },
-    }),
-    [t],
-  );
-
-  const columns = useMemo<TableColumnsType<LoginLogDto>>(
+  const columns = useMemo<TableColumnsType<PersonalAuthHistoryItemDto>>(
     () => [
       {
         title: t('profile.loginHistoryTime'),
@@ -44,26 +34,30 @@ export const ProfileLoginHistoryPanel: React.FC = () => {
         title: t('profile.loginHistoryEvent'),
         dataIndex: 'eventType',
         key: 'eventType',
-        width: 130,
-        render: (val: string) => {
-          const meta = eventMeta[val] ?? { label: val, color: 'default' };
-          return <Tag color={meta.color}>{meta.label}</Tag>;
-        },
+        width: 150,
+        render: (val: string, row) => (
+          <Tag color={row.isSuccess ? 'success' : 'error'}>
+            {val}
+            {!row.isSuccess && row.failureCode ? ` (${row.failureCode})` : ''}
+          </Tag>
+        ),
       },
       {
         title: t('profile.loginHistoryIp'),
         dataIndex: 'clientIp',
         key: 'clientIp',
-        width: 140,
-        render: (v?: string | null) => v || '-',
+        width: 180,
+        render: (v?: string | null, row?: PersonalAuthHistoryItemDto) =>
+          v ? `${v}${row?.ipLocation ? ` (${row.ipLocation})` : ''}` : '-',
       },
       {
         title: t('profile.loginHistoryDevice'),
         key: 'device',
-        render: (_, r) => [r.browser, r.operatingSystem].filter(Boolean).join(' / ') || '-',
+        render: (_, r) =>
+          [r.browser, r.operatingSystem, r.deviceType].filter(Boolean).join(' / ') || '-',
       },
     ],
-    [eventMeta, formatDateTime, t],
+    [formatDateTime, t],
   );
 
   return (
@@ -80,7 +74,7 @@ export const ProfileLoginHistoryPanel: React.FC = () => {
         </Button>
       }
     >
-      <Table<LoginLogDto>
+      <Table<PersonalAuthHistoryItemDto>
         rowKey="id"
         size="small"
         columns={columns}
@@ -93,7 +87,9 @@ export const ProfileLoginHistoryPanel: React.FC = () => {
           onChange: setPage,
         }}
         locale={{
-          emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('profile.loginHistoryEmpty')} />,
+          emptyText: (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('profile.loginHistoryEmpty')} />
+          ),
         }}
       />
     </ProCard>

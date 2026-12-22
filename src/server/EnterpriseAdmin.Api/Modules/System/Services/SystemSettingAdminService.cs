@@ -1,6 +1,5 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Domain;
@@ -13,7 +12,6 @@ namespace EnterpriseAdmin.Api.Modules.System.Services;
 public sealed class SystemSettingAdminService(
     AppDbContext db,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     SystemSettingValidator settings,
     SystemSettingsService publicSettings,
     TimeProvider clock,
@@ -84,22 +82,7 @@ public sealed class SystemSettingAdminService(
             }
         }
 
-        var keysSummary = string.Join(",", request.Settings.Keys.OrderBy(key => key, StringComparer.Ordinal));
-        auditWriter.Stage(
-            new global::EnterpriseAdmin.Api.Modules.Audit.Contracts.AuditEventCommand(
-                userId,
-                actor.DisplayName,
-                "settings.update",
-                "SystemSetting",
-                keysSummary,
-                "Success",
-                traceId,
-                new Dictionary<string, object?>
-                {
-                    ["settingKey"] = keysSummary
-                }
-            )
-        );
+        _ = (actor, traceId);
         await db.SaveChangesAsync(ct);
         await publicSettings.InvalidatePublicBrandCacheAsync(ct);
 

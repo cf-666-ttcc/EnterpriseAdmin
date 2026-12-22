@@ -22,6 +22,7 @@ export const assetsFeature = {
     page('/assets', 'AssetListPage', 'assets.read', () => import('./pages/AssetListPage'), {
       title: '资产台账',
       titleKey: 'assets.title',
+      moduleKey: 'assets',
     }),
   ],
 };

@@ -11,7 +11,7 @@ async function mockSettingsBase(page: Page, groups: unknown[]) {
         menus: [],
         permissions: ['settings.manage'],
         buttonCodes: ['btn.settings.save'],
-        enabledModules: ['core', 'system', 'files', 'jobs', 'organization', 'permissions', 'audit', 'profile'],
+        enabledModules: ['core', 'system', 'files', 'jobs', 'organization', 'permissions', 'logging', 'profile'],
         accessibleRoutes: [{ path: '/system/settings', title: '系统参数', parentTitles: [], code: 'menu.settings' }],
       },
     }),

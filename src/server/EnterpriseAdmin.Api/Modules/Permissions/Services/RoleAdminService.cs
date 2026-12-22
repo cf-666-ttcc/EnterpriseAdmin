@@ -1,7 +1,5 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Data;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Application;
 using EnterpriseAdmin.Api.Modules.Permissions.Dtos;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
@@ -18,7 +16,6 @@ public sealed class RoleAdminService(
     AppDbContext db,
     RoleManager<ApplicationRole> roleManager,
     IAuthorizationScopeService authScope,
-    IAuditWriter auditWriter,
     TimeProvider clock)
 {
     public async Task<RoleSummaryDto> CreateAsync(CreateRoleCommand command, CancellationToken ct)
@@ -49,17 +46,7 @@ public sealed class RoleAdminService(
             throw ApiException.BadRequest("ROLE_CREATE_FAILED", "创建角色失败");
         }
 
-        auditWriter.Stage(new AuditEventCommand(
-            command.UserId,
-            actor.DisplayName,
-            "roles.create",
-            "Role",
-            role.Id.ToString(),
-            "Success",
-            command.TraceId,
-            new Dictionary<string, object?> { ["roleName"] = role.Name }));
-        await db.SaveChangesAsync(ct);
-
+        _ = actor;
         return RoleSummaryMapper.Map(role);
     }
 
@@ -92,15 +79,7 @@ public sealed class RoleAdminService(
 
         role.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
         role.RowVersion = Guid.NewGuid();
-        auditWriter.Stage(new AuditEventCommand(
-            command.UserId,
-            actor.DisplayName,
-            "roles.update",
-            "Role",
-            role.Id.ToString(),
-            "Success",
-            command.TraceId,
-            new Dictionary<string, object?> { ["roleName"] = role.Name }));
+        _ = actor;
         await db.SaveChangesAsync(ct);
 
         var memberCount = await db.UserRoles.AsNoTracking().CountAsync(userRole => userRole.RoleId == role.Id, ct);

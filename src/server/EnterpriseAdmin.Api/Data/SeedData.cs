@@ -1,4 +1,4 @@
-using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Logging;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.System.Entities;
@@ -54,7 +54,8 @@ public static partial class SeedData
         foreach (var permission in ProductionAdminBootstrap.SystemAdminPermissions)
             await EnsureGrantAsync(db, sysAdminRole.Id, permission, DataScopeType.Company, false);
 
-        await EnsureGrantAsync(db, auditorRole.Id, AuditModule.Read, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, auditorRole.Id, LoggingModule.Read, DataScopeType.Company, false);
+        await EnsureGrantAsync(db, auditorRole.Id, LoggingModule.Export, DataScopeType.Company, false);
 
         await db.SaveChangesAsync();
 

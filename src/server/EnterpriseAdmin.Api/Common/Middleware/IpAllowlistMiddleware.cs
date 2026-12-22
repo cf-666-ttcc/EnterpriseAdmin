@@ -1,8 +1,6 @@
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Security;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
-using EnterpriseAdmin.Api.Modules.Audit.Services;
-using EnterpriseAdmin.Api.Modules.Auth.Services;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Services;
 
 namespace EnterpriseAdmin.Api.Common.Middleware;
@@ -63,43 +61,36 @@ public sealed class IpAllowlistMiddleware(RequestDelegate next, IConfiguration c
 
     private static async Task RecordBlockedAttemptAsync(HttpContext context, PathString path, string? clientIp)
     {
-        if (path.StartsWithSegments("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase))
+        var publisher = context.RequestServices?.GetService<ILogPublisher>();
+        if (publisher is null)
         {
-            var loginLogWriter = context.RequestServices.GetService<ILoginLogWriter>();
-            if (loginLogWriter is not null)
-            {
-                await loginLogWriter.WriteAsync(new LoginLogWriteCommand(
-                    null,
-                    string.Empty,
-                    null,
-                    LoginEventTypes.LoginFailure,
-                    "IP_BLOCKED",
-                    clientIp,
-                    context.Request.Headers.UserAgent.ToString(),
-                    null,
-                    context.TraceIdentifier), context.RequestAborted);
-            }
             return;
         }
 
-        var auditWriter = context.RequestServices.GetService<IAuditWriter>();
-        if (auditWriter is not null)
+        await publisher.PublishImmediateAsync(new PolicyHitLogEvent
         {
-            Guid? actorId = context.User.TryGetUserId(out var uid) ? uid : null;
-            var actorName = context.User.Identity?.Name ?? "anonymous";
-            await auditWriter.WriteImmediateAsync(new AuditEventCommand(
-                actorId,
-                actorName,
-                "security.ip_blocked",
-                "SecurityPolicy",
-                clientIp,
-                "Denied",
-                context.TraceIdentifier,
-                new Dictionary<string, object?>
-                {
-                    ["clientIp"] = clientIp,
-                    ["path"] = path.Value
-                }), context.RequestAborted);
+            PolicyType = PolicyHitTypes.IpAllowlist,
+            PolicyName = "AdminIpAllowlist",
+            Decision = PolicyDecisions.Deny,
+            DenyReasonCode = "IP_NOT_ALLOWED",
+            HttpMethod = context.Request.Method,
+            RequestPath = path.Value,
+            ResourceType = "ClientIp",
+            ResourceId = clientIp,
+            ClientIp = clientIp
+        }, context.RequestAborted);
+
+        if (path.StartsWithSegments("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase))
+        {
+            await publisher.PublishImmediateAsync(new AuthLogEvent
+            {
+                UserName = string.Empty,
+                EventType = AuthLogEventTypes.IpBlocked,
+                IsSuccess = false,
+                FailureCode = "IP_BLOCKED",
+                Reason = "IP 不在白名单内",
+                ClientIp = clientIp
+            }, context.RequestAborted);
         }
     }
 }
