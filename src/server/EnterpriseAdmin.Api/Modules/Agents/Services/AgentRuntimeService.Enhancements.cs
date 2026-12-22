@@ -28,6 +28,7 @@ public sealed partial class AgentRuntimeService
     private static readonly HashSet<string> RichPayloadToolNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "get_operational_overview",
+        "get_log_health_summary",
         "list_alerts",
         "get_alert_detail",
         "search_knowledge",

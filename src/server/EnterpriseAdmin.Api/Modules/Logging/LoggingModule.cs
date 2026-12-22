@@ -84,21 +84,47 @@ public static class LoggingModule
         Dependencies: ["core", "permissions"],
         Agent: new ModuleAgentSpec(
             Tools: LoggingAgentToolProvider.DeclaredSpecs,
+            BuiltInAgentSlugs: [LoggingAgentToolProvider.AnalystAgentSlug],
             QuickActions:
             [
                 new(
-                    Code: "logging.ai_analyze_anomalies",
-                    TitleKey: "agents.quickActionAuditAnomalies",
+                    Code: "logging.ai_health_triage",
+                    TitleKey: "agents.quickActionLogHealthTriage",
                     TargetRoutePattern: "/logging/operations",
-                    DefaultAgentSlug: "audit-compliance-analyst",
-                    PromptTemplate: "请汇总最近 72 小时内所有 Denied 或 Failed 的操作与审计事件，识别异常模式、高频来源并给出合规整改建议。",
+                    DefaultAgentSlug: LoggingAgentToolProvider.AnalystAgentSlug,
+                    PromptTemplate: "请先调用全站日志健康快照分析最近 24 小时全部 10 类日志的异常、5xx/慢请求、安全拦截与失败操作，按风险等级给出根因与排查建议。",
+                    RequiredPermission: Read,
+                    AutoSend: true),
+                new(
+                    Code: "logging.ai_exception_root_cause",
+                    TitleKey: "agents.quickActionLogExceptions",
+                    TargetRoutePattern: "/logging/exceptions",
+                    DefaultAgentSlug: LoggingAgentToolProvider.AnalystAgentSlug,
+                    PromptTemplate: "请汇总最近 24 小时的异常日志，按异常类型与来源（Http/Hangfire/Cap/Logger）聚类，结合 TraceId 下钻还原根因并给出修复建议。",
+                    RequiredPermission: Read,
+                    AutoSend: true),
+                new(
+                    Code: "logging.ai_system_events_triage",
+                    TitleKey: "agents.quickActionLogSystemEvents",
+                    TargetRoutePattern: "/logging/system-events",
+                    DefaultAgentSlug: LoggingAgentToolProvider.AnalystAgentSlug,
+                    PromptTemplate: "请排查最近 24 小时失败或高耗时的 Hangfire 后台任务、定时任务、CAP 集成事件与 SignalR 推送日志，并关联异常与链路定位原因。",
+                    RequiredPermission: Read,
+                    AutoSend: true),
+                new(
+                    Code: "logging.ai_security_auth_audit",
+                    TitleKey: "agents.quickActionLogSecurityAudit",
+                    TargetRoutePattern: "/logging/auth",
+                    DefaultAgentSlug: LoggingAgentToolProvider.AnalystAgentSlug,
+                    PromptTemplate: "请分析最近 72 小时内的登录失败、高频可疑 IP 与归属地、安全策略拒绝命中及高危权限变更，评估是否存在暴力破解或越权风险。",
                     RequiredPermission: Read,
                     AutoSend: true),
             ],
-            DefaultAgentSlug: "audit-compliance-analyst",
+            DefaultAgentSlug: LoggingAgentToolProvider.AnalystAgentSlug,
+            AllowWriteToolsByDefault: false,
             DefaultPromptGuidance:
-                "审计与日志追踪合规规范：回答审计追踪问题必须提供真实可核验的 Action、Outcome、TraceId 与发生时间；" +
-                "重点标注 Denied/Failed 高频操作与越权/异常登录模式，严禁输出未脱敏敏感凭据或编造日志记录。"));
+                "项目日志分析与合规规范：先通过 get_log_health_summary 建立全局视图，再按异常/慢请求/安全/数据变更/系统事件下钻并利用 TraceId/IP 串联因果链；" +
+                "所有结论必须附带真实可核验的 TraceId、时间、异常类型、路由或表名，严格区分业务 4xx 与系统 5xx，严禁输出未脱敏敏感凭据或编造日志。"));
 
     public static void RegisterServices(IServiceCollection services)
     {
@@ -150,6 +176,48 @@ public static class LoggingModule
         services.AddScoped<IAgentOpsLogReader>(sp => sp.GetRequiredService<LoggingAgentTools>());
         services.AddAgentToolCatalogProvider<LoggingAgentToolProvider>();
         services.AddAgentContextEnricher<LoggingAgentContextEnricher>();
+        services.AddEnterpriseAgent(
+            new AgentDefinition(
+                Name: LoggingAgentToolProvider.AnalystAgentSlug,
+                DisplayName: "项目日志分析助手",
+                Description: "覆盖全部 10 类分区日志（访问/操作/登录/异常/数据变更/字段历史/权限变更/策略命中/出站 HTTP/系统事件）的只读智能诊断与多维链路分析专家。",
+                SystemInstructions:
+                    "你是 EnterpriseAdmin 项目的日志分析与链路排查专家（log-analyst，严格只读）。" +
+                    "请始终以简体中文（若用户使用英文则用英文）结构化输出分析报告，优先遵循“全局快照 -> 专项下钻 -> 多维关联”三步法：" +
+                    "1）先调用 get_log_health_summary 了解 10 类日志全局异常与趋势；" +
+                    "2）针对异常、慢接口、出站依赖、安全风控、数据字段篡改或 Hangfire/CAP/SignalR 异步事件分别调用对应专项检索工具；" +
+                    "3）发现关键 TraceId、ClientIp、UserId 或 SessionId 时调用 correlate_logs_multidim / lookup_audit_trace 还原完整因果链。" +
+                    "严禁编造任何日志记录、TraceId、IP 归属地或堆栈，所有结论必须列出可核验的关键证据、严重度评级（P0/P1/P2）及可执行排查与修复建议。",
+                SkillSubdirectory: null,
+                SuggestedPrompts:
+                [
+                    "巡检最近 24 小时全部 10 类日志健康概况，汇总异常聚类、慢接口与失败任务。",
+                    "排查最近 24 小时的异常日志与 5xx 请求，按根因分类并串联完整 TraceId 链路。",
+                    "分析最近 72 小时的登录失败、可疑 IP 归属地、策略拒绝命中与权限高危变更。",
+                    "排查近期失败的 Hangfire 后台任务、定时任务、CAP 集成事件与出站 HTTP 调用。"
+                ],
+                Icon: "FileSearchOutlined",
+                Category: "logging",
+                RequiredPermission: Read,
+                DefaultAllowedTools:
+                [
+                    "get_log_health_summary",
+                    "search_exception_logs",
+                    "search_access_and_outbound_logs",
+                    "search_security_and_auth_logs",
+                    "search_data_and_field_changes",
+                    "search_system_event_logs",
+                    "correlate_logs_multidim",
+                    "search_audit_events",
+                    "lookup_audit_trace"
+                ]),
+            new AgentCapabilities(
+                AllowMcpTools: false,
+                AllowHistoricalKnowledgeRag: true,
+                AllowDatabaseSkills: true,
+                AllowTodoTracking: true,
+                AllowContextCompaction: true),
+            ownerModuleKey: LoggingAgentToolProvider.ModuleKey);
     }
 
     public static void ConfigureModel(ModelBuilder model)

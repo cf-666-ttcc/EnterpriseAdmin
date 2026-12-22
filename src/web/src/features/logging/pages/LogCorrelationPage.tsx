@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PageContainer } from '@ant-design/pro-components/layout';
-import { Alert, Card, DatePicker, Empty, Form, Input, InputNumber, Spin } from 'antd';
+import { Alert, Button, Card, DatePicker, Empty, Form, Input, InputNumber, Spin } from 'antd';
+import { RobotOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { useAgentCopilot, useRegisterAgentContext } from '@/shared/agent/context';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { useI18n } from '@/shared/i18n';
 import { loggingApi } from '../api';
@@ -22,6 +24,7 @@ interface CorrelationFormValues {
 
 export const LogCorrelationPage: React.FC = () => {
   const { t } = useI18n();
+  const copilot = useAgentCopilot();
   const [searchParams, setSearchParams] = useSearchParams();
   const [form] = Form.useForm<CorrelationFormValues>();
   const [extraParams, setExtraParams] = useState<{
@@ -60,6 +63,34 @@ export const LogCorrelationPage: React.FC = () => {
 
   const hasDimension = Boolean(
     queryParams.traceId || queryParams.userId || queryParams.sessionId || queryParams.clientIp,
+  );
+
+  useRegisterAgentContext(
+    useMemo(() => {
+      if (urlTraceId) {
+        return {
+          moduleKey: 'logging',
+          routePath: '/logging/correlation',
+          entityType: 'TraceId',
+          entityId: urlTraceId,
+          title: t('logging.tracePrefix', { trace: urlTraceId }),
+        };
+      }
+      if (urlClientIp) {
+        return {
+          moduleKey: 'logging',
+          routePath: '/logging/correlation',
+          entityType: 'ClientIp',
+          entityId: urlClientIp,
+          title: t('logging.ipPrefix', { ip: urlClientIp }),
+        };
+      }
+      return {
+        moduleKey: 'logging',
+        routePath: '/logging/correlation',
+        title: t('logging.correlationTitle'),
+      };
+    }, [t, urlClientIp, urlTraceId]),
   );
 
   const correlationQuery = useQuery({
@@ -133,7 +164,31 @@ export const LogCorrelationPage: React.FC = () => {
   );
 
   return (
-    <PageContainer title={t('logging.correlationTitle')} subTitle={t('logging.correlationSubtitle')}>
+    <PageContainer
+      title={t('logging.correlationTitle')}
+      subTitle={t('logging.correlationSubtitle')}
+      extra={
+        copilot ? (
+          <Button
+            icon={<RobotOutlined />}
+            onClick={() => {
+              const prompt = urlTraceId
+                ? t('logging.aiExplainTracePrompt', { traceId: urlTraceId })
+                : urlClientIp
+                  ? t('logging.aiExplainIpPrompt', { clientIp: urlClientIp })
+                  : t('logging.aiLogHealthTriagePrompt');
+              copilot.openCopilot({
+                agentSlug: 'log-analyst',
+                prompt,
+                autoSend: true,
+              });
+            }}
+          >
+            {hasDimension ? t('logging.aiExplainCorrelation') : t('logging.aiLogHealthTriage')}
+          </Button>
+        ) : null
+      }
+    >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <SearchForm<CorrelationFormValues>
           form={form}

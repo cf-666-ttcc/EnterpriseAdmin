@@ -40,6 +40,94 @@ function readStr(obj: Record<string, unknown>, ...keys: string[]): string | null
   return null;
 }
 
+const LogHealthSummaryToolCard: React.FC<{ data: Record<string, unknown> }> = ({ data }) => {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+
+  const categories = tryParseToolObject(data.categories);
+  const access = tryParseToolObject(categories?.access);
+  const exceptions = tryParseToolObject(categories?.exceptions);
+  const auth = tryParseToolObject(categories?.auth);
+  const policyHits = tryParseToolObject(categories?.policyHits);
+  const outboundHttp = tryParseToolObject(categories?.outboundHttp);
+  const systemEvents = tryParseToolObject(categories?.systemEvents);
+
+  const lookbackHours = readNum(data, 'lookbackHours') ?? 24;
+  const healthLevel = readStr(data, 'healthLevel') ?? 'Healthy';
+  const totalEvents = readNum(data, 'totalEvents') ?? 0;
+  const totalAbnormal = readNum(data, 'totalAbnormal') ?? 0;
+  const exceptionCount = readNum(exceptions ?? {}, 'total') ?? 0;
+  const status5xx = readNum(access ?? {}, 'status5xx') ?? 0;
+  const slowCount = readNum(access ?? {}, 'slowCount') ?? 0;
+  const securityDenials =
+    (readNum(auth ?? {}, 'failed') ?? 0) + (readNum(policyHits ?? {}, 'denied') ?? 0);
+  const asyncFailures =
+    (readNum(outboundHttp ?? {}, 'failed') ?? 0) + (readNum(systemEvents ?? {}, 'failed') ?? 0);
+
+  return (
+    <div
+      className="aui-tool-card"
+      data-testid="agent-tool-card-log-health"
+      data-aui-quote-selectable="false"
+    >
+      <div className="aui-tool-card-header">
+        <FileSearchOutlined />
+        <span>{t('agents.toolCardLogHealthTitle', { hours: lookbackHours })}</span>
+        <button
+          type="button"
+          className="agent-wb-action-btn"
+          style={{ marginLeft: 'auto', fontSize: 11 }}
+          onClick={() => navigate('/logging/correlation')}
+        >
+          <LinkOutlined /> {t('agents.toolCardLogHealthOpenCorrelation')}
+        </button>
+      </div>
+      <div className="aui-tool-kpi-grid">
+        <div className="aui-tool-kpi-item">
+          <span className="aui-tool-kpi-label">{t('agents.toolCardLogHealthLevel')}</span>
+          <span
+            className={`aui-tool-kpi-value${healthLevel === 'Critical' ? ' is-danger' : healthLevel === 'Warning' ? ' is-warn' : ''}`}
+          >
+            {healthLevel}
+          </span>
+        </div>
+        <div className="aui-tool-kpi-item">
+          <span className="aui-tool-kpi-label">{t('agents.toolCardLogHealthTotal')}</span>
+          <span className="aui-tool-kpi-value">{totalEvents.toLocaleString()}</span>
+        </div>
+        <div className="aui-tool-kpi-item">
+          <span className="aui-tool-kpi-label">{t('agents.toolCardLogHealthAbnormal')}</span>
+          <span className={`aui-tool-kpi-value${totalAbnormal > 0 ? ' is-danger' : ''}`}>
+            {totalAbnormal.toLocaleString()}
+          </span>
+        </div>
+        <div className="aui-tool-kpi-item">
+          <span className="aui-tool-kpi-label">{t('agents.toolCardLogHealthExceptions')}</span>
+          <span className={`aui-tool-kpi-value${exceptionCount > 0 ? ' is-danger' : ''}`}>
+            {exceptionCount.toLocaleString()}
+          </span>
+        </div>
+        <div className="aui-tool-kpi-item">
+          <span className="aui-tool-kpi-label">{t('agents.toolCardLogHealthHttp5xxSlow')}</span>
+          <span
+            className={`aui-tool-kpi-value${status5xx > 0 ? ' is-danger' : slowCount > 0 ? ' is-warn' : ''}`}
+          >
+            {status5xx} / {slowCount}
+          </span>
+        </div>
+        <div className="aui-tool-kpi-item">
+          <span className="aui-tool-kpi-label">{t('agents.toolCardLogHealthSecurityAsync')}</span>
+          <span
+            className={`aui-tool-kpi-value${asyncFailures > 0 ? ' is-danger' : securityDenials > 0 ? ' is-warn' : ''}`}
+          >
+            {securityDenials} / {asyncFailures}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const OperationalOverviewToolCard: React.FC<{ data: Record<string, unknown> }> = ({ data }) => {
   const { t } = useI18n();
   const alertsObj = tryParseToolObject(data.alerts) ?? data;
@@ -326,6 +414,10 @@ export const StructuredToolCard: React.FC<StructuredToolCardProps> = ({
 
   if (lower === 'get_operational_overview') {
     return <OperationalOverviewToolCard data={resultObj} />;
+  }
+
+  if (lower === 'get_log_health_summary') {
+    return <LogHealthSummaryToolCard data={resultObj} />;
   }
 
   if (lower === 'list_alerts' || lower === 'get_alert_detail') {

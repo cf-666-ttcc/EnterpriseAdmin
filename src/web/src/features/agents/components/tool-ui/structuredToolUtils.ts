@@ -20,6 +20,7 @@ export function tryParseToolObject(input: unknown): Record<string, unknown> | nu
 
 export const STANDALONE_TOOL_NAMES = new Set<string>([
   'get_operational_overview',
+  'get_log_health_summary',
   'list_alerts',
   'get_alert_detail',
   'search_knowledge',

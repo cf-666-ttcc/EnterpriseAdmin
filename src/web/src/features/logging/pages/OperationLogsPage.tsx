@@ -13,11 +13,12 @@ import {
   Typography,
   type TableColumnsType,
 } from 'antd';
-import { DownloadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, RobotOutlined } from '@ant-design/icons';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
+import { useAgentCopilot, useRegisterAgentContext } from '@/shared/agent/context';
 import { AdminTable } from '@/shared/components/AdminTable';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { useI18n } from '@/shared/i18n';
@@ -54,12 +55,33 @@ export const OperationLogsPage: React.FC = () => {
   const { notification } = AntdApp.useApp();
   const { hasPermission, hasButton } = useAuthAccess();
   const { formatDateTime } = useDisplayFormat();
+  const copilot = useAgentCopilot();
   const [form] = Form.useForm<OperationSearchValues>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [filters, setFilters] = useState<Omit<OperationLogListParams, 'page' | 'pageSize'>>({});
   const [detail, setDetail] = useState<OperationLogDto | null>(null);
   const [corrTarget, setCorrTarget] = useState<CorrelationTarget | null>(null);
+
+  useRegisterAgentContext(
+    useMemo(
+      () =>
+        detail
+          ? {
+              moduleKey: 'logging',
+              routePath: '/logging/operations',
+              entityType: 'OperationLog',
+              entityId: detail.id,
+              title: resolveOperationTitle(t, detail.titleKey, detail.localizedTitle),
+            }
+          : {
+              moduleKey: 'logging',
+              routePath: '/logging/operations',
+              title: t('logging.operationsTitle'),
+            },
+      [detail, t],
+    ),
+  );
 
   const canExport = hasPermission('logging.export') && hasButton('btn.logging.operations.export');
 
@@ -240,7 +262,32 @@ export const OperationLogsPage: React.FC = () => {
   );
 
   return (
-    <PageContainer title={t('logging.operationsTitle')} subTitle={t('logging.operationsSubtitle')}>
+    <PageContainer
+      title={t('logging.operationsTitle')}
+      subTitle={t('logging.operationsSubtitle')}
+      extra={
+        copilot ? (
+          <Button
+            icon={<RobotOutlined />}
+            onClick={() =>
+              copilot.openCopilot({
+                agentSlug: 'log-analyst',
+                prompt: detail
+                  ? t('logging.aiAnalyzeOperationItemPrompt', {
+                      id: detail.id,
+                      traceId: detail.traceId,
+                      action: detail.action,
+                    })
+                  : t('logging.aiLogHealthTriagePrompt'),
+                autoSend: true,
+              })
+            }
+          >
+            {t('logging.aiLogHealthTriage')}
+          </Button>
+        ) : null
+      }
+    >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <SearchForm<OperationSearchValues>
           form={form}

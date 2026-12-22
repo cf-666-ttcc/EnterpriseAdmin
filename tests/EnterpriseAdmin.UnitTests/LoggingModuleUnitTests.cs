@@ -1,9 +1,14 @@
 using System.Net;
 using System.Reflection;
 using System.Security.Claims;
+using System.Text.Json;
+using EnterpriseAdmin.Agents.Contracts;
+using EnterpriseAdmin.Agents.Security;
 using EnterpriseAdmin.Api.Common.Errors;
 using EnterpriseAdmin.Api.Common.Observability;
 using EnterpriseAdmin.Api.Data;
+using EnterpriseAdmin.Api.Modules.Logging;
+using EnterpriseAdmin.Api.Modules.Logging.Agents;
 using EnterpriseAdmin.Api.Modules.Logging.Api;
 using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using EnterpriseAdmin.Api.Modules.Logging.Domain;
@@ -486,5 +491,322 @@ public sealed class LoggingModuleUnitTests
         Assert.Equal("log_access_y2026m12", LogPartitionManager.FormatPartitionName(LogTableNames.Access, 2026, 12));
         Assert.Equal("log_outbound_http_y2027m01", LogPartitionManager.FormatPartitionName(LogTableNames.OutboundHttp, 2027, 1));
         Assert.Equal("log_system_events_y2027m02", LogPartitionManager.FormatPartitionName(LogTableNames.SystemEvents, 2027, 2));
+    }
+
+    private sealed class StaticPermissionAuthScope(params string[] permissions) : IAuthorizationScopeService
+    {
+        private readonly string[] _permissions = permissions;
+
+        public Task<UserAuthContext> GetCurrentUserContextAsync(Guid userId, CancellationToken ct) =>
+            Task.FromResult(new UserAuthContext(
+                userId,
+                "analyst",
+                "日志分析员",
+                null,
+                null,
+                ["Auditor"],
+                _permissions.Select(p => new GrantRule(p, DataScopeType.Company, false)).ToList(),
+                []));
+
+        public Task<EffectiveDataScope> RequirePermissionAndScopeAsync(PermissionScopeQuery query, CancellationToken ct) =>
+            Task.FromResult(new EffectiveDataScope(true, true, true, new HashSet<Guid>()));
+
+        public async Task<(UserAuthContext Context, EffectiveDataScope Scope)> RequirePermissionWithContextAsync(PermissionScopeQuery query, CancellationToken ct) =>
+            (await GetCurrentUserContextAsync(query.UserId, ct), await RequirePermissionAndScopeAsync(query, ct));
+
+        public Task<UserAuthContext> RequireAnyPermissionWithContextAsync(AnyPermissionQuery query, CancellationToken ct) =>
+            GetCurrentUserContextAsync(query.UserId, ct);
+
+        public Task EnsureCanDelegateRolesAsync(UserAuthContext actor, IReadOnlyCollection<string> targetRoleNames, CancellationToken ct) =>
+            Task.CompletedTask;
+
+        public IQueryable<T> ApplyUserScope<T>(
+            IQueryable<T> query,
+            Guid currentUserId,
+            EffectiveDataScope scope,
+            System.Linq.Expressions.Expression<Func<T, Guid>> userIdSelector,
+            System.Linq.Expressions.Expression<Func<T, Guid?>> departmentIdSelector) => query;
+
+        public Task<IReadOnlyList<Guid>> FindAuthorizedUsersAsync(AuthorizedUsersQuery query, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<Guid>>([]);
+    }
+
+    private sealed class StubAgentUserContext(Guid userId, params string[] permissions) : IAgentUserContext
+    {
+        private readonly HashSet<string> _permissions = new(permissions, StringComparer.Ordinal);
+        public Guid UserId => userId;
+        public string UserName => "analyst";
+        public string DisplayName => "日志分析员";
+        public string TenantId => "default";
+        public Guid? DepartmentId => null;
+        public string TraceId => "trace-test";
+        public IReadOnlySet<string> Permissions => _permissions;
+        public bool HasPermission(string permissionCode) => _permissions.Contains(permissionCode);
+    }
+
+    [Fact]
+    public async Task LogAnalystAgent_RegistersReadOnlyTools_EnforcesRbac_AndQueriesAllTenCategories()
+    {
+        var now = new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero);
+        var fakeTime = new FakeTimeProvider(now);
+        var utcNow = now.UtcDateTime;
+        var actorId = Guid.CreateVersion7();
+        const string traceId = "trace-agent-log-001";
+
+        // 1. Verify LoggingModule registers built-in log-analyst agent and 9 read-only tools
+        var services = new ServiceCollection();
+        LoggingModule.RegisterServices(services);
+        var registrations = services
+            .Where(d => d.ServiceType == typeof(AgentRegistration) && d.ImplementationInstance is AgentRegistration)
+            .Select(d => (AgentRegistration)d.ImplementationInstance!)
+            .ToList();
+
+        var analystReg = Assert.Single(registrations, r => r.Definition.Name == LoggingAgentToolProvider.AnalystAgentSlug);
+        Assert.Equal("logging", analystReg.OwnerModuleKey);
+        Assert.Equal(LoggingModule.Read, analystReg.Definition.RequiredPermission);
+        Assert.Equal(9, LoggingAgentToolProvider.DeclaredSpecs.Count);
+        Assert.All(LoggingAgentToolProvider.DeclaredSpecs, spec =>
+        {
+            Assert.False(spec.IsWriteOperation);
+            Assert.Equal(LoggingModule.Read, spec.RequiredPermission);
+        });
+
+        // 2. Seed representative records across all 10 partitioned log tables
+        var dbOpts = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"LogAgent_{Guid.NewGuid()}")
+            .Options;
+        await using var db = new AppDbContext(dbOpts);
+
+        var exId = Guid.CreateVersion7();
+        var sysEventId = Guid.CreateVersion7();
+
+        db.AccessLogs.Add(new AccessLog
+        {
+            Id = Guid.CreateVersion7(),
+            TraceId = traceId,
+            HttpMethod = "POST",
+            RequestPath = "/api/v1/users",
+            StatusCode = 500,
+            DurationMs = 1850,
+            ActorId = actorId,
+            ActorName = "管理员",
+            ClientIp = "223.5.5.5",
+            IpLocation = "中国·浙江省·杭州市·阿里云",
+            Browser = "Chrome 131",
+            DeviceType = DeviceTypes.Desktop,
+            CreatedAtUtc = utcNow.AddMinutes(-10)
+        });
+        db.OperationLogs.Add(new OperationLog
+        {
+            Id = Guid.CreateVersion7(),
+            TraceId = traceId,
+            Action = "Users.Create",
+            TitleKey = "op.users.create",
+            LocalizedTitle = "新建用户",
+            ModuleKey = "organization",
+            ResourceType = "User",
+            ResourceId = "u-99",
+            HttpMethod = "POST",
+            RequestPath = "/api/v1/users",
+            StatusCode = 500,
+            Outcome = OperationOutcomes.Failure,
+            FailureCode = "INTERNAL_ERROR",
+            DurationMs = 1800,
+            ActorId = actorId,
+            ActorName = "管理员",
+            ClientIp = "223.5.5.5",
+            IpLocation = "中国·浙江省·杭州市·阿里云",
+            CreatedAtUtc = utcNow.AddMinutes(-10)
+        });
+        db.AuthLogs.Add(new AuthLog
+        {
+            Id = Guid.CreateVersion7(),
+            TraceId = traceId,
+            UserName = "sysadmin",
+            EventType = AuthLogEventTypes.LoginFailure,
+            IsSuccess = false,
+            FailureCode = "INVALID_CREDENTIALS",
+            Reason = "密码错误",
+            ClientIp = "223.5.5.5",
+            IpLocation = "中国·浙江省·杭州市·阿里云",
+            CreatedAtUtc = utcNow.AddMinutes(-9)
+        });
+        db.ExceptionLogs.Add(new ExceptionLog
+        {
+            Id = exId,
+            TraceId = traceId,
+            Source = ExceptionSources.Http,
+            Severity = "Error",
+            HttpMethod = "POST",
+            RequestPath = "/api/v1/users",
+            StatusCode = 500,
+            ExceptionType = "Npgsql.NpgsqlException",
+            Message = "Connection pool exhausted",
+            StackTrace = "at EnterpriseAdmin.Api.UsersController.Create()",
+            ActorName = "管理员",
+            ClientIp = "223.5.5.5",
+            CreatedAtUtc = utcNow.AddMinutes(-9)
+        });
+        db.DataChangeLogs.Add(new DataChangeLog
+        {
+            Id = Guid.CreateVersion7(),
+            TraceId = traceId,
+            EntityType = "ApplicationUser",
+            TableName = "users",
+            EntityId = "u-99",
+            Operation = DataChangeOperations.Update,
+            ChangedFieldCount = 1,
+            SummaryJson = "[]",
+            ActorName = "管理员",
+            CreatedAtUtc = utcNow.AddMinutes(-8)
+        });
+        db.FieldChangeLogs.Add(new FieldChangeLog
+        {
+            Id = Guid.CreateVersion7(),
+            ChangeLogId = Guid.CreateVersion7(),
+            TraceId = traceId,
+            EntityType = "ApplicationUser",
+            TableName = "users",
+            EntityId = "u-99",
+            Operation = DataChangeOperations.Update,
+            FieldName = "IsActive",
+            BeforeValue = "true",
+            AfterValue = "false",
+            ActorName = "管理员",
+            CreatedAtUtc = utcNow.AddMinutes(-8)
+        });
+        db.PermissionChangeLogs.Add(new PermissionChangeLog
+        {
+            Id = Guid.CreateVersion7(),
+            TraceId = traceId,
+            ChangeCategory = PermissionChangeCategories.RoleGrant,
+            Operation = DataChangeOperations.Update,
+            TargetType = "Role",
+            TargetId = "r-1",
+            TargetName = "OpsAdmin",
+            ActorName = "管理员",
+            ClientIp = "223.5.5.5",
+            CreatedAtUtc = utcNow.AddMinutes(-7)
+        });
+        db.PolicyHitLogs.Add(new PolicyHitLog
+        {
+            Id = Guid.CreateVersion7(),
+            TraceId = traceId,
+            PolicyType = PolicyHitTypes.Permission,
+            PolicyName = "users.manage",
+            Decision = PolicyDecisions.Deny,
+            DenyReasonCode = "FORBIDDEN",
+            RequestPath = "/api/v1/users",
+            ActorName = "访客",
+            ClientIp = "223.5.5.5",
+            CreatedAtUtc = utcNow.AddMinutes(-6)
+        });
+        db.OutboundHttpLogs.Add(new OutboundHttpLog
+        {
+            Id = Guid.CreateVersion7(),
+            TraceId = traceId,
+            ClientName = "erp-sync",
+            HttpMethod = "POST",
+            TargetHost = "erp.internal",
+            TargetUrl = "https://erp.internal/api/sync",
+            StatusCode = 503,
+            IsSuccess = false,
+            DurationMs = 2400,
+            ErrorMessage = "Service Unavailable",
+            CreatedAtUtc = utcNow.AddMinutes(-5)
+        });
+        db.SystemEventLogs.Add(new SystemEventLog
+        {
+            Id = sysEventId,
+            TraceId = traceId,
+            EventCategory = SystemEventCategories.IntegrationEvent,
+            EventName = "enterprise.user.created",
+            Direction = SystemEventDirections.Consumed,
+            Status = SystemEventStatuses.Failed,
+            DurationMs = 350,
+            Target = "UserCreatedHandler",
+            ErrorCode = "CAP_HANDLER_FAILED",
+            ErrorMessage = "Downstream timeout",
+            CreatedAtUtc = utcNow.AddMinutes(-4)
+        });
+        await db.SaveChangesAsync();
+
+        ILogCategoryHandler[] handlers =
+        [
+            new AccessLogCategoryHandler(),
+            new OperationLogCategoryHandler(),
+            new AuthLogCategoryHandler(),
+            new ExceptionLogCategoryHandler(),
+            new DataChangeLogCategoryHandler(),
+            new FieldChangeLogCategoryHandler(),
+            new PermissionChangeLogCategoryHandler(),
+            new PolicyHitLogCategoryHandler(),
+            new OutboundHttpLogCategoryHandler(),
+            new SystemEventLogCategoryHandler()
+        ];
+
+        // 3. Denied user without logging.read cannot query tools or create tool descriptors
+        var deniedScope = new StaticPermissionAuthScope();
+        var deniedUser = new StubAgentUserContext(actorId);
+        var deniedTools = new LoggingAgentTools(db, deniedScope, new LogCorrelationService(db, deniedScope, handlers, fakeTime), fakeTime);
+        var deniedSummary = await deniedTools.GetLogHealthSummaryAsync(deniedUser, 24, 1000, CancellationToken.None);
+        Assert.Contains("Access denied", deniedSummary);
+        Assert.Empty(new LoggingAgentToolProvider(deniedTools).CreateTools(deniedUser, null, true));
+
+        // 4. Authorized user with logging.read gets all 9 tools and accurate cross-category results
+        var allowedScope = new StaticPermissionAuthScope(LoggingModule.Read);
+        var allowedUser = new StubAgentUserContext(actorId, LoggingModule.Read);
+        var tools = new LoggingAgentTools(db, allowedScope, new LogCorrelationService(db, allowedScope, handlers, fakeTime), fakeTime);
+        Assert.Equal(9, new LoggingAgentToolProvider(tools).CreateTools(allowedUser, null, true).Count);
+
+        using (var healthDoc = JsonDocument.Parse(await tools.GetLogHealthSummaryAsync(allowedUser, 24, 1000, CancellationToken.None)))
+        {
+            Assert.Equal("Critical", healthDoc.RootElement.GetProperty("healthLevel").GetString());
+            Assert.Equal(10, healthDoc.RootElement.GetProperty("totalEvents").GetInt32());
+            Assert.Equal(7, healthDoc.RootElement.GetProperty("totalAbnormal").GetInt32());
+            Assert.Equal(1, healthDoc.RootElement.GetProperty("topExceptions").GetArrayLength());
+            Assert.Equal(1, healthDoc.RootElement.GetProperty("topSlowRoutes").GetArrayLength());
+            Assert.Equal(1, healthDoc.RootElement.GetProperty("topFailedAuthIps").GetArrayLength());
+            Assert.Equal(1, healthDoc.RootElement.GetProperty("topFailedSystemEvents").GetArrayLength());
+        }
+
+        Assert.Contains("NpgsqlException", await tools.SearchExceptionLogsAsync(allowedUser, "Npgsql", null, null, null, null, 24, 10, CancellationToken.None));
+        var accessOutbound = await tools.SearchAccessAndOutboundLogsAsync(allowedUser, "both", null, null, 1000, true, null, 24, 10, CancellationToken.None);
+        Assert.Contains("/api/v1/users", accessOutbound);
+        Assert.Contains("erp.internal", accessOutbound);
+
+        var secAuth = await tools.SearchSecurityAndAuthLogsAsync(allowedUser, "all", "223.5.5.5", null, true, null, 24, 10, CancellationToken.None);
+        Assert.Contains("INVALID_CREDENTIALS", secAuth);
+        Assert.Contains("FORBIDDEN", secAuth);
+        Assert.Contains("OpsAdmin", secAuth);
+
+        var dataField = await tools.SearchDataAndFieldChangesAsync(allowedUser, "users", null, "u-99", "IsActive", null, null, null, 24, 10, CancellationToken.None);
+        Assert.Contains("IsActive", dataField);
+        Assert.Contains("false", dataField);
+
+        var sysEvents = await tools.SearchSystemEventLogsAsync(allowedUser, SystemEventCategories.IntegrationEvent, null, SystemEventStatuses.Failed, null, null, 24, 10, CancellationToken.None);
+        Assert.Contains("enterprise.user.created", sysEvents);
+
+        var correlated = await tools.CorrelateLogsMultiDimAsync(allowedUser, traceId, null, null, null, 24, 40, CancellationToken.None);
+        Assert.Contains("\"totalEvents\":9", correlated);
+        Assert.Contains("enterprise.user.created", correlated);
+
+        // 5. Context enricher handles ExceptionLog, SystemEventLog, and ClientIp
+        var enricher = new LoggingAgentContextEnricher(db, allowedScope);
+        Assert.True(enricher.CanHandle("ExceptionLog"));
+        Assert.True(enricher.CanHandle("SystemEventLog"));
+        Assert.True(enricher.CanHandle("ClientIp"));
+
+        var exSnippet = await enricher.EnrichAsync(new AgentPageContext("logging", "/logging/exceptions", "ExceptionLog", exId.ToString("D")), allowedUser, CancellationToken.None);
+        Assert.NotNull(exSnippet);
+        Assert.Contains("NpgsqlException", exSnippet!.SummaryMarkdown);
+
+        var sysSnippet = await enricher.EnrichAsync(new AgentPageContext("logging", "/logging/system-events", "SystemEventLog", sysEventId.ToString("D")), allowedUser, CancellationToken.None);
+        Assert.NotNull(sysSnippet);
+        Assert.Contains("enterprise.user.created", sysSnippet!.SummaryMarkdown);
+
+        var ipSnippet = await enricher.EnrichAsync(new AgentPageContext("logging", "/logging/correlation", "ClientIp", "223.5.5.5"), allowedUser, CancellationToken.None);
+        Assert.NotNull(ipSnippet);
+        Assert.Contains("AuthFailures: 1", ipSnippet!.SummaryMarkdown);
     }
 }

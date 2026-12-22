@@ -107,3 +107,14 @@ flowchart LR
 
 - **采集策略**：`AccessLogMode`（`off` / `mutations_and_errors` / `all`）、`SlowRequestThresholdMs`、`DataChangeLogEnabled`、`PolicyHitLogMode`（`off` / `denies_only` / `denies_and_mutations` / `all`）、`ExceptionLogRecord4xx`、`OutboundHttpLogEnabled`、`OutboundHttpBodyMaxLength`。
 - **保留天数与清理**：`RetentionCleanupEnabled` 及 10 张日志表各自的 `*RetentionDays`（含 `SystemEventLogRetentionDays`，默认 90 天；审计与认证类下限 30 天），支持通过 `POST /api/v1/system/retention/preview` 干跑预览待清理数量，由每日定时任务 `RetentionCleanupRecurringHandler` 或手动触发执行清理。
+
+---
+
+## 6. 项目日志分析智能体（`log-analyst`）
+
+- **内置智能体**：由 `LoggingModule` 通过 `services.AddEnterpriseAgent` 自注册 `log-analyst`（项目日志分析助手，归属 `logging` 模块，要求实时具备 `logging.read` 权限，严格只读零写工具，可在「模块管理 → AI 策略」独立启停与配置）。
+- **9 个只读分析工具**（[LoggingAgentTools.cs](../src/server/EnterpriseAdmin.Api/Modules/Logging/Agents/LoggingAgentTools.cs)）：
+  - `get_log_health_summary`：全站 10 类日志健康快照、异常 Top 聚类、慢请求路由、登录失败 IP/归属地与后台异步失败统计（前端工作台与 Copilot 渲染为 `LogHealthSummaryToolCard` 结构化 KPI 卡片）；
+  - `search_exception_logs`、`search_access_and_outbound_logs`、`search_security_and_auth_logs`、`search_data_and_field_changes`、`search_system_event_logs`：按专题覆盖全部 10 张分区表；
+  - `correlate_logs_multidim`、`search_audit_events`、`lookup_audit_trace`：跨 10 表按 `TraceId / UserId / SessionId / ClientIp` 聚合时间线与因果追踪。
+- **上下文感知与一键分析**：`LoggingAgentContextEnricher` 自动识别 `OperationLog`、`ExceptionLog`、`SystemEventLog`、`TraceId` 与 `ClientIp`；操作日志、异常日志、系统事件日志及链路追踪页面均通过 `@/shared/agent/context` 零耦合接入全局 AI Copilot。

@@ -15,10 +15,11 @@ import {
   Timeline,
   Typography,
 } from 'antd';
-import { BranchesOutlined, ExpandAltOutlined } from '@ant-design/icons';
+import { BranchesOutlined, ExpandAltOutlined, RobotOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
+import { useAgentCopilot } from '@/shared/agent/context';
 import { useI18n } from '@/shared/i18n';
 import { loggingApi } from '../api';
 import { loggingKeys } from '../api/queryKeys';
@@ -265,6 +266,7 @@ export const TraceCorrelationDrawer: React.FC<TraceCorrelationDrawerProps> = ({
   onChangeTarget,
 }) => {
   const { t } = useI18n();
+  const copilot = useAgentCopilot();
   const hasAnyKey = Boolean(
     target?.traceId || target?.userId || target?.sessionId || target?.clientIp,
   );
@@ -309,11 +311,50 @@ export const TraceCorrelationDrawer: React.FC<TraceCorrelationDrawerProps> = ({
         </Space>
       }
       extra={
-        <Link to={fullPageLink} onClick={onClose}>
-          <Button type="link" icon={<ExpandAltOutlined />}>
-            {t('logging.openInWorkbench')}
-          </Button>
-        </Link>
+        <Space>
+          {copilot && hasAnyKey ? (
+            <Button
+              size="small"
+              icon={<RobotOutlined />}
+              onClick={() => {
+                const prompt = target?.traceId
+                  ? t('logging.aiExplainTracePrompt', { traceId: target.traceId })
+                  : target?.clientIp
+                    ? t('logging.aiExplainIpPrompt', { clientIp: target.clientIp })
+                    : t('logging.aiLogHealthTriagePrompt');
+                copilot.openCopilot({
+                  agentSlug: 'log-analyst',
+                  prompt,
+                  autoSend: true,
+                  contextOverride: target?.traceId
+                    ? {
+                        moduleKey: 'logging',
+                        routePath: '/logging/correlation',
+                        entityType: 'TraceId',
+                        entityId: target.traceId,
+                        title: t('logging.tracePrefix', { trace: target.traceId }),
+                      }
+                    : target?.clientIp
+                      ? {
+                          moduleKey: 'logging',
+                          routePath: '/logging/correlation',
+                          entityType: 'ClientIp',
+                          entityId: target.clientIp,
+                          title: t('logging.ipPrefix', { ip: target.clientIp }),
+                        }
+                      : undefined,
+                });
+              }}
+            >
+              {t('logging.aiExplainCorrelation')}
+            </Button>
+          ) : null}
+          <Link to={fullPageLink} onClick={onClose}>
+            <Button type="link" icon={<ExpandAltOutlined />}>
+              {t('logging.openInWorkbench')}
+            </Button>
+          </Link>
+        </Space>
       }
     >
       {query.isLoading ? (

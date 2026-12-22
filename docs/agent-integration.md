@@ -129,11 +129,12 @@ flowchart TD
 ### 3.2 可插拔智能体维护平台（Agent Definitions Platform）
 
 - **核心实现**：[AgentDefinitionService.cs](../src/server/EnterpriseAdmin.Api/Modules/Agents/Services/AgentDefinitionService.cs)、[AgentDefinitionsPage.tsx](../src/web/src/features/agents/pages/AgentDefinitionsPage.tsx)、[AgentDefinitionFormDrawer.tsx](../src/web/src/features/agents/components/AgentDefinitionFormDrawer.tsx)
-- **4 个系统内置智能体**：
+- **5 个系统内置智能体**：
   1. `ops-troubleshooter`（系统运维排查助手，所属 `agents`）：全栈监控、告警、审计、缓存、任务与公告草稿排障，支持 MCP、历史 RAG、数据库手册、Todo 与压缩。
   2. `audit-compliance-analyst`（审计合规分析助手，所属 `agents`）：严格只读，聚焦审计日志检索、Trace 追踪、角色过度授权与停用账号合规核查。
-  3. `asset-assistant`（资产台账盘点助手，所属 `assets`，仅 Full 版）：资产盘点查询与受控停用。
-  4. `expense-assistant`（费用合规与审批助手，所属 `expenses`，仅 Full 版）：报销单据核查与受控审批。
+  3. `log-analyst`（项目日志分析助手，所属 `logging`）：严格只读，覆盖全部 10 类分区日志（访问/操作/登录/异常/数据变更/字段历史/权限变更/策略命中/出站 HTTP/系统事件）的健康快照、异常聚类、慢请求/出站依赖排障、安全风控与多维链路关联分析。
+  4. `asset-assistant`（资产台账盘点助手，所属 `assets`，仅 Full 版）：资产盘点查询与受控停用。
+  5. `expense-assistant`（费用合规与审批助手，所属 `expenses`，仅 Full 版）：报销单据核查与受控审批。
 - **平台运维能力**：
   - **版本控制与回滚**：每次保存记录 `AgentDefinitionRevisionRecord` 完整 JSON 快照与变更说明，前端提供提示词 Diff 对比与一键回滚发布新版本。
   - **生命周期与迁移**：支持克隆自定义智能体、内置智能体一键恢复出厂默认、JSON 配置导入导出（新建或按 Slug 覆盖），删除自定义智能体时历史会话保持只读留档。
@@ -150,7 +151,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | `monitoring` | [MonitoringAgentTools.cs](../src/server/EnterpriseAdmin.Api/Modules/Monitoring/Agents/MonitoringAgentTools.cs) | `get_operational_overview`、`list_alerts`、`get_alert_detail` | 只读 |
 | `monitoring` | 同上 | `acknowledge_alert`（需 `monitoring.alerts.handle`） | 写操作 |
-| `audit` | [AuditAgentTools.cs](../src/server/EnterpriseAdmin.Api/Modules/Audit/Agents/AuditAgentTools.cs) | `search_audit_events`、`lookup_audit_trace` | 只读 |
+| `logging` | [LoggingAgentTools.cs](../src/server/EnterpriseAdmin.Api/Modules/Logging/Agents/LoggingAgentTools.cs) | `get_log_health_summary`、`search_exception_logs`、`search_access_and_outbound_logs`、`search_security_and_auth_logs`、`search_data_and_field_changes`、`search_system_event_logs`、`correlate_logs_multidim`、`search_audit_events`、`lookup_audit_trace` | 只读 |
 | `system` | [SystemAgentTools.cs](../src/server/EnterpriseAdmin.Api/Modules/System/Agents/SystemAgentTools.cs) | `get_cache_overview`、`preview_cache_region`、`list_module_states` | 只读 |
 | `system` | 同上 | `evict_cache_target` | 写操作 |
 | `jobs` | [JobsAgentTools.cs](../src/server/EnterpriseAdmin.Api/Modules/Jobs/Agents/JobsAgentTools.cs) | `list_recent_jobs`、`list_recurring_tasks` | 只读 |

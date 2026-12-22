@@ -12,8 +12,10 @@ import {
   Typography,
   type TableColumnsType,
 } from 'antd';
+import { RobotOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
+import { useAgentCopilot, useRegisterAgentContext } from '@/shared/agent/context';
 import { AdminTable } from '@/shared/components/AdminTable';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { useI18n } from '@/shared/i18n';
@@ -54,12 +56,33 @@ const DIRECTION_COLORS: Record<string, string> = {
 export const SystemEventLogsPage: React.FC = () => {
   const { t } = useI18n();
   const { formatDateTime } = useDisplayFormat();
+  const copilot = useAgentCopilot();
   const [form] = Form.useForm<SystemEventSearchValues>();
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [filters, setFilters] = useState<Omit<SystemEventLogListParams, 'page' | 'pageSize'>>({});
   const [detail, setDetail] = useState<SystemEventLogDto | null>(null);
   const [corrTarget, setCorrTarget] = useState<CorrelationTarget | null>(null);
+
+  useRegisterAgentContext(
+    useMemo(
+      () =>
+        detail
+          ? {
+              moduleKey: 'logging',
+              routePath: '/logging/system-events',
+              entityType: 'SystemEventLog',
+              entityId: detail.id,
+              title: detail.eventName,
+            }
+          : {
+              moduleKey: 'logging',
+              routePath: '/logging/system-events',
+              title: t('logging.systemEventsTitle'),
+            },
+      [detail, t],
+    ),
+  );
 
   const listParams = useMemo<SystemEventLogListParams>(
     () => ({ ...filters, page, pageSize }),
@@ -208,6 +231,28 @@ export const SystemEventLogsPage: React.FC = () => {
     <PageContainer
       title={t('logging.systemEventsTitle')}
       subTitle={t('logging.systemEventsSubtitle')}
+      extra={
+        copilot ? (
+          <Button
+            icon={<RobotOutlined />}
+            onClick={() =>
+              copilot.openCopilot({
+                agentSlug: 'log-analyst',
+                prompt: detail
+                  ? t('logging.aiAnalyzeSystemEventItemPrompt', {
+                      id: detail.id,
+                      traceId: detail.traceId,
+                      eventName: detail.eventName,
+                    })
+                  : t('logging.aiAnalyzeSystemEventsPrompt'),
+                autoSend: true,
+              })
+            }
+          >
+            {t('logging.aiAnalyzeSystemEvents')}
+          </Button>
+        ) : null
+      }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <SearchForm<SystemEventSearchValues>
