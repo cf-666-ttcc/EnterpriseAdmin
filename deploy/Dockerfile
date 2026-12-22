@@ -39,9 +39,11 @@ ARG INCLUDE_EXAMPLE_MODULES=true
 WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props EnterpriseAdmin.slnx nuget.config ./
+COPY src/server/EnterpriseAdmin.Agents/EnterpriseAdmin.Agents.csproj src/server/EnterpriseAdmin.Agents/
 COPY src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj src/server/EnterpriseAdmin.Api/
 RUN dotnet restore src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj
 
+COPY src/server/EnterpriseAdmin.Agents/ src/server/EnterpriseAdmin.Agents/
 COPY src/server/EnterpriseAdmin.Api/ src/server/EnterpriseAdmin.Api/
 # 将前端构建产物提前复制到 wwwroot，使 dotnet publish 通过 MapStaticAssets 生成预压缩（Brotli/Gzip）与指纹 ETag 清单
 COPY --from=web-build /src/web/dist-out ./src/server/EnterpriseAdmin.Api/wwwroot

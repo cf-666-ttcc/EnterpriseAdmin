@@ -1,7 +1,8 @@
+using EnterpriseAdmin.Api.Modules.Agents;
 using EnterpriseAdmin.Api.Modules.Announcements;
-using EnterpriseAdmin.Api.Modules.Audit;
 using EnterpriseAdmin.Api.Modules.Files;
 using EnterpriseAdmin.Api.Modules.Jobs;
+using EnterpriseAdmin.Api.Modules.Logging;
 using EnterpriseAdmin.Api.Modules.Monitoring;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Permissions;
@@ -24,8 +25,9 @@ public static class ModuleRegistrationCatalog
         new Dictionary<string, ModuleRegistration>(StringComparer.Ordinal)
         {
             ["core"] = new(static _ => { }, static _ => { }),
+            ["agents"] = new(AgentsModule.RegisterServices, AgentsModule.ConfigureModel),
             ["announcements"] = new(AnnouncementsModule.RegisterServices, AnnouncementsModule.ConfigureModel),
-            ["audit"] = new(AuditModule.RegisterServices, AuditModule.ConfigureModel),
+            ["logging"] = new(LoggingModule.RegisterServices, LoggingModule.ConfigureModel),
             ["files"] = new(FilesModule.RegisterServices, static _ => { }),
             ["jobs"] = new(JobsModule.RegisterServices, JobsModule.ConfigureModel),
             ["monitoring"] = new(MonitoringModule.RegisterServices, MonitoringModule.ConfigureModel),

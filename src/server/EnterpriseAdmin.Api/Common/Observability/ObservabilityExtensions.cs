@@ -1,3 +1,4 @@
+using EnterpriseAdmin.Agents.Factory;
 using EnterpriseAdmin.Api.Common.Configuration;
 using Npgsql;
 using OpenTelemetry.Logs;
@@ -32,6 +33,9 @@ public static class ObservabilityExtensions
             {
                 tracing
                     .AddSource(AppMetrics.MeterName)
+                    .AddSource(EnterpriseAgentFactory.OpenTelemetrySourceName)
+                    .AddSource("Microsoft.Agents.AI.*")
+                    .AddSource("Microsoft.Extensions.AI.*")
                     .AddAspNetCoreInstrumentation(options =>
                     {
                         options.RecordException = true;
@@ -50,6 +54,9 @@ public static class ObservabilityExtensions
             {
                 metrics
                     .AddMeter(AppMetrics.MeterName)
+                    .AddMeter(EnterpriseAgentFactory.OpenTelemetrySourceName)
+                    .AddMeter("Microsoft.Agents.AI.*")
+                    .AddMeter("Microsoft.Extensions.AI.*")
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation();
 

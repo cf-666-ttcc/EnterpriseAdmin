@@ -7,6 +7,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using EnterpriseAdmin.Agents.Configuration;
 using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Configuration;
@@ -36,7 +37,6 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.OpenApi;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -115,6 +115,10 @@ public static class ServiceCollectionExtensions
             .BindConfiguration(CacheOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<AgentProviderOptions>()
+            .BindConfiguration(AgentProviderOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
     }
 
     private static void ConfigureDataProtection(
@@ -172,7 +176,6 @@ public static class ServiceCollectionExtensions
         services.AddHttpContextAccessor();
         services.AddSingleton<AuthCommitInterceptor>();
         services.AddSingleton<AuditingAndConcurrencyInterceptor>();
-        services.AddSingleton<EnterpriseAdmin.Api.Modules.Audit.Services.DataDiffSaveChangesInterceptor>();
         services.AddEnterpriseAdminRealtime();
         services.AddSingleton<NotificationCommitInterceptor>();
         services.AddDbContextPool<AppDbContext>((sp, options) =>
@@ -180,7 +183,7 @@ public static class ServiceCollectionExtensions
                 .AddInterceptors(
                     sp.GetRequiredService<AuthCommitInterceptor>(),
                     sp.GetRequiredService<AuditingAndConcurrencyInterceptor>(),
-                    sp.GetRequiredService<EnterpriseAdmin.Api.Modules.Audit.Services.DataDiffSaveChangesInterceptor>(),
+                    sp.GetRequiredService<EnterpriseAdmin.Api.Modules.Logging.Collectors.EntityChangeLogInterceptor>(),
                     sp.GetRequiredService<NotificationCommitInterceptor>()));
         services.AddScoped<IAppUnitOfWork, EfAppUnitOfWork>();
         services.AddScoped<IAudienceDirectory, EfAudienceDirectory>();
@@ -216,6 +219,17 @@ public static class ServiceCollectionExtensions
         {
             options.AddOperationTransformer((operation, context, _) =>
             {
+                if (operation.Parameters is { Count: > 0 })
+                {
+                    foreach (var parameter in operation.Parameters)
+                    {
+                        if (parameter is OpenApiParameter { In: ParameterLocation.Query, Name.Length: > 0 } qp)
+                        {
+                            qp.Name = JsonNamingPolicy.CamelCase.ConvertName(qp.Name);
+                        }
+                    }
+                }
+
                 if (operation.Responses != null)
                 {
                     foreach (var (code, response) in operation.Responses)
@@ -282,6 +296,8 @@ public static class ServiceCollectionExtensions
         {
             ModuleRegistrationCatalog.RegisterServices(module.Key, services);
         }
+
+        EnterpriseAdmin.Api.Modules.Logging.LoggingHostExtensions.DecorateAuthorizationScopeWithLogging(services);
 
         return services;
     }
@@ -478,8 +494,7 @@ public static class ServiceCollectionExtensions
             {
                 options.Filters.AddService<ModuleStateFilter>();
                 options.Filters.Add<FluentValidationActionFilter>();
-                options.Filters.AddService<EnterpriseAdmin.Api.Modules.Audit.Filters.AutoAuditActionFilter>();
-                options.Filters.AddService<EnterpriseAdmin.Api.Modules.Audit.Filters.AutoFileLogFilter>();
+                EnterpriseAdmin.Api.Modules.Logging.LoggingHostExtensions.AddLoggingMvcFilters(options);
             })
             .AddJsonOptions(options =>
             {
@@ -584,6 +599,11 @@ public static class ServiceCollectionExtensions
         var importWindow = TimeSpan.FromSeconds(Math.Max(1, rl.ImportWindowSeconds));
         var apiPermit = Math.Max(1, rl.ApiPermitLimit);
         var apiWindow = TimeSpan.FromSeconds(Math.Max(1, rl.ApiWindowSeconds));
+        var agentOptions = configuration.GetSection(AgentProviderOptions.SectionName).Get<AgentProviderOptions>()
+            ?? new AgentProviderOptions();
+        var agentPermit = Math.Max(1, agentOptions.RateLimitPermitLimit);
+        var agentWindow = TimeSpan.FromSeconds(Math.Max(1, agentOptions.RateLimitWindowSeconds));
+        var agentMaxConcurrency = Math.Max(1, agentOptions.MaxConcurrency);
 
         services.AddRateLimiter(options =>
         {
@@ -608,9 +628,15 @@ public static class ServiceCollectionExtensions
                     : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
 
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName is "export" or "import"
-                    ? RateLimitPartition.GetConcurrencyLimiter("heavy", _ => new ConcurrencyLimiterOptions { PermitLimit = rl.HeavyConcurrency })
-                    : RateLimitPartition.GetNoLimiter("regular"));
+            {
+                var policy = context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
+                return policy switch
+                {
+                    "export" or "import" => RateLimitPartition.GetConcurrencyLimiter("heavy", _ => new ConcurrencyLimiterOptions { PermitLimit = rl.HeavyConcurrency }),
+                    "agent" => RateLimitPartition.GetConcurrencyLimiter("agent-concurrency", _ => new ConcurrencyLimiterOptions { PermitLimit = agentMaxConcurrency }),
+                    _ => RateLimitPartition.GetNoLimiter("regular")
+                };
+            });
 
             options.AddPolicy("login", httpContext =>
                 RateLimitPartition.GetSlidingWindowLimiter(
@@ -652,6 +678,17 @@ public static class ServiceCollectionExtensions
                     {
                         PermitLimit = apiPermit,
                         Window = apiWindow,
+                        SegmentsPerWindow = 6,
+                        QueueLimit = 0
+                    }));
+
+            options.AddPolicy("agent", httpContext =>
+                RateLimitPartition.GetSlidingWindowLimiter(
+                    partitionKey: $"agent:{ResolveUserOrIpPartition(httpContext)}",
+                    factory: _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = agentPermit,
+                        Window = agentWindow,
                         SegmentsPerWindow = 6,
                         QueueLimit = 0
                     }));

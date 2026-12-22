@@ -26,6 +26,7 @@ import { assetsKeys } from '../api/queryKeys';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { ApiError } from '@/api/client';
 import { useAuthAccess } from '@/app/providers/AuthContext';
+import { useRegisterAgentContext } from '@/shared/agent/context';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
 import { TableRowActions } from '@/shared/components/TableRowActions';
 
@@ -66,6 +67,18 @@ export const AssetListPage: React.FC = () => {
     queryFn: ({ signal }) => assetsApi.getById(detailId!, signal),
     enabled: Boolean(detailId),
   });
+
+  useRegisterAgentContext(
+    detailId && detailQuery.data
+      ? {
+          moduleKey: 'assets',
+          routePath: '/assets',
+          entityType: 'AssetItem',
+          entityId: detailQuery.data.id,
+          title: `${detailQuery.data.assetCode} ${detailQuery.data.name}`,
+        }
+      : null,
+  );
 
   const deactivateMutation = useMutation({
     mutationFn: (record: AssetSummaryDto) =>

@@ -21,18 +21,21 @@ export const allowedImports = [
   ['cache/components/CacheTargetEvictModal.tsx', 'system/api/queryKeys', 'Cache targeting invalidates dictionary data through the owner query keys.'],
   ['expenses/components/ExpenseImportModal.tsx', 'jobs/api/queryKeys', 'Expense import refreshes the job status query after enqueueing work.'],
   ['expenses/pages/ExpenseListPage.tsx', 'jobs/api/queryKeys', 'Expense export refreshes the job status query after enqueueing work.'],
+  ['modules/components/ModuleAgentPolicyDrawer.tsx', 'agents/api/queryKeys', 'Module AI policy updates invalidate agent catalog and tooling caches.'],
+  ['modules/pages/ModulesPage.tsx', 'agents/api/queryKeys', 'Module status changes refresh agent catalog and tooling caches.'],
   ['modules/pages/ModulesPage.tsx', 'files/api/queryKeys', 'Module status changes refresh file capability queries.'],
   ['modules/pages/ModulesPage.tsx', 'jobs/api/queryKeys', 'Module status changes refresh job capability queries.'],
   ['modules/pages/ModulesPage.tsx', 'notifications/api/queryKeys', 'Module status changes refresh notification capability queries.'],
   ['modules/pages/ModulesPage.tsx', 'system/api/queryKeys', 'Module status changes refresh system capability queries.'],
-  ['monitoring/components/AlertDetailDrawer.tsx', 'audit', 'Monitoring renders audit reference types through the audit public surface.'],
+  ['monitoring/components/AlertDetailDrawer.tsx', 'agents/api', 'Alert detail drawer queries and triggers AI root-cause diagnosis through the agents API surface.'],
+  ['monitoring/components/AlertDetailDrawer.tsx', 'agents/api/queryKeys', 'Alert detail drawer invalidates AI diagnosis queries through the owner query keys.'],
+  ['monitoring/components/AlertDetailDrawer.tsx', 'agents/types', 'Alert detail drawer uses public AI diagnosis response types from agents.'],
   ['notifications/components/AnnouncementDraftModal.tsx', 'files/api', 'Announcement editing uses the file feature API for private attachments.'],
   ['notifications/components/AnnouncementDraftModal.tsx', 'files/api/queryKeys', 'Announcement editing invalidates file data through the owner query keys.'],
   ['organization/components/PositionTransfers.tsx', 'files/api', 'Position transfer import uses the private file API.'],
   ['organization/components/PositionTransfers.tsx', 'jobs/api', 'Position transfer import/export uses the jobs API.'],
   ['organization/components/PositionTransfers.tsx', 'jobs/api/queryKeys', 'Position transfer actions refresh the job status query.'],
   ['profile/pages/ProfilePage.tsx', 'auth', 'The profile security page composes the auth public password-change modal.'],
-  ['profile/components/ProfileLoginHistoryPanel.tsx', 'audit', 'Profile history uses the audit public query and DTO contract.'],
 ];
 
 function normalize(value) {

@@ -248,6 +248,12 @@ export const ModuleTogglePreviewModal: React.FC<ModuleTogglePreviewModalProps> =
               <Descriptions.Item label={t('modules.surfaceCards')}>
                 {renderSurfaceTags(preview.affectedCards)}
               </Descriptions.Item>
+              <Descriptions.Item label={t('modules.surfaceAgentTools')}>
+                {renderSurfaceTags(preview.affectedAgentTools ?? [])}
+              </Descriptions.Item>
+              <Descriptions.Item label={t('modules.surfaceAgents')}>
+                {renderSurfaceTags(preview.affectedAgents ?? [])}
+              </Descriptions.Item>
             </Descriptions>
 
             {preview.canExecute && (

@@ -1,6 +1,8 @@
 using System.Globalization;
+using EnterpriseAdmin.Agents.Contracts;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
+using EnterpriseAdmin.Api.Modules.Monitoring.Agents;
 using EnterpriseAdmin.Api.Modules.Monitoring.Persistence;
 using EnterpriseAdmin.Api.Modules.Monitoring.Services;
 using EnterpriseAdmin.Api.Modules.System.Domain;
@@ -54,13 +56,42 @@ public static class MonitoringModule
             "alertThreshold"
         ],
         IsRequired: false,
-        Dependencies: ["core", "system", "jobs", "audit", "organization"]);
+        Dependencies: ["core", "system", "jobs", "logging", "organization"],
+        Agent: new ModuleAgentSpec(
+            Tools: MonitoringAgentToolProvider.DeclaredSpecs,
+            QuickActions:
+            [
+                new(
+                    Code: "monitoring.ai_check_overview",
+                    TitleKey: "agents.quickActionMonitoringOverview",
+                    TargetRoutePattern: "/operations/monitoring",
+                    DefaultAgentSlug: "ops-troubleshooter",
+                    PromptTemplate: "请结合当前系统运行概况、活跃告警和后台任务状态，全面评估系统健康度并给出排查建议。",
+                    RequiredPermission: Read,
+                    AutoSend: true),
+                new(
+                    Code: "monitoring.ai_analyze_alerts",
+                    TitleKey: "agents.quickActionMonitoringAlerts",
+                    TargetRoutePattern: "/operations/alerts",
+                    DefaultAgentSlug: "ops-troubleshooter",
+                    PromptTemplate: "请汇总当前所有未恢复告警，关联相关审计追踪并给出根因分析与处置优先级。",
+                    RequiredPermission: Read,
+                    AutoSend: true),
+            ],
+            DefaultAgentSlug: "ops-troubleshooter",
+            AllowWriteToolsByDefault: true,
+            DefaultPromptGuidance:
+                "监控与告警业务规范：分析告警时优先区分 Critical 与 Warning 级别，明确给出观测值、阈值与持续时间；" +
+                "优先排查数据库/存储探针、API 5xx 与失败后台任务关联；未确认根因前不得直接建议忽略严重告警。"));
     public static void RegisterServices(IServiceCollection services)
     {
         services.AddSingleton<MonitoringSnapshotStore>();
         services.AddScoped<MonitoringAlertEvaluator>();
         services.AddScoped<MonitoringSamplerService>();
         services.AddScoped<MonitoringQueryAndAlertService>();
+        services.AddScoped<MonitoringAgentTools>();
+        services.AddAgentToolCatalogProvider<MonitoringAgentToolProvider>();
+        services.AddAgentContextEnricher<MonitoringAgentContextEnricher>();
         services.AddScoped<IDataRetentionStore, EfMonitoringDataRetentionStore>();
         services.AddRecurringTaskHandler<MonitoringEvaluationRecurringHandler>();
 

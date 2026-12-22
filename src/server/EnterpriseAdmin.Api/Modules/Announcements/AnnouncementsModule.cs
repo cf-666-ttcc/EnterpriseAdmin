@@ -1,7 +1,8 @@
+using EnterpriseAdmin.Agents.Contracts;
+using EnterpriseAdmin.Api.Modules.Announcements.Agents;
 using EnterpriseAdmin.Api.Modules.Announcements.Jobs;
 using EnterpriseAdmin.Api.Modules.Announcements.Persistence;
 using EnterpriseAdmin.Api.Modules.Announcements.Services;
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
@@ -51,9 +52,13 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         },
         AuditMetadataKeys: ["recipientCount", "announcementVersion", "scheduleRunId", "scheduledJobId", "scheduledAtUtc", "timezone"],
         IsRequired: false,
-        Dependencies: ["system", "jobs", "audit", "permissions", "organization"],
+        Dependencies: ["system", "jobs", "permissions", "organization"],
         JobTypes: [Delivery],
-        WorkbenchCardKeys: ["recent-announcements", "pending-ack"]);
+        WorkbenchCardKeys: ["recent-announcements", "pending-ack"],
+        Agent: new ModuleAgentSpec(
+            Tools: AnnouncementsAgentToolProvider.DeclaredSpecs,
+            DefaultAgentSlug: "ops-troubleshooter",
+            AllowWriteToolsByDefault: true));
 
     internal static readonly string[] Operations = [Manage, Publish, Withdraw, Receipts];
     public static void RegisterServices(IServiceCollection services)
@@ -62,10 +67,11 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         services.AddScoped<AnnouncementQueries>();
         services.AddScoped<DeliveryService>();
         services.AddScoped<AnnouncementJobs>();
-        services.AddScoped<IAuditTraceProvider, AnnouncementAuditTraceProvider>();
         services.AddJobRetryDispatcher<AnnouncementDeliveryRetryDispatcher>(Delivery);
         services.AddScoped<INotificationReceipts, AnnouncementReceipts>();
         services.AddSingleton(new FilePurpose(Purpose, "公告附件", null, FileCenterService.StagingRetentionHours, false));
+        services.AddScoped<AnnouncementsAgentTools>();
+        services.AddAgentToolCatalogProvider<AnnouncementsAgentToolProvider>();
     }
 
     public static void ConfigureModel(ModelBuilder model)

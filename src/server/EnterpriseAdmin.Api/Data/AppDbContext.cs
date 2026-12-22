@@ -1,8 +1,9 @@
 using EnterpriseAdmin.Api.Modules;
-using EnterpriseAdmin.Api.Modules.Audit.Entities;
+using EnterpriseAdmin.Api.Modules.Agents.Entities;
 using EnterpriseAdmin.Api.Modules.Auth.Entities;
 using EnterpriseAdmin.Api.Modules.Auth.Persistence;
 using EnterpriseAdmin.Api.Modules.Jobs.Entities;
+using EnterpriseAdmin.Api.Modules.Logging.Domain.Entities;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Entities;
 using EnterpriseAdmin.Api.Modules.Monitoring.Entities;
 using EnterpriseAdmin.Api.Modules.Organization.Entities;
@@ -26,14 +27,16 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
     public DbSet<RolePermissionGrant> RolePermissionGrants => Set<RolePermissionGrant>();
     public DbSet<MenuItem> MenuItems => Set<MenuItem>();
     public DbSet<RoleMenu> RoleMenus => Set<RoleMenu>();
-    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
-    public DbSet<LoginLog> LoginLogs => Set<LoginLog>();
+    public DbSet<AccessLog> AccessLogs => Set<AccessLog>();
+    public DbSet<OperationLog> OperationLogs => Set<OperationLog>();
+    public DbSet<AuthLog> AuthLogs => Set<AuthLog>();
     public DbSet<ExceptionLog> ExceptionLogs => Set<ExceptionLog>();
-    public DbSet<DataDiffLog> DataDiffLogs => Set<DataDiffLog>();
-    public DbSet<RequestLog> RequestLogs => Set<RequestLog>();
-    public DbSet<MessageLog> MessageLogs => Set<MessageLog>();
-    public DbSet<AppEventLog> EventLogs => Set<AppEventLog>();
-    public DbSet<FileLog> FileLogs => Set<FileLog>();
+    public DbSet<DataChangeLog> DataChangeLogs => Set<DataChangeLog>();
+    public DbSet<FieldChangeLog> FieldChangeLogs => Set<FieldChangeLog>();
+    public DbSet<PermissionChangeLog> PermissionChangeLogs => Set<PermissionChangeLog>();
+    public DbSet<PolicyHitLog> PolicyHitLogs => Set<PolicyHitLog>();
+    public DbSet<OutboundHttpLog> OutboundHttpLogs => Set<OutboundHttpLog>();
+    public DbSet<SystemEventLog> SystemEventLogs => Set<SystemEventLog>();
     public DbSet<UserSession> UserSessions => Set<UserSession>();
     public DbSet<StoredFile> Files => Set<StoredFile>();
     public DbSet<FileLink> FileLinks => Set<FileLink>();
@@ -46,8 +49,28 @@ public sealed partial class AppDbContext : IdentityDbContext<ApplicationUser, Ap
     public DbSet<SettingRevision> SettingRevisions => Set<SettingRevision>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ModuleState> ModuleStates => Set<ModuleState>();
+    public DbSet<ModuleAgentPolicy> ModuleAgentPolicies => Set<ModuleAgentPolicy>();
     public DbSet<AlertRule> AlertRules => Set<AlertRule>();
     public DbSet<AlertIncident> AlertIncidents => Set<AlertIncident>();
+    public DbSet<AgentProviderRecord> AgentProviders => Set<AgentProviderRecord>();
+    public DbSet<AgentSessionRecord> AgentSessions => Set<AgentSessionRecord>();
+    public DbSet<AgentMessageRecord> AgentMessages => Set<AgentMessageRecord>();
+    public DbSet<AgentMessageFeedbackRecord> AgentMessageFeedbacks => Set<AgentMessageFeedbackRecord>();
+    public DbSet<AgentSessionHistoryItemRecord> AgentSessionHistoryItems => Set<AgentSessionHistoryItemRecord>();
+    public DbSet<AgentAlertDiagnosisRecord> AgentAlertDiagnoses => Set<AgentAlertDiagnosisRecord>();
+    public DbSet<AgentMcpServerRecord> AgentMcpServers => Set<AgentMcpServerRecord>();
+    public DbSet<AgentOpsDigestRecord> AgentOpsDigests => Set<AgentOpsDigestRecord>();
+    public DbSet<AgentSkillRecord> AgentSkills => Set<AgentSkillRecord>();
+    public DbSet<AgentDefinitionRecord> AgentDefinitions => Set<AgentDefinitionRecord>();
+    public DbSet<AgentDefinitionRevisionRecord> AgentDefinitionRevisions => Set<AgentDefinitionRevisionRecord>();
+    public DbSet<AgentBackgroundRunRecord> AgentBackgroundRuns => Set<AgentBackgroundRunRecord>();
+    public DbSet<AgentRunEventRecord> AgentRunEvents => Set<AgentRunEventRecord>();
+    public DbSet<AgentWorkflowDefinitionRecord> AgentWorkflows => Set<AgentWorkflowDefinitionRecord>();
+    public DbSet<AgentWorkflowRunRecord> AgentWorkflowRuns => Set<AgentWorkflowRunRecord>();
+    public DbSet<AgentWorkflowCheckpointRecord> AgentWorkflowCheckpoints => Set<AgentWorkflowCheckpointRecord>();
+    public DbSet<AgentMemoryRecord> AgentMemories => Set<AgentMemoryRecord>();
+    public DbSet<AgentGuardrailRuleRecord> AgentGuardrailRules => Set<AgentGuardrailRuleRecord>();
+    public DbSet<AgentGuardrailLogRecord> AgentGuardrailLogs => Set<AgentGuardrailLogRecord>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

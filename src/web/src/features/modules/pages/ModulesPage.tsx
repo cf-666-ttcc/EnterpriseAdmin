@@ -18,6 +18,7 @@ import {
   LockOutlined,
   PoweroffOutlined,
   ReloadOutlined,
+  RobotOutlined,
   StopOutlined,
   SyncOutlined,
   WarningOutlined,
@@ -37,6 +38,8 @@ import {
   ModuleTogglePreviewModal,
   type PendingModuleToggleTarget,
 } from '../components/ModuleTogglePreviewModal';
+import { ModuleAgentPolicyDrawer } from '../components/ModuleAgentPolicyDrawer';
+import { agentsKeys } from '@/features/agents/api/queryKeys';
 import { MODULE_BUTTON_CODES } from '../constants/buttonCodes';
 import { modulesKeys } from '../api/queryKeys';
 import type {
@@ -73,6 +76,7 @@ export const ModulesPage: React.FC = () => {
     hasPermission('modules.manage') && hasButton(MODULE_BUTTON_CODES.MANAGE);
 
   const [target, setTarget] = useState<PendingModuleToggleTarget | null>(null);
+  const [aiPolicyTarget, setAiPolicyTarget] = useState<ModuleStatusDto | null>(null);
   const prevDrainingRef = useRef<Set<string>>(new Set());
 
   const syncAfterModuleChange = useCallback(async () => {
@@ -85,6 +89,8 @@ export const ModulesPage: React.FC = () => {
       qc.invalidateQueries({ queryKey: filesKeys.all }),
       qc.invalidateQueries({ queryKey: settingsKeys.all }),
       qc.invalidateQueries({ queryKey: brandKeys.public }),
+      qc.invalidateQueries({ queryKey: agentsKeys.catalog }),
+      qc.invalidateQueries({ queryKey: agentsKeys.toolingCatalog }),
     ]);
   }, [qc, refreshUser]);
 
@@ -233,6 +239,58 @@ export const ModulesPage: React.FC = () => {
           ),
       },
       {
+        title: t('modules.colAiCapability'),
+        key: 'aiCapability',
+        width: 210,
+        render: (_, record) => {
+          const cap = record.agentCapability;
+          if (!cap) return '-';
+          const totalTools = cap.readToolCount + cap.writeToolCount;
+          return (
+            <Space orientation="vertical" size={2}>
+              <Space size={4} wrap>
+                <Tag
+                  color={cap.isAiEnabled ? 'geekblue' : 'default'}
+                  icon={<RobotOutlined />}
+                  data-testid={`module-ai-status-${record.key}`}
+                >
+                  {cap.isAiEnabled ? t('modules.aiStatusEnabled') : t('modules.aiStatusDisabled')}
+                </Tag>
+                {cap.disabledToolCount > 0 && (
+                  <Tag color="warning">
+                    {t('modules.aiKilledToolsBadge', { count: cap.disabledToolCount })}
+                  </Tag>
+                )}
+                {cap.promptInjectionMode === 'Disabled' ? (
+                  <Tag color="default">{t('modules.aiPromptDisabledTag')}</Tag>
+                ) : cap.hasCustomPrompt ? (
+                  <Tag color="purple" data-testid={`module-ai-prompt-${record.key}`}>
+                    {t('modules.aiPromptCustomTag')}
+                  </Tag>
+                ) : cap.hasPromptGuidance ? (
+                  <Tag color="cyan" data-testid={`module-ai-prompt-${record.key}`}>
+                    {t('modules.aiPromptDefaultTag')}
+                  </Tag>
+                ) : null}
+              </Space>
+              {totalTools > 0 ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t('modules.aiToolSummary', {
+                    active: cap.activeToolCount,
+                    total: totalTools,
+                    write: cap.writeToolCount,
+                  })}
+                </Typography.Text>
+              ) : (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {t('modules.aiCopilotOnly')}
+                </Typography.Text>
+              )}
+            </Space>
+          );
+        },
+      },
+      {
         title: t('modules.colLastChange'),
         key: 'lastChange',
         width: 210,
@@ -255,14 +313,29 @@ export const ModulesPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 140,
+        width: 190,
         fixed: 'right',
         render: (_, record) => {
+          const aiConfigButton = canManage ? (
+            <Button
+              type="link"
+              size="small"
+              icon={<RobotOutlined />}
+              data-testid={`module-ai-config-${record.key}`}
+              onClick={() => setAiPolicyTarget(record)}
+            >
+              {t('modules.actionConfigureAi')}
+            </Button>
+          ) : null;
+
           if (record.isRequired) {
             return (
-              <Tag icon={<LockOutlined />} data-testid={`module-readonly-${record.key}`}>
-                {t('modules.coreReadonly')}
-              </Tag>
+              <Space size={4}>
+                {aiConfigButton}
+                <Tag icon={<LockOutlined />} data-testid={`module-readonly-${record.key}`}>
+                  {t('modules.coreReadonly')}
+                </Tag>
+              </Space>
             );
           }
           if (!canManage) return null;
@@ -275,6 +348,7 @@ export const ModulesPage: React.FC = () => {
 
           return (
             <Space size={4}>
+              {aiConfigButton}
               {canDisable && (
                 <Button
                   type="link"
@@ -348,6 +422,13 @@ export const ModulesPage: React.FC = () => {
             onChanged={syncAfterModuleChange}
           />
         )}
+
+        <ModuleAgentPolicyDrawer
+          module={aiPolicyTarget}
+          moduleName={moduleName}
+          canManage={canManage}
+          onClose={() => setAiPolicyTarget(null)}
+        />
       </div>
     </PageContainer>
   );

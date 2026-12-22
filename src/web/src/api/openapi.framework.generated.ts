@@ -1372,6 +1372,46 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/v1/me/auth-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfPersonalAuthHistoryItemDto"];
+                        "application/json": components["schemas"]["PagedResultOfPersonalAuthHistoryItemDto"];
+                        "text/json": components["schemas"]["PagedResultOfPersonalAuthHistoryItemDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/menus/tree": {
         parameters: {
             query?: never;
@@ -2332,8 +2372,9 @@ export interface paths {
                     departmentId?: string;
                     positionId?: string;
                     isActive?: boolean;
-                    isLockedOut?: boolean;
                     keyword?: string;
+                    isLockedOut?: boolean;
+                    currentUserId?: string;
                 };
                 header?: never;
                 path?: never;
@@ -3191,6 +3232,682 @@ export interface paths {
                 };
             };
         };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/modules/{key}/agent-policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） modules.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ModuleAgentPolicyDto"];
+                        "application/json": components["schemas"]["ModuleAgentPolicyDto"];
+                        "text/json": components["schemas"]["ModuleAgentPolicyDto"];
+                    };
+                };
+            };
+        };
+        /** @description 所需权限（任一） modules.manage。数据范围按具体操作校验。 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["UpdateModuleAgentPolicyRequest"];
+                    "text/json": null | components["schemas"]["UpdateModuleAgentPolicyRequest"];
+                    "application/*+json": null | components["schemas"]["UpdateModuleAgentPolicyRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ModuleAgentPolicyDto"];
+                        "application/json": components["schemas"]["ModuleAgentPolicyDto"];
+                        "text/json": components["schemas"]["ModuleAgentPolicyDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    method?: string;
+                    path?: string;
+                    statusCode?: number;
+                    isSlow?: boolean;
+                    actorId?: string;
+                    sessionId?: string;
+                    clientIp?: string;
+                    traceId?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfAccessLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfAccessLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfAccessLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    action?: string;
+                    moduleKey?: string;
+                    traceId?: string;
+                    actorId?: string;
+                    actorName?: string;
+                    resourceType?: string;
+                    resourceId?: string;
+                    outcome?: string;
+                    clientIp?: string;
+                    sessionId?: string;
+                    keyword?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfOperationLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfOperationLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfOperationLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/operations/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） logging.export。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["OperationLogExportRequest"];
+                    "text/json": components["schemas"]["OperationLogExportRequest"];
+                    "application/*+json": components["schemas"]["OperationLogExportRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LogExportJobAcceptedDto"];
+                        "application/json": components["schemas"]["LogExportJobAcceptedDto"];
+                        "text/json": components["schemas"]["LogExportJobAcceptedDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    userName?: string;
+                    eventType?: string;
+                    isSuccess?: boolean;
+                    actorId?: string;
+                    sessionId?: string;
+                    clientIp?: string;
+                    traceId?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfAuthLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfAuthLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfAuthLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    source?: string;
+                    severity?: string;
+                    exceptionType?: string;
+                    keyword?: string;
+                    traceId?: string;
+                    actorId?: string;
+                    clientIp?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfExceptionLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfExceptionLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfExceptionLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/data-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    entityType?: string;
+                    tableName?: string;
+                    entityId?: string;
+                    operation?: string;
+                    traceId?: string;
+                    actorId?: string;
+                    clientIp?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfDataChangeLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfDataChangeLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfDataChangeLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/field-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    changeLogId?: string;
+                    entityType?: string;
+                    entityId?: string;
+                    fieldName?: string;
+                    operation?: string;
+                    traceId?: string;
+                    actorId?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfFieldChangeLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfFieldChangeLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfFieldChangeLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/permission-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    changeCategory?: string;
+                    operation?: string;
+                    targetType?: string;
+                    targetId?: string;
+                    permissionCode?: string;
+                    traceId?: string;
+                    actorId?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfPermissionChangeLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfPermissionChangeLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfPermissionChangeLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/policy-hits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    policyType?: string;
+                    decision?: string;
+                    dataScopeType?: string;
+                    policyName?: string;
+                    traceId?: string;
+                    actorId?: string;
+                    clientIp?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfPolicyHitLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfPolicyHitLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfPolicyHitLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/outbound-http": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    clientName?: string;
+                    targetHost?: string;
+                    statusCode?: number;
+                    isSuccess?: boolean;
+                    traceId?: string;
+                    actorId?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfOutboundHttpLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfOutboundHttpLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfOutboundHttpLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/system-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    eventCategory?: string;
+                    eventName?: string;
+                    direction?: string;
+                    status?: string;
+                    keyword?: string;
+                    traceId?: string;
+                    actorId?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    page?: number;
+                    pageSize?: number;
+                    cursor?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfSystemEventLogDto"];
+                        "application/json": components["schemas"]["PagedResultOfSystemEventLogDto"];
+                        "text/json": components["schemas"]["PagedResultOfSystemEventLogDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logging/correlate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） logging.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    traceId?: string;
+                    userId?: string;
+                    sessionId?: string;
+                    clientIp?: string;
+                    fromUtc?: string;
+                    toUtc?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["LogCorrelationResultDto"];
+                        "application/json": components["schemas"]["LogCorrelationResultDto"];
+                        "text/json": components["schemas"]["LogCorrelationResultDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -4764,350 +5481,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/audit-events": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                    action?: string;
-                    traceId?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
-                    cursor?: string;
-                    actorId?: string;
-                    actorName?: string;
-                    resourceType?: string;
-                    resourceId?: string;
-                    outcome?: string;
-                    clientIp?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["PagedResultOfAuditEventDto"];
-                        "application/json": components["schemas"]["PagedResultOfAuditEventDto"];
-                        "text/json": components["schemas"]["PagedResultOfAuditEventDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/audit-events/exports": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ExportAuditEventsRequest"];
-                    "text/json": components["schemas"]["ExportAuditEventsRequest"];
-                    "application/*+json": components["schemas"]["ExportAuditEventsRequest"];
-                };
-            };
-            responses: {
-                /** @description Accepted */
-                202: {
-                    headers: {
-                        /** @description 任务状态地址，与 statusUrl 一致 */
-                        Location: string;
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["EnqueuedJobResponse"];
-                        "application/json": components["schemas"]["EnqueuedJobResponse"];
-                        "text/json": components["schemas"]["EnqueuedJobResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/audit-events/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["AuditEventDto"];
-                        "application/json": components["schemas"]["AuditEventDto"];
-                        "text/json": components["schemas"]["AuditEventDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/audit-events/{id}/detail": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["AuditEventDetailDto"];
-                        "application/json": components["schemas"]["AuditEventDetailDto"];
-                        "text/json": components["schemas"]["AuditEventDetailDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/audit-events/lookup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: {
-                    refType?: string;
-                    refId?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["AuditEventDetailDto"];
-                        "application/json": components["schemas"]["AuditEventDetailDto"];
-                        "text/json": components["schemas"]["AuditEventDetailDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/login-logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                    userName?: string;
-                    userId?: string;
-                    eventType?: string;
-                    clientIp?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["PagedResultOfLoginLogDto"];
-                        "application/json": components["schemas"]["PagedResultOfLoginLogDto"];
-                        "text/json": components["schemas"]["PagedResultOfLoginLogDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/login-logs/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["LoginLogSummaryDto"];
-                        "application/json": components["schemas"]["LoginLogSummaryDto"];
-                        "text/json": components["schemas"]["LoginLogSummaryDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/login-logs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["PagedResultOfLoginLogDto"];
-                        "application/json": components["schemas"]["PagedResultOfLoginLogDto"];
-                        "text/json": components["schemas"]["PagedResultOfLoginLogDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/announcements": {
         parameters: {
             query?: never;
@@ -5661,63 +6034,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/exceptions": {
+    "/api/v1/agents/definitions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                    source?: string;
-                    exceptionType?: string;
-                    path?: string;
-                    statusCode?: number;
-                    traceId?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
-                    severity?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["PagedResultOfExceptionLogDto"];
-                        "application/json": components["schemas"]["PagedResultOfExceptionLogDto"];
-                        "text/json": components["schemas"]["PagedResultOfExceptionLogDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/logs/exceptions/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -5733,82 +6057,62 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["ExceptionLogSummaryDto"];
-                        "application/json": components["schemas"]["ExceptionLogSummaryDto"];
-                        "text/json": components["schemas"]["ExceptionLogSummaryDto"];
+                        "text/plain": components["schemas"]["AgentDefinitionSummaryDto"][];
+                        "application/json": components["schemas"]["AgentDefinitionSummaryDto"][];
+                        "text/json": components["schemas"]["AgentDefinitionSummaryDto"][];
                     };
                 };
             };
         };
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/logs/exceptions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
             parameters: {
                 query?: never;
                 header?: never;
-                path: {
-                    id: string;
-                };
+                path?: never;
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAgentDefinitionRequest"];
+                    "text/json": components["schemas"]["CreateAgentDefinitionRequest"];
+                    "application/*+json": components["schemas"]["CreateAgentDefinitionRequest"];
+                };
+            };
             responses: {
-                /** @description OK */
-                200: {
+                /** @description Created */
+                201: {
                     headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["ExceptionLogDto"];
-                        "application/json": components["schemas"]["ExceptionLogDto"];
-                        "text/json": components["schemas"]["ExceptionLogDto"];
+                        "text/plain": components["schemas"]["AgentDefinitionDetailDto"];
+                        "application/json": components["schemas"]["AgentDefinitionDetailDto"];
+                        "text/json": components["schemas"]["AgentDefinitionDetailDto"];
                     };
                 };
             };
         };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/diffs": {
+    "/api/v1/agents/definitions/tooling-catalog": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                    entityType?: string;
-                    entityId?: string;
-                    operation?: string;
-                    actorName?: string;
-                    traceId?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
-                };
+                query?: never;
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -5821,9 +6125,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["PagedResultOfDataDiffLogDto"];
-                        "application/json": components["schemas"]["PagedResultOfDataDiffLogDto"];
-                        "text/json": components["schemas"]["PagedResultOfDataDiffLogDto"];
+                        "text/plain": components["schemas"]["AgentToolingCatalogResponseDto"];
+                        "application/json": components["schemas"]["AgentToolingCatalogResponseDto"];
+                        "text/json": components["schemas"]["AgentToolingCatalogResponseDto"];
                     };
                 };
             };
@@ -5836,14 +6140,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/diffs/{id}": {
+    "/api/v1/agents/definitions/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -5861,9 +6165,193 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["DataDiffLogDto"];
-                        "application/json": components["schemas"]["DataDiffLogDto"];
-                        "text/json": components["schemas"]["DataDiffLogDto"];
+                        "text/plain": components["schemas"]["AgentDefinitionDetailDto"];
+                        "application/json": components["schemas"]["AgentDefinitionDetailDto"];
+                        "text/json": components["schemas"]["AgentDefinitionDetailDto"];
+                    };
+                };
+            };
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentDefinitionRequest"];
+                    "text/json": components["schemas"]["UpdateAgentDefinitionRequest"];
+                    "application/*+json": components["schemas"]["UpdateAgentDefinitionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentDefinitionDetailDto"];
+                        "application/json": components["schemas"]["AgentDefinitionDetailDto"];
+                        "text/json": components["schemas"]["AgentDefinitionDetailDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/definitions/{id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CloneAgentDefinitionRequest"];
+                    "text/json": null | components["schemas"]["CloneAgentDefinitionRequest"];
+                    "application/*+json": null | components["schemas"]["CloneAgentDefinitionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentDefinitionDetailDto"];
+                        "application/json": components["schemas"]["AgentDefinitionDetailDto"];
+                        "text/json": components["schemas"]["AgentDefinitionDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/definitions/{id}/reset-builtin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResetAgentDefinitionRequest"];
+                    "text/json": components["schemas"]["ResetAgentDefinitionRequest"];
+                    "application/*+json": components["schemas"]["ResetAgentDefinitionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentDefinitionDetailDto"];
+                        "application/json": components["schemas"]["AgentDefinitionDetailDto"];
+                        "text/json": components["schemas"]["AgentDefinitionDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/definitions/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentDefinitionRevisionDto"][];
+                        "application/json": components["schemas"]["AgentDefinitionRevisionDto"][];
+                        "text/json": components["schemas"]["AgentDefinitionRevisionDto"][];
                     };
                 };
             };
@@ -5876,28 +6364,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/requests": {
+    "/api/v1/agents/definitions/{id}/revisions/{targetVersion}/rollback": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    targetVersion: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RollbackAgentDefinitionRequest"];
+                    "text/json": components["schemas"]["RollbackAgentDefinitionRequest"];
+                    "application/*+json": components["schemas"]["RollbackAgentDefinitionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentDefinitionDetailDto"];
+                        "application/json": components["schemas"]["AgentDefinitionDetailDto"];
+                        "text/json": components["schemas"]["AgentDefinitionDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/definitions/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentDefinitionExportDto"];
+                        "application/json": components["schemas"]["AgentDefinitionExportDto"];
+                        "text/json": components["schemas"]["AgentDefinitionExportDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/definitions/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportAgentDefinitionRequest"];
+                    "text/json": components["schemas"]["ImportAgentDefinitionRequest"];
+                    "application/*+json": components["schemas"]["ImportAgentDefinitionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ImportAgentDefinitionResponseDto"];
+                        "application/json": components["schemas"]["ImportAgentDefinitionResponseDto"];
+                        "text/json": components["schemas"]["ImportAgentDefinitionResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/digests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） monitoring.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
-                    page?: number;
-                    pageSize?: number;
-                    method?: string;
-                    path?: string;
-                    statusClass?: string;
-                    slowOnly?: boolean;
-                    actorName?: string;
-                    clientIp?: string;
-                    traceId?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
+                    limit?: number;
                 };
                 header?: never;
                 path?: never;
@@ -5911,9 +6520,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["PagedResultOfRequestLogDto"];
-                        "application/json": components["schemas"]["PagedResultOfRequestLogDto"];
-                        "text/json": components["schemas"]["PagedResultOfRequestLogDto"];
+                        "text/plain": components["schemas"]["AgentOpsDigestSummaryDto"][];
+                        "application/json": components["schemas"]["AgentOpsDigestSummaryDto"][];
+                        "text/json": components["schemas"]["AgentOpsDigestSummaryDto"][];
                     };
                 };
             };
@@ -5926,14 +6535,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/requests/summary": {
+    "/api/v1/agents/digests/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        /** @description 所需权限（任一） monitoring.read。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentOpsDigestDetailDto"];
+                        "application/json": components["schemas"]["AgentOpsDigestDetailDto"];
+                        "text/json": components["schemas"]["AgentOpsDigestDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/digests/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TriggerOpsDigestResponseDto"];
+                        "application/json": components["schemas"]["TriggerOpsDigestResponseDto"];
+                        "text/json": components["schemas"]["TriggerOpsDigestResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/guardrails/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -5949,9 +6638,191 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["RequestLogSummaryDto"];
-                        "application/json": components["schemas"]["RequestLogSummaryDto"];
-                        "text/json": components["schemas"]["RequestLogSummaryDto"];
+                        "text/plain": components["schemas"]["AgentGuardrailRuleDto"][];
+                        "application/json": components["schemas"]["AgentGuardrailRuleDto"][];
+                        "text/json": components["schemas"]["AgentGuardrailRuleDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAgentGuardrailRuleRequest"];
+                    "text/json": components["schemas"]["CreateAgentGuardrailRuleRequest"];
+                    "application/*+json": components["schemas"]["CreateAgentGuardrailRuleRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentGuardrailRuleDto"];
+                        "application/json": components["schemas"]["AgentGuardrailRuleDto"];
+                        "text/json": components["schemas"]["AgentGuardrailRuleDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/guardrails/rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentGuardrailRuleRequest"];
+                    "text/json": components["schemas"]["UpdateAgentGuardrailRuleRequest"];
+                    "application/*+json": components["schemas"]["UpdateAgentGuardrailRuleRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentGuardrailRuleDto"];
+                        "application/json": components["schemas"]["AgentGuardrailRuleDto"];
+                        "text/json": components["schemas"]["AgentGuardrailRuleDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/guardrails/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EvaluateAgentGuardrailRequest"];
+                    "text/json": components["schemas"]["EvaluateAgentGuardrailRequest"];
+                    "application/*+json": components["schemas"]["EvaluateAgentGuardrailRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["EvaluateAgentGuardrailResponseDto"];
+                        "application/json": components["schemas"]["EvaluateAgentGuardrailResponseDto"];
+                        "text/json": components["schemas"]["EvaluateAgentGuardrailResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/guardrails/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    phase?: string;
+                    verdict?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentGuardrailLogDto"][];
+                        "application/json": components["schemas"]["AgentGuardrailLogDto"][];
+                        "text/json": components["schemas"]["AgentGuardrailLogDto"][];
                     };
                 };
             };
@@ -5964,26 +6835,651 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/messages": {
+    "/api/v1/agents/knowledge/status": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
-                    page?: number;
-                    pageSize?: number;
-                    channel?: string;
-                    status?: string;
+                    refresh?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentVectorStoreStatusDto"];
+                        "application/json": components["schemas"]["AgentVectorStoreStatusDto"];
+                        "text/json": components["schemas"]["AgentVectorStoreStatusDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/knowledge/collections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentKnowledgeCollectionDto"][];
+                        "application/json": components["schemas"]["AgentKnowledgeCollectionDto"][];
+                        "text/json": components["schemas"]["AgentKnowledgeCollectionDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAgentKnowledgeCollectionRequest"];
+                    "text/json": components["schemas"]["CreateAgentKnowledgeCollectionRequest"];
+                    "application/*+json": components["schemas"]["CreateAgentKnowledgeCollectionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentKnowledgeCollectionDto"];
+                        "application/json": components["schemas"]["AgentKnowledgeCollectionDto"];
+                        "text/json": components["schemas"]["AgentKnowledgeCollectionDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/knowledge/collections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentKnowledgeCollectionRequest"];
+                    "text/json": components["schemas"]["UpdateAgentKnowledgeCollectionRequest"];
+                    "application/*+json": components["schemas"]["UpdateAgentKnowledgeCollectionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentKnowledgeCollectionDto"];
+                        "application/json": components["schemas"]["AgentKnowledgeCollectionDto"];
+                        "text/json": components["schemas"]["AgentKnowledgeCollectionDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/knowledge/collections/{collectionId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    collectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentKnowledgeDocumentDto"][];
+                        "application/json": components["schemas"]["AgentKnowledgeDocumentDto"][];
+                        "text/json": components["schemas"]["AgentKnowledgeDocumentDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    collectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["IngestAgentKnowledgeDocumentRequest"];
+                    "text/json": components["schemas"]["IngestAgentKnowledgeDocumentRequest"];
+                    "application/*+json": components["schemas"]["IngestAgentKnowledgeDocumentRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentKnowledgeDocumentDto"];
+                        "application/json": components["schemas"]["AgentKnowledgeDocumentDto"];
+                        "text/json": components["schemas"]["AgentKnowledgeDocumentDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/knowledge/collections/{collectionId}/documents/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    collectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "multipart/form-data": {
+                        file?: components["schemas"]["IFormFile"];
+                    } & {
+                        title?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentKnowledgeDocumentDto"];
+                        "application/json": components["schemas"]["AgentKnowledgeDocumentDto"];
+                        "text/json": components["schemas"]["AgentKnowledgeDocumentDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/knowledge/documents/{documentId}/chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    documentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentKnowledgeChunkDto"][];
+                        "application/json": components["schemas"]["AgentKnowledgeChunkDto"][];
+                        "text/json": components["schemas"]["AgentKnowledgeChunkDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/knowledge/documents/{documentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    documentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/knowledge/collections/{collectionId}/sync-diagnoses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    collectionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SyncKnowledgeDiagnosesResponseDto"];
+                        "application/json": components["schemas"]["SyncKnowledgeDiagnosesResponseDto"];
+                        "text/json": components["schemas"]["SyncKnowledgeDiagnosesResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/knowledge/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AgentKnowledgeSearchRequest"];
+                    "text/json": components["schemas"]["AgentKnowledgeSearchRequest"];
+                    "application/*+json": components["schemas"]["AgentKnowledgeSearchRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentKnowledgeSearchHitDto"][];
+                        "application/json": components["schemas"]["AgentKnowledgeSearchHitDto"][];
+                        "text/json": components["schemas"]["AgentKnowledgeSearchHitDto"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentMcpServerDto"][];
+                        "application/json": components["schemas"]["AgentMcpServerDto"][];
+                        "text/json": components["schemas"]["AgentMcpServerDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAgentMcpServerRequest"];
+                    "text/json": components["schemas"]["CreateAgentMcpServerRequest"];
+                    "application/*+json": components["schemas"]["CreateAgentMcpServerRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentMcpServerDto"];
+                        "application/json": components["schemas"]["AgentMcpServerDto"];
+                        "text/json": components["schemas"]["AgentMcpServerDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/mcp-servers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentMcpServerRequest"];
+                    "text/json": components["schemas"]["UpdateAgentMcpServerRequest"];
+                    "application/*+json": components["schemas"]["UpdateAgentMcpServerRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentMcpServerDto"];
+                        "application/json": components["schemas"]["AgentMcpServerDto"];
+                        "text/json": components["schemas"]["AgentMcpServerDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/agents/mcp-servers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TestAgentMcpServerResponseDto"];
+                        "application/json": components["schemas"]["TestAgentMcpServerResponseDto"];
+                        "text/json": components["schemas"]["TestAgentMcpServerResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/memories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    scope?: string;
                     category?: string;
+                    moduleKey?: string;
                     keyword?: string;
-                    traceId?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
                 };
                 header?: never;
                 path?: never;
@@ -5997,29 +7493,125 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["PagedResultOfMessageLogDto"];
-                        "application/json": components["schemas"]["PagedResultOfMessageLogDto"];
-                        "text/json": components["schemas"]["PagedResultOfMessageLogDto"];
+                        "text/plain": components["schemas"]["AgentMemoryDto"][];
+                        "application/json": components["schemas"]["AgentMemoryDto"][];
+                        "text/json": components["schemas"]["AgentMemoryDto"][];
                     };
                 };
             };
         };
         put?: never;
-        post?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAgentMemoryRequest"];
+                    "text/json": components["schemas"]["CreateAgentMemoryRequest"];
+                    "application/*+json": components["schemas"]["CreateAgentMemoryRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentMemoryDto"];
+                        "application/json": components["schemas"]["AgentMemoryDto"];
+                        "text/json": components["schemas"]["AgentMemoryDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/messages/summary": {
+    "/api/v1/agents/memories/{id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        get?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentMemoryRequest"];
+                    "text/json": components["schemas"]["UpdateAgentMemoryRequest"];
+                    "application/*+json": components["schemas"]["UpdateAgentMemoryRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentMemoryDto"];
+                        "application/json": components["schemas"]["AgentMemoryDto"];
+                        "text/json": components["schemas"]["AgentMemoryDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
@@ -6035,9 +7627,279 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["MessageLogSummaryDto"];
-                        "application/json": components["schemas"]["MessageLogSummaryDto"];
-                        "text/json": components["schemas"]["MessageLogSummaryDto"];
+                        "text/plain": components["schemas"]["AgentProviderDto"][];
+                        "application/json": components["schemas"]["AgentProviderDto"][];
+                        "text/json": components["schemas"]["AgentProviderDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAgentProviderRequest"];
+                    "text/json": components["schemas"]["CreateAgentProviderRequest"];
+                    "application/*+json": components["schemas"]["CreateAgentProviderRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentProviderDto"];
+                        "application/json": components["schemas"]["AgentProviderDto"];
+                        "text/json": components["schemas"]["AgentProviderDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/providers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentProviderRequest"];
+                    "text/json": components["schemas"]["UpdateAgentProviderRequest"];
+                    "application/*+json": components["schemas"]["UpdateAgentProviderRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentProviderDto"];
+                        "application/json": components["schemas"]["AgentProviderDto"];
+                        "text/json": components["schemas"]["AgentProviderDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/agents/providers/{id}/default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetDefaultAgentProviderRequest"];
+                    "text/json": components["schemas"]["SetDefaultAgentProviderRequest"];
+                    "application/*+json": components["schemas"]["SetDefaultAgentProviderRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentProviderDto"];
+                        "application/json": components["schemas"]["AgentProviderDto"];
+                        "text/json": components["schemas"]["AgentProviderDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/providers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["TestAgentProviderRequest"];
+                    "text/json": null | components["schemas"]["TestAgentProviderRequest"];
+                    "application/*+json": null | components["schemas"]["TestAgentProviderRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TestAgentProviderResponseDto"];
+                        "application/json": components["schemas"]["TestAgentProviderResponseDto"];
+                        "text/json": components["schemas"]["TestAgentProviderResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/providers/models/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DiscoverAgentProviderModelsRequest"];
+                    "text/json": components["schemas"]["DiscoverAgentProviderModelsRequest"];
+                    "application/*+json": components["schemas"]["DiscoverAgentProviderModelsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["DiscoverAgentProviderModelsResponseDto"];
+                        "application/json": components["schemas"]["DiscoverAgentProviderModelsResponseDto"];
+                        "text/json": components["schemas"]["DiscoverAgentProviderModelsResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentCatalogResponseDto"];
+                        "application/json": components["schemas"]["AgentCatalogResponseDto"];
+                        "text/json": components["schemas"]["AgentCatalogResponseDto"];
                     };
                 };
             };
@@ -6050,27 +7912,19 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/events": {
+    "/api/v1/agents/usage": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: {
-                    page?: number;
-                    pageSize?: number;
-                    eventType?: string;
-                    direction?: string;
-                    status?: string;
-                    eventName?: string;
-                    sourceModule?: string;
-                    traceId?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
+                    days?: number;
+                    scope?: string;
                 };
                 header?: never;
                 path?: never;
@@ -6084,9 +7938,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["PagedResultOfEventLogDto"];
-                        "application/json": components["schemas"]["PagedResultOfEventLogDto"];
-                        "text/json": components["schemas"]["PagedResultOfEventLogDto"];
+                        "text/plain": components["schemas"]["AgentUsageSummaryDto"];
+                        "application/json": components["schemas"]["AgentUsageSummaryDto"];
+                        "text/json": components["schemas"]["AgentUsageSummaryDto"];
                     };
                 };
             };
@@ -6099,145 +7953,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/logs/events/summary": {
+    "/api/v1/agents/alert-diagnoses/{alertId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["EventLogSummaryDto"];
-                        "application/json": components["schemas"]["EventLogSummaryDto"];
-                        "text/json": components["schemas"]["EventLogSummaryDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/logs/files": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: {
-                    page?: number;
-                    pageSize?: number;
-                    action?: string;
-                    outcome?: string;
-                    fileName?: string;
-                    purpose?: string;
-                    actorName?: string;
-                    traceId?: string;
-                    fromUtc?: string;
-                    toUtc?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["PagedResultOfFileLogDto"];
-                        "application/json": components["schemas"]["PagedResultOfFileLogDto"];
-                        "text/json": components["schemas"]["PagedResultOfFileLogDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/logs/files/summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "text/plain": components["schemas"]["FileLogSummaryDto"];
-                        "application/json": components["schemas"]["FileLogSummaryDto"];
-                        "text/json": components["schemas"]["FileLogSummaryDto"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/logs/trace/{traceId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description 所需权限（任一） audit.read。数据范围按具体操作校验。 */
+        /** @description 所需权限（任一） monitoring.read。数据范围按具体操作校验。 */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    traceId: string;
+                    alertId: string;
                 };
                 cookie?: never;
             };
@@ -6249,15 +7978,1718 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["TraceTimelineDto"];
-                        "application/json": components["schemas"]["TraceTimelineDto"];
-                        "text/json": components["schemas"]["TraceTimelineDto"];
+                        "text/plain": components["schemas"]["AgentAlertDiagnosisDto"][];
+                        "application/json": components["schemas"]["AgentAlertDiagnosisDto"][];
+                        "text/json": components["schemas"]["AgentAlertDiagnosisDto"][];
                     };
                 };
             };
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/alert-diagnoses/{alertId}/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    alertId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["TriggerAlertDiagnosisResponseDto"];
+                        "application/json": components["schemas"]["TriggerAlertDiagnosisResponseDto"];
+                        "text/json": components["schemas"]["TriggerAlertDiagnosisResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSessionSummaryDto"][];
+                        "application/json": components["schemas"]["AgentSessionSummaryDto"][];
+                        "text/json": components["schemas"]["AgentSessionSummaryDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CreateAgentSessionRequest"];
+                    "text/json": null | components["schemas"]["CreateAgentSessionRequest"];
+                    "application/*+json": null | components["schemas"]["CreateAgentSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSessionDetailDto"];
+                        "application/json": components["schemas"]["AgentSessionDetailDto"];
+                        "text/json": components["schemas"]["AgentSessionDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSessionDetailDto"];
+                        "application/json": components["schemas"]["AgentSessionDetailDto"];
+                        "text/json": components["schemas"]["AgentSessionDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RenameAgentSessionRequest"];
+                    "text/json": components["schemas"]["RenameAgentSessionRequest"];
+                    "application/*+json": components["schemas"]["RenameAgentSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSessionSummaryDto"];
+                        "application/json": components["schemas"]["AgentSessionSummaryDto"];
+                        "text/json": components["schemas"]["AgentSessionSummaryDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    beforeMessageId?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSessionMessagesPageDto"];
+                        "application/json": components["schemas"]["AgentSessionMessagesPageDto"];
+                        "text/json": components["schemas"]["AgentSessionMessagesPageDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/active-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SwitchAgentBranchRequest"];
+                    "text/json": components["schemas"]["SwitchAgentBranchRequest"];
+                    "application/*+json": components["schemas"]["SwitchAgentBranchRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSessionDetailDto"];
+                        "application/json": components["schemas"]["AgentSessionDetailDto"];
+                        "text/json": components["schemas"]["AgentSessionDetailDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/messages/{messageId}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubmitAgentMessageFeedbackRequest"];
+                    "text/json": components["schemas"]["SubmitAgentMessageFeedbackRequest"];
+                    "application/*+json": components["schemas"]["SubmitAgentMessageFeedbackRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentMessageFeedbackDto"];
+                        "application/json": components["schemas"]["AgentMessageFeedbackDto"];
+                        "text/json": components["schemas"]["AgentMessageFeedbackDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/messages/{messageId}/reload-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["ReloadAgentMessageRequest"];
+                    "text/json": null | components["schemas"]["ReloadAgentMessageRequest"];
+                    "application/*+json": null | components["schemas"]["ReloadAgentMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/messages/{messageId}/edit-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    messageId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["EditAgentMessageRequest"];
+                    "text/json": components["schemas"]["EditAgentMessageRequest"];
+                    "application/*+json": components["schemas"]["EditAgentMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SwitchAgentSessionModelRequest"];
+                    "text/json": components["schemas"]["SwitchAgentSessionModelRequest"];
+                    "application/*+json": components["schemas"]["SwitchAgentSessionModelRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSessionDetailDto"];
+                        "application/json": components["schemas"]["AgentSessionDetailDto"];
+                        "text/json": components["schemas"]["AgentSessionDetailDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SwitchAgentSessionModeRequest"];
+                    "text/json": components["schemas"]["SwitchAgentSessionModeRequest"];
+                    "application/*+json": components["schemas"]["SwitchAgentSessionModeRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSessionDetailDto"];
+                        "application/json": components["schemas"]["AgentSessionDetailDto"];
+                        "text/json": components["schemas"]["AgentSessionDetailDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/messages/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SendAgentMessageRequest"];
+                    "text/json": components["schemas"]["SendAgentMessageRequest"];
+                    "application/*+json": components["schemas"]["SendAgentMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": unknown;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/messages/stream-with-attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/x-www-form-urlencoded": {
+                        message?: string;
+                    } & {
+                        rowVersion?: string;
+                    } & {
+                        files?: components["schemas"]["IFormFile"][];
+                    } & {
+                        reasoningEffort?: string;
+                    } & {
+                        pageContextJson?: string;
+                    } & {
+                        agentMode?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": unknown;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/attachments/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    download?: boolean;
+                };
+                header?: never;
+                path: {
+                    id: string;
+                    fileId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/approvals/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubmitAgentApprovalRequest"];
+                    "text/json": components["schemas"]["SubmitAgentApprovalRequest"];
+                    "application/*+json": components["schemas"]["SubmitAgentApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": unknown;
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SendAgentMessageRequest"];
+                    "text/json": components["schemas"]["SendAgentMessageRequest"];
+                    "application/*+json": components["schemas"]["SendAgentMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/runs-with-attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/x-www-form-urlencoded": {
+                        message?: string;
+                    } & {
+                        rowVersion?: string;
+                    } & {
+                        files?: components["schemas"]["IFormFile"][];
+                    } & {
+                        reasoningEffort?: string;
+                    } & {
+                        pageContextJson?: string;
+                    } & {
+                        agentMode?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/approvals/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubmitAgentApprovalRequest"];
+                    "text/json": components["schemas"]["SubmitAgentApprovalRequest"];
+                    "application/*+json": components["schemas"]["SubmitAgentApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/sessions/{id}/active-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"];
+                    };
+                };
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"][];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"][];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/runs/{runId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentBackgroundRunDto"];
+                        "application/json": components["schemas"]["AgentBackgroundRunDto"];
+                        "text/json": components["schemas"]["AgentBackgroundRunDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/runs/{runId}/inject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["InjectRunMessageRequest"];
+                    "text/json": components["schemas"]["InjectRunMessageRequest"];
+                    "application/*+json": components["schemas"]["InjectRunMessageRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["InjectRunMessageResponseDto"];
+                        "application/json": components["schemas"]["InjectRunMessageResponseDto"];
+                        "text/json": components["schemas"]["InjectRunMessageResponseDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/runs/{runId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    afterSeq?: number;
+                };
+                header?: never;
+                path: {
+                    runId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": unknown;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/skills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSkillDto"][];
+                        "application/json": components["schemas"]["AgentSkillDto"][];
+                        "text/json": components["schemas"]["AgentSkillDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAgentSkillRequest"];
+                    "text/json": components["schemas"]["CreateAgentSkillRequest"];
+                    "application/*+json": components["schemas"]["CreateAgentSkillRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSkillDto"];
+                        "application/json": components["schemas"]["AgentSkillDto"];
+                        "text/json": components["schemas"]["AgentSkillDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/skills/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentSkillRequest"];
+                    "text/json": components["schemas"]["UpdateAgentSkillRequest"];
+                    "application/*+json": components["schemas"]["UpdateAgentSkillRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentSkillDto"];
+                        "application/json": components["schemas"]["AgentSkillDto"];
+                        "text/json": components["schemas"]["AgentSkillDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/agents/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    includeDisabled?: boolean;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowSummaryDto"][];
+                        "application/json": components["schemas"]["AgentWorkflowSummaryDto"][];
+                        "text/json": components["schemas"]["AgentWorkflowSummaryDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAgentWorkflowRequest"];
+                    "text/json": components["schemas"]["CreateAgentWorkflowRequest"];
+                    "application/*+json": components["schemas"]["CreateAgentWorkflowRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowDetailDto"];
+                        "application/json": components["schemas"]["AgentWorkflowDetailDto"];
+                        "text/json": components["schemas"]["AgentWorkflowDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/workflows/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowDetailDto"];
+                        "application/json": components["schemas"]["AgentWorkflowDetailDto"];
+                        "text/json": components["schemas"]["AgentWorkflowDetailDto"];
+                    };
+                };
+            };
+        };
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentWorkflowRequest"];
+                    "text/json": components["schemas"]["UpdateAgentWorkflowRequest"];
+                    "application/*+json": components["schemas"]["UpdateAgentWorkflowRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowDetailDto"];
+                        "application/json": components["schemas"]["AgentWorkflowDetailDto"];
+                        "text/json": components["schemas"]["AgentWorkflowDetailDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/workflows/{id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.manage。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["CloneAgentWorkflowRequest"];
+                    "text/json": null | components["schemas"]["CloneAgentWorkflowRequest"];
+                    "application/*+json": null | components["schemas"]["CloneAgentWorkflowRequest"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        /** @description 新资源地址 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowDetailDto"];
+                        "application/json": components["schemas"]["AgentWorkflowDetailDto"];
+                        "text/json": components["schemas"]["AgentWorkflowDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/workflows/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StartAgentWorkflowRunRequest"];
+                    "text/json": components["schemas"]["StartAgentWorkflowRunRequest"];
+                    "application/*+json": components["schemas"]["StartAgentWorkflowRunRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowRunDetailDto"];
+                        "application/json": components["schemas"]["AgentWorkflowRunDetailDto"];
+                        "text/json": components["schemas"]["AgentWorkflowRunDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/workflows/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: {
+                    workflowId?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowRunSummaryDto"][];
+                        "application/json": components["schemas"]["AgentWorkflowRunSummaryDto"][];
+                        "text/json": components["schemas"]["AgentWorkflowRunSummaryDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/workflows/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowRunDetailDto"];
+                        "application/json": components["schemas"]["AgentWorkflowRunDetailDto"];
+                        "text/json": components["schemas"]["AgentWorkflowRunDetailDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/workflows/runs/{runId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SubmitWorkflowApprovalRequest"];
+                    "text/json": components["schemas"]["SubmitWorkflowApprovalRequest"];
+                    "application/*+json": components["schemas"]["SubmitWorkflowApprovalRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowRunDetailDto"];
+                        "application/json": components["schemas"]["AgentWorkflowRunDetailDto"];
+                        "text/json": components["schemas"]["AgentWorkflowRunDetailDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/workflows/runs/{runId}/checkpoints/{checkpointId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description 所需权限（任一） agents.chat。数据范围按具体操作校验。 */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    runId: string;
+                    checkpointId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["ResumeWorkflowCheckpointRequest"];
+                    "text/json": null | components["schemas"]["ResumeWorkflowCheckpointRequest"];
+                    "application/*+json": null | components["schemas"]["ResumeWorkflowCheckpointRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        /** @description 任务状态地址，与 statusUrl 一致 */
+                        Location: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["AgentWorkflowRunDetailDto"];
+                        "application/json": components["schemas"]["AgentWorkflowRunDetailDto"];
+                        "text/json": components["schemas"]["AgentWorkflowRunDetailDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -6278,6 +9710,39 @@ export interface components {
             parentTitles: string[];
             isVisible: boolean;
         };
+        AccessLogDto: {
+            /** Format: uuid */
+            id: string;
+            traceId: string;
+            spanId: null | string;
+            httpMethod: string;
+            requestPath: string;
+            routeTemplate: null | string;
+            queryString: null | string;
+            /** Format: int32 */
+            statusCode: number;
+            /** Format: int64 */
+            durationMs: number;
+            isSlow: boolean;
+            /** Format: int64 */
+            requestBytes: null | number;
+            /** Format: int64 */
+            responseBytes: null | number;
+            referer: null | string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            ipLocation: null | string;
+            userAgent: null | string;
+            browser: null | string;
+            operatingSystem: null | string;
+            deviceType: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
         AcknowledgeAlertRequest: {
             note: null | string;
             rowVersion: string;
@@ -6290,6 +9755,1219 @@ export interface components {
             addedCount: number;
             /** Format: int32 */
             skippedCount: number;
+        };
+        AgentAlertDiagnosisDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            alertIncidentId: string;
+            triggerSource: string;
+            triggeredByName: null | string;
+            status: string;
+            providerNameSnapshot: null | string;
+            modelSnapshot: null | string;
+            summary: null | string;
+            probableRootCause: null | string;
+            confidence: null | string;
+            impactAssessment: null | string;
+            evidenceItems: string[];
+            recommendedActions: string[];
+            relatedTraceIds: string[];
+            errorCode: null | string;
+            errorMessage: null | string;
+            /** Format: int64 */
+            inputTokens: null | number;
+            /** Format: int64 */
+            outputTokens: null | number;
+            /** Format: int64 */
+            durationMs: null | number;
+            traceId: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            completedAtUtc: null | string;
+        };
+        AgentApprovalDecisionItem: {
+            requestId: string;
+            approved: boolean;
+            reason?: null | string;
+        };
+        AgentAttachmentMetaDto: {
+            fileName: string;
+            contentType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            kind: string;
+            sha256Prefix: string;
+            /** Format: uuid */
+            fileId?: null | string;
+        };
+        AgentBackgroundRunDto: {
+            /** Format: uuid */
+            id: string;
+            runKind: string;
+            /** Format: uuid */
+            sessionId: null | string;
+            /** Format: uuid */
+            workflowRunId: null | string;
+            /** Format: uuid */
+            userId: string;
+            userDisplayName: string;
+            agentName: string;
+            status: string;
+            /** Format: int32 */
+            lastEventSeq: number;
+            errorCode: null | string;
+            errorMessage: null | string;
+            traceId: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            startedAtUtc: null | string;
+            /** Format: date-time */
+            completedAtUtc: null | string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+        };
+        AgentBranchNodeDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            parentMessageId: null | string;
+            role: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        AgentCatalogItemDto: {
+            name: string;
+            displayName: string;
+            description: string;
+            suggestedPrompts: string[];
+            availableTools: components["schemas"]["AgentToolInfoDto"][];
+            /** @default RobotOutlined */
+            icon: string;
+            /** @default operations */
+            category: string;
+            /** @default true */
+            isBuiltIn: boolean;
+            /** Format: uuid */
+            defaultProviderId?: null | string;
+            defaultModel?: null | string;
+            defaultReasoningEffort?: null | string;
+            subAgentSlugs?: null | string[];
+            /** @default false */
+            isWorkflowAgent: boolean;
+            workflowPattern?: null | string;
+        };
+        AgentCatalogResponseDto: {
+            enabled: boolean;
+            isConfigured: boolean;
+            providerSource: string;
+            /** Format: uuid */
+            defaultProviderId: null | string;
+            defaultProviderName: null | string;
+            provider: string;
+            model: string;
+            endpointHost: null | string;
+            unconfiguredReason: null | string;
+            requireApprovalForWriteTools: boolean;
+            contextCompactionEnabled: boolean;
+            /** Format: int32 */
+            compactionTokenBudget: number;
+            autoDiagnoseAlerts: boolean;
+            outputRedactionEnabled: boolean;
+            /** Format: int64 */
+            dailyUserTokenBudget: number;
+            /** Format: int64 */
+            dailyGlobalTokenBudget: number;
+            /** Format: int32 */
+            enabledMcpServerCount: number;
+            /** Format: int32 */
+            enabledSkillCount: number;
+            providers: components["schemas"]["AgentProviderOptionDto"][];
+            agents: components["schemas"]["AgentCatalogItemDto"][];
+            modulePolicies?: null | {
+                [key: string]: components["schemas"]["AgentModuleCopilotPolicyDto"];
+            };
+            quickActions?: null | components["schemas"]["AgentQuickActionDto"][];
+            availableSkills?: null | components["schemas"]["AgentSkillSummaryDto"][];
+        };
+        AgentDefinitionDetailDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            displayName: string;
+            description: string;
+            icon: string;
+            category: string;
+            ownerModuleKey: null | string;
+            isBuiltIn: boolean;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            requiredPermission: null | string;
+            systemInstructions: string;
+            suggestedPrompts: string[];
+            /** Format: uuid */
+            defaultProviderId: null | string;
+            defaultProviderName: null | string;
+            defaultModel: null | string;
+            defaultReasoningEffort: null | string;
+            /** Format: double */
+            temperatureOverride: null | number;
+            /** Format: int32 */
+            maxOutputTokensOverride: null | number;
+            /** Format: int32 */
+            maxToolRoundsOverride: null | number;
+            builtinToolMode: string;
+            allowedBuiltinTools: string[];
+            mcpBindingMode: string;
+            allowedMcpServerIds: string[];
+            skillBindingMode: string;
+            allowedSkillIds: string[];
+            subAgentSlugs: string[];
+            allowHistoricalKnowledgeRag: boolean;
+            allowTodoTracking: boolean;
+            allowContextCompaction: boolean;
+            forceApprovalForWriteTools: boolean;
+            /** Format: int32 */
+            currentVersion: number;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+            /** @default None */
+            knowledgeBindingMode: string;
+            allowedKnowledgeCollectionIds?: null | string[];
+            /** @default BeforeAIInvoke */
+            knowledgeSearchMode: string;
+            /** @default true */
+            allowLongTermMemory: boolean;
+        };
+        AgentDefinitionExportDto: {
+            schemaVersion: string;
+            /** Format: date-time */
+            exportedAtUtc: string;
+            slug: string;
+            displayName: string;
+            description: string;
+            icon: string;
+            category: string;
+            requiredPermission: null | string;
+            systemInstructions: string;
+            suggestedPrompts: string[];
+            defaultProviderName: null | string;
+            defaultModel: null | string;
+            defaultReasoningEffort: null | string;
+            /** Format: double */
+            temperatureOverride: null | number;
+            /** Format: int32 */
+            maxOutputTokensOverride: null | number;
+            /** Format: int32 */
+            maxToolRoundsOverride: null | number;
+            builtinToolMode: string;
+            allowedBuiltinTools: string[];
+            mcpBindingMode: string;
+            allowedMcpServerSlugs: string[];
+            skillBindingMode: string;
+            allowedSkillSlugs: string[];
+            subAgentSlugs: string[];
+            allowHistoricalKnowledgeRag: boolean;
+            allowTodoTracking: boolean;
+            allowContextCompaction: boolean;
+            forceApprovalForWriteTools: boolean;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            /** @default None */
+            knowledgeBindingMode: string;
+            allowedKnowledgeCollectionSlugs?: null | string[];
+            /** @default BeforeAIInvoke */
+            knowledgeSearchMode: string;
+            /** @default true */
+            allowLongTermMemory: boolean;
+        };
+        AgentDefinitionRevisionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            version: number;
+            changeSummary: string;
+            /** Format: uuid */
+            operatorUserId: null | string;
+            operatorName: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            snapshot: components["schemas"]["AgentDefinitionSnapshotDto"];
+        };
+        AgentDefinitionSnapshotDto: {
+            slug: string;
+            displayName: string;
+            description: string;
+            icon: string;
+            category: string;
+            requiredPermission: null | string;
+            systemInstructions: string;
+            suggestedPrompts: string[];
+            /** Format: uuid */
+            defaultProviderId: null | string;
+            defaultModel: null | string;
+            defaultReasoningEffort: null | string;
+            /** Format: double */
+            temperatureOverride: null | number;
+            /** Format: int32 */
+            maxOutputTokensOverride: null | number;
+            /** Format: int32 */
+            maxToolRoundsOverride: null | number;
+            builtinToolMode: string;
+            allowedBuiltinTools: string[];
+            mcpBindingMode: string;
+            allowedMcpServerIds: string[];
+            skillBindingMode: string;
+            allowedSkillIds: string[];
+            subAgentSlugs: string[];
+            allowHistoricalKnowledgeRag: boolean;
+            allowTodoTracking: boolean;
+            allowContextCompaction: boolean;
+            forceApprovalForWriteTools: boolean;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            /** @default None */
+            knowledgeBindingMode: string;
+            allowedKnowledgeCollectionIds?: null | string[];
+            /** @default BeforeAIInvoke */
+            knowledgeSearchMode: string;
+            /** @default true */
+            allowLongTermMemory: boolean;
+        };
+        AgentDefinitionSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            displayName: string;
+            description: string;
+            icon: string;
+            category: string;
+            ownerModuleKey: null | string;
+            isBuiltIn: boolean;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            requiredPermission: null | string;
+            /** Format: uuid */
+            defaultProviderId: null | string;
+            defaultProviderName: null | string;
+            defaultModel: null | string;
+            defaultReasoningEffort: null | string;
+            builtinToolMode: string;
+            /** Format: int32 */
+            allowedBuiltinToolCount: number;
+            mcpBindingMode: string;
+            /** Format: int32 */
+            allowedMcpServerCount: number;
+            skillBindingMode: string;
+            /** Format: int32 */
+            allowedSkillCount: number;
+            /** Format: int32 */
+            subAgentCount: number;
+            /** Format: int32 */
+            sessionCount: number;
+            /** Format: int32 */
+            currentVersion: number;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+            /** @default None */
+            knowledgeBindingMode: string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            allowedKnowledgeCollectionCount: number;
+            /** @default true */
+            allowLongTermMemory: boolean;
+        };
+        AgentFollowUpSuggestionDto: {
+            title: string;
+            prompt: string;
+        };
+        AgentGuardrailArgumentAssertionDto: {
+            path: string;
+            operator: string;
+            value?: null | string;
+        };
+        AgentGuardrailConditionDto: {
+            /** @default all */
+            matchMode: string;
+            textRegex?: null | string;
+            keywords?: null | string[];
+            argumentAssertions?: null | components["schemas"]["AgentGuardrailArgumentAssertionDto"][];
+        };
+        AgentGuardrailLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            ruleId: null | string;
+            ruleNameSnapshot: string;
+            phase: string;
+            verdict: string;
+            enforcementMode: string;
+            wasEnforced: boolean;
+            /** Format: uuid */
+            userId: null | string;
+            userDisplayName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            agentName: string;
+            toolName: null | string;
+            matchedDetail: string;
+            traceId: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        AgentGuardrailRuleDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            phase: string;
+            targetAgentSlug: null | string;
+            toolNamePattern: null | string;
+            condition: components["schemas"]["AgentGuardrailConditionDto"];
+            verdict: string;
+            enforcementMode: string;
+            messageTemplate: null | string;
+            /** Format: int32 */
+            priority: number;
+            isBuiltIn: boolean;
+            isEnabled: boolean;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+        };
+        AgentKnowledgeChunkDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            chunkIndex: number;
+            content: string;
+            /** Format: int32 */
+            tokenCount: number;
+            hasEmbedding: boolean;
+            /** Format: int32 */
+            embeddingDimensions: number;
+        };
+        AgentKnowledgeCollectionDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            /** Format: uuid */
+            embeddingProviderId: null | string;
+            embeddingProviderName: null | string;
+            embeddingModel: string;
+            /** Format: int32 */
+            vectorDimensions: number;
+            /** Format: int32 */
+            chunkSize: number;
+            /** Format: int32 */
+            chunkOverlap: number;
+            requiredPermission: null | string;
+            /** Format: int32 */
+            documentCount: number;
+            /** Format: int32 */
+            chunkCount: number;
+            isEnabled: boolean;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+        };
+        AgentKnowledgeDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            collectionId: string;
+            title: string;
+            sourceType: string;
+            sourceUri: null | string;
+            contentHash: string;
+            status: string;
+            /** Format: int32 */
+            chunkCount: number;
+            errorMessage: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+        };
+        AgentKnowledgeOptionDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            isEnabled: boolean;
+            /** Format: int32 */
+            documentCount: number;
+            /** Format: int32 */
+            chunkCount: number;
+            requiredPermission: null | string;
+        };
+        AgentKnowledgeSearchHitDto: {
+            /** Format: uuid */
+            chunkId: string;
+            /** Format: uuid */
+            collectionId: string;
+            collectionSlug: string;
+            collectionName: string;
+            /** Format: uuid */
+            documentId: string;
+            documentTitle: string;
+            sourceType: string;
+            sourceUri: null | string;
+            /** Format: int32 */
+            chunkIndex: number;
+            content: string;
+            /** Format: int32 */
+            tokenCount: number;
+            /** Format: double */
+            vectorSimilarity: null | number;
+            /** Format: double */
+            keywordScore: null | number;
+            /** Format: double */
+            rrfScore: number;
+        };
+        AgentKnowledgeSearchRequest: {
+            query: string;
+            collectionIds?: null | string[];
+            /**
+             * Format: int32
+             * @default 6
+             */
+            topK: number;
+        };
+        AgentMagenticProgressEntryDto: {
+            /** Format: int32 */
+            round: number;
+            isRequestSatisfied: boolean;
+            isInLoop: boolean;
+            isProgressBeingMade: boolean;
+            nextSpeaker: string;
+            instructionOrQuestion: string;
+            /** Format: date-time */
+            recordedAtUtc: string;
+        };
+        AgentMcpDiscoveredToolDto: {
+            rawName: string;
+            namespacedName: string;
+            description: string;
+        };
+        AgentMcpOptionDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            isEnabled: boolean;
+            /** Format: int32 */
+            discoveredToolCount: number;
+            requiredPermission: null | string;
+        };
+        AgentMcpServerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            description: null | string;
+            transportType: string;
+            endpoint: string;
+            endpointHost: null | string;
+            authType: string;
+            authHeaderName: null | string;
+            hasAuthSecret: boolean;
+            authSecretMask: null | string;
+            allowedTools: string[];
+            readOnlyTools: string[];
+            requireApprovalForAllTools: boolean;
+            requiredPermission: null | string;
+            /** Format: int32 */
+            timeoutSeconds: number;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            discoveredTools: components["schemas"]["AgentMcpDiscoveredToolDto"][];
+            /** Format: date-time */
+            lastSyncedAtUtc: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+        };
+        AgentMemoryDto: {
+            /** Format: uuid */
+            id: string;
+            scope: string;
+            /** Format: uuid */
+            ownerUserId: null | string;
+            moduleKey: null | string;
+            requiredPermission: null | string;
+            category: string;
+            content: string;
+            keywords: string;
+            /** Format: uuid */
+            sourceSessionId: null | string;
+            /** Format: int32 */
+            importance: number;
+            isPinned: boolean;
+            /** Format: date-time */
+            lastAccessedAtUtc: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+        };
+        AgentMessageDto: {
+            /** Format: uuid */
+            id: string;
+            role: string;
+            content: string;
+            toolCalls: components["schemas"]["AgentToolCallTraceDto"][];
+            attachments: components["schemas"]["AgentAttachmentMetaDto"][];
+            providerNameSnapshot: null | string;
+            modelSnapshot: null | string;
+            traceId: string;
+            /** Format: int64 */
+            inputTokens: null | number;
+            /** Format: int64 */
+            outputTokens: null | number;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: uuid */
+            parentMessageId?: null | string;
+            /** @default completed */
+            status: string;
+            statusDetail?: null | components["schemas"]["AgentMessageStatusDetailDto"];
+            timing?: null | components["schemas"]["AgentMessageTimingDto"];
+            feedback?: null | components["schemas"]["AgentMessageFeedbackDto"];
+        };
+        AgentMessageFeedbackDto: {
+            rating: string;
+            category: null | string;
+            comment: null | string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+        };
+        AgentMessageStatusDetailDto: {
+            ruleId: null | string;
+            ruleName: null | string;
+            phase: null | string;
+            message: null | string;
+        };
+        AgentMessageTimingDto: {
+            /** Format: int64 */
+            ttftMs: null | number;
+            /** Format: int64 */
+            totalDurationMs: null | number;
+            /** Format: double */
+            tokensPerSecond: null | number;
+        };
+        AgentModuleCopilotPolicyDto: {
+            moduleKey: string;
+            isAiEnabled: boolean;
+            enableCopilotEntry: boolean;
+            defaultAgentSlug: null | string;
+        };
+        AgentOpsDigestDetailDto: {
+            /** Format: uuid */
+            id: string;
+            triggerSource: string;
+            triggeredByName: null | string;
+            status: string;
+            title: string;
+            providerNameSnapshot: null | string;
+            modelSnapshot: null | string;
+            reportMarkdown: null | string;
+            stages: components["schemas"]["AgentOpsDigestStageDto"][];
+            errorCode: null | string;
+            errorMessage: null | string;
+            /** Format: int64 */
+            inputTokens: null | number;
+            /** Format: int64 */
+            outputTokens: null | number;
+            /** Format: int64 */
+            durationMs: null | number;
+            traceId: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            completedAtUtc: null | string;
+        };
+        AgentOpsDigestStageDto: {
+            stage: string;
+            executorId: string;
+            /** Format: int64 */
+            durationMs: number;
+            summaryPreview: string;
+        };
+        AgentOpsDigestSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            triggerSource: string;
+            triggeredByName: null | string;
+            status: string;
+            title: string;
+            providerNameSnapshot: null | string;
+            modelSnapshot: null | string;
+            /** Format: int64 */
+            inputTokens: null | number;
+            /** Format: int64 */
+            outputTokens: null | number;
+            /** Format: int64 */
+            durationMs: null | number;
+            errorCode: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            completedAtUtc: null | string;
+        };
+        AgentPageContextDto: {
+            moduleKey?: null | string;
+            routePath?: null | string;
+            entityType?: null | string;
+            entityId?: null | string;
+            titleHint?: null | string;
+        };
+        AgentPendingApprovalDto: {
+            requestId: string;
+            toolName: string;
+            argumentsJson: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        AgentPermissionOptionDto: {
+            code: string;
+            name: string;
+            module: string;
+        };
+        AgentProviderDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            providerType: string;
+            endpoint: null | string;
+            endpointHost: null | string;
+            hasApiKey: boolean;
+            apiKeyMask: null | string;
+            organizationId: null | string;
+            models: string[];
+            defaultModel: string;
+            /** Format: int32 */
+            requestTimeoutSeconds: null | number;
+            /** Format: double */
+            temperature: null | number;
+            /** Format: int32 */
+            maxOutputTokens: null | number;
+            /** Format: int32 */
+            contextWindowTokens: null | number;
+            isEnabled: boolean;
+            isDefault: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+        };
+        AgentProviderOptionDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            providerType: string;
+            endpointHost: null | string;
+            defaultModel: string;
+            models: string[];
+            isDefault: boolean;
+            /** Format: int32 */
+            contextWindowTokens: null | number;
+        };
+        AgentQuickActionDto: {
+            moduleKey: string;
+            code: string;
+            titleKey: string;
+            targetRoutePattern: string;
+            defaultAgentSlug: string;
+            promptTemplate: string;
+            autoSend: boolean;
+        };
+        AgentSessionDetailDto: {
+            /** Format: uuid */
+            id: string;
+            agentName: string;
+            title: string;
+            /** Format: uuid */
+            providerId: null | string;
+            providerSource: string;
+            providerNameSnapshot: null | string;
+            providerTypeSnapshot: null | string;
+            endpointHostSnapshot: null | string;
+            modelSnapshot: null | string;
+            isProviderAvailable: boolean;
+            providerUnavailableCode: null | string;
+            /** Format: int32 */
+            contextWindowTokens: null | number;
+            /** Format: int32 */
+            effectiveCompactionTokenBudget: number;
+            /** Format: int64 */
+            lastContextTokens: null | number;
+            /** Format: int32 */
+            messageCount: number;
+            pendingApprovals: components["schemas"]["AgentPendingApprovalDto"][];
+            todos: components["schemas"]["AgentTodoItemDto"][];
+            /** Format: date-time */
+            lastMessageAtUtc: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+            messages: components["schemas"]["AgentMessageDto"][];
+            /** @default true */
+            isAgentAvailable: boolean;
+            agentUnavailableCode?: null | string;
+            agentDisplayName?: null | string;
+            /** @default execute */
+            agentMode: string;
+            /** Format: uuid */
+            activeLeafMessageId?: null | string;
+            /** @default false */
+            hasEarlierMessages: boolean;
+            /** Format: uuid */
+            oldestLoadedMessageId?: null | string;
+            branchNodes?: null | components["schemas"]["AgentBranchNodeDto"][];
+            followUpSuggestions?: null | components["schemas"]["AgentFollowUpSuggestionDto"][];
+        };
+        AgentSessionMessagesPageDto: {
+            messages: components["schemas"]["AgentMessageDto"][];
+            hasEarlierMessages: boolean;
+            /** Format: uuid */
+            oldestLoadedMessageId: null | string;
+        };
+        AgentSessionSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            agentName: string;
+            title: string;
+            /** Format: uuid */
+            providerId: null | string;
+            providerSource: string;
+            providerNameSnapshot: null | string;
+            providerTypeSnapshot: null | string;
+            endpointHostSnapshot: null | string;
+            modelSnapshot: null | string;
+            isProviderAvailable: boolean;
+            providerUnavailableCode: null | string;
+            /** Format: int32 */
+            messageCount: number;
+            hasPendingApproval: boolean;
+            /** Format: date-time */
+            lastMessageAtUtc: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+            /** @default true */
+            isAgentAvailable: boolean;
+            agentUnavailableCode?: null | string;
+        };
+        AgentSkillDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            category: string;
+            description: string;
+            contentMarkdown: string;
+            requiredPermission: null | string;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+        };
+        AgentSkillOptionDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            category: string;
+            isEnabled: boolean;
+            requiredPermission: null | string;
+        };
+        AgentSkillSummaryDto: {
+            slug: string;
+            name: string;
+            category: string;
+            description: string;
+        };
+        AgentSubAgentOptionDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            displayName: string;
+            description: string;
+            icon: string;
+            isEnabled: boolean;
+            isBuiltIn: boolean;
+        };
+        AgentTodoItemDto: {
+            /** Format: int32 */
+            id: number;
+            title: string;
+            description: null | string;
+            isComplete: boolean;
+        };
+        AgentToolCallTraceDto: {
+            callId: null | string;
+            name: string;
+            status: string;
+            /** Format: int64 */
+            durationMs: null | number;
+            summary: null | string;
+            argumentsJson?: null | string;
+            resultJson?: null | string;
+        };
+        AgentToolCatalogEntryDto: {
+            name: string;
+            description: string;
+            requiredPermission: null | string;
+            isWriteOperation: boolean;
+            category: string;
+            ownerModuleKey: string;
+            /** @default true */
+            isModuleEnabled: boolean;
+            /** @default false */
+            isBlockedByModulePolicy: boolean;
+        };
+        AgentToolInfoDto: {
+            name: string;
+            description: string;
+            requiredPermission: null | string;
+            requiresApproval: boolean;
+            category: string;
+            /** @default builtin */
+            source: string;
+        };
+        AgentToolingCatalogResponseDto: {
+            builtinTools: components["schemas"]["AgentToolCatalogEntryDto"][];
+            mcpServers: components["schemas"]["AgentMcpOptionDto"][];
+            skills: components["schemas"]["AgentSkillOptionDto"][];
+            providers: components["schemas"]["AgentProviderOptionDto"][];
+            subAgentCandidates: components["schemas"]["AgentSubAgentOptionDto"][];
+            permissions: components["schemas"]["AgentPermissionOptionDto"][];
+            knowledgeCollections?: null | components["schemas"]["AgentKnowledgeOptionDto"][];
+        };
+        AgentUsageDailyPointDto: {
+            date: string;
+            /** Format: int32 */
+            runs: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+        };
+        AgentUsageProviderBreakdownDto: {
+            providerName: string;
+            model: string;
+            /** Format: int32 */
+            runs: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            positiveFeedbackCount: number;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            negativeFeedbackCount: number;
+        };
+        AgentUsageSummaryDto: {
+            /** Format: int32 */
+            days: number;
+            scope: string;
+            /** Format: int32 */
+            totalSessions: number;
+            /** Format: int32 */
+            totalChatRuns: number;
+            /** Format: int32 */
+            totalDiagnosisRuns: number;
+            /** Format: int64 */
+            totalInputTokens: number;
+            /** Format: int64 */
+            totalOutputTokens: number;
+            /** Format: int64 */
+            todayUserTokensUsed: number;
+            /** Format: int64 */
+            dailyUserTokenBudget: number;
+            /** Format: int64 */
+            todayGlobalTokensUsed: number;
+            /** Format: int64 */
+            dailyGlobalTokenBudget: number;
+            byProviderModel: components["schemas"]["AgentUsageProviderBreakdownDto"][];
+            dailySeries: components["schemas"]["AgentUsageDailyPointDto"][];
+        };
+        AgentVectorStoreStatusDto: {
+            isConfigured: boolean;
+            isConnected: boolean;
+            isPhysicallyIsolated: boolean;
+            host: null | string;
+            databaseName: null | string;
+            hasPgVectorExtension: boolean;
+            hasPgTrgmExtension: boolean;
+            vectorEngineMode: string;
+            dbaEnablePgVectorSql: null | string;
+            /** Format: int32 */
+            collectionCount: number;
+            /** Format: int32 */
+            documentCount: number;
+            /** Format: int32 */
+            chunkCount: number;
+            errorCode: null | string;
+            errorMessage: null | string;
+        };
+        AgentWorkflowCheckpointDto: {
+            /** Format: uuid */
+            id: string;
+            checkpointId: string;
+            parentCheckpointId: null | string;
+            /** Format: int32 */
+            stepIndex: number;
+            executorId: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        AgentWorkflowDetailDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            displayName: string;
+            description: string;
+            pattern: string;
+            graph: components["schemas"]["AgentWorkflowGraphDto"];
+            mermaidPreview: string;
+            requiredPermission: null | string;
+            isBuiltIn: boolean;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+            /** @default false */
+            publishAsAgent: boolean;
+        };
+        AgentWorkflowEdgeDto: {
+            fromNodeId: string;
+            toNodeId: string;
+            conditionLabel?: null | string;
+        };
+        AgentWorkflowGraphDto: {
+            nodes: components["schemas"]["AgentWorkflowNodeDto"][];
+            edges: components["schemas"]["AgentWorkflowEdgeDto"][];
+            /**
+             * Format: int32
+             * @default 6
+             */
+            maxIterations: number;
+            /** @default false */
+            requirePlanSignoff: boolean;
+            /**
+             * Format: int32
+             * @default 3
+             */
+            maxStalls: number;
+        };
+        AgentWorkflowLedgersDto: {
+            taskLedgerMarkdown?: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            planRevisionCount: number;
+            progressEntries?: null | components["schemas"]["AgentMagenticProgressEntryDto"][];
+            criticReviews?: null | components["schemas"]["AgentWriterCriticReviewDto"][];
+        };
+        AgentWorkflowNodeDto: {
+            nodeId: string;
+            agentSlug: string;
+            displayName: string;
+            instructionOverride?: null | string;
+            /** @default false */
+            requireApprovalBefore: boolean;
+            approvalPrompt?: null | string;
+            /** Format: uuid */
+            providerId?: null | string;
+            model?: null | string;
+            reasoningEffort?: null | string;
+        };
+        AgentWorkflowPendingApprovalDto: {
+            requestId: string;
+            kind: string;
+            portId: string;
+            targetNodeId: string;
+            targetDisplayName: string;
+            prompt: string;
+            toolName: null | string;
+            argumentsJson: null | string;
+            previousSummary: null | string;
+            checkpointId: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        AgentWorkflowRunDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workflowId: string;
+            workflowSlug: string;
+            workflowNameSnapshot: string;
+            patternSnapshot: string;
+            /** Format: uuid */
+            userId: string;
+            userDisplayName: string;
+            prompt: string;
+            status: string;
+            /** Format: uuid */
+            backgroundRunId: null | string;
+            providerNameSnapshot: null | string;
+            modelSnapshot: null | string;
+            mermaidGraph: null | string;
+            graphSnapshot: components["schemas"]["AgentWorkflowGraphDto"];
+            stages: components["schemas"]["AgentWorkflowStageStateDto"][];
+            pendingApproval: null | components["schemas"]["AgentWorkflowPendingApprovalDto"];
+            checkpoints: components["schemas"]["AgentWorkflowCheckpointDto"][];
+            latestCheckpointId: null | string;
+            finalOutputMarkdown: null | string;
+            /** Format: int64 */
+            totalInputTokens: null | number;
+            /** Format: int64 */
+            totalOutputTokens: null | number;
+            /** Format: int64 */
+            durationMs: null | number;
+            traceId: string;
+            errorCode: null | string;
+            errorMessage: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            completedAtUtc: null | string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+            ledgers?: null | components["schemas"]["AgentWorkflowLedgersDto"];
+        };
+        AgentWorkflowRunSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workflowId: string;
+            workflowSlug: string;
+            workflowNameSnapshot: string;
+            patternSnapshot: string;
+            /** Format: uuid */
+            userId: string;
+            userDisplayName: string;
+            prompt: string;
+            status: string;
+            /** Format: uuid */
+            backgroundRunId: null | string;
+            providerNameSnapshot: null | string;
+            modelSnapshot: null | string;
+            hasPendingApproval: boolean;
+            latestCheckpointId: null | string;
+            /** Format: int64 */
+            totalInputTokens: null | number;
+            /** Format: int64 */
+            totalOutputTokens: null | number;
+            /** Format: int64 */
+            durationMs: null | number;
+            errorCode: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            completedAtUtc: null | string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+        };
+        AgentWorkflowStageStateDto: {
+            nodeId: string;
+            agentSlug: string;
+            displayName: string;
+            status: string;
+            /** Format: int64 */
+            durationMs: null | number;
+            outputPreview: null | string;
+            fullOutput: null | string;
+            /** Format: date-time */
+            startedAtUtc: null | string;
+            /** Format: date-time */
+            completedAtUtc: null | string;
+        };
+        AgentWorkflowSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            displayName: string;
+            description: string;
+            pattern: string;
+            /** Format: int32 */
+            nodeCount: number;
+            hasApprovalGate: boolean;
+            requiredPermission: null | string;
+            isBuiltIn: boolean;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            /** Format: int32 */
+            runCount: number;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
+            rowVersion: string;
+            /** @default false */
+            publishAsAgent: boolean;
+        };
+        AgentWriterCriticReviewDto: {
+            /** Format: int32 */
+            iteration: number;
+            approved: boolean;
+            /** Format: int32 */
+            score: number;
+            feedback: string;
+            /** Format: date-time */
+            recordedAtUtc: string;
         };
         AlertIncidentDetailDto: {
             /** Format: uuid */
@@ -6418,31 +11096,6 @@ export interface components {
             totalRuleCount: null | number;
             errorSummary: null | string;
         };
-        AnnouncementAttachmentEntryDto: {
-            /** Format: uuid */
-            fileId: string;
-            fileName: string;
-            downloadUrl: string;
-        };
-        AnnouncementAuthorizedContentDto: {
-            title: string;
-            summary: null | string;
-            body: string;
-            requireAcknowledgement: boolean;
-            /** Format: int32 */
-            attachmentCount: number;
-        };
-        AnnouncementDeliverySummaryDto: {
-            /** Format: int32 */
-            totalRecipients: number;
-            /** Format: int32 */
-            deliveredCount: number;
-            /** Format: int32 */
-            readCount: number;
-            /** Format: int32 */
-            acknowledgedCount: number;
-            isScopedPartial: boolean;
-        };
         AnnouncementDto: {
             /** Format: uuid */
             id: string;
@@ -6476,35 +11129,6 @@ export interface components {
             /** Format: date-time */
             publishFailedAtUtc?: null | string;
         };
-        AnnouncementScheduleRunTraceDto: {
-            /** Format: uuid */
-            scheduleRunId: string;
-            /** Format: uuid */
-            scheduledVersion: string;
-            /** Format: uuid */
-            publishedVersion: null | string;
-            status: string;
-            /** Format: date-time */
-            scheduledAtUtc: string;
-            timezone: string;
-            /** Format: date-time */
-            expiresAtUtc: null | string;
-            hangfireJobId: null | string;
-            scheduleTraceId: string;
-            executionTraceId: null | string;
-            /** Format: uuid */
-            deliveryJobId: null | string;
-            /** Format: int32 */
-            recipientCount: null | number;
-            failureCode: null | string;
-            failureSummary: null | string;
-            /** Format: date-time */
-            createdAtUtc: string;
-            /** Format: date-time */
-            executedAtUtc: null | string;
-            /** Format: date-time */
-            cancelledAtUtc: null | string;
-        };
         AnnouncementSummary: {
             /** Format: uuid */
             id: string;
@@ -6537,35 +11161,6 @@ export interface components {
             publishFailedReason?: null | string;
             /** Format: date-time */
             publishFailedAtUtc?: null | string;
-        };
-        AnnouncementTraceDto: {
-            /** Format: uuid */
-            announcementId: null | string;
-            /** Format: uuid */
-            targetVersion: null | string;
-            linkStatus: string;
-            lifecycleStatus: string;
-            /** Format: date-time */
-            publishedAtUtc: null | string;
-            /** Format: date-time */
-            withdrawnAtUtc: null | string;
-            /** Format: date-time */
-            scheduledAtUtc: null | string;
-            scheduleTimezone: null | string;
-            /** Format: date-time */
-            scheduledCancelledAtUtc: null | string;
-            /** Format: date-time */
-            publishFailedAtUtc: null | string;
-            publishFailureSummary: null | string;
-            contentAccessStatus: string;
-            content: null | components["schemas"]["AnnouncementAuthorizedContentDto"];
-            receiptsAccessStatus: string;
-            deliverySummary: null | components["schemas"]["AnnouncementDeliverySummaryDto"];
-            canOpenManagement: boolean;
-            canOpenPersonal: boolean;
-            accessibleAttachments: components["schemas"]["AnnouncementAttachmentEntryDto"][];
-            scheduleRuns: components["schemas"]["AnnouncementScheduleRunTraceDto"][];
-            deliveryJob: null | components["schemas"]["JobTraceDto"];
         };
         ApiPerformanceSignalDto: {
             /** @enum {string} */
@@ -6641,39 +11236,28 @@ export interface components {
             /** Format: uuid */
             auditEventId?: null | string;
         };
-        AuditCorrelationSummaryDto: {
-            chainType: string;
-            correlationStatus: string;
-            primaryResourceType: null | string;
-            primaryResourceId: null | string;
-            /** Format: uuid */
-            jobId: null | string;
-            /** Format: uuid */
-            scheduleRunId: null | string;
-        };
-        AuditEventDetailDto: {
-            event: components["schemas"]["AuditEventDto"];
-            correlation: components["schemas"]["AuditCorrelationSummaryDto"];
-            relatedEvents: components["schemas"]["AuditEventDto"][];
-            positionImport?: null | components["schemas"]["PositionImportTraceDto"];
-            announcement?: null | components["schemas"]["AnnouncementTraceDto"];
-            backgroundJob?: null | components["schemas"]["JobTraceDto"];
-        };
-        AuditEventDto: {
+        AuthLogDto: {
             /** Format: uuid */
             id: string;
+            traceId: string;
             /** Format: uuid */
             actorId: null | string;
-            actorName: string;
-            action: string;
-            resourceType: string;
-            resourceId: null | string;
-            outcome: string;
-            traceId: string;
-            metadataJson: null | string;
+            userName: string;
+            displayName: null | string;
+            eventType: string;
+            isSuccess: boolean;
+            failureCode: null | string;
+            reason: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            ipLocation: null | string;
+            userAgent: null | string;
+            browser: null | string;
+            operatingSystem: null | string;
+            deviceType: null | string;
             /** Format: date-time */
             createdAtUtc: string;
-            clientIp?: null | string;
         };
         BackgroundJobDto: {
             /** Format: uuid */
@@ -6832,6 +11416,14 @@ export interface components {
         ClientIpInfoDto: {
             clientIp: null | string;
         };
+        CloneAgentDefinitionRequest: {
+            slug?: null | string;
+            displayName?: null | string;
+        };
+        CloneAgentWorkflowRequest: {
+            slug?: null | string;
+            displayName?: null | string;
+        };
         CloneRoleRequest: {
             name: string;
             description?: null | string;
@@ -6864,6 +11456,285 @@ export interface components {
             fileId: string;
             version: string;
             digest: string;
+        };
+        CorrelationFlowEdgeDto: {
+            id: string;
+            source: string;
+            target: string;
+            label: string;
+            /** Format: int32 */
+            count: number;
+            /** Format: int32 */
+            errorCount: number;
+            /** Format: int64 */
+            avgDurationMs: null | number;
+        };
+        CorrelationFlowGraphDto: {
+            nodes: components["schemas"]["CorrelationFlowNodeDto"][];
+            edges: components["schemas"]["CorrelationFlowEdgeDto"][];
+        };
+        CorrelationFlowNodeDto: {
+            id: string;
+            label: string;
+            kind: string;
+            /** Format: int32 */
+            layer: number;
+            /** Format: int32 */
+            eventCount: number;
+            /** Format: int32 */
+            errorCount: number;
+        };
+        CorrelationSummaryDto: {
+            /** Format: int32 */
+            totalEvents: number;
+            /** Format: int32 */
+            errorEvents: number;
+            /** Format: int32 */
+            distinctTraceCount: number;
+            /** Format: int32 */
+            distinctUserCount: number;
+            /** Format: int32 */
+            distinctSessionCount: number;
+            /** Format: int32 */
+            distinctIpCount: number;
+            /** Format: date-time */
+            firstEventUtc: null | string;
+            /** Format: date-time */
+            lastEventUtc: null | string;
+            categoryCounts: {
+                [key: string]: number;
+            };
+        };
+        CorrelationTimelineItemDto: {
+            /** Format: uuid */
+            id: string;
+            category: string;
+            /** Format: date-time */
+            timestampUtc: string;
+            title: string;
+            summary: string;
+            status: string;
+            severity: string;
+            /** Format: int64 */
+            durationMs: null | number;
+            traceId: string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            ipLocation: null | string;
+            deviceSummary: null | string;
+            detail: unknown;
+        };
+        CreateAgentDefinitionRequest: {
+            slug: string;
+            displayName: string;
+            description: string;
+            systemInstructions: string;
+            /** @default RobotOutlined */
+            icon: string;
+            /** @default operations */
+            category: string;
+            requiredPermission?: null | string;
+            suggestedPrompts?: null | string[];
+            /** Format: uuid */
+            defaultProviderId?: null | string;
+            defaultModel?: null | string;
+            defaultReasoningEffort?: null | string;
+            /** Format: double */
+            temperatureOverride?: null | number;
+            /** Format: int32 */
+            maxOutputTokensOverride?: null | number;
+            /** Format: int32 */
+            maxToolRoundsOverride?: null | number;
+            /** @default Selected */
+            builtinToolMode: string;
+            allowedBuiltinTools?: null | string[];
+            /** @default None */
+            mcpBindingMode: string;
+            allowedMcpServerIds?: null | string[];
+            /** @default All */
+            skillBindingMode: string;
+            allowedSkillIds?: null | string[];
+            subAgentSlugs?: null | string[];
+            /** @default false */
+            allowHistoricalKnowledgeRag: boolean;
+            /** @default true */
+            allowTodoTracking: boolean;
+            /** @default true */
+            allowContextCompaction: boolean;
+            /** @default false */
+            forceApprovalForWriteTools: boolean;
+            /** @default true */
+            isEnabled: boolean;
+            /**
+             * Format: int32
+             * @default 100
+             */
+            sortOrder: number;
+            changeSummary?: null | string;
+            /** @default None */
+            knowledgeBindingMode: string;
+            allowedKnowledgeCollectionIds?: null | string[];
+            /** @default BeforeAIInvoke */
+            knowledgeSearchMode: string;
+            /** @default true */
+            allowLongTermMemory: boolean;
+        };
+        CreateAgentGuardrailRuleRequest: {
+            name: string;
+            description: string;
+            phase: string;
+            targetAgentSlug: null | string;
+            toolNamePattern: null | string;
+            condition: components["schemas"]["AgentGuardrailConditionDto"];
+            verdict: string;
+            /** @default Enforce */
+            enforcementMode: string;
+            messageTemplate?: null | string;
+            /**
+             * Format: int32
+             * @default 100
+             */
+            priority: number;
+            /** @default true */
+            isEnabled: boolean;
+        };
+        CreateAgentKnowledgeCollectionRequest: {
+            slug: string;
+            name: string;
+            description: string;
+            /** Format: uuid */
+            embeddingProviderId?: null | string;
+            /** @default text-embedding-3-small */
+            embeddingModel: string;
+            /**
+             * Format: int32
+             * @default 1536
+             */
+            vectorDimensions: number;
+            /**
+             * Format: int32
+             * @default 800
+             */
+            chunkSize: number;
+            /**
+             * Format: int32
+             * @default 120
+             */
+            chunkOverlap: number;
+            requiredPermission?: null | string;
+            /** @default true */
+            isEnabled: boolean;
+        };
+        CreateAgentMcpServerRequest: {
+            name: string;
+            slug: string;
+            description: null | string;
+            transportType: string;
+            endpoint: string;
+            authType: string;
+            authHeaderName: null | string;
+            authSecret: null | string;
+            allowedTools?: null | string[];
+            readOnlyTools?: null | string[];
+            /** @default true */
+            requireApprovalForAllTools: boolean;
+            requiredPermission?: null | string;
+            /**
+             * Format: int32
+             * @default 30
+             */
+            timeoutSeconds: number;
+            /** @default true */
+            isEnabled: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            sortOrder: number;
+        };
+        CreateAgentMemoryRequest: {
+            scope: string;
+            category: string;
+            content: string;
+            keywords?: null | string;
+            moduleKey?: null | string;
+            requiredPermission?: null | string;
+            /**
+             * Format: int32
+             * @default 3
+             */
+            importance: number;
+            /** @default false */
+            isPinned: boolean;
+        };
+        CreateAgentProviderRequest: {
+            name: string;
+            providerType: string;
+            endpoint: null | string;
+            apiKey: null | string;
+            organizationId: null | string;
+            models: string[];
+            defaultModel: string;
+            /** Format: int32 */
+            requestTimeoutSeconds?: null | number;
+            /** Format: double */
+            temperature?: null | number;
+            /** Format: int32 */
+            maxOutputTokens?: null | number;
+            /** Format: int32 */
+            contextWindowTokens?: null | number;
+            /** @default true */
+            isEnabled: boolean;
+            /** @default false */
+            isDefault: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            sortOrder: number;
+        };
+        CreateAgentSessionRequest: {
+            agentName?: null | string;
+            title?: null | string;
+            /** Format: uuid */
+            providerId?: null | string;
+            model?: null | string;
+        };
+        CreateAgentSkillRequest: {
+            name: string;
+            slug: string;
+            category: string;
+            description: string;
+            contentMarkdown: string;
+            requiredPermission?: null | string;
+            /** @default true */
+            isEnabled: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            sortOrder: number;
+        };
+        CreateAgentWorkflowRequest: {
+            slug: string;
+            displayName: string;
+            description: string;
+            pattern: string;
+            graph: components["schemas"]["AgentWorkflowGraphDto"];
+            requiredPermission?: null | string;
+            /** @default true */
+            isEnabled: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            sortOrder: number;
+            /** @default false */
+            publishAsAgent: boolean;
         };
         CreateDepartmentRequest: {
             name: string;
@@ -6985,6 +11856,26 @@ export interface components {
             /** Format: uuid */
             currentSessionId?: null | string;
         };
+        DataChangeLogDto: {
+            /** Format: uuid */
+            id: string;
+            traceId: string;
+            entityType: string;
+            tableName: string;
+            entityId: string;
+            operation: string;
+            /** Format: int32 */
+            changedFieldCount: number;
+            summaryJson: string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
         DepartmentNodeDto: {
             /** Format: uuid */
             id: string;
@@ -7047,6 +11938,23 @@ export interface components {
             isActive: boolean;
             items: components["schemas"]["DictionaryItemDto"][];
         };
+        DiscoverAgentProviderModelsRequest: {
+            /** Format: uuid */
+            providerId: null | string;
+            providerType: string;
+            endpoint?: null | string;
+            apiKey?: null | string;
+            organizationId?: null | string;
+        };
+        DiscoverAgentProviderModelsResponseDto: {
+            succeeded: boolean;
+            endpointHost: null | string;
+            /** Format: int64 */
+            latencyMs: number;
+            models: string[];
+            message: string;
+            errorCode: null | string;
+        };
         Draft: {
             title: string;
             body: string;
@@ -7056,6 +11964,11 @@ export interface components {
             /** Format: uuid */
             version?: null | string;
             summary?: null | string;
+        };
+        EditAgentMessageRequest: {
+            message: string;
+            rowVersion?: null | string;
+            reasoningEffort?: null | string;
         };
         EffectiveDepartmentRefDto: {
             /** Format: uuid */
@@ -7116,23 +12029,53 @@ export interface components {
             jobId: string;
             statusUrl: string;
         };
+        EvaluateAgentGuardrailRequest: {
+            phase: string;
+            agentSlug?: null | string;
+            toolName?: null | string;
+            argumentsJson?: null | string;
+            text?: null | string;
+        };
+        EvaluateAgentGuardrailResponseDto: {
+            matched: boolean;
+            /** Format: uuid */
+            matchedRuleId: null | string;
+            matchedRuleName: null | string;
+            verdict: null | string;
+            enforcementMode: null | string;
+            wouldEnforce: boolean;
+            message: null | string;
+            matchedDetail: null | string;
+        };
         EvictCacheTargetRequest: {
             targetId: string;
         };
-        ExportAuditEventsRequest: {
-            action?: null | string;
-            traceId?: null | string;
+        ExceptionLogDto: {
             /** Format: uuid */
-            actorId?: null | string;
-            actorName?: null | string;
-            resourceType?: null | string;
-            resourceId?: null | string;
-            outcome?: null | string;
-            clientIp?: null | string;
+            id: string;
+            traceId: string;
+            spanId: null | string;
+            source: string;
+            severity: string;
+            httpMethod: null | string;
+            requestPath: null | string;
+            queryString: null | string;
+            /** Format: int32 */
+            statusCode: null | number;
+            errorCode: null | string;
+            exceptionType: string;
+            message: string;
+            stackTrace: null | string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            ipLocation: null | string;
+            userAgent: null | string;
             /** Format: date-time */
-            fromUtc?: null | string;
-            /** Format: date-time */
-            toUtc?: null | string;
+            createdAtUtc: string;
         };
         ExternalSourcesSummaryDto: {
             historyQueryConfigured: boolean;
@@ -7146,6 +12089,29 @@ export interface components {
             /** @enum {string} */
             dbResourceMetricsStatus: "NotCollected" | "Ok" | "NoTraffic" | "Stale" | "Failed" | "NotConfigured";
             dbResourceMetricsNote: string;
+        };
+        FieldChangeLogDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            changeLogId: string;
+            traceId: string;
+            entityType: string;
+            tableName: string;
+            entityId: string;
+            operation: string;
+            fieldName: string;
+            fieldDisplayName: null | string;
+            beforeValue: null | string;
+            afterValue: null | string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
         };
         FileLinkSummaryDto: {
             /** Format: uuid */
@@ -7263,6 +12229,18 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        ImportAgentDefinitionRequest: {
+            definition: components["schemas"]["AgentDefinitionExportDto"];
+            /** @default create */
+            mode: string;
+            overrideSlug?: null | string;
+            overrideDisplayName?: null | string;
+        };
+        ImportAgentDefinitionResponseDto: {
+            definition: components["schemas"]["AgentDefinitionDetailDto"];
+            overwritten: boolean;
+            warnings: string[];
+        };
         ImportPreview: {
             /** Format: uuid */
             id: string;
@@ -7288,59 +12266,20 @@ export interface components {
             fileId: string;
             version: string;
         };
-        JobExecutionAttemptDto: {
-            /** Format: uuid */
-            executionId: string;
-            /** Format: int32 */
-            retryGeneration: number;
-            /** Format: int32 */
-            attemptNumber: number;
-            triggerKind: string;
-            /** Format: uuid */
-            triggeredById: null | string;
-            hangfireJobId: null | string;
-            status: string;
-            traceId: string;
-            /** Format: uuid */
-            resultFileId: null | string;
-            errorCode: null | string;
-            errorSummary: null | string;
-            /** Format: date-time */
-            startedAtUtc: string;
-            /** Format: date-time */
-            finishedAtUtc: null | string;
+        IngestAgentKnowledgeDocumentRequest: {
+            title: string;
+            content: string;
+            /** @default Markdown */
+            sourceType: string;
+            sourceUri?: null | string;
         };
-        JobResultFileEntryDto: {
-            exists: boolean;
-            /** Format: uuid */
-            fileId: null | string;
-            status: string;
-            canDownload: boolean;
-            downloadUrl: null | string;
-            fileName: null | string;
-            /** Format: date-time */
-            expiresAtUtc: null | string;
+        InjectRunMessageRequest: {
+            message: string;
         };
-        JobTraceDto: {
-            /** Format: uuid */
-            jobId: string;
-            jobType: string;
-            status: string;
+        InjectRunMessageResponseDto: {
+            injected: boolean;
             /** Format: int32 */
-            progress: number;
-            /** Format: int32 */
-            retryGeneration: number;
-            correlationId: null | string;
-            hangfireJobId: null | string;
-            errorSummary: null | string;
-            /** Format: date-time */
-            createdAtUtc: string;
-            /** Format: date-time */
-            updatedAtUtc: string;
-            isOwnerViewer: boolean;
-            canOpenJob: boolean;
-            resultFile: components["schemas"]["JobResultFileEntryDto"];
-            attempts: components["schemas"]["JobExecutionAttemptDto"][];
+            pendingCount: number;
         };
         JobTypeSummaryDto: {
             jobType: string;
@@ -7353,45 +12292,30 @@ export interface components {
             /** Format: int32 */
             failedLast24hCount: number;
         };
-        LoginLogDto: {
-            /** Format: uuid */
-            id: string;
+        LogCorrelationResultDto: {
+            traceId: null | string;
             /** Format: uuid */
             userId: null | string;
-            userName: string;
-            displayName: null | string;
-            eventType: string;
-            failureCode: null | string;
-            clientIp: null | string;
-            browser: null | string;
-            operatingSystem: null | string;
             /** Format: uuid */
             sessionId: null | string;
-            traceId: string;
+            clientIp: null | string;
             /** Format: date-time */
-            createdAtUtc: string;
+            fromUtc: string;
+            /** Format: date-time */
+            toUtc: string;
+            summary: components["schemas"]["CorrelationSummaryDto"];
+            timeline: components["schemas"]["CorrelationTimelineItemDto"][];
+            flowGraph: components["schemas"]["CorrelationFlowGraphDto"];
         };
-        LoginLogSummaryDto: {
-            /** Format: int32 */
-            successCount: number;
-            /** Format: int32 */
-            failureCount: number;
-            /** Format: int32 */
-            lockedCount: number;
-            /** Format: int32 */
-            uniqueFailedIpCount: number;
-            topFailedIps: components["schemas"]["LoginLogTopItemDto"][];
-            topFailedUsers: components["schemas"]["LoginLogTopItemDto"][];
-        };
-        LoginLogTopItemDto: {
-            key: string;
-            /** Format: int32 */
-            count: number;
+        LogExportJobAcceptedDto: {
+            /** Format: uuid */
+            jobId: string;
         };
         LoginRequest: {
             userName: string;
             password: string;
-            rememberMe?: boolean;
+            /** @default false */
+            rememberMe: boolean;
         };
         MenuTreeNodeDto: {
             /** Format: uuid */
@@ -7416,6 +12340,71 @@ export interface components {
             rowVersion: string;
             children: components["schemas"]["MenuTreeNodeDto"][];
         };
+        ModuleAgentCapabilitySummaryDto: {
+            hasDeclaredCapabilities: boolean;
+            isAiEnabled: boolean;
+            allowReadTools: boolean;
+            allowWriteTools: boolean;
+            forceApprovalForWriteTools: boolean;
+            enableCopilotEntry: boolean;
+            defaultAgentSlug: null | string;
+            /** Format: int32 */
+            readToolCount: number;
+            /** Format: int32 */
+            writeToolCount: number;
+            /** Format: int32 */
+            activeToolCount: number;
+            /** Format: int32 */
+            disabledToolCount: number;
+            /** Format: int32 */
+            quickActionCount: number;
+            builtInAgentSlugs: string[];
+            /** @default false */
+            hasPromptGuidance: boolean;
+            /** @default false */
+            hasCustomPrompt: boolean;
+            /** @default ActiveContextAndTools */
+            promptInjectionMode: string;
+        };
+        ModuleAgentOptionDto: {
+            slug: string;
+            displayName: string;
+            isBuiltIn: boolean;
+        };
+        ModuleAgentPolicyDto: {
+            moduleKey: string;
+            moduleName: string;
+            isModuleEnabled: boolean;
+            isAgentsModuleEnabled: boolean;
+            hasDeclaredCapabilities: boolean;
+            isAiEnabled: boolean;
+            allowReadTools: boolean;
+            allowWriteTools: boolean;
+            forceApprovalForWriteTools: boolean;
+            enableCopilotEntry: boolean;
+            defaultAgentSlug: null | string;
+            disabledToolNames: string[];
+            tools: components["schemas"]["ModuleAgentToolPolicyItemDto"][];
+            builtInAgentSlugs: string[];
+            availableAgents: components["schemas"]["ModuleAgentOptionDto"][];
+            updatedByName: null | string;
+            /** Format: date-time */
+            updatedAtUtc: null | string;
+            rowVersion: null | string;
+            promptInstructions?: null | string;
+            defaultPromptGuidance?: null | string;
+            /** @default ActiveContextAndTools */
+            promptInjectionMode: string;
+        };
+        ModuleAgentToolPolicyItemDto: {
+            name: string;
+            category: string;
+            requiredPermission: null | string;
+            isWriteOperation: boolean;
+            description: null | string;
+            isDisabledByPolicy: boolean;
+            isEffectiveEnabled: boolean;
+        };
         ModuleStateChangePreviewDto: {
             moduleKey: string;
             /** @enum {string} */
@@ -7436,6 +12425,8 @@ export interface components {
             affectedJobTypes: string[];
             affectedCards: string[];
             rowVersion: null | string;
+            affectedAgentTools?: null | string[];
+            affectedAgents?: null | string[];
         };
         ModuleStatusDto: {
             key: string;
@@ -7464,6 +12455,7 @@ export interface components {
             /** Format: date-time */
             updatedAtUtc: null | string;
             rowVersion: null | string;
+            agentCapability?: null | components["schemas"]["ModuleAgentCapabilitySummaryDto"];
         };
         NotificationDto: {
             /** Format: uuid */
@@ -7498,8 +12490,96 @@ export interface components {
             externalSources: components["schemas"]["ExternalSourcesSummaryDto"];
             alertSummary: components["schemas"]["AlertSummaryDto"];
         };
+        OperationLogDto: {
+            /** Format: uuid */
+            id: string;
+            traceId: string;
+            spanId: null | string;
+            action: string;
+            titleKey: string;
+            localizedTitle: string;
+            moduleKey: string;
+            resourceType: string;
+            resourceId: null | string;
+            httpMethod: string;
+            requestPath: string;
+            /** Format: int32 */
+            statusCode: number;
+            /** Format: int64 */
+            durationMs: number;
+            outcome: string;
+            failureCode: null | string;
+            requestSummary: null | string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            ipLocation: null | string;
+            userAgent: null | string;
+            browser: null | string;
+            operatingSystem: null | string;
+            deviceType: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        OperationLogExportRequest: {
+            action?: null | string;
+            moduleKey?: null | string;
+            traceId?: null | string;
+            /** Format: uuid */
+            actorId?: null | string;
+            actorName?: null | string;
+            resourceType?: null | string;
+            resourceId?: null | string;
+            outcome?: null | string;
+            clientIp?: null | string;
+            /** Format: date-time */
+            fromUtc?: null | string;
+            /** Format: date-time */
+            toUtc?: null | string;
+        };
         OptionalOfGuid: unknown;
         OptionalOfstring: unknown;
+        OutboundHttpLogDto: {
+            /** Format: uuid */
+            id: string;
+            traceId: string;
+            spanId: null | string;
+            clientName: string;
+            httpMethod: string;
+            targetUrl: string;
+            targetHost: string;
+            /** Format: int32 */
+            statusCode: null | number;
+            isSuccess: boolean;
+            /** Format: int64 */
+            durationMs: number;
+            requestHeadersSummary: null | string;
+            requestBodySummary: null | string;
+            responseBodySummary: null | string;
+            errorType: null | string;
+            errorMessage: null | string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        PagedResultOfAccessLogDto: {
+            items: components["schemas"]["AccessLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
         PagedResultOfAlertIncidentDto: {
             items: components["schemas"]["AlertIncidentDto"][];
             /** Format: int32 */
@@ -7520,8 +12600,8 @@ export interface components {
             total: number;
             nextCursor?: null | string;
         };
-        PagedResultOfAuditEventDto: {
-            items: components["schemas"]["AuditEventDto"][];
+        PagedResultOfAuthLogDto: {
+            items: components["schemas"]["AuthLogDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -7540,6 +12620,36 @@ export interface components {
             total: number;
             nextCursor?: null | string;
         };
+        PagedResultOfDataChangeLogDto: {
+            items: components["schemas"]["DataChangeLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfExceptionLogDto: {
+            items: components["schemas"]["ExceptionLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfFieldChangeLogDto: {
+            items: components["schemas"]["FieldChangeLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
         PagedResultOfFileListItemDto: {
             items: components["schemas"]["FileListItemDto"][];
             /** Format: int32 */
@@ -7550,8 +12660,8 @@ export interface components {
             total: number;
             nextCursor?: null | string;
         };
-        PagedResultOfLoginLogDto: {
-            items: components["schemas"]["LoginLogDto"][];
+        PagedResultOfNotificationDto: {
+            items: components["schemas"]["NotificationDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -7560,8 +12670,48 @@ export interface components {
             total: number;
             nextCursor?: null | string;
         };
-        PagedResultOfNotificationDto: {
-            items: components["schemas"]["NotificationDto"][];
+        PagedResultOfOperationLogDto: {
+            items: components["schemas"]["OperationLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfOutboundHttpLogDto: {
+            items: components["schemas"]["OutboundHttpLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfPermissionChangeLogDto: {
+            items: components["schemas"]["PermissionChangeLogDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfPersonalAuthHistoryItemDto: {
+            items: components["schemas"]["PersonalAuthHistoryItemDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfPolicyHitLogDto: {
+            items: components["schemas"]["PolicyHitLogDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -7592,6 +12742,16 @@ export interface components {
         };
         PagedResultOfSettingRevisionDto: {
             items: components["schemas"]["SettingRevisionDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
+            nextCursor?: null | string;
+        };
+        PagedResultOfSystemEventLogDto: {
+            items: components["schemas"]["SystemEventLogDto"][];
             /** Format: int32 */
             page: number;
             /** Format: int32 */
@@ -7645,6 +12805,29 @@ export interface components {
                 [key: string]: string;
             };
         };
+        PermissionChangeLogDto: {
+            /** Format: uuid */
+            id: string;
+            traceId: string;
+            changeCategory: string;
+            operation: string;
+            targetType: string;
+            targetId: string;
+            targetName: null | string;
+            permissionCode: null | string;
+            scopeBefore: null | string;
+            scopeAfter: null | string;
+            beforeJson: null | string;
+            afterJson: null | string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
         PermissionDefinition: {
             code: string;
             resource: string;
@@ -7663,6 +12846,50 @@ export interface components {
             /** Format: date-time */
             acknowledgedAtUtc: null | string;
             files: components["schemas"]["Attachment"][];
+        };
+        PersonalAuthHistoryItemDto: {
+            /** Format: uuid */
+            id: string;
+            eventType: string;
+            isSuccess: boolean;
+            failureCode: null | string;
+            clientIp: null | string;
+            ipLocation: null | string;
+            browser: null | string;
+            operatingSystem: null | string;
+            deviceType: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            traceId: string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
+        PolicyHitLogDto: {
+            /** Format: uuid */
+            id: string;
+            traceId: string;
+            policyType: string;
+            policyName: string;
+            requiredPermissions: null | string;
+            matchedPermission: null | string;
+            dataScopeType: null | string;
+            /** Format: int32 */
+            allowedDepartmentCount: null | number;
+            includeSelf: null | boolean;
+            decision: string;
+            denyReasonCode: null | string;
+            httpMethod: null | string;
+            requestPath: null | string;
+            resourceType: null | string;
+            resourceId: null | string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
         };
         PositionDto: {
             /** Format: uuid */
@@ -7703,35 +12930,6 @@ export interface components {
             createdToUtc?: null | string;
             timezone?: null | string;
             locale?: null | string;
-        };
-        PositionImportBatchSummaryDto: {
-            fileName: string;
-            templateVersion: string;
-            /** Format: int32 */
-            totalRows: number;
-            /** Format: int32 */
-            validRows: number;
-            /** Format: int32 */
-            invalidRows: number;
-            /** Format: int32 */
-            writtenRows: number;
-            /** Format: date-time */
-            expiresAtUtc: string;
-            /** Format: date-time */
-            completedAtUtc: null | string;
-        };
-        PositionImportTraceDto: {
-            /** Format: uuid */
-            batchId: null | string;
-            linkStatus: string;
-            enqueueOutcome: string;
-            businessOutcome: string;
-            batchAccessStatus: string;
-            batchDetail: null | components["schemas"]["PositionImportBatchSummaryDto"];
-            importJob: null | components["schemas"]["JobTraceDto"];
-            errorReportJob: null | components["schemas"]["JobTraceDto"];
-            resultFile: components["schemas"]["JobResultFileEntryDto"];
-            errorReportFile: components["schemas"]["JobResultFileEntryDto"];
         };
         PreferenceGroupDto: {
             group: string;
@@ -7851,6 +13049,20 @@ export interface components {
             ownerModuleKey: string;
             moduleEnabled: boolean;
         };
+        ReloadAgentMessageRequest: {
+            rowVersion?: null | string;
+            /** Format: uuid */
+            providerId?: null | string;
+            model?: null | string;
+            reasoningEffort?: null | string;
+        };
+        RenameAgentSessionRequest: {
+            title: string;
+            rowVersion: string;
+        };
+        ResetAgentDefinitionRequest: {
+            rowVersion: string;
+        };
         ResetPasswordRequest: {
             newPassword: string;
             /** @default true */
@@ -7862,6 +13074,9 @@ export interface components {
             /** Format: int32 */
             expectedVersion: number;
             reason: string;
+        };
+        ResumeWorkflowCheckpointRequest: {
+            rowVersion?: null | string;
         };
         RetentionPreviewDto: {
             cleanupEnabled: boolean;
@@ -7940,6 +13155,10 @@ export interface components {
              */
             memberCount: number;
         };
+        RollbackAgentDefinitionRequest: {
+            rowVersion: string;
+            changeSummary?: null | string;
+        };
         RoutePerformanceDto: {
             method: string;
             routeTemplate: string;
@@ -7968,6 +13187,13 @@ export interface components {
             /** Format: date-time */
             expiresAtUtc?: null | string;
         };
+        SendAgentMessageRequest: {
+            message: string;
+            rowVersion?: null | string;
+            reasoningEffort?: null | string;
+            pageContext?: null | components["schemas"]["AgentPageContextDto"];
+            agentMode?: null | string;
+        };
         ServiceLivenessDto: {
             serviceName: string;
             version: string;
@@ -7988,6 +13214,9 @@ export interface components {
             activeSessionCount: number;
             /** Format: int32 */
             activeUserCount: number;
+        };
+        SetDefaultAgentProviderRequest: {
+            rowVersion: string;
         };
         SettingDiffEntry: {
             key: string;
@@ -8049,6 +13278,12 @@ export interface components {
             defaultTimezone: string;
             defaultDateFormat: string;
         };
+        StartAgentWorkflowRunRequest: {
+            prompt: string;
+            /** Format: uuid */
+            providerId?: null | string;
+            model?: null | string;
+        };
         StoredFileDto: {
             /** Format: uuid */
             id: string;
@@ -8061,6 +13296,73 @@ export interface components {
             /** @default general */
             purpose: string;
         };
+        SubmitAgentApprovalRequest: {
+            requestId?: null | string;
+            /** @default false */
+            approved: boolean;
+            reason?: null | string;
+            rowVersion?: null | string;
+            reasoningEffort?: null | string;
+            decisions?: null | components["schemas"]["AgentApprovalDecisionItem"][];
+        };
+        SubmitAgentMessageFeedbackRequest: {
+            rating: string;
+            category?: null | string;
+            comment?: null | string;
+        };
+        SubmitWorkflowApprovalRequest: {
+            requestId: string;
+            approved: boolean;
+            reason?: null | string;
+            rowVersion?: null | string;
+        };
+        SwitchAgentBranchRequest: {
+            /** Format: uuid */
+            targetMessageId: string;
+            rowVersion?: null | string;
+        };
+        SwitchAgentSessionModelRequest: {
+            /** Format: uuid */
+            providerId: null | string;
+            model: string;
+            rowVersion: string;
+        };
+        SwitchAgentSessionModeRequest: {
+            mode: string;
+            rowVersion: string;
+        };
+        SyncKnowledgeDiagnosesResponseDto: {
+            /** Format: int32 */
+            totalSucceededDiagnoses: number;
+            /** Format: int32 */
+            syncedCount: number;
+            /** Format: int32 */
+            totalChunksCreated: number;
+        };
+        SystemEventLogDto: {
+            /** Format: uuid */
+            id: string;
+            traceId: string;
+            spanId: null | string;
+            eventCategory: string;
+            eventName: string;
+            direction: string;
+            status: string;
+            /** Format: int64 */
+            durationMs: null | number;
+            target: null | string;
+            summary: null | string;
+            errorCode: null | string;
+            errorMessage: null | string;
+            /** Format: uuid */
+            actorId: null | string;
+            actorName: null | string;
+            /** Format: uuid */
+            sessionId: null | string;
+            clientIp: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+        };
         SystemSettingDto: {
             key: string;
             value: string;
@@ -8070,14 +13372,203 @@ export interface components {
             updatedAtUtc: null | string;
             rowVersion: null | string;
         };
+        TestAgentMcpServerResponseDto: {
+            succeeded: boolean;
+            endpointHost: null | string;
+            /** Format: int64 */
+            latencyMs: number;
+            /** Format: int32 */
+            toolCount: number;
+            tools: components["schemas"]["AgentMcpDiscoveredToolDto"][];
+            message: string;
+            errorCode: null | string;
+        };
+        TestAgentProviderRequest: {
+            model?: null | string;
+        };
+        TestAgentProviderResponseDto: {
+            succeeded: boolean;
+            model: string;
+            endpointHost: null | string;
+            /** Format: int64 */
+            latencyMs: number;
+            message: string;
+            errorCode: null | string;
+        };
         ToggleRecurringTaskRequest: {
             isEnabled: boolean;
+        };
+        TriggerAlertDiagnosisResponseDto: {
+            /** Format: uuid */
+            diagnosisId: string;
+            /** Format: uuid */
+            alertIncidentId: string;
+            status: string;
+            deduplicated: boolean;
+        };
+        TriggerOpsDigestResponseDto: {
+            /** Format: uuid */
+            digestId: string;
+            status: string;
+            deduplicated: boolean;
         };
         UnreadCountDto: {
             /** Format: int32 */
             count: number;
             /** Format: int32 */
             pendingAcknowledgement: number;
+        };
+        UpdateAgentDefinitionRequest: {
+            displayName: string;
+            description: string;
+            systemInstructions: string;
+            icon: string;
+            category: string;
+            requiredPermission: null | string;
+            suggestedPrompts: null | string[];
+            /** Format: uuid */
+            defaultProviderId: null | string;
+            defaultModel: null | string;
+            defaultReasoningEffort: null | string;
+            /** Format: double */
+            temperatureOverride: null | number;
+            /** Format: int32 */
+            maxOutputTokensOverride: null | number;
+            /** Format: int32 */
+            maxToolRoundsOverride: null | number;
+            builtinToolMode: string;
+            allowedBuiltinTools: null | string[];
+            mcpBindingMode: string;
+            allowedMcpServerIds: null | string[];
+            skillBindingMode: string;
+            allowedSkillIds: null | string[];
+            subAgentSlugs: null | string[];
+            allowHistoricalKnowledgeRag: boolean;
+            allowTodoTracking: boolean;
+            allowContextCompaction: boolean;
+            forceApprovalForWriteTools: boolean;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            rowVersion: string;
+            changeSummary?: null | string;
+            /** @default None */
+            knowledgeBindingMode: string;
+            allowedKnowledgeCollectionIds?: null | string[];
+            /** @default BeforeAIInvoke */
+            knowledgeSearchMode: string;
+            /** @default true */
+            allowLongTermMemory: boolean;
+        };
+        UpdateAgentGuardrailRuleRequest: {
+            name: string;
+            description: string;
+            phase: string;
+            targetAgentSlug: null | string;
+            toolNamePattern: null | string;
+            condition: components["schemas"]["AgentGuardrailConditionDto"];
+            verdict: string;
+            enforcementMode: string;
+            messageTemplate: null | string;
+            /** Format: int32 */
+            priority: number;
+            isEnabled: boolean;
+            rowVersion: string;
+        };
+        UpdateAgentKnowledgeCollectionRequest: {
+            name: string;
+            description: string;
+            /** Format: uuid */
+            embeddingProviderId: null | string;
+            embeddingModel: string;
+            /** Format: int32 */
+            vectorDimensions: number;
+            /** Format: int32 */
+            chunkSize: number;
+            /** Format: int32 */
+            chunkOverlap: number;
+            requiredPermission: null | string;
+            isEnabled: boolean;
+        };
+        UpdateAgentMcpServerRequest: {
+            name: string;
+            slug: string;
+            description: null | string;
+            transportType: string;
+            endpoint: string;
+            authType: string;
+            authHeaderName: null | string;
+            authSecret: null | string;
+            clearAuthSecret: boolean;
+            allowedTools: null | string[];
+            readOnlyTools: null | string[];
+            requireApprovalForAllTools: boolean;
+            requiredPermission: null | string;
+            /** Format: int32 */
+            timeoutSeconds: number;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            rowVersion: string;
+        };
+        UpdateAgentMemoryRequest: {
+            category: string;
+            content: string;
+            keywords: null | string;
+            moduleKey: null | string;
+            requiredPermission: null | string;
+            /** Format: int32 */
+            importance: number;
+            isPinned: boolean;
+            rowVersion: string;
+        };
+        UpdateAgentProviderRequest: {
+            name: string;
+            providerType: string;
+            endpoint: null | string;
+            apiKey: null | string;
+            clearApiKey: boolean;
+            organizationId: null | string;
+            models: string[];
+            defaultModel: string;
+            /** Format: int32 */
+            requestTimeoutSeconds: null | number;
+            /** Format: double */
+            temperature: null | number;
+            /** Format: int32 */
+            maxOutputTokens: null | number;
+            /** Format: int32 */
+            contextWindowTokens: null | number;
+            isEnabled: boolean;
+            isDefault: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            rowVersion: string;
+        };
+        UpdateAgentSkillRequest: {
+            name: string;
+            slug: string;
+            category: string;
+            description: string;
+            contentMarkdown: string;
+            requiredPermission: null | string;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            rowVersion: string;
+        };
+        UpdateAgentWorkflowRequest: {
+            displayName: string;
+            description: string;
+            pattern: string;
+            graph: components["schemas"]["AgentWorkflowGraphDto"];
+            requiredPermission: null | string;
+            isEnabled: boolean;
+            /** Format: int32 */
+            sortOrder: number;
+            rowVersion: string;
+            /** @default false */
+            publishAsAgent: boolean;
         };
         UpdateAlertRuleRequest: {
             /** Format: double */
@@ -8130,6 +13621,18 @@ export interface components {
             isActive: null | boolean;
             isPublic: null | boolean;
             rowVersion: string;
+        };
+        UpdateModuleAgentPolicyRequest: {
+            isAiEnabled: boolean;
+            allowReadTools: boolean;
+            allowWriteTools: boolean;
+            forceApprovalForWriteTools: boolean;
+            enableCopilotEntry: boolean;
+            defaultAgentSlug: null | string;
+            disabledToolNames: null | string[];
+            rowVersion: null | string;
+            promptInstructions?: null | string;
+            promptInjectionMode?: null | string;
         };
         UpdateModuleStateRequest: {
             /** @enum {string} */
@@ -8324,284 +13827,6 @@ export interface components {
             mustChangePassword: boolean;
             /** Format: date-time */
             passwordChangedAtUtc?: null | string;
-        };
-        PagedResultOfExceptionLogDto: {
-            items: components["schemas"]["ExceptionLogDto"][];
-            /** Format: int32 */
-            page: number;
-            /** Format: int32 */
-            pageSize: number;
-            /** Format: int32 */
-            total: number;
-            nextCursor?: null | string;
-        };
-        ExceptionLogSummaryDto: {
-            /** Format: int32 */
-            total24h: number;
-            /** Format: int32 */
-            serverError5xxCount: number;
-            /** Format: int32 */
-            backgroundFailureCount: number;
-            /** Format: int32 */
-            uniqueExceptionTypeCount: number;
-            topExceptionTypes: components["schemas"]["LogTopCountDto"][];
-            topPaths: components["schemas"]["LogTopCountDto"][];
-        };
-        ExceptionLogDto: {
-            /** Format: uuid */
-            id: string;
-            traceId: string;
-            source: string;
-            severity: string;
-            httpMethod: null | string;
-            requestPath: null | string;
-            queryString: null | string;
-            /** Format: int32 */
-            statusCode: null | number;
-            errorCode: null | string;
-            exceptionType: string;
-            message: string;
-            stackTrace: null | string;
-            /** Format: uuid */
-            actorId: null | string;
-            actorName: null | string;
-            clientIp: null | string;
-            userAgent: null | string;
-            /** Format: date-time */
-            createdAtUtc: string;
-        };
-        PagedResultOfDataDiffLogDto: {
-            items: components["schemas"]["DataDiffLogDto"][];
-            /** Format: int32 */
-            page: number;
-            /** Format: int32 */
-            pageSize: number;
-            /** Format: int32 */
-            total: number;
-            nextCursor?: null | string;
-        };
-        DataDiffLogDto: {
-            /** Format: uuid */
-            id: string;
-            entityType: string;
-            tableName: string;
-            entityId: string;
-            operation: string;
-            /** Format: int32 */
-            changedFieldCount: number;
-            changesJson: string;
-            /** Format: uuid */
-            actorId: null | string;
-            actorName: null | string;
-            clientIp: null | string;
-            traceId: string;
-            /** Format: date-time */
-            createdAtUtc: string;
-        };
-        PagedResultOfRequestLogDto: {
-            items: components["schemas"]["RequestLogDto"][];
-            /** Format: int32 */
-            page: number;
-            /** Format: int32 */
-            pageSize: number;
-            /** Format: int32 */
-            total: number;
-            nextCursor?: null | string;
-        };
-        RequestLogSummaryDto: {
-            /** Format: int32 */
-            total24h: number;
-            /** Format: int32 */
-            slowCount: number;
-            /** Format: int32 */
-            clientError4xxCount: number;
-            /** Format: int32 */
-            serverError5xxCount: number;
-            /** Format: int64 */
-            avgDurationMs: number;
-            topSlowRoutes: components["schemas"]["LogTopCountDto"][];
-        };
-        PagedResultOfMessageLogDto: {
-            items: components["schemas"]["MessageLogDto"][];
-            /** Format: int32 */
-            page: number;
-            /** Format: int32 */
-            pageSize: number;
-            /** Format: int32 */
-            total: number;
-            nextCursor?: null | string;
-        };
-        MessageLogSummaryDto: {
-            /** Format: int32 */
-            total24h: number;
-            /** Format: int32 */
-            sentCount: number;
-            /** Format: int32 */
-            failedCount: number;
-            /** Format: int32 */
-            withdrawnCount: number;
-            byChannel: components["schemas"]["LogTopCountDto"][];
-        };
-        PagedResultOfEventLogDto: {
-            items: components["schemas"]["EventLogDto"][];
-            /** Format: int32 */
-            page: number;
-            /** Format: int32 */
-            pageSize: number;
-            /** Format: int32 */
-            total: number;
-            nextCursor?: null | string;
-        };
-        EventLogSummaryDto: {
-            /** Format: int32 */
-            total24h: number;
-            /** Format: int32 */
-            succeededCount: number;
-            /** Format: int32 */
-            failedCount: number;
-            /** Format: int32 */
-            integrationEventCount: number;
-            /** Format: int32 */
-            jobEventCount: number;
-        };
-        PagedResultOfFileLogDto: {
-            items: components["schemas"]["FileLogDto"][];
-            /** Format: int32 */
-            page: number;
-            /** Format: int32 */
-            pageSize: number;
-            /** Format: int32 */
-            total: number;
-            nextCursor?: null | string;
-        };
-        FileLogSummaryDto: {
-            /** Format: int32 */
-            total24h: number;
-            /** Format: int32 */
-            uploadCount: number;
-            /** Format: int32 */
-            downloadCount: number;
-            /** Format: int32 */
-            previewCount: number;
-            /** Format: int32 */
-            failedCount: number;
-            /** Format: int64 */
-            totalBytes24h: number;
-        };
-        TraceTimelineDto: {
-            traceId: string;
-            /** Format: int32 */
-            totalCount: number;
-            countsByCategory: {
-                [key: string]: number;
-            };
-            entries: components["schemas"]["TraceTimelineEntryDto"][];
-        };
-        TraceTimelineEntryDto: {
-            category: string;
-            /** Format: uuid */
-            id: string;
-            title: string;
-            status: string;
-            actorName: null | string;
-            summary: null | string;
-            /** Format: int64 */
-            durationMs: null | number;
-            /** Format: date-time */
-            createdAtUtc: string;
-        };
-        FileLogDto: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            fileId: null | string;
-            originalFileName: string;
-            contentType: null | string;
-            /** Format: int64 */
-            sizeBytes: number;
-            purpose: null | string;
-            action: string;
-            outcome: string;
-            failureCode: null | string;
-            /** Format: int64 */
-            durationMs: null | number;
-            /** Format: uuid */
-            actorId: null | string;
-            actorName: null | string;
-            clientIp: null | string;
-            traceId: string;
-            /** Format: date-time */
-            createdAtUtc: string;
-        };
-        EventLogDto: {
-            /** Format: uuid */
-            id: string;
-            eventType: string;
-            eventName: string;
-            direction: string;
-            sourceModule: null | string;
-            handlerName: null | string;
-            status: string;
-            /** Format: int64 */
-            durationMs: null | number;
-            /** Format: int32 */
-            retryCount: number;
-            payloadJson: null | string;
-            errorMessage: null | string;
-            correlationId: null | string;
-            traceId: string;
-            /** Format: date-time */
-            createdAtUtc: string;
-        };
-        LogTopCountDto: {
-            key: string;
-            /** Format: int32 */
-            count: number;
-        };
-        MessageLogDto: {
-            /** Format: uuid */
-            id: string;
-            channel: string;
-            category: string;
-            eventKey: null | string;
-            title: string;
-            /** Format: uuid */
-            recipientId: null | string;
-            recipientName: null | string;
-            recipientTarget: null | string;
-            status: string;
-            errorMessage: null | string;
-            referenceType: null | string;
-            referenceId: null | string;
-            traceId: string;
-            /** Format: date-time */
-            createdAtUtc: string;
-        };
-        RequestLogDto: {
-            /** Format: uuid */
-            id: string;
-            traceId: string;
-            httpMethod: string;
-            requestPath: string;
-            routeTemplate: null | string;
-            queryString: null | string;
-            /** Format: int32 */
-            statusCode: number;
-            /** Format: int64 */
-            durationMs: number;
-            isSlow: boolean;
-            /** Format: int64 */
-            requestBytes: null | number;
-            /** Format: int64 */
-            responseBytes: null | number;
-            /** Format: uuid */
-            actorId: null | string;
-            actorName: null | string;
-            clientIp: null | string;
-            browser: null | string;
-            operatingSystem: null | string;
-            /** Format: date-time */
-            createdAtUtc: string;
         };
     };
     responses: never;

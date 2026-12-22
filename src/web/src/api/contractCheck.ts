@@ -18,20 +18,25 @@ import type {
   UserMenuNodeDto,
 } from '@/api/types';
 import type {
-  AnnouncementScheduleRunTraceDto,
-  AnnouncementTraceDto,
-  AuditCorrelationSummaryDto,
-  AuditEventDetailDto,
-  AuditEventDto,
-  ExportAuditEventsInput,
-  JobExecutionAttemptDto,
-  JobResultFileEntryDto,
-  JobTraceDto,
-  LoginLogDto,
-  LoginLogSummaryDto,
-  LoginLogTopItemDto,
-  PositionImportTraceDto,
-} from '@/features/audit/types';
+  AccessLogDto,
+  AuthLogDto,
+  CorrelationFlowEdgeDto,
+  CorrelationFlowGraphDto,
+  CorrelationFlowNodeDto,
+  CorrelationSummaryDto,
+  CorrelationTimelineItemDto,
+  DataChangeLogDto,
+  ExceptionLogDto,
+  FieldChangeLogDto,
+  LogCorrelationResultDto,
+  LogExportJobAcceptedDto,
+  OperationLogDto,
+  OperationLogExportInput,
+  OutboundHttpLogDto,
+  PermissionChangeLogDto,
+  PolicyHitLogDto,
+  SystemEventLogDto,
+} from '@/features/logging/types';
 import type {
   AcknowledgeAlertInput,
   AlertIncidentDetailDto,
@@ -132,6 +137,7 @@ import type {
 } from '@/features/notifications/types';
 import type {
   PatchPreferenceGroupInput,
+  PersonalAuthHistoryItemDto,
   PreferenceGroupDto,
   StoredFileDto,
   UpdateAvatarInput,
@@ -153,6 +159,67 @@ import type {
   CacheRegionPreviewDto,
   EvictCacheTargetRequest,
 } from '@/features/cache/types';
+import type {
+  AgentAlertDiagnosisDto,
+  AgentApprovalDecisionItem,
+  AgentAttachmentMetaDto,
+  AgentCatalogItemDto,
+  AgentCatalogResponseDto,
+  AgentGuardrailLogDto,
+  AgentGuardrailRuleDto,
+  AgentKnowledgeChunkDto,
+  AgentKnowledgeCollectionDto,
+  AgentKnowledgeDocumentDto,
+  AgentKnowledgeSearchHitDto,
+  AgentKnowledgeSearchInput,
+  AgentMcpDiscoveredToolDto,
+  AgentMcpServerDto,
+  AgentMemoryDto,
+  AgentMessageDto,
+  AgentOpsDigestDetailDto,
+  AgentOpsDigestStageDto,
+  AgentOpsDigestSummaryDto,
+  AgentPendingApprovalDto,
+  AgentProviderDto,
+  AgentProviderOptionDto,
+  AgentSessionDetailDto,
+  AgentSessionSummaryDto,
+  AgentSkillDto,
+  AgentTodoItemDto,
+  AgentToolCallTraceDto,
+  AgentToolInfoDto,
+  AgentUsageDailyPointDto,
+  AgentUsageProviderBreakdownDto,
+  AgentUsageSummaryDto,
+  AgentVectorStoreStatusDto,
+  CreateAgentGuardrailRuleInput,
+  CreateAgentKnowledgeCollectionInput,
+  CreateAgentMcpServerInput,
+  CreateAgentMemoryInput,
+  CreateAgentProviderInput,
+  CreateAgentSessionInput,
+  CreateAgentSkillInput,
+  EvaluateAgentGuardrailInput,
+  EvaluateAgentGuardrailResponseDto,
+  IngestAgentKnowledgeDocumentInput,
+  RenameAgentSessionInput,
+  SendAgentMessageInput,
+  SetDefaultAgentProviderInput,
+  SubmitAgentApprovalInput,
+  SwitchAgentSessionModeInput,
+  SyncKnowledgeDiagnosesResponseDto,
+  TestAgentMcpServerResponseDto,
+  TestAgentProviderInput,
+  TestAgentProviderResponseDto,
+  TriggerAlertDiagnosisResponseDto,
+  TriggerOpsDigestResponseDto,
+  UpdateAgentGuardrailRuleInput,
+  UpdateAgentKnowledgeCollectionInput,
+  UpdateAgentMcpServerInput,
+  UpdateAgentMemoryInput,
+  UpdateAgentProviderInput,
+  UpdateAgentSkillInput,
+} from '@/features/agents/types';
 
 type Schemas = components['schemas'];
 
@@ -308,47 +375,68 @@ export type _CheckEffectivePermissions = Expect<
   IsResponseContract<EffectivePermissionsDto, Schemas['EffectivePermissionsDto']>
 >;
 
-export type _CheckAuditEvent = Expect<
-  IsResponseContract<AuditEventDto, Schemas['AuditEventDto']>
+export type _CheckAccessLog = Expect<
+  IsResponseContract<AccessLogDto, Schemas['AccessLogDto']>
 >;
-export type _CheckAuditCorrelationSummary = Expect<
-  IsResponseContract<AuditCorrelationSummaryDto, Schemas['AuditCorrelationSummaryDto']>
+export type _CheckOperationLog = Expect<
+  IsResponseContract<OperationLogDto, Schemas['OperationLogDto']>
 >;
-export type _CheckJobExecutionAttempt = Expect<
-  IsResponseContract<JobExecutionAttemptDto, Schemas['JobExecutionAttemptDto']>
+export type _CheckOperationLogExportInput = Expect<
+  IsRequestContract<OperationLogExportInput, Schemas['OperationLogExportRequest']>
 >;
-export type _CheckJobResultFileEntry = Expect<
-  IsResponseContract<JobResultFileEntryDto, Schemas['JobResultFileEntryDto']>
+export type _CheckLogExportAccepted = Expect<
+  IsResponseContract<LogExportJobAcceptedDto, Schemas['LogExportJobAcceptedDto']>
 >;
-export type _CheckJobTrace = Expect<
-  IsResponseContract<JobTraceDto, Schemas['JobTraceDto']>
+export type _CheckAuthLog = Expect<
+  IsResponseContract<AuthLogDto, Schemas['AuthLogDto']>
 >;
-export type _CheckPositionImportTrace = Expect<
-  IsResponseContract<PositionImportTraceDto, Schemas['PositionImportTraceDto']>
+export type _CheckExceptionLog = Expect<
+  IsResponseContract<ExceptionLogDto, Schemas['ExceptionLogDto']>
 >;
-export type _CheckAnnouncementScheduleRunTrace = Expect<
-  IsResponseContract<AnnouncementScheduleRunTraceDto, Schemas['AnnouncementScheduleRunTraceDto']>
+export type _CheckDataChangeLog = Expect<
+  IsResponseContract<DataChangeLogDto, Schemas['DataChangeLogDto']>
 >;
-export type _CheckAnnouncementTrace = Expect<
-  IsResponseContract<AnnouncementTraceDto, Schemas['AnnouncementTraceDto']>
+export type _CheckFieldChangeLog = Expect<
+  IsResponseContract<FieldChangeLogDto, Schemas['FieldChangeLogDto']>
 >;
-export type _CheckAuditEventDetail = Expect<
-  IsResponseContract<AuditEventDetailDto, Schemas['AuditEventDetailDto']>
+export type _CheckPermissionChangeLog = Expect<
+  IsResponseContract<PermissionChangeLogDto, Schemas['PermissionChangeLogDto']>
 >;
-export type _CheckExportAuditEvents = Expect<
-  IsRequestContract<ExportAuditEventsInput, Schemas['ExportAuditEventsRequest']>
+export type _CheckPolicyHitLog = Expect<
+  IsResponseContract<PolicyHitLogDto, Schemas['PolicyHitLogDto']>
 >;
-export type _CheckLoginLog = Expect<
-  IsResponseContract<LoginLogDto, Schemas['LoginLogDto']>
+export type _CheckOutboundHttpLog = Expect<
+  IsResponseContract<OutboundHttpLogDto, Schemas['OutboundHttpLogDto']>
 >;
-export type _CheckLoginLogTopItem = Expect<
-  IsResponseContract<LoginLogTopItemDto, Schemas['LoginLogTopItemDto']>
+export type _CheckSystemEventLog = Expect<
+  IsResponseContract<SystemEventLogDto, Schemas['SystemEventLogDto']>
 >;
-export type _CheckLoginLogSummary = Expect<
-  IsResponseContract<LoginLogSummaryDto, Schemas['LoginLogSummaryDto']>
+export type _CheckCorrelationSummary = Expect<
+  IsResponseContract<CorrelationSummaryDto, Schemas['CorrelationSummaryDto']>
 >;
-export type _CheckPagedLoginLogs = Expect<
-  IsResponseContract<PagedResult<LoginLogDto>, Schemas['PagedResultOfLoginLogDto']>
+export type _CheckCorrelationTimelineItem = Expect<
+  IsResponseContract<CorrelationTimelineItemDto, Schemas['CorrelationTimelineItemDto']>
+>;
+export type _CheckCorrelationFlowNode = Expect<
+  IsResponseContract<CorrelationFlowNodeDto, Schemas['CorrelationFlowNodeDto']>
+>;
+export type _CheckCorrelationFlowEdge = Expect<
+  IsResponseContract<CorrelationFlowEdgeDto, Schemas['CorrelationFlowEdgeDto']>
+>;
+export type _CheckCorrelationFlowGraph = Expect<
+  IsResponseContract<CorrelationFlowGraphDto, Schemas['CorrelationFlowGraphDto']>
+>;
+export type _CheckLogCorrelationResult = Expect<
+  IsResponseContract<LogCorrelationResultDto, Schemas['LogCorrelationResultDto']>
+>;
+export type _CheckPersonalAuthHistoryItem = Expect<
+  IsResponseContract<PersonalAuthHistoryItemDto, Schemas['PersonalAuthHistoryItemDto']>
+>;
+export type _CheckPagedPersonalAuthHistory = Expect<
+  IsResponseContract<
+    PagedResult<PersonalAuthHistoryItemDto>,
+    Schemas['PagedResultOfPersonalAuthHistoryItemDto']
+  >
 >;
 
 export type _CheckAuditCorrelationRef = Expect<
@@ -568,11 +656,38 @@ export type _CheckPagedFiles = Expect<
   >
 >;
 
-export type _CheckPagedAudit = Expect<
+export type _CheckPagedAccessLogs = Expect<
+  IsResponseContract<PagedResult<AccessLogDto>, Schemas['PagedResultOfAccessLogDto']>
+>;
+export type _CheckPagedOperationLogs = Expect<
+  IsResponseContract<PagedResult<OperationLogDto>, Schemas['PagedResultOfOperationLogDto']>
+>;
+export type _CheckPagedAuthLogs = Expect<
+  IsResponseContract<PagedResult<AuthLogDto>, Schemas['PagedResultOfAuthLogDto']>
+>;
+export type _CheckPagedExceptionLogs = Expect<
+  IsResponseContract<PagedResult<ExceptionLogDto>, Schemas['PagedResultOfExceptionLogDto']>
+>;
+export type _CheckPagedDataChangeLogs = Expect<
+  IsResponseContract<PagedResult<DataChangeLogDto>, Schemas['PagedResultOfDataChangeLogDto']>
+>;
+export type _CheckPagedFieldChangeLogs = Expect<
+  IsResponseContract<PagedResult<FieldChangeLogDto>, Schemas['PagedResultOfFieldChangeLogDto']>
+>;
+export type _CheckPagedPermissionChangeLogs = Expect<
   IsResponseContract<
-    PagedResult<AuditEventDto>,
-    Schemas['PagedResultOfAuditEventDto']
+    PagedResult<PermissionChangeLogDto>,
+    Schemas['PagedResultOfPermissionChangeLogDto']
   >
+>;
+export type _CheckPagedPolicyHitLogs = Expect<
+  IsResponseContract<PagedResult<PolicyHitLogDto>, Schemas['PagedResultOfPolicyHitLogDto']>
+>;
+export type _CheckPagedOutboundHttpLogs = Expect<
+  IsResponseContract<PagedResult<OutboundHttpLogDto>, Schemas['PagedResultOfOutboundHttpLogDto']>
+>;
+export type _CheckPagedSystemEventLogs = Expect<
+  IsResponseContract<PagedResult<SystemEventLogDto>, Schemas['PagedResultOfSystemEventLogDto']>
 >;
 
 export type _CheckPagedJobs = Expect<
@@ -717,4 +832,184 @@ export type _CheckAcknowledgeAlertRequest = Expect<
 >;
 export type _CheckUpdateAlertRuleRequest = Expect<
   IsRequestContract<Widen<UpdateAlertRuleInput, 'severity'>, Schemas['UpdateAlertRuleRequest']>
+>;
+
+/* ==================== Ops Agent Response & Request Checks ==================== */
+
+export type _CheckAgentToolInfo = Expect<
+  IsResponseContract<AgentToolInfoDto, Schemas['AgentToolInfoDto']>
+>;
+export type _CheckAgentCatalogItem = Expect<
+  IsResponseContract<AgentCatalogItemDto, Schemas['AgentCatalogItemDto']>
+>;
+export type _CheckAgentCatalogResponse = Expect<
+  IsResponseContract<AgentCatalogResponseDto, Schemas['AgentCatalogResponseDto']>
+>;
+export type _CheckAgentSessionSummary = Expect<
+  IsResponseContract<AgentSessionSummaryDto, Schemas['AgentSessionSummaryDto']>
+>;
+export type _CheckAgentToolCallTrace = Expect<
+  IsResponseContract<AgentToolCallTraceDto, Schemas['AgentToolCallTraceDto']>
+>;
+export type _CheckAgentPendingApproval = Expect<
+  IsResponseContract<AgentPendingApprovalDto, Schemas['AgentPendingApprovalDto']>
+>;
+export type _CheckAgentMessage = Expect<
+  IsResponseContract<AgentMessageDto, Schemas['AgentMessageDto']>
+>;
+export type _CheckAgentSessionDetail = Expect<
+  IsResponseContract<Widen<AgentSessionDetailDto, 'agentMode'>, Schemas['AgentSessionDetailDto']>
+>;
+export type _CheckAgentProviderOption = Expect<
+  IsResponseContract<AgentProviderOptionDto, Schemas['AgentProviderOptionDto']>
+>;
+export type _CheckAgentProvider = Expect<
+  IsResponseContract<AgentProviderDto, Schemas['AgentProviderDto']>
+>;
+export type _CheckTestAgentProviderResponse = Expect<
+  IsResponseContract<TestAgentProviderResponseDto, Schemas['TestAgentProviderResponseDto']>
+>;
+export type _CheckCreateAgentProviderRequest = Expect<
+  IsRequestContract<CreateAgentProviderInput, Schemas['CreateAgentProviderRequest']>
+>;
+export type _CheckUpdateAgentProviderRequest = Expect<
+  IsRequestContract<UpdateAgentProviderInput, Schemas['UpdateAgentProviderRequest']>
+>;
+export type _CheckSetDefaultAgentProviderRequest = Expect<
+  IsRequestContract<SetDefaultAgentProviderInput, Schemas['SetDefaultAgentProviderRequest']>
+>;
+export type _CheckTestAgentProviderRequest = Expect<
+  IsRequestContract<TestAgentProviderInput, Schemas['TestAgentProviderRequest']>
+>;
+export type _CheckCreateAgentSessionRequest = Expect<
+  IsRequestContract<CreateAgentSessionInput, Schemas['CreateAgentSessionRequest']>
+>;
+export type _CheckRenameAgentSessionRequest = Expect<
+  IsRequestContract<RenameAgentSessionInput, Schemas['RenameAgentSessionRequest']>
+>;
+export type _CheckSendAgentMessageRequest = Expect<
+  IsRequestContract<SendAgentMessageInput, Schemas['SendAgentMessageRequest']>
+>;
+export type _CheckSwitchAgentSessionModeRequest = Expect<
+  IsRequestContract<SwitchAgentSessionModeInput, Schemas['SwitchAgentSessionModeRequest']>
+>;
+export type _CheckAgentApprovalDecisionItem = Expect<
+  IsRequestContract<AgentApprovalDecisionItem, Schemas['AgentApprovalDecisionItem']>
+>;
+export type _CheckSubmitAgentApprovalRequest = Expect<
+  IsRequestContract<SubmitAgentApprovalInput, Schemas['SubmitAgentApprovalRequest']>
+>;
+export type _CheckAgentTodoItem = Expect<
+  IsResponseContract<AgentTodoItemDto, Schemas['AgentTodoItemDto']>
+>;
+export type _CheckAgentUsageProviderBreakdown = Expect<
+  IsResponseContract<AgentUsageProviderBreakdownDto, Schemas['AgentUsageProviderBreakdownDto']>
+>;
+export type _CheckAgentUsageDailyPoint = Expect<
+  IsResponseContract<AgentUsageDailyPointDto, Schemas['AgentUsageDailyPointDto']>
+>;
+export type _CheckAgentUsageSummary = Expect<
+  IsResponseContract<AgentUsageSummaryDto, Schemas['AgentUsageSummaryDto']>
+>;
+export type _CheckAgentAlertDiagnosis = Expect<
+  IsResponseContract<AgentAlertDiagnosisDto, Schemas['AgentAlertDiagnosisDto']>
+>;
+export type _CheckTriggerAlertDiagnosisResponse = Expect<
+  IsResponseContract<TriggerAlertDiagnosisResponseDto, Schemas['TriggerAlertDiagnosisResponseDto']>
+>;
+export type _CheckAgentMcpDiscoveredTool = Expect<
+  IsResponseContract<AgentMcpDiscoveredToolDto, Schemas['AgentMcpDiscoveredToolDto']>
+>;
+export type _CheckAgentMcpServer = Expect<
+  IsResponseContract<AgentMcpServerDto, Schemas['AgentMcpServerDto']>
+>;
+export type _CheckTestAgentMcpServerResponse = Expect<
+  IsResponseContract<TestAgentMcpServerResponseDto, Schemas['TestAgentMcpServerResponseDto']>
+>;
+export type _CheckCreateAgentMcpServerRequest = Expect<
+  IsRequestContract<CreateAgentMcpServerInput, Schemas['CreateAgentMcpServerRequest']>
+>;
+export type _CheckUpdateAgentMcpServerRequest = Expect<
+  IsRequestContract<UpdateAgentMcpServerInput, Schemas['UpdateAgentMcpServerRequest']>
+>;
+export type _CheckAgentAttachmentMeta = Expect<
+  IsResponseContract<AgentAttachmentMetaDto, Schemas['AgentAttachmentMetaDto']>
+>;
+export type _CheckAgentOpsDigestStage = Expect<
+  IsResponseContract<AgentOpsDigestStageDto, Schemas['AgentOpsDigestStageDto']>
+>;
+export type _CheckAgentOpsDigestSummary = Expect<
+  IsResponseContract<AgentOpsDigestSummaryDto, Schemas['AgentOpsDigestSummaryDto']>
+>;
+export type _CheckAgentOpsDigestDetail = Expect<
+  IsResponseContract<AgentOpsDigestDetailDto, Schemas['AgentOpsDigestDetailDto']>
+>;
+export type _CheckTriggerOpsDigestResponse = Expect<
+  IsResponseContract<TriggerOpsDigestResponseDto, Schemas['TriggerOpsDigestResponseDto']>
+>;
+export type _CheckAgentSkill = Expect<
+  IsResponseContract<AgentSkillDto, Schemas['AgentSkillDto']>
+>;
+export type _CheckCreateAgentSkillRequest = Expect<
+  IsRequestContract<CreateAgentSkillInput, Schemas['CreateAgentSkillRequest']>
+>;
+export type _CheckUpdateAgentSkillRequest = Expect<
+  IsRequestContract<UpdateAgentSkillInput, Schemas['UpdateAgentSkillRequest']>
+>;
+export type _CheckAgentVectorStoreStatus = Expect<
+  IsResponseContract<AgentVectorStoreStatusDto, Schemas['AgentVectorStoreStatusDto']>
+>;
+export type _CheckAgentKnowledgeCollection = Expect<
+  IsResponseContract<AgentKnowledgeCollectionDto, Schemas['AgentKnowledgeCollectionDto']>
+>;
+export type _CheckCreateAgentKnowledgeCollectionRequest = Expect<
+  IsRequestContract<CreateAgentKnowledgeCollectionInput, Schemas['CreateAgentKnowledgeCollectionRequest']>
+>;
+export type _CheckUpdateAgentKnowledgeCollectionRequest = Expect<
+  IsRequestContract<UpdateAgentKnowledgeCollectionInput, Schemas['UpdateAgentKnowledgeCollectionRequest']>
+>;
+export type _CheckAgentKnowledgeDocument = Expect<
+  IsResponseContract<AgentKnowledgeDocumentDto, Schemas['AgentKnowledgeDocumentDto']>
+>;
+export type _CheckAgentKnowledgeChunk = Expect<
+  IsResponseContract<AgentKnowledgeChunkDto, Schemas['AgentKnowledgeChunkDto']>
+>;
+export type _CheckIngestAgentKnowledgeDocumentRequest = Expect<
+  IsRequestContract<IngestAgentKnowledgeDocumentInput, Schemas['IngestAgentKnowledgeDocumentRequest']>
+>;
+export type _CheckSyncKnowledgeDiagnosesResponse = Expect<
+  IsResponseContract<SyncKnowledgeDiagnosesResponseDto, Schemas['SyncKnowledgeDiagnosesResponseDto']>
+>;
+export type _CheckAgentKnowledgeSearchRequest = Expect<
+  IsRequestContract<AgentKnowledgeSearchInput, Schemas['AgentKnowledgeSearchRequest']>
+>;
+export type _CheckAgentKnowledgeSearchHit = Expect<
+  IsResponseContract<AgentKnowledgeSearchHitDto, Schemas['AgentKnowledgeSearchHitDto']>
+>;
+export type _CheckAgentMemory = Expect<
+  IsResponseContract<AgentMemoryDto, Schemas['AgentMemoryDto']>
+>;
+export type _CheckCreateAgentMemoryRequest = Expect<
+  IsRequestContract<CreateAgentMemoryInput, Schemas['CreateAgentMemoryRequest']>
+>;
+export type _CheckUpdateAgentMemoryRequest = Expect<
+  IsRequestContract<UpdateAgentMemoryInput, Schemas['UpdateAgentMemoryRequest']>
+>;
+export type _CheckAgentGuardrailRule = Expect<
+  IsResponseContract<AgentGuardrailRuleDto, Schemas['AgentGuardrailRuleDto']>
+>;
+export type _CheckCreateAgentGuardrailRuleRequest = Expect<
+  IsRequestContract<CreateAgentGuardrailRuleInput, Schemas['CreateAgentGuardrailRuleRequest']>
+>;
+export type _CheckUpdateAgentGuardrailRuleRequest = Expect<
+  IsRequestContract<UpdateAgentGuardrailRuleInput, Schemas['UpdateAgentGuardrailRuleRequest']>
+>;
+export type _CheckEvaluateAgentGuardrailRequest = Expect<
+  IsRequestContract<EvaluateAgentGuardrailInput, Schemas['EvaluateAgentGuardrailRequest']>
+>;
+export type _CheckEvaluateAgentGuardrailResponse = Expect<
+  IsResponseContract<EvaluateAgentGuardrailResponseDto, Schemas['EvaluateAgentGuardrailResponseDto']>
+>;
+export type _CheckAgentGuardrailLog = Expect<
+  IsResponseContract<AgentGuardrailLogDto, Schemas['AgentGuardrailLogDto']>
 >;

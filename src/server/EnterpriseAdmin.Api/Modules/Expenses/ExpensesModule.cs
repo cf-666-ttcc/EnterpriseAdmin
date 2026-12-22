@@ -1,4 +1,6 @@
+using EnterpriseAdmin.Agents.Contracts;
 using EnterpriseAdmin.Api.Common.IntegrationEvents;
+using EnterpriseAdmin.Api.Modules.Expenses.Agents;
 using EnterpriseAdmin.Api.Modules.Expenses.Jobs;
 using EnterpriseAdmin.Api.Modules.Expenses.Persistence;
 using EnterpriseAdmin.Api.Modules.Expenses.Services;
@@ -50,8 +52,35 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         },
         AuditMetadataKeys: ["amount", "currency", "fromStatus", "toStatus"],
         IsRequired: false,
-        Dependencies: ["core", "organization", "permissions", "jobs", "system", "audit"],
-        JobTypes: [ExpenseExportJob.JobType, ExpenseImportJob.JobType]);
+        Dependencies: ["core", "organization", "permissions", "jobs", "system"],
+        JobTypes: [ExpenseExportJob.JobType, ExpenseImportJob.JobType],
+        Agent: new ModuleAgentSpec(
+            Tools: ExpensesAgentToolProvider.DeclaredSpecs,
+            BuiltInAgentSlugs: [ExpensesAgentToolProvider.AssistantAgentSlug],
+            QuickActions:
+            [
+                new(
+                    Code: "expenses.ai_review_pending",
+                    TitleKey: "agents.quickActionExpensesReview",
+                    TargetRoutePattern: "/expenses/pending",
+                    DefaultAgentSlug: ExpensesAgentToolProvider.AssistantAgentSlug,
+                    PromptTemplate: "请列出当前待我审批的费用申请单，按金额与事由清晰度标注需要重点复核的风险项。",
+                    RequiredPermission: Approve,
+                    AutoSend: true),
+                new(
+                    Code: "expenses.ai_summarize_list",
+                    TitleKey: "agents.quickActionExpensesSummary",
+                    TargetRoutePattern: "/expenses",
+                    DefaultAgentSlug: ExpensesAgentToolProvider.AssistantAgentSlug,
+                    PromptTemplate: "请汇总我权限范围内近期费用申请的状态分布与金额概况。",
+                    RequiredPermission: Read,
+                    AutoSend: true),
+            ],
+            DefaultAgentSlug: ExpensesAgentToolProvider.AssistantAgentSlug,
+            AllowWriteToolsByDefault: false,
+            DefaultPromptGuidance:
+                "费用报销业务规范：复核费用单时需重点核对金额、币种、申请人所属部门、事由完整性与历史审批轨迹；" +
+                "对高额申请或事由模糊项必须显式提示人工复核要点；申请人本人不得审批自己的报销单。"));
     public static void RegisterServices(IServiceCollection services)
     {
         services.AddIntegrationEventHandler<ExpenseSubmittedHandler>();
@@ -61,6 +90,35 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         services.AddScoped<ExpenseExportJob>();
         services.AddScoped<ExpenseImportJob>();
         services.AddJobResultAccess<ExpenseExportJob>(ExpenseExportJob.JobType);
+        services.AddScoped<ExpensesAgentTools>();
+        services.AddAgentToolCatalogProvider<ExpensesAgentToolProvider>();
+        services.AddAgentContextEnricher<ExpensesAgentContextEnricher>();
+        services.AddEnterpriseAgent(
+            new AgentDefinition(
+                Name: ExpensesAgentToolProvider.AssistantAgentSlug,
+                DisplayName: "费用合规与审批助手",
+                Description: "基于当前用户部门数据范围查询费用申请、核查报销合规风险并辅助审批决策。",
+                SystemInstructions:
+                    "你是 EnterpriseAdmin 费用管理模块的专属智能助手（expense-assistant）。" +
+                    "请严格依据工具返回的真实报销单与审批时间线进行分析，严禁凭空编造金额、申请人或审批记录。" +
+                    "执行任何审批写操作前必须先核对最新详情与 RowVersion，且不得尝试审批申请人本人的单据。",
+                SkillSubdirectory: null,
+                SuggestedPrompts:
+                [
+                    "汇总当前我可见范围内的待审批费用申请，按金额从高到低给出核查重点。",
+                    "检查近期费用申请的事由完整性与异常大额支出趋势。"
+                ],
+                Icon: "FileTextOutlined",
+                Category: "expenses",
+                RequiredPermission: Read,
+                DefaultAllowedTools: ["list_expenses", "get_expense_detail", "approve_expense"]),
+            new AgentCapabilities(
+                AllowMcpTools: false,
+                AllowHistoricalKnowledgeRag: false,
+                AllowDatabaseSkills: true,
+                AllowTodoTracking: true,
+                AllowContextCompaction: true),
+            ownerModuleKey: ExpensesAgentToolProvider.ModuleKey);
     }
 
     public static void ConfigureModel(ModelBuilder model)

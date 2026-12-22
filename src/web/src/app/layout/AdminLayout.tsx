@@ -1,5 +1,6 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, App as AntdApp, Avatar, Button, Dropdown, Space, Spin, Tooltip, Typography, type MenuProps } from 'antd';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, App as AntdApp, Avatar, Badge, Button, Dropdown, Space, Spin, Tooltip, Typography, type MenuProps } from 'antd';
 import {
   DefaultFooter,
   ProLayout,
@@ -9,6 +10,7 @@ import {
   GlobalOutlined,
   KeyOutlined,
   LogoutOutlined,
+  RobotOutlined,
   SearchOutlined,
   StarFilled,
   StarOutlined,
@@ -26,7 +28,10 @@ import { useUserPreferences } from '../providers/UserPreferencesContext';
 import { WorkbenchTabBar, type WorkbenchTabItem } from './WorkbenchTabBar';
 import type { UserMenuNodeDto } from '@/api/types';
 import { ChangePasswordModal } from '@/features/auth/components/ChangePasswordModal';
+import { agentsApi } from '@/features/agents/api';
+import { agentsKeys } from '@/features/agents/api/queryKeys';
 import { NotificationsPopover } from '@/features/notifications/components/NotificationsPopover';
+import { useAgentCopilot } from '@/shared/agent/context';
 import { renderMenuIcon } from '@/shared/utils/iconRegistry';
 import {
   buildBreadcrumbTrail,
@@ -100,6 +105,8 @@ function buildDirectoryFirstPaths(nodes: readonly UserMenuNodeDto[]): Map<string
 
 const PRO_LAYOUT_MENU = { locale: false, autoClose: false } as const;
 
+const AgentCopilotDrawer = lazy(() => import('@/features/agents/components/AgentCopilotDrawer'));
+
 const OutletLoadingFallback: React.FC = () => (
   <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '64px 0' }}>
     <Spin />
@@ -114,7 +121,8 @@ export const AdminLayout: React.FC = () => {
   const [searchOpen, setSearchOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [tabRefreshNonce, setTabRefreshNonce] = useState(0);
-  const { user, menus, accessibleRoutes, logout, isModuleEnabled } = useAuth();
+  const { user, menus, accessibleRoutes, logout, isModuleEnabled, hasPermission } = useAuth();
+  const copilot = useAgentCopilot();
   const brand = useSiteBrand();
   const { settings, resolvedNavTheme, updateSettings, resetSettings } = useLayoutSettings();
   const { homePreferences, saveHomePreference, switchLocale } = useUserPreferences();
@@ -132,12 +140,41 @@ export const AdminLayout: React.FC = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  // Global keyboard shortcuts: Ctrl/Cmd+K for menu search, Escape to exit content fullscreen
+  const currentFeatureRoute = useMemo(
+    () => findFeatureRoute(location.pathname),
+    [location.pathname],
+  );
+
+  const isAgentsBaseEligible = isModuleEnabled('agents') && hasPermission('agents.chat');
+  const copilotCatalogQuery = useQuery({
+    queryKey: agentsKeys.catalog,
+    queryFn: ({ signal }) => agentsApi.getCatalog(signal),
+    enabled: isAgentsBaseEligible,
+    staleTime: 60_000,
+  });
+
+  const currentCopilotModuleKey =
+    copilot?.pageContext?.moduleKey ?? currentFeatureRoute?.meta?.moduleKey ?? null;
+  const currentModuleAiPolicy = currentCopilotModuleKey
+    ? copilotCatalogQuery.data?.modulePolicies?.[currentCopilotModuleKey]
+    : undefined;
+  const canShowCopilot =
+    isAgentsBaseEligible
+    && (currentModuleAiPolicy
+      ? currentModuleAiPolicy.isAiEnabled && currentModuleAiPolicy.enableCopilotEntry
+      : true);
+
+  // Global keyboard shortcuts: Ctrl/Cmd+K for menu search, Ctrl/Cmd+J for AI Copilot, Escape to exit fullscreen
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setSearchOpen((prev) => !prev);
+        return;
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'j' && canShowCopilot && copilot) {
+        event.preventDefault();
+        copilot.toggleCopilot();
         return;
       }
       if (event.key === 'Escape' && fullscreen) {
@@ -146,12 +183,7 @@ export const AdminLayout: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fullscreen]);
-
-  const currentFeatureRoute = useMemo(
-    () => findFeatureRoute(location.pathname),
-    [location.pathname],
-  );
+  }, [canShowCopilot, copilot, fullscreen]);
   const route = useMemo(
     () => ({ children: toMenuData(menus, translateMenuTitle) }),
     [menus, translateMenuTitle],
@@ -467,6 +499,24 @@ export const AdminLayout: React.FC = () => {
             data-testid="header-locale-btn"
           />
         </Dropdown>,
+        canShowCopilot && copilot ? (
+          <Tooltip key="copilot" title={`${t('shell.copilotTrigger')} (${t('shell.copilotShortcut')})`}>
+            <Badge
+              count={copilot.pendingApprovalCount}
+              dot={copilot.pendingApprovalCount === 0 && copilot.hasActiveRun}
+              size="small"
+              offset={[-5, 5]}
+            >
+              <Button
+                type="text"
+                icon={<RobotOutlined />}
+                aria-label={t('shell.copilotTrigger')}
+                data-testid="header-copilot-btn"
+                onClick={copilot.toggleCopilot}
+              />
+            </Badge>
+          </Tooltip>
+        ) : null,
         <NotificationsPopover key="notifications" />,
         <Dropdown
           key="account"
@@ -492,6 +542,8 @@ export const AdminLayout: React.FC = () => {
     },
     [
       canFavoriteCurrent,
+      canShowCopilot,
+      copilot,
       currentAccessibleCode,
       isCurrentFavorite,
       locale,
@@ -599,6 +651,11 @@ export const AdminLayout: React.FC = () => {
             onChange={updateSettings}
             onReset={resetSettings}
           />
+        )}
+        {canShowCopilot && copilot?.open && (
+          <Suspense fallback={null}>
+            <AgentCopilotDrawer />
+          </Suspense>
         )}
       </ProLayout>
     </div>

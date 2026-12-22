@@ -47,7 +47,7 @@ public static class WebApplicationExtensions
             await next();
         });
         app.UseMiddleware<RequestMetricsMiddleware>();
-        app.UseMiddleware<RequestLoggingMiddleware>();
+        EnterpriseAdmin.Api.Modules.Logging.LoggingHostExtensions.UseLoggingAccessCapture(app);
         app.UseExceptionHandler();
 
         app.UseStatusCodePages(async statusCodeContext =>
@@ -84,7 +84,9 @@ public static class WebApplicationExtensions
 
         app.UseRouting();
         app.UseWhen(
-            ctx => !ctx.Request.Path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase),
+            ctx => !ctx.Request.Path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase)
+                && !(ctx.Request.Path.StartsWithSegments("/api/v1/agents", StringComparison.OrdinalIgnoreCase)
+                    && ctx.Request.Path.Value?.EndsWith("/stream", StringComparison.OrdinalIgnoreCase) == true),
             branch => branch.UseResponseCompression());
         app.UseStaticFiles();
         app.UseAuthentication();

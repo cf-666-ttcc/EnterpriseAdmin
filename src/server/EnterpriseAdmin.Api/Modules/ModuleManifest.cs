@@ -1,6 +1,7 @@
-using EnterpriseAdmin.Api.Modules.Audit;
+using EnterpriseAdmin.Api.Modules.Agents;
 using EnterpriseAdmin.Api.Modules.Files;
 using EnterpriseAdmin.Api.Modules.Jobs;
+using EnterpriseAdmin.Api.Modules.Logging;
 using EnterpriseAdmin.Api.Modules.Monitoring;
 using EnterpriseAdmin.Api.Modules.Organization;
 using EnterpriseAdmin.Api.Modules.Profile;
@@ -32,6 +33,43 @@ public sealed record ModuleMenuSpec(
     bool EnabledInProductionMenuByDefault = true);
 
 /// <summary>
+/// Declarative specification of a single permission-aware AI tool contributed by a module.
+/// Used for CI manifest validation, F14 module disable impact preview, and module-level AI policy governance.
+/// </summary>
+public sealed record ModuleAgentToolSpec(
+    string Name,
+    string Category,
+    string? RequiredPermission,
+    bool IsWriteOperation = false,
+    string? Description = null);
+
+/// <summary>
+/// Declarative specification of a quick AI Copilot action exposed on a module's routes.
+/// </summary>
+public sealed record ModuleAgentActionSpec(
+    string Code,
+    string TitleKey,
+    string TargetRoutePattern,
+    string DefaultAgentSlug,
+    string PromptTemplate,
+    string? RequiredPermission = null,
+    bool AutoSend = false);
+
+/// <summary>
+/// Declarative AI capability manifest contributed by a module without coupling to AgentsModule.
+/// </summary>
+public sealed record ModuleAgentSpec(
+    IReadOnlyList<ModuleAgentToolSpec>? Tools = null,
+    IReadOnlyList<string>? BuiltInAgentSlugs = null,
+    IReadOnlyList<ModuleAgentActionSpec>? QuickActions = null,
+    string? DefaultAgentSlug = null,
+    bool EnabledByDefault = true,
+    bool AllowReadToolsByDefault = true,
+    bool AllowWriteToolsByDefault = false,
+    bool EnableCopilotEntryByDefault = true,
+    string? DefaultPromptGuidance = null);
+
+/// <summary>
 /// Thin static module manifest for onboarding business modules without runtime code loading
 /// or dynamic permission fabrication.
 /// </summary>
@@ -47,7 +85,8 @@ public sealed record ModuleManifest(
     IReadOnlyList<string>? Dependencies = null,
     bool RequiresRestart = false,
     IReadOnlyList<string>? JobTypes = null,
-    IReadOnlyList<string>? WorkbenchCardKeys = null);
+    IReadOnlyList<string>? WorkbenchCardKeys = null,
+    ModuleAgentSpec? Agent = null);
 
 public sealed record ManifestValidationError(string Rule, string Target, string Message);
 
@@ -85,6 +124,24 @@ public static partial class ModuleCatalog
     private static readonly Dictionary<string, string> PermissionOwners = All
         .SelectMany(m => m.Permissions.Select(p => (p.Code, m.Key)))
         .ToDictionary(x => x.Code, x => x.Key, StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> AgentToolOwners = All
+        .Where(m => m.Agent?.Tools is { Count: > 0 })
+        .SelectMany(m => m.Agent!.Tools!.Select(tool => (tool.Name, m.Key)))
+        .ToDictionary(x => x.Name, x => x.Key, StringComparer.Ordinal);
+
+    public static IReadOnlyList<(string ModuleKey, ModuleAgentToolSpec Tool)> AllAgentTools { get; } =
+        All.Where(m => m.Agent?.Tools is { Count: > 0 })
+            .SelectMany(m => m.Agent!.Tools!.Select(tool => (m.Key, tool)))
+            .ToList();
+
+    public static IReadOnlyList<(string ModuleKey, ModuleAgentActionSpec Action)> AllAgentActions { get; } =
+        All.Where(m => m.Agent?.QuickActions is { Count: > 0 })
+            .SelectMany(m => m.Agent!.QuickActions!.Select(action => (m.Key, action)))
+            .ToList();
+
+    public static string? GetOwnerModuleKeyForAgentTool(string toolName) =>
+        AgentToolOwners.TryGetValue(toolName, out var owner) ? owner : null;
 
     public static string? GetOwnerModuleKeyForJobType(string jobType) =>
         JobTypeOwners.TryGetValue(jobType, out var owner) ? owner : null;
@@ -129,7 +186,7 @@ public static partial class ModuleCatalog
                 ],
                 IsRequired: true,
                 Dependencies: []),
-            AuditModule.Manifest,
+            LoggingModule.Manifest,
             OrganizationModule.Manifest,
             PermissionsModule.Manifest,
             SystemModule.Manifest,
@@ -139,6 +196,7 @@ public static partial class ModuleCatalog
             Announcements.AnnouncementsModule.Manifest,
             ProfileModule.Manifest,
             MonitoringModule.Manifest,
+            AgentsModule.Manifest,
         };
         CollectOptionalModules(modules);
         return modules;
@@ -167,6 +225,9 @@ public static class ModuleManifestValidator
         var modulesByKey = new Dictionary<string, ModuleManifest>(StringComparer.Ordinal);
         var menuByCode = new Dictionary<string, ModuleMenuSpec>(StringComparer.Ordinal);
         var pathOwnerByPath = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var agentToolOwners = new HashSet<string>(StringComparer.Ordinal);
+        var agentSlugOwners = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var agentActionOwners = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var manifest in manifestList)
         {
@@ -241,6 +302,57 @@ public static class ModuleManifestValidator
                              !registeredFrontendComponentKeys.Contains(menu.ComponentKey))
                     {
                         errors.Add(new("COMPONENT_KEY_UNREGISTERED", menu.Code, $"Menu '{menu.Code}' references unregistered frontend ComponentKey '{menu.ComponentKey}'."));
+                    }
+                }
+            }
+
+            if (manifest.Agent is not null)
+            {
+                foreach (var tool in manifest.Agent.Tools ?? [])
+                {
+                    if (string.IsNullOrWhiteSpace(tool.Name))
+                    {
+                        errors.Add(new("AGENT_TOOL_NAME_EMPTY", manifest.Key, $"Module '{manifest.Key}' declares an agent tool with empty Name."));
+                        continue;
+                    }
+
+                    if (!agentToolOwners.Add(tool.Name))
+                    {
+                        errors.Add(new("AGENT_TOOL_NAME_DUPLICATE", tool.Name, $"Agent tool '{tool.Name}' is declared by more than one module."));
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(tool.RequiredPermission) &&
+                        !validPermissionCodes.Contains(tool.RequiredPermission))
+                    {
+                        errors.Add(new("AGENT_TOOL_PERMISSION_NOT_FOUND", tool.Name, $"Agent tool '{tool.Name}' in module '{manifest.Key}' references unknown permission '{tool.RequiredPermission}'."));
+                    }
+                }
+
+                foreach (var slug in manifest.Agent.BuiltInAgentSlugs ?? [])
+                {
+                    if (!string.IsNullOrWhiteSpace(slug) && !agentSlugOwners.Add(slug))
+                    {
+                        errors.Add(new("AGENT_SLUG_DUPLICATE", slug, $"Built-in agent slug '{slug}' is declared by more than one module."));
+                    }
+                }
+
+                foreach (var action in manifest.Agent.QuickActions ?? [])
+                {
+                    if (string.IsNullOrWhiteSpace(action.Code))
+                    {
+                        errors.Add(new("AGENT_ACTION_CODE_EMPTY", manifest.Key, $"Module '{manifest.Key}' declares an agent quick action with empty Code."));
+                        continue;
+                    }
+
+                    if (!agentActionOwners.Add(action.Code))
+                    {
+                        errors.Add(new("AGENT_ACTION_CODE_DUPLICATE", action.Code, $"Agent quick action '{action.Code}' is declared by more than one module."));
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(action.RequiredPermission) &&
+                        !validPermissionCodes.Contains(action.RequiredPermission))
+                    {
+                        errors.Add(new("AGENT_ACTION_PERMISSION_NOT_FOUND", action.Code, $"Agent quick action '{action.Code}' in module '{manifest.Key}' references unknown permission '{action.RequiredPermission}'."));
                     }
                 }
             }

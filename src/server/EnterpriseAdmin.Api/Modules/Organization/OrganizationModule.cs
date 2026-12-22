@@ -1,3 +1,5 @@
+using EnterpriseAdmin.Agents.Contracts;
+using EnterpriseAdmin.Api.Modules.Organization.Agents;
 using EnterpriseAdmin.Api.Modules.Organization.Contracts;
 using EnterpriseAdmin.Api.Modules.Organization.Persistence;
 using EnterpriseAdmin.Api.Modules.Organization.Services;
@@ -55,7 +57,10 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         },
         AuditMetadataKeys: ["userName", "targetUserId", "roleName", "positionId", "positionCode", "fromDepartmentId", "toDepartmentId", "fromPositionId", "toPositionId", "requirePasswordChange", "unlocked", "previousLockoutEndUtc"],
         IsRequired: true,
-        Dependencies: ["core", "audit"]);
+        Dependencies: ["core"],
+        Agent: new ModuleAgentSpec(
+            Tools: OrganizationAgentToolProvider.DeclaredSpecs,
+            DefaultAgentSlug: "audit-compliance-analyst"));
 
     public static void RegisterServices(IServiceCollection services)
     {
@@ -71,8 +76,10 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         services.AddScoped<IDepartmentDirectoryReader, EfDepartmentDirectoryReader>();
         services.AddScoped<IUserDirectoryReader, EfUserDirectoryReader>();
         services.AddScoped<IUserAccountStatusReader>(sp => sp.GetRequiredService<EfUserDirectoryReader>());
-            services.AddScoped<IProfileAccountAccess, EfProfileAccountAccess>();
+        services.AddScoped<IProfileAccountAccess, EfProfileAccountAccess>();
         services.AddScoped<IDictionaryReferenceChecker, PositionCategoryReferenceChecker>();
+        services.AddScoped<OrganizationAgentTools>();
+        services.AddAgentToolCatalogProvider<OrganizationAgentToolProvider>();
     }
 
     public static void ConfigureModel(ModelBuilder model)

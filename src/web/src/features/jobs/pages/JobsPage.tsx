@@ -18,6 +18,7 @@ import {
   DashboardOutlined,
   DownloadOutlined,
   ReloadOutlined,
+  RobotOutlined,
   SyncOutlined,
 } from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -27,6 +28,7 @@ import { downloadProtectedFile } from '@/api/client';
 import { useAuth } from '@/app/providers/AuthContext';
 import { jobLabels } from '@/app/router/features';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
+import { useAgentCopilot } from '@/shared/agent/context';
 import { SearchForm } from '@/shared/components/SearchForm';
 import { useResizableColumns } from '@/shared/hooks/useResizableColumns';
 import { useI18n } from '@/shared/i18n';
@@ -58,7 +60,9 @@ const JOB_TYPE_MODULE_MAP: Record<string, string> = {
 
 export const JobsPage: React.FC = () => {
   const { t } = useI18n();
-  const { user, isModuleEnabled } = useAuth();
+  const { user, isModuleEnabled, hasPermission } = useAuth();
+  const copilot = useAgentCopilot();
+  const canUseAgent = isModuleEnabled('agents') && hasPermission('agents.chat');
   const isSystemAdmin = Boolean(user?.roles.some((r) => r.toLowerCase() === 'systemadmin'));
   const { formatDateTime, toUtcDateRange } = useDisplayFormat();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -230,7 +234,7 @@ export const JobsPage: React.FC = () => {
       {
         title: t('common.actions'),
         key: 'actions',
-        width: 140,
+        width: 180,
         fixed: 'right',
         render: (_, record) => (
           <Space size="small">
@@ -245,12 +249,41 @@ export const JobsPage: React.FC = () => {
                 {t('jobs.downloadResult')}
               </Button>
             )}
+            {record.status === 'Failed' && canUseAgent && copilot && (
+              <Button
+                type="link"
+                size="small"
+                icon={<RobotOutlined />}
+                data-testid={`job-diagnose-ai-btn-${record.id}`}
+                onClick={() => {
+                  const typeLabel = resolveJobTypeLabel(record.jobType) ?? record.jobType;
+                  copilot.openCopilot({
+                    agentSlug: 'ops-troubleshooter',
+                    prompt: t('jobs.aiDiagnosePrompt', {
+                      id: record.id,
+                      type: typeLabel,
+                      error: record.errorMessage ?? '-',
+                    }),
+                    autoSend: false,
+                    contextOverride: {
+                      moduleKey: 'jobs',
+                      routePath: '/jobs',
+                      entityType: 'BackgroundJob',
+                      entityId: record.id,
+                      title: typeLabel,
+                    },
+                  });
+                }}
+              >
+                {t('jobs.actionDiagnoseWithAi')}
+              </Button>
+            )}
           </Space>
         ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [downloadingId, formatDateTime, isModuleEnabled, t],
+    [canUseAgent, copilot, downloadingId, formatDateTime, isModuleEnabled, t],
   );
 
   const { columns: resizableColumns, components: tableComponents } = useResizableColumns(columns, {

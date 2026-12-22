@@ -18,6 +18,7 @@ import { LayoutSettingsProvider } from './providers/LayoutSettingsProvider';
 import { useThemeSettings } from './providers/LayoutSettingsContext';
 import { UserPreferencesProvider } from './providers/UserPreferencesProvider';
 import { DirtyGuardProvider } from '@/shared/hooks/useDirtyGuard';
+import { AgentCopilotProvider } from '@/shared/agent/context';
 import { RealtimeProvider, useRealtimeEvent } from '@/shared/realtime';
 import { I18nProvider, type AppLocale } from '@/shared/i18n';
 
@@ -100,7 +101,9 @@ const AppThemeShell: React.FC = () => {
                 <AuthProvider>
                   <AuthRealtimeShell>
                     <UserPreferencesProvider onLocaleChange={setLocale}>
-                      <AppRoutes />
+                      <AgentCopilotProvider>
+                        <AppRoutes />
+                      </AgentCopilotProvider>
                     </UserPreferencesProvider>
                   </AuthRealtimeShell>
                 </AuthProvider>

@@ -6,6 +6,7 @@
   </Configurations>
   <Folder Name="/src/" />
   <Folder Name="/src/server/">
+    <Project Path="src/server/EnterpriseAdmin.Agents/EnterpriseAdmin.Agents.csproj" />
     <Project Path="src/server/EnterpriseAdmin.Api/EnterpriseAdmin.Api.csproj" />
     <Project Path="tests/EnterpriseAdmin.IntegrationTests/EnterpriseAdmin.IntegrationTests.csproj" />
     <Project Path="tests/EnterpriseAdmin.UnitTests/EnterpriseAdmin.UnitTests.csproj" />

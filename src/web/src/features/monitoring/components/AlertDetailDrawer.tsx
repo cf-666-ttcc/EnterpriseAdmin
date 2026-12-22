@@ -3,23 +3,35 @@ import {
   Alert,
   App as AntdApp,
   Button,
+  Card,
   Descriptions,
   Divider,
   Drawer,
   Input,
   Result,
+  Select,
   Skeleton,
   Space,
+  Spin,
   Tag,
   Typography,
 } from 'antd';
-import { CheckOutlined, LinkOutlined, ReloadOutlined } from '@ant-design/icons';
+import {
+  CheckOutlined,
+  LinkOutlined,
+  ReloadOutlined,
+  RobotOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '@/api/client';
-import { isAuditReferenceType } from '@/features/audit';
+import { agentsApi } from '@/features/agents/api';
+import { agentsKeys } from '@/features/agents/api/queryKeys';
+import type { AgentAlertDiagnosisDto } from '@/features/agents/types';
 import { useAuthAccess } from '@/app/providers/AuthContext';
 import { useDisplayFormat } from '@/app/providers/UserPreferencesContext';
+import { useAgentCopilot, useRegisterAgentContext } from '@/shared/agent/context';
 import { useI18n } from '@/shared/i18n';
 import { monitoringApi } from '../api';
 import { monitoringKeys } from '../api/queryKeys';
@@ -41,18 +53,52 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
   const { t } = useI18n();
   const navigate = useNavigate();
   const { hasPermission } = useAuthAccess();
+  const copilot = useAgentCopilot();
   const { formatDateTime } = useDisplayFormat();
   const qc = useQueryClient();
   const [ackNote, setAckNote] = useState('');
   const [conflictError, setConflictError] = useState<string | null>(null);
+  const [selectedDiagnosisId, setSelectedDiagnosisId] = useState<string | null>(null);
 
   const canHandle = hasPermission('alerts.handle');
-  const canReadAudit = hasPermission('audit.read');
+  const canReadAudit = hasPermission('logging.read');
+  const canUseAgent = hasPermission('agents.chat');
 
   const detailQuery = useQuery({
     queryKey: monitoringKeys.alertDetail(incidentId ?? ''),
     queryFn: ({ signal }) => monitoringApi.getAlertDetail(incidentId!, signal),
     enabled: open && Boolean(incidentId),
+  });
+
+  const diagnosesQuery = useQuery({
+    queryKey: agentsKeys.alertDiagnoses(incidentId ?? ''),
+    queryFn: ({ signal }) => agentsApi.getAlertDiagnoses(incidentId!, signal),
+    enabled: open && Boolean(incidentId),
+    retry: false,
+    refetchInterval: (query) => {
+      const latest = query.state.data?.[0];
+      return latest && (latest.status === 'Pending' || latest.status === 'Running') ? 3000 : false;
+    },
+  });
+
+  const triggerDiagnosisMutation = useMutation({
+    mutationFn: () => {
+      if (!incidentId) {
+        throw new Error('Alert ID not set');
+      }
+      return agentsApi.triggerAlertDiagnosis(incidentId);
+    },
+    onSuccess: async (res) => {
+      message.success(
+        res.deduplicated
+          ? t('monitoring.aiDiagnosisDeduplicated')
+          : t('monitoring.aiDiagnosisTriggered'),
+      );
+      await qc.invalidateQueries({ queryKey: agentsKeys.alertDiagnoses(incidentId ?? '') });
+    },
+    onError: (err) => {
+      message.error(err instanceof ApiError ? err.localizedMessage : t('monitoring.aiDiagnosisTriggerError'));
+    },
   });
 
   const ackMutation = useMutation({
@@ -85,12 +131,62 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
   const handleClose = () => {
     setAckNote('');
     setConflictError(null);
+    setSelectedDiagnosisId(null);
     onClose();
   };
 
   const detail = detailQuery.data;
+
+  useRegisterAgentContext(
+    open && detail
+      ? {
+          moduleKey: 'monitoring',
+          routePath: '/operations/alerts',
+          entityType: 'AlertIncident',
+          entityId: detail.id,
+          title: detail.ruleName,
+        }
+      : null,
+  );
+
   const err = detailQuery.error;
   const isForbidden = err instanceof ApiError && err.category === 'forbidden';
+  const diagnoses = diagnosesQuery.data ?? [];
+  const latestDiagnosis: AgentAlertDiagnosisDto | undefined = diagnoses[0];
+  const activeDiagnosis: AgentAlertDiagnosisDto | undefined =
+    (selectedDiagnosisId ? diagnoses.find((d) => d.id === selectedDiagnosisId) : undefined)
+    ?? latestDiagnosis;
+  const isAgentModuleUnavailable =
+    diagnosesQuery.isError &&
+    diagnosesQuery.error instanceof ApiError &&
+    (diagnosesQuery.error.code === 'MODULE_DISABLED' ||
+      diagnosesQuery.error.category === 'forbidden' ||
+      diagnosesQuery.error.status === 404);
+
+  const confidenceColor = (confidence: string | null) => {
+    switch (confidence) {
+      case 'High':
+        return 'success';
+      case 'Medium':
+        return 'processing';
+      default:
+        return 'default';
+    }
+  };
+
+  const diagnosisStatusColor = (status: string) => {
+    switch (status) {
+      case 'Succeeded':
+        return 'success';
+      case 'Running':
+      case 'Pending':
+        return 'processing';
+      case 'Failed':
+        return 'error';
+      default:
+        return 'default';
+    }
+  };
 
   return (
     <Drawer
@@ -108,6 +204,9 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
             onClick={() => {
               setConflictError(null);
               void detailQuery.refetch();
+              if (!isAgentModuleUnavailable) {
+                void diagnosesQuery.refetch();
+              }
             }}
           >
             {t('monitoring.actionRefreshView')}
@@ -255,40 +354,252 @@ export const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
             </>
           )}
 
+          {!isAgentModuleUnavailable && (
+            <>
+              <Divider style={{ margin: '8px 0' }} />
+              <Space orientation="vertical" size="small" style={{ width: '100%' }}>
+                <Space style={{ width: '100%', justifyContent: 'space-between' }} wrap>
+                  <Space size={6}>
+                    <RobotOutlined />
+                    <Typography.Text strong>{t('monitoring.aiDiagnosisSection')}</Typography.Text>
+                  </Space>
+                  {canUseAgent && (
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      icon={<ThunderboltOutlined />}
+                      data-testid="alert-trigger-ai-diagnosis-btn"
+                      loading={triggerDiagnosisMutation.isPending}
+                      disabled={
+                        latestDiagnosis?.status === 'Pending' ||
+                        latestDiagnosis?.status === 'Running'
+                      }
+                      onClick={() => triggerDiagnosisMutation.mutate()}
+                    >
+                      {latestDiagnosis
+                        ? t('monitoring.aiDiagnosisActionRerun')
+                        : t('monitoring.aiDiagnosisActionTrigger')}
+                    </Button>
+                  )}
+                </Space>
+
+                {diagnosesQuery.isLoading ? (
+                  <Skeleton active paragraph={{ rows: 3 }} />
+                ) : !activeDiagnosis ? (
+                  <Alert
+                    type="info"
+                    showIcon
+                    title={t('monitoring.aiDiagnosisEmpty')}
+                  />
+                ) : (
+                  <Card size="small" data-testid="alert-ai-diagnosis-card">
+                    <Space orientation="vertical" size="small" style={{ width: '100%' }}>
+                      {diagnoses.length > 1 && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {t('monitoring.aiDiagnosisHistorySelectLabel', { count: diagnoses.length })}
+                          </Typography.Text>
+                          <Select
+                            size="small"
+                            style={{ minWidth: 260 }}
+                            aria-label={t('monitoring.aiDiagnosisHistorySelectLabel', { count: diagnoses.length })}
+                            data-testid="alert-ai-diagnosis-history-select"
+                            value={activeDiagnosis.id}
+                            onChange={(val) => setSelectedDiagnosisId(val)}
+                            options={diagnoses.map((item, idx) => ({
+                              value: item.id,
+                              label: `${formatDateTime(item.completedAtUtc ?? item.createdAtUtc)} · ${t(`monitoring.aiDiagnosisStatus.${item.status}`)}${idx === 0 ? ` (${t('monitoring.aiDiagnosisLatestTag')})` : ''}`,
+                            }))}
+                          />
+                        </div>
+                      )}
+                      <Space wrap size={6}>
+                        <Tag color={diagnosisStatusColor(activeDiagnosis.status)}>
+                          {t(`monitoring.aiDiagnosisStatus.${activeDiagnosis.status}`)}
+                        </Tag>
+                        {activeDiagnosis.id === latestDiagnosis?.id && diagnoses.length > 1 && (
+                          <Tag color="geekblue">{t('monitoring.aiDiagnosisLatestTag')}</Tag>
+                        )}
+                        {activeDiagnosis.confidence && (
+                          <Tag color={confidenceColor(activeDiagnosis.confidence)}>
+                            {t('monitoring.aiDiagnosisConfidence', {
+                              level: activeDiagnosis.confidence,
+                            })}
+                          </Tag>
+                        )}
+                        <Tag>{activeDiagnosis.triggerSource}</Tag>
+                        {activeDiagnosis.providerNameSnapshot && activeDiagnosis.modelSnapshot && (
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {activeDiagnosis.providerNameSnapshot} · {activeDiagnosis.modelSnapshot}
+                          </Typography.Text>
+                        )}
+                      </Space>
+
+                      {(activeDiagnosis.status === 'Pending' ||
+                        activeDiagnosis.status === 'Running') && (
+                        <Space>
+                          <Spin size="small" />
+                          <Typography.Text type="secondary">
+                            {t('monitoring.aiDiagnosisRunningHint')}
+                          </Typography.Text>
+                        </Space>
+                      )}
+
+                      {activeDiagnosis.status === 'Failed' && (
+                        <Alert
+                          type="error"
+                          showIcon
+                          title={activeDiagnosis.errorMessage ?? t('monitoring.aiDiagnosisFailedHint')}
+                        />
+                      )}
+
+                      {activeDiagnosis.status === 'Succeeded' && (
+                        <>
+                          {activeDiagnosis.summary && (
+                            <div>
+                              <Typography.Text strong>{t('monitoring.aiDiagnosisSummaryLabel')}</Typography.Text>
+                              <Typography.Paragraph style={{ margin: '4px 0 0' }}>
+                                {activeDiagnosis.summary}
+                              </Typography.Paragraph>
+                            </div>
+                          )}
+                          {activeDiagnosis.probableRootCause && (
+                            <div>
+                              <Typography.Text strong>{t('monitoring.aiDiagnosisRootCauseLabel')}</Typography.Text>
+                              <Typography.Paragraph style={{ margin: '4px 0 0' }}>
+                                {activeDiagnosis.probableRootCause}
+                              </Typography.Paragraph>
+                            </div>
+                          )}
+                          {activeDiagnosis.impactAssessment && (
+                            <div>
+                              <Typography.Text strong>{t('monitoring.aiDiagnosisImpactLabel')}</Typography.Text>
+                              <Typography.Paragraph style={{ margin: '4px 0 0' }}>
+                                {activeDiagnosis.impactAssessment}
+                              </Typography.Paragraph>
+                            </div>
+                          )}
+                          {activeDiagnosis.evidenceItems.length > 0 && (
+                            <div>
+                              <Typography.Text strong>{t('monitoring.aiDiagnosisEvidenceLabel')}</Typography.Text>
+                              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                                {activeDiagnosis.evidenceItems.map((item) => (
+                                  <li key={item}>{item}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {activeDiagnosis.recommendedActions.length > 0 && (
+                            <div>
+                              <Typography.Text strong>{t('monitoring.aiDiagnosisActionsLabel')}</Typography.Text>
+                              <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                                {activeDiagnosis.recommendedActions.map((item) => (
+                                  <li key={item}>{item}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {activeDiagnosis.relatedTraceIds.length > 0 && (
+                            <Space wrap size={4}>
+                              <Typography.Text strong>{t('monitoring.aiDiagnosisTracesLabel')}</Typography.Text>
+                              {activeDiagnosis.relatedTraceIds.map((traceId) => (
+                                <Typography.Text key={traceId} code copyable>
+                                  {traceId}
+                                </Typography.Text>
+                              ))}
+                            </Space>
+                          )}
+                        </>
+                      )}
+
+                      <Space size={8} wrap>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          {formatDateTime(activeDiagnosis.completedAtUtc ?? activeDiagnosis.createdAtUtc)}
+                        </Typography.Text>
+                        {activeDiagnosis.durationMs !== null && (
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {t('monitoring.aiDiagnosisDurationMeta', { ms: activeDiagnosis.durationMs })}
+                          </Typography.Text>
+                        )}
+                        {(activeDiagnosis.inputTokens !== null || activeDiagnosis.outputTokens !== null) && (
+                          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {t('monitoring.aiDiagnosisTokensMeta', {
+                              input: activeDiagnosis.inputTokens ?? 0,
+                              output: activeDiagnosis.outputTokens ?? 0,
+                            })}
+                          </Typography.Text>
+                        )}
+                      </Space>
+                    </Space>
+                  </Card>
+                )}
+              </Space>
+            </>
+          )}
+
           <Divider style={{ margin: '8px 0' }} />
           <Space orientation="vertical" size="small" style={{ width: '100%' }}>
             <Space style={{ width: '100%', justifyContent: 'space-between' }}>
               <Typography.Text strong>{t('monitoring.detailAuditSection')}</Typography.Text>
-              {(() => {
-                const corr = detail.auditCorrelation;
-                const guidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-                let targetUrl: string | null = null;
-                if (canReadAudit && corr.auditDetailLinkEnabled) {
-                  if (corr.auditEventId && guidPattern.test(corr.auditEventId)) {
-                    targetUrl = `/audit?eventId=${encodeURIComponent(corr.auditEventId)}`;
-                  } else if (
-                    corr.auditRefType &&
-                    corr.auditRefId &&
-                    isAuditReferenceType(corr.auditRefType)
-                  ) {
-                    targetUrl = `/audit?refType=${encodeURIComponent(corr.auditRefType)}&refId=${encodeURIComponent(corr.auditRefId)}`;
-                  }
-                }
-                return targetUrl ? (
+              <Space size={4}>
+                {canUseAgent && (
                   <Button
                     type="link"
                     size="small"
-                    icon={<LinkOutlined />}
-                    data-testid="alert-audit-detail-link"
+                    icon={<RobotOutlined />}
+                    data-testid="alert-diagnose-agent-link"
                     onClick={() => {
-                      handleClose();
-                      navigate(targetUrl);
+                      if (copilot) {
+                        copilot.openCopilot({
+                          agentSlug: 'ops-troubleshooter',
+                          prompt: t('monitoring.aiCopilotDiagnosePrompt', {
+                            rule: detail.ruleName,
+                            id: detail.id,
+                          }),
+                          autoSend: false,
+                          contextOverride: {
+                            moduleKey: 'monitoring',
+                            routePath: '/operations/alerts',
+                            entityType: 'AlertIncident',
+                            entityId: detail.id,
+                            title: detail.ruleName,
+                          },
+                        });
+                      } else {
+                        handleClose();
+                        navigate(`/agents?alertId=${encodeURIComponent(detail.id)}`);
+                      }
                     }}
                   >
-                    {t('monitoring.actionOpenAuditDetail')}
+                    {t('monitoring.actionDiagnoseWithAgent')}
                   </Button>
-                ) : null;
-              })()}
+                )}
+                {(() => {
+                  const corr = detail.auditCorrelation;
+                  let targetUrl: string | null = null;
+                  if (canReadAudit && corr.auditDetailLinkEnabled) {
+                    const traceId = corr.traceId || (corr.auditRefType === 'TraceId' ? corr.auditRefId : null);
+                    if (traceId) {
+                      targetUrl = `/logging/correlation?traceId=${encodeURIComponent(traceId)}`;
+                    }
+                  }
+                  return targetUrl ? (
+                    <Button
+                      type="link"
+                      size="small"
+                      icon={<LinkOutlined />}
+                      data-testid="alert-audit-detail-link"
+                      onClick={() => {
+                        handleClose();
+                        navigate(targetUrl);
+                      }}
+                    >
+                      {t('monitoring.actionOpenAuditDetail')}
+                    </Button>
+                  ) : null;
+                })()}
+              </Space>
             </Space>
             <Descriptions column={1} bordered size="small">
               <Descriptions.Item label={t('monitoring.detailResourceType')}>

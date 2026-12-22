@@ -1,4 +1,6 @@
+using System.Globalization;
 using DotNetCore.CAP;
+using EnterpriseAdmin.Agents.Contracts;
 using EnterpriseAdmin.Api.Common.IntegrationEvents;
 using EnterpriseAdmin.Api.Common.Security;
 using EnterpriseAdmin.Api.Data;
@@ -11,13 +13,16 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EnterpriseAdmin.Api.Modules.Expenses.Services;
 
-internal sealed class ExpenseSubmittedHandler(
+internal sealed partial class ExpenseSubmittedHandler(
     AppDbContext db,
     IAuthorizationScopeService authorization,
     IInbox notifications,
-    TimeProvider clock)
+    TimeProvider clock,
+    IAgentBackgroundRunner? backgroundRunner = null,
+    ILogger<ExpenseSubmittedHandler>? logger = null)
     : IIntegrationEventSubscriber<ExpenseSubmitted>, ICapSubscribe
 {
+    private const decimal HighAmountReviewThreshold = 10_000m;
     [CapSubscribe(ExpenseSubmitted.EventType)]
     public Task HandleCapAsync(ExpenseSubmitted submitted, [FromCap] CapHeader headers, CancellationToken ct) =>
         HandleAsync(submitted, IntegrationEventScope.FromCapHeaders(ExpenseSubmitted.EventName, headers), ct);
@@ -52,7 +57,8 @@ internal sealed class ExpenseSubmittedHandler(
 
         var createdAtUtc = clock.GetUtcNow().UtcDateTime;
         var staged = false;
-        foreach (var id in recipients.Except(notified).Where(id => id != submitted.ApplicantId))
+        var targetRecipients = recipients.Except(notified).Where(id => id != submitted.ApplicantId).ToList();
+        foreach (var id in targetRecipients)
         {
             notifications.Stage(new StageNotificationCommand(
                 id,
@@ -68,5 +74,37 @@ internal sealed class ExpenseSubmittedHandler(
         {
             await db.SaveChangesAsync(ct);
         }
+
+        // Optional non-blocking AI compliance pre-check for high-amount expenses via generic IAgentBackgroundRunner
+        if (backgroundRunner is not null
+            && targetRecipients.Count > 0
+            && decimal.TryParse(submitted.Amount, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedAmount)
+            && parsedAmount >= HighAmountReviewThreshold)
+        {
+            try
+            {
+                await backgroundRunner.RunReadOnlyAsync(
+                    new AgentBackgroundRunRequest(
+                        OwnerModuleKey: "expenses",
+                        Purpose: "high-amount-expense-precheck",
+                        Instructions: "你是费用合规初审只读助手，请针对大额费用申请给出简短（3条以内）的审批关注点，禁止虚构事实。",
+                        Prompt: $"收到一笔大额费用申请（ID: {submitted.ExpenseId:D}，申请人: {submitted.ApplicantName}，金额: {submitted.Amount} {submitted.Currency}），请生成审批核查要点。",
+                        PreferredAgentSlug: "expense-assistant",
+                        AllowedToolNames: [],
+                        MaxToolRounds: 1,
+                        TraceId: context.CorrelationId),
+                    ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (logger is not null)
+                {
+                    LogPrecheckFailed(logger, ex, submitted.ExpenseId);
+                }
+            }
+        }
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Optional high-amount expense AI pre-check failed for {ExpenseId}")]
+    private static partial void LogPrecheckFailed(ILogger logger, Exception ex, Guid expenseId);
 }

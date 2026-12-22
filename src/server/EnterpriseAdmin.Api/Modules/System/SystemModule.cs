@@ -1,4 +1,5 @@
 using System.Globalization;
+using EnterpriseAdmin.Agents.Contracts;
 using EnterpriseAdmin.Api.Common.Caching;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Common.Modules;
@@ -9,6 +10,7 @@ using EnterpriseAdmin.Api.Modules.ModuleManagement.Filters;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Persistence;
 using EnterpriseAdmin.Api.Modules.ModuleManagement.Services;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
+using EnterpriseAdmin.Api.Modules.System.Agents;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Application;
 using EnterpriseAdmin.Api.Modules.System.Domain;
@@ -101,7 +103,11 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
             "enabledModules"
         ],
         IsRequired: true,
-        Dependencies: ["core", "permissions", "audit", "organization"]);
+        Dependencies: ["core", "permissions", "logging", "organization"],
+        Agent: new ModuleAgentSpec(
+            Tools: SystemAgentToolProvider.DeclaredSpecs,
+            DefaultAgentSlug: "ops-troubleshooter",
+            AllowWriteToolsByDefault: true));
     public static void RegisterServices(IServiceCollection services)
     {
         services.AddScoped<DictionaryService>();
@@ -279,7 +285,10 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
             });
         services.AddSingleton<ModuleStateProvider>();
         services.AddSingleton<IModuleStateProvider>(sp => sp.GetRequiredService<ModuleStateProvider>());
+        services.AddSingleton<ModuleAgentPolicyProvider>();
+        services.AddSingleton<IModuleAgentPolicyProvider>(sp => sp.GetRequiredService<ModuleAgentPolicyProvider>());
         services.AddScoped<ModuleStateService>();
+        services.AddScoped<ModuleAgentPolicyService>();
         services.AddScoped<ModuleStateFilter>();
         services.AddScoped<IModulePreconditionCheck, PendingMigrationsPreconditionCheck>();
         services.AddSingleton<ModuleStartupReconciler>();
@@ -302,6 +311,8 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         services.AddSingleton<ICacheRegionRegistration, ModuleStateCacheRegion>();
         services.AddSingleton<ICacheRegionRegistration, DictionariesCacheRegion>();
         services.AddSingleton<ICacheRegionRegistration, PublicBrandCacheRegion>();
+        services.AddScoped<SystemAgentTools>();
+        services.AddAgentToolCatalogProvider<SystemAgentToolProvider>();
     }
 
     public static void ConfigureModel(ModelBuilder model)
@@ -312,5 +323,6 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         model.ApplyConfiguration(new SettingRevisionConfiguration());
         model.ApplyConfiguration(new NotificationConfiguration());
         model.ApplyConfiguration(new ModuleStateConfiguration());
+        model.ApplyConfiguration(new ModuleAgentPolicyConfiguration());
     }
 }

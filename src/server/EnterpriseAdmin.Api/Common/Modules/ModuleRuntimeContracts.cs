@@ -49,3 +49,47 @@ public interface IModuleStateProvider
     Task<IReadOnlyDictionary<string, ModuleRuntimeSnapshot>> GetAllRuntimeSnapshotsAsync(CancellationToken ct);
     Task<bool> IsEnabledAsync(string moduleKey, CancellationToken ct);
 }
+
+public static class ModuleAgentPromptInjectionModes
+{
+    public const string ActiveContextAndTools = "ActiveContextAndTools";
+    public const string PageContextOnly = "PageContextOnly";
+    public const string Disabled = "Disabled";
+
+    public static bool IsValid(string? mode) =>
+        string.Equals(mode, ActiveContextAndTools, StringComparison.Ordinal)
+        || string.Equals(mode, PageContextOnly, StringComparison.Ordinal)
+        || string.Equals(mode, Disabled, StringComparison.Ordinal);
+}
+
+public sealed record ModuleAgentPolicySnapshot(
+    string ModuleKey,
+    bool IsAiEnabled,
+    bool AllowReadTools,
+    bool AllowWriteTools,
+    bool ForceApprovalForWriteTools,
+    bool EnableCopilotEntry,
+    string? DefaultAgentSlug,
+    IReadOnlyList<string> DisabledToolNames,
+    bool IsPersisted,
+    string? UpdatedByName = null,
+    DateTime? UpdatedAtUtc = null,
+    string? RowVersion = null,
+    string? PromptInstructions = null,
+    string PromptInjectionMode = ModuleAgentPromptInjectionModes.ActiveContextAndTools);
+
+public readonly record struct ModuleAgentToolDecision(
+    bool Allowed,
+    bool ForceApproval,
+    string? BlockedReason);
+
+public interface IModuleAgentPolicyProvider
+{
+    Task<ModuleAgentPolicySnapshot> GetPolicyAsync(string moduleKey, CancellationToken ct);
+    Task<IReadOnlyDictionary<string, ModuleAgentPolicySnapshot>> GetAllPoliciesAsync(CancellationToken ct);
+    Task<ModuleAgentToolDecision> EvaluateToolAccessAsync(
+        string moduleKey,
+        string toolName,
+        bool isWriteOperation,
+        CancellationToken ct);
+}

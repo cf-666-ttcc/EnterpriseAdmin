@@ -4,11 +4,13 @@ import {
   validateFeatureRoutes,
   type DashboardCardSpec,
   type DashboardShortcutSpec,
+  type FeatureAgentActionSpec,
+  type FeatureAgentSpec,
   type FeatureRoute,
 } from './featureRoute';
 import { activeFeatures, buildEdition } from '@feature-registry';
 import type { AccessibleRouteDto } from '@/api/types';
-import { isSafeReturnPath } from '@/shared/utils/navigation';
+import { isSafeReturnPath, matchRoutePattern, normalizePath } from '@/shared/utils/navigation';
 
 export { buildEdition };
 
@@ -81,3 +83,23 @@ export const dashboardCards: RegisteredDashboardCard[] = activeFeatures
 export const dashboardShortcuts: DashboardShortcutSpec[] = activeFeatures.flatMap(
   (feature) => feature.dashboardShortcuts ?? [],
 );
+
+export const featureAgentSpecs: FeatureAgentSpec[] = activeFeatures
+  .map((feature) => feature.agent)
+  .filter((spec): spec is FeatureAgentSpec => Boolean(spec));
+
+export function getRouteAgentActions(pathname: string): Array<FeatureAgentActionSpec & { moduleKey: string }> {
+  const normPath = normalizePath(pathname);
+  const actions: Array<FeatureAgentActionSpec & { moduleKey: string }> = [];
+  for (const spec of featureAgentSpecs) {
+    for (const action of spec.quickActions ?? []) {
+      if (
+        normalizePath(action.routePattern) === normPath
+        || matchRoutePattern(action.routePattern, normPath)
+      ) {
+        actions.push({ ...action, moduleKey: spec.moduleKey });
+      }
+    }
+  }
+  return actions;
+}

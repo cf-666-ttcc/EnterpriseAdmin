@@ -1,4 +1,6 @@
+using EnterpriseAdmin.Agents.Contracts;
 using EnterpriseAdmin.Api.Common.Caching;
+using EnterpriseAdmin.Api.Modules.Permissions.Agents;
 using EnterpriseAdmin.Api.Modules.Permissions.Entities;
 using EnterpriseAdmin.Api.Modules.Permissions.Application;
 using EnterpriseAdmin.Api.Modules.Permissions.Persistence;
@@ -45,7 +47,10 @@ public static class PermissionsModule
         },
         AuditMetadataKeys: ["roleName", "sourceRoleId", "sourceRoleName", "addedCount", "skippedCount", "grantCount", "menuCount", "code", "type", "isActive"],
         IsRequired: true,
-        Dependencies: ["core", "organization", "audit"]);
+        Dependencies: ["core", "organization"],
+        Agent: new ModuleAgentSpec(
+            Tools: PermissionsAgentToolProvider.DeclaredSpecs,
+            DefaultAgentSlug: "audit-compliance-analyst"));
     public static void RegisterServices(IServiceCollection services)
     {
         services.AddScoped<MenuService>();
@@ -63,6 +68,8 @@ public static class PermissionsModule
         services.AddSingleton<ICacheRegionRegistration, AuthRolesCacheRegion>();
         services.AddSingleton<ICacheRegionRegistration, AuthDepartmentsCacheRegion>();
         services.AddSingleton<ICacheRegionRegistration, AuthMenusCacheRegion>();
+        services.AddScoped<PermissionsAgentTools>();
+        services.AddAgentToolCatalogProvider<PermissionsAgentToolProvider>();
     }
 
     public static void ConfigureModel(ModelBuilder model)

@@ -13,7 +13,9 @@ namespace EnterpriseAdmin.Api.Modules.ModuleManagement.Controllers;
 [Route("api/v{version:apiVersion}/modules")]
 [Authorize]
 [ModuleOwner("system")]
-public sealed class ModulesController(ModuleStateService service) : ControllerBase
+public sealed class ModulesController(
+    ModuleStateService service,
+    ModuleAgentPolicyService agentPolicyService) : ControllerBase
 {
     [HttpGet]
     [RequirePermission(SystemModule.ModulesRead)]
@@ -36,4 +38,19 @@ public sealed class ModulesController(ModuleStateService service) : ControllerBa
         CancellationToken ct) =>
         Ok(await service.UpdateStateAsync(new UpdateModuleStateCommand(
             User.GetRequiredUserId(), key, request, HttpContext.TraceIdentifier), ct));
+
+    [HttpGet("{key}/agent-policy")]
+    [RequirePermission(SystemModule.ModulesRead)]
+    public async Task<ActionResult<ModuleAgentPolicyDto>> GetAgentPolicy(
+        string key,
+        CancellationToken ct) =>
+        Ok(await agentPolicyService.GetAsync(User.GetRequiredUserId(), key, ct));
+
+    [HttpPut("{key}/agent-policy")]
+    [RequirePermission(SystemModule.ModulesManage)]
+    public async Task<ActionResult<ModuleAgentPolicyDto>> UpdateAgentPolicy(
+        string key,
+        [FromBody] UpdateModuleAgentPolicyRequest? request,
+        CancellationToken ct) =>
+        Ok(await agentPolicyService.UpdateAsync(User.GetRequiredUserId(), key, request, HttpContext.TraceIdentifier, ct));
 }

@@ -61,12 +61,29 @@ export interface DashboardCardSpec {
   load: () => Promise<{ default: ComponentType }>;
 }
 
+export interface FeatureAgentActionSpec {
+  code: string;
+  titleKey: string;
+  routePattern: string;
+  defaultAgentSlug?: string;
+  prompt: string;
+  requiredPermission?: string;
+  autoSend?: boolean;
+}
+
+export interface FeatureAgentSpec {
+  moduleKey: string;
+  defaultAgentSlug?: string;
+  quickActions?: FeatureAgentActionSpec[];
+}
+
 export interface Feature {
   routes: FeatureRoute[];
   jobLabels?: Record<string, string>;
   dashboardWidget?: () => Promise<{ default: ComponentType }>;
   dashboardCards?: DashboardCardSpec[];
   dashboardShortcuts?: DashboardShortcutSpec[];
+  agent?: FeatureAgentSpec;
 }
 
 export interface RouteValidationIssue {

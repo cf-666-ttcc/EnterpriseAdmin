@@ -1,10 +1,12 @@
-using EnterpriseAdmin.Api.Modules.Audit.Contracts;
+using EnterpriseAdmin.Agents.Contracts;
 using EnterpriseAdmin.Api.Common.Persistence;
 using EnterpriseAdmin.Api.Modules.Files;
+using EnterpriseAdmin.Api.Modules.Jobs.Agents;
 using EnterpriseAdmin.Api.Modules.Jobs.Configuration;
 using EnterpriseAdmin.Api.Modules.Jobs.Contracts;
 using EnterpriseAdmin.Api.Modules.Jobs.Persistence;
 using EnterpriseAdmin.Api.Modules.Jobs.Services;
+using EnterpriseAdmin.Api.Modules.Logging.Contracts;
 using EnterpriseAdmin.Api.Modules.System.Contracts;
 using Microsoft.Extensions.Options;
 using Microsoft.EntityFrameworkCore;
@@ -36,9 +38,13 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         },
         AuditMetadataKeys: ["jobId", "jobType", "taskKey", "templateKey", "retryGeneration", "executionId", "originalTraceId"],
         IsRequired: true,
-        Dependencies: ["core", "system", "audit", "organization", "files"],
+        Dependencies: ["core", "system", "logging", "organization", "files"],
         WorkbenchCardKeys: ["recent-jobs"],
-        JobTypes: [AuditExportContract.JobType]);
+        JobTypes: [LogExportContract.JobType],
+        Agent: new ModuleAgentSpec(
+            Tools: JobsAgentToolProvider.DeclaredSpecs,
+            DefaultAgentSlug: "ops-troubleshooter",
+            AllowWriteToolsByDefault: true));
     public static void RegisterServices(IServiceCollection services)
     {
         services.AddOptions<ExportsOptions>()
@@ -54,15 +60,12 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         services.AddOptions<RetentionOptions>().BindConfiguration("Retention").ValidateDataAnnotations().ValidateOnStart();
         services.AddScoped<UserJobDispatcher>();
         services.AddScoped<IDataRetentionStore, EfJobDataRetentionStore>();
-        services.AddScoped<AuditExportJob>();
-        services.AddScoped<IAuditExportEnqueuer, AuditExportEnqueuer>();
-        services.AddJobResultAccess<AuditExportJob>(AuditExportContract.JobType);
-        services.AddJobRetryDispatcher<AuditExportJob>(AuditExportContract.JobType);
+        services.AddScoped<LogExportJob>();
+        services.AddScoped<ILogExportEnqueuer, LogExportEnqueuer>();
+        services.AddJobResultAccess<LogExportJob>(LogExportContract.JobType);
+        services.AddJobRetryDispatcher<LogExportJob>(LogExportContract.JobType);
         services.AddScoped<JobExecutionHelper>();
         services.AddScoped<JobsApplicationService>();
-        services.AddScoped<AuditJobTraceReader>();
-        services.AddScoped<IAuditJobTraceReader>(sp => sp.GetRequiredService<AuditJobTraceReader>());
-        services.AddScoped<IAuditTraceProvider>(sp => sp.GetRequiredService<AuditJobTraceReader>());
         services.AddScoped<MaintenanceJobs>();
         services.AddRecurringTaskHandler<MaintenanceCleanupRecurringHandler>();
         services.AddRecurringTaskHandler<MaintenanceRetentionRecurringHandler>();
@@ -77,6 +80,8 @@ BuiltInRoleMenus: new Dictionary<string, string[]>(StringComparer.Ordinal)
         services.AddScoped<IFileStorageStatisticsReader, EfFileStorageStatisticsReader>();
         services.AddScoped<IAvatarFileManager, EfAvatarFileManager>();
         services.AddSingleton<IFileStorage, LocalFileStorage>();
+        services.AddScoped<JobsAgentTools>();
+        services.AddAgentToolCatalogProvider<JobsAgentToolProvider>();
     }
 
     public static void ConfigureModel(ModelBuilder model)

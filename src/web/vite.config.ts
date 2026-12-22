@@ -70,6 +70,11 @@ export default defineConfig({
               test: /node_modules[\\/]@dnd-kit/,
               priority: 20,
             },
+            {
+              name: 'vendor-assistant-ui',
+              test: /node_modules[\\/](@assistant-ui|assistant-stream|react-markdown|remark-|rehype-|unified|mdast-|micromark)/,
+              priority: 25,
+            },
           ],
         },
       },

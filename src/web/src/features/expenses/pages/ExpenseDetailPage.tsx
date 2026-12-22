@@ -32,6 +32,7 @@ import { useAuth } from '@/app/providers/AuthContext';
 import { BUTTON_CODES } from '../constants/buttonCodes';
 import { formatCurrency, formatDateTime } from '@/shared/utils/format';
 import { useI18n } from '@/shared/i18n';
+import { useRegisterAgentContext } from '@/shared/agent/context';
 import { expensesKeys } from '../api/queryKeys';
 import { dashboardKeys } from '../api/dashboard';
 import { RejectExpenseModal } from '../components/RejectExpenseModal';
@@ -65,6 +66,18 @@ export const ExpenseDetailPage: React.FC = () => {
     queryFn: ({ signal }) => expenseApi.getById(id!, signal),
     enabled: Boolean(id),
   });
+
+  useRegisterAgentContext(
+    detailQuery.data
+      ? {
+          moduleKey: 'expenses',
+          routePath: `/expenses/${detailQuery.data.id}`,
+          entityType: 'ExpenseRequest',
+          entityId: detailQuery.data.id,
+          title: `${detailQuery.data.amount} ${detailQuery.data.currency}`,
+        }
+      : null,
+  );
 
   // Fetch timeline in parallel with detail (eliminates sequential waterfall)
   const timelineQuery = useQuery({

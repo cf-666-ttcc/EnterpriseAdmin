@@ -36,11 +36,19 @@
   <ItemGroup>
     <Content Remove="appsettings.schema.json" />
     <None Include="appsettings.schema.json" />
+    <None Include="Modules\Logging\Infrastructure\GeoIp\Data\ip2region_v4.xdb">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="EnterpriseAdmin.IntegrationTests" />
     <InternalsVisibleTo Include="EnterpriseAdmin.UnitTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EnterpriseAdmin.Agents\EnterpriseAdmin.Agents.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -72,10 +80,12 @@
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Npgsql.OpenTelemetry" />
+    <PackageReference Include="Pgvector" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="IP2Region.Net" />
   </ItemGroup>
 
 </Project>

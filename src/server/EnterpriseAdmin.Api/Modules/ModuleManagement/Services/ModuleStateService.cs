@@ -30,6 +30,7 @@ public sealed class ModuleStateService
     private readonly IReadOnlyList<IModulePreconditionCheck> _preconditionChecks;
     private readonly TimeProvider _timeProvider;
     private readonly IAuthCacheInvalidator? _authCacheInvalidator;
+    private readonly IModuleAgentPolicyProvider? _agentPolicyProvider;
 
     public ModuleStateService(
         AppDbContext dbContext,
@@ -37,7 +38,8 @@ public sealed class ModuleStateService
         IOptions<ModulesOptions> modulesOptions,
         IEnumerable<IModulePreconditionCheck>? preconditionChecks = null,
         TimeProvider? timeProvider = null,
-        IAuthCacheInvalidator? authCacheInvalidator = null)
+        IAuthCacheInvalidator? authCacheInvalidator = null,
+        IModuleAgentPolicyProvider? agentPolicyProvider = null)
     {
         _dbContext = dbContext;
         _authScope = authScope;
@@ -45,6 +47,7 @@ public sealed class ModuleStateService
         _preconditionChecks = (preconditionChecks ?? []).ToList();
         _timeProvider = timeProvider ?? TimeProvider.System;
         _authCacheInvalidator = authCacheInvalidator;
+        _agentPolicyProvider = agentPolicyProvider;
     }
 
     public async Task<IReadOnlyList<ModuleStatusDto>> ListAsync(Guid userId, CancellationToken ct)
@@ -57,6 +60,9 @@ public sealed class ModuleStateService
 
         var inFlightByJobType = await LoadInFlightJobCountsByTypeAsync(ct);
         var globalPreconditions = await EvaluatePreconditionsForKeyAsync("*", ct);
+        var agentPolicies = _agentPolicyProvider is not null
+            ? await _agentPolicyProvider.GetAllPoliciesAsync(ct)
+            : null;
 
         var orderedManifests = ModuleCatalog.All
             .OrderByDescending(m => m.IsRequired)
@@ -74,7 +80,11 @@ public sealed class ModuleStateService
                 ? []
                 : globalPreconditions.Concat(specificChecks).ToList();
 
-            result.Add(BuildStatusDto(manifest, state, inFlightCount, 0, allChecks));
+            var agentPolicy = agentPolicies is not null && agentPolicies.TryGetValue(manifest.Key, out var foundPolicy)
+                ? foundPolicy
+                : ModuleAgentPolicyProvider.BuildDefaultSnapshot(manifest.Key, manifest);
+
+            result.Add(BuildStatusDto(manifest, state, inFlightCount, 0, allChecks, agentPolicy));
         }
 
         return result;
@@ -122,7 +132,9 @@ public sealed class ModuleStateService
             AffectedPermissions: manifest.Permissions.Select(p => p.Code).ToArray(),
             AffectedJobTypes: (manifest.JobTypes ?? []).ToArray(),
             AffectedCards: (manifest.WorkbenchCardKeys ?? []).ToArray(),
-            RowVersion: currentRow?.RowVersion.ToString());
+            RowVersion: currentRow?.RowVersion.ToString(),
+            AffectedAgentTools: (manifest.Agent?.Tools ?? []).Select(t => t.Name).ToArray(),
+            AffectedAgents: (manifest.Agent?.BuiltInAgentSlugs ?? []).ToArray());
     }
 
     public async Task<ModuleStatusDto> UpdateStateAsync(
@@ -462,7 +474,8 @@ public sealed class ModuleStateService
         ModuleState? state,
         int inFlightCount,
         int activeScheduleCount,
-        IReadOnlyList<ModulePreconditionResult> preconditionResults)
+        IReadOnlyList<ModulePreconditionResult> preconditionResults,
+        ModuleAgentPolicySnapshot? agentPolicy = null)
     {
         var status = ResolveEffectiveStatus(manifest, state);
         var desired = manifest.IsRequired
@@ -511,7 +524,10 @@ public sealed class ModuleStateService
             Reason: state?.Reason,
             UpdatedByName: state?.UpdatedByName,
             UpdatedAtUtc: state?.UpdatedAtUtc,
-            RowVersion: state?.RowVersion.ToString());
+            RowVersion: state?.RowVersion.ToString(),
+            AgentCapability: ModuleAgentPolicyService.BuildSummary(
+                manifest,
+                agentPolicy ?? ModuleAgentPolicyProvider.BuildDefaultSnapshot(manifest.Key, manifest)));
     }
 
     private static ModuleManifest RequireManifest(string moduleKey)
